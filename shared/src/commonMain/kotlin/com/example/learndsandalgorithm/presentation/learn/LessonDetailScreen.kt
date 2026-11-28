@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,17 +83,18 @@ fun LessonDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    var lessonQuestionIndex by remember(lessonId) { mutableStateOf(0) }
-    var isLessonCompleted by remember { mutableStateOf(false) }
-    var showCelebrationOverlay by remember(lessonId) { mutableStateOf(false) }
-    var showVisualizerModal by remember(lessonId) { mutableStateOf(false) }
-    var showQuestionsModal by remember(lessonId) { mutableStateOf(false) }
+    var lessonQuestionIndex by rememberSaveable(lessonId) { mutableStateOf(0) }
+    var isLessonCompleted by rememberSaveable(lessonId) { mutableStateOf(false) }
+    var showCelebrationOverlay by rememberSaveable(lessonId) { mutableStateOf(false) }
+    var showVisualizerModal by rememberSaveable(lessonId) { mutableStateOf(false) }
+    var showQuestionsModal by rememberSaveable(lessonId) { mutableStateOf(false) }
     val latestOnBack by rememberUpdatedState(onBack)
     val latestBackAction by rememberUpdatedState<() -> Unit> {
         when {
             showCelebrationOverlay -> showCelebrationOverlay = false
             showQuestionsModal -> showQuestionsModal = false
-            !showVisualizerModal -> latestOnBack()
+            showVisualizerModal -> showVisualizerModal = false
+            else -> latestOnBack()
         }
     }
     DisposableEffect(lessonId, onBackHandlerChanged) {
@@ -116,6 +119,14 @@ fun LessonDetailScreen(
             .fillMaxSize()
             .background(DarkBgColor)
     ) {
+        val isTransitionLoading = (uiState as? LessonUiState.Success)?.loadingLessonId != null
+        if (isTransitionLoading) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = OrangeAccent,
+                trackColor = DarkCardBgColor
+            )
+        }
         // Hide the lesson header while the quiz occupies the available screen.
         if (!showQuestionsModal) Row(
             modifier = Modifier
@@ -612,6 +623,18 @@ fun LessonDetailScreen(
                             }
                         )
                     }
+
+                    // Retain the previous screen for visual continuity but consume gestures
+                    // until its replacement has been prepared, so old answers/completion cannot
+                    // be acted on as though they belonged to the requested lesson.
+                    if (state.loadingLessonId != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable { }
+                        )
+                    }
+
                 }
             }
         }

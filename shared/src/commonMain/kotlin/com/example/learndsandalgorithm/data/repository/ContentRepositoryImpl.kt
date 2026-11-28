@@ -8,6 +8,9 @@ import com.example.learndsandalgorithm.domain.model.Question
 import com.example.learndsandalgorithm.domain.model.Topic
 import com.example.learndsandalgorithm.domain.repository.ContentRepository
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import learndsandalgorithm.shared.generated.resources.Res
 
 class ContentRepositoryImpl(
@@ -24,18 +27,26 @@ class ContentRepositoryImpl(
     private var cachedTopics: List<Topic>? = null
     private var cachedLessons: List<Lesson>? = null
     private var cachedQuestions: List<Question>? = null
+    private val topicsMutex = Mutex()
+    private val lessonsMutex = Mutex()
+    private val questionsMutex = Mutex()
 
     override suspend fun getTopics(): List<Topic> {
         cachedTopics?.let { return it }
-        val topics = try {
-            val topicsJson = readResourceText("files/topics.json")
-            val dtos = json.decodeFromString<List<TopicDto>>(topicsJson)
-            dtos.map { it.toDomain() }.sortedBy { it.order }
-        } catch (e: Exception) {
-            emptyList()
+        return topicsMutex.withLock {
+            cachedTopics?.let { return@withLock it }
+            try {
+                val topicsJson = readResourceText("files/topics.json")
+                json.decodeFromString<List<TopicDto>>(topicsJson)
+                    .map { it.toDomain() }
+                    .sortedBy { it.order }
+                    .also { cachedTopics = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalStateException("Failed to load topics from files/topics.json", e)
+            }
         }
-        cachedTopics = topics
-        return topics
     }
 
     override suspend fun getLessonsByTopic(topicId: String): List<Lesson> {
@@ -51,13 +62,13 @@ class ContentRepositoryImpl(
     }
 
     override suspend fun getLessonContent(lesson: Lesson): String {
-        if (lesson.contentPath.isBlank()) {
-            return "# Error\nInvalid content path."
-        }
+        require(lesson.contentPath.isNotBlank()) { "Lesson '${lesson.id}' has an invalid content path." }
         return try {
             readResourceText(lesson.contentPath)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            "# Error\nLesson content could not be loaded."
+            throw IllegalStateException("Failed to load lesson content for '${lesson.id}' from ${lesson.contentPath}", e)
         }
     }
 
@@ -75,27 +86,35 @@ class ContentRepositoryImpl(
 
     private suspend fun getAllLessons(): List<Lesson> {
         cachedLessons?.let { return it }
-        val lessons = try {
-            val lessonsJson = readResourceText("files/lessons.json")
-            val dtos = json.decodeFromString<List<LessonDto>>(lessonsJson)
-            dtos.map { it.toDomain() }
-        } catch (e: Exception) {
-            emptyList()
+        return lessonsMutex.withLock {
+            cachedLessons?.let { return@withLock it }
+            try {
+                val lessonsJson = readResourceText("files/lessons.json")
+                json.decodeFromString<List<LessonDto>>(lessonsJson)
+                    .map { it.toDomain() }
+                    .also { cachedLessons = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalStateException("Failed to load lessons from files/lessons.json", e)
+            }
         }
-        cachedLessons = lessons
-        return lessons
     }
 
     private suspend fun getAllQuestions(): List<Question> {
         cachedQuestions?.let { return it }
-        val questions = try {
-            val questionsJson = readResourceText("files/questions.json")
-            val dtos = json.decodeFromString<List<QuestionDto>>(questionsJson)
-            dtos.map { it.toDomain() }
-        } catch (e: Exception) {
-            throw IllegalStateException("Failed to load questions from files/questions.json: ${e.message}", e)
+        return questionsMutex.withLock {
+            cachedQuestions?.let { return@withLock it }
+            try {
+                val questionsJson = readResourceText("files/questions.json")
+                json.decodeFromString<List<QuestionDto>>(questionsJson)
+                    .map { it.toDomain() }
+                    .also { cachedQuestions = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalStateException("Failed to load questions from files/questions.json: ${e.message}", e)
+            }
         }
-        cachedQuestions = questions
-        return questions
     }
 }

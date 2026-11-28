@@ -1,6 +1,6 @@
 # Quick Sort Fundamentals and Partitioning
 
-**Quick Sort** is another highly efficient, comparison-based sorting algorithm using divide and conquer. Developed by Tony Hoare in 1959, Quick Sort is often faster in practice than Merge Sort due to excellent cache locality and in-place sorting, though its worst-case time complexity can be quadratic (O(N^2)).
+**Quick Sort** is another highly efficient, comparison-based sorting algorithm using divide and conquer. Developed by Tony Hoare in 1959, Quick Sort is often faster in practice than Merge Sort due to excellent cache locality and in-place sorting, though its worst-case time complexity can be quadratic (O(N²)).
 
 ## Key Concepts of Quick Sort
 

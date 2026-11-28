@@ -1,6 +1,10 @@
 package com.example.learndsandalgorithm.data.repository
 
 import com.russhwolf.settings.MapSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -127,5 +131,44 @@ class SettingsProgressRepositoryTest {
 
         val answers = repository.getQuestionAnswers("lesson_arrays_1")
         assertEquals(mapOf("q1" to 3), answers)
+    }
+
+    @Test
+    fun testConcurrentCompletionKeepsEveryLessonAndXpAward() {
+        runBlocking {
+            val repository = SettingsProgressRepository(MapSettings())
+
+            (1..40).map { index ->
+                async(Dispatchers.Default) { repository.markLessonCompleted("lesson_$index", 10) }
+            }.awaitAll()
+
+            assertEquals(40, repository.getCompletedLessonIds().size)
+            assertEquals(400, repository.getTotalXp())
+        }
+    }
+
+    @Test
+    fun testMalformedPersistedProgressIsReadSafely() {
+        val settings = MapSettings().apply {
+            putString("completed_lesson_ids", " lesson_1, ,lesson_2,, ")
+            putInt("total_xp", -50)
+            putString("lesson_answers_lesson_1", "q1:2,broken,q2:-1,q3:not-a-number")
+        }
+        val repository = SettingsProgressRepository(settings)
+
+        assertEquals(setOf("lesson_1", "lesson_2"), repository.getCompletedLessonIds())
+        assertEquals(0, repository.getTotalXp())
+        assertEquals(mapOf("q1" to 2), repository.getQuestionAnswers("lesson_1"))
+    }
+
+    @Test
+    fun testNegativeAnswerAndXpAreIgnored() {
+        val repository = SettingsProgressRepository(MapSettings())
+
+        repository.saveQuestionAnswer("lesson_1", "q1", -1)
+        repository.markLessonCompleted("lesson_1", -10)
+
+        assertTrue(repository.getQuestionAnswers("lesson_1").isEmpty())
+        assertEquals(0, repository.getTotalXp())
     }
 }

@@ -4,9 +4,9 @@ Comparing Bubble Sort, Selection Sort, and Insertion Sort clarifies how differen
 
 ## Key Comparison
 
-- **Bubble Sort**: Repeatedly compares adjacent elements and swaps an out-of-order pair. Each pass moves a large remaining value toward the end. Standard Bubble Sort takes `O(n^2)` comparisons even on sorted input; a version that stops when a pass makes no swaps has best-case `O(n)` time on already-sorted input. Worst case is `O(n^2)`.
-- **Selection Sort**: Scans the unsorted portion for its smallest value and places it in the next position. It makes about `n(n-1)/2` comparisons regardless of initial order, so best and worst cases are `O(n^2)`; it performs at most `n-1` swaps.
-- **Insertion Sort**: Takes the next value and inserts it into the correct position in the already-sorted portion, shifting larger values right. It takes `O(n)` in the best case (already sorted) and `O(n^2)` in the worst case (for example, reverse order). Nearly sorted input usually needs few shifts, so it is often efficient there.
+- **Bubble Sort**: Repeatedly compares adjacent elements and swaps an out-of-order pair. Each pass moves a large remaining value toward the end. Standard Bubble Sort takes `O(n²)` comparisons even on sorted input; a version that stops when a pass makes no swaps has best-case `O(n)` time on already-sorted input. Worst case is `O(n²)`.
+- **Selection Sort**: Scans the unsorted portion for its smallest value and places it in the next position. It makes about `n(n − 1) / 2` comparisons regardless of initial order, so best and worst cases are `O(n²)`; it performs at most `n − 1` swaps.
+- **Insertion Sort**: Takes the next value and inserts it into the correct position in the already-sorted portion, shifting larger values right. It takes `O(n)` in the best case (already sorted) and `O(n²)` in the worst case (for example, reverse order). Nearly sorted input usually needs few shifts, so it is often efficient there.
 
 The standard versions of Bubble Sort and Insertion Sort are stable: equal values retain their relative order. Standard Selection Sort is not stable because swapping the minimum into place can move an equal value past another. All three use `O(1)` auxiliary space when sorting the input array in place; that does not count the input array itself.
 

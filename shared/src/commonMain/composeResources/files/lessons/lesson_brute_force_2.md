@@ -77,7 +77,7 @@ print(find_pair([2, 7, 11, 15], 9))
 
 ## Complexity
 
-There are `n(n - 1) / 2` distinct pairs. In the worst case, the algorithm checks all of them, so its time complexity is `O(n^2)`. It uses `O(1)` extra space, not counting the returned pair. Returning as soon as a match is found can make a particular run faster, but does not change the worst-case bound.
+There are `n(n − 1) / 2` distinct pairs. In the worst case, the algorithm checks all of them, so its time complexity is `O(n²)`. It uses `O(1)` extra space, not counting the returned pair. Returning as soon as a match is found can make a particular run faster, but does not change the worst-case bound.
 
 ## Edge Cases
 

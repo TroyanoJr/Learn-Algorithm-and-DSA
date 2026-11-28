@@ -249,4 +249,34 @@ class MarkdownContentTest {
         assertEquals(1, blocks.size)
         assertTrue(blocks[0] is MarkdownBlock.UnorderedListItem)
     }
+
+    @Test
+    fun testInlineMathAndQuotedCodeRenderWithoutLosingText() {
+        val rendered = parseInlineMarkdown("**O(n²)** and `\"quoted\" code`")
+
+        assertEquals("O(n²) and \"quoted\" code", rendered.text)
+        assertEquals(2, rendered.spanStyles.size)
+    }
+
+    @Test
+    fun testEscapedMarkdownPunctuationStaysLiteral() {
+        val rendered = parseInlineMarkdown("Use \\*literal\\* and \\_name\\_.")
+
+        assertEquals("Use *literal* and _name_.", rendered.text)
+        assertTrue(rendered.spanStyles.isEmpty())
+    }
+
+    @Test
+    fun testMathInsideMarkdownTableRemainsReadable() {
+        val blocks = parseMarkdownBlocks("""
+            | Complexity | Growth |
+            |---|---|
+            | `O(n²)` | **quadratic** |
+        """.trimIndent())
+
+        assertTrue(blocks.single() is MarkdownBlock.TableBlock)
+        val table = blocks.single() as MarkdownBlock.TableBlock
+        assertEquals("`O(n²)`", table.rows.single().first())
+        assertEquals("O(n²)", parseInlineMarkdown(table.rows.single().first()).text)
+    }
 }

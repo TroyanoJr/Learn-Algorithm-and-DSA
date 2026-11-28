@@ -893,10 +893,17 @@ private fun groupCodeBlocks(blocks: List<MarkdownBlock>): List<MarkdownBlock> {
     return result
 }
 
-private fun parseInlineMarkdown(text: String): AnnotatedString {
+internal fun parseInlineMarkdown(text: String): AnnotatedString {
     return buildAnnotatedString {
         var i = 0
         while (i < text.length) {
+            // Markdown backslash escapes render punctuation literally.
+            if (text[i] == '\\' && i + 1 < text.length && text[i + 1] in MARKDOWN_ESCAPABLE_CHARACTERS) {
+                append(text[i + 1])
+                i += 2
+                continue
+            }
+
             // Inline code `code`
             if (text[i] == '`') {
                 val end = text.indexOf('`', i + 1)
@@ -945,3 +952,5 @@ private fun parseInlineMarkdown(text: String): AnnotatedString {
         }
     }
 }
+
+private const val MARKDOWN_ESCAPABLE_CHARACTERS = "\\`*_{}[]()>#+-.!|"

@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +57,7 @@ import com.example.learndsandalgorithm.presentation.theme.AppIconSize
 import com.example.learndsandalgorithm.presentation.theme.AppSpacing
 import com.example.learndsandalgorithm.presentation.theme.AppTouchTarget
 import com.example.learndsandalgorithm.presentation.theme.AppTypography
+import kotlinx.coroutines.CancellationException
 
 private val DarkBgColor = Color(0xFF111115)
 private val DarkCardBgColor = Color(0xFF181820)
@@ -177,6 +179,39 @@ internal fun shuffleQuizQuestionOrder(
     shuffleQuestionOrder: (List<QuizQuestionState>) -> List<QuizQuestionState> = { it.shuffled() }
 ): List<QuizQuestionState> = shuffleQuestionOrder(questions)
 
+/* Strings are used deliberately: they are saveable on Android and keep this shared UI
+ * independent of Android Parcelable APIs. Control separators cannot occur in catalog JSON. */
+private const val SnapshotField = '\u001f'
+private const val SnapshotOption = '\u001e'
+internal fun QuizQuestionState.toSnapshot() = listOf(id, statement, options.joinToString(SnapshotOption.toString()), correctOptionIndex.toString(), explanation, type.name).joinToString(SnapshotField.toString())
+internal fun String.fromSnapshot(): QuizQuestionState? = runCatching {
+    val parts = split(SnapshotField)
+    require(parts.size == 6)
+    QuizQuestionState(parts[0], parts[1], parts[2].split(SnapshotOption), parts[3].toInt(), parts[4], QuestionType.valueOf(parts[5]))
+}.getOrNull()
+
+@Composable
+private fun QuizLoadErrorScreen(message: String, onRetry: () -> Unit, onBack: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(DarkBgColor).padding(AppSpacing.large),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
+        ) {
+            Text("Unable to Load Quiz", style = AppTypography.sectionTitle, color = OrangeAccent)
+            Text(message, style = AppTypography.bodySecondary, color = TextSecondary, textAlign = TextAlign.Center)
+            Surface(color = OrangeAccent, shape = RoundedCornerShape(AppCornerRadius.compact), modifier = Modifier.clickable { onRetry() }) {
+                Text("Retry", color = DarkBgColor, style = AppTypography.bodyPrimary.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = AppSpacing.large, vertical = AppSpacing.small))
+            }
+            Surface(color = DarkCardBgColor, shape = RoundedCornerShape(AppCornerRadius.compact), modifier = Modifier.clickable { onBack() }) {
+                Text("Back to Practice", color = TextPrimary, style = AppTypography.bodyPrimary, modifier = Modifier.padding(horizontal = AppSpacing.large, vertical = AppSpacing.small))
+            }
+        }
+    }
+}
+
 @Composable
 fun TopicQuizFlow(
     contentRepository: ContentRepository,
@@ -185,23 +220,30 @@ fun TopicQuizFlow(
     onBackToPractice: () -> Unit
 ) {
     var topics by remember { mutableStateOf<List<QuizTopicState>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var isLoading by rememberSaveable { mutableStateOf(true) }
+    var loadError by rememberSaveable { mutableStateOf<String?>(null) }
+    var reloadGeneration by rememberSaveable { mutableStateOf(0) }
 
-    var selectedTopicId by remember { mutableStateOf("arrays") }
+    var selectedTopicId by rememberSaveable { mutableStateOf("arrays") }
     var activeTopic by remember { mutableStateOf<QuizTopicState?>(null) }
 
     var activeAttemptQuestions by remember { mutableStateOf<List<QuizQuestionState>>(emptyList()) }
     var activeAttemptSelectedAnswers by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var savedAttemptQuestions by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var savedAttemptAnswers by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
 
-    var flowState by remember { mutableStateOf(QuizFlowState.TOPIC_SELECTION) }
-    var currentQuestionIndex by remember { mutableStateOf(0) }
-    var selectedOptionIndex by remember { mutableStateOf<Int?>(null) }
-    var correctCount by remember { mutableStateOf(0) }
-    var incorrectCount by remember { mutableStateOf(0) }
+    var flowStateName by rememberSaveable { mutableStateOf(QuizFlowState.TOPIC_SELECTION.name) }
+    var flowState = runCatching { QuizFlowState.valueOf(flowStateName) }.getOrDefault(QuizFlowState.TOPIC_SELECTION)
+    var currentQuestionIndex by rememberSaveable { mutableStateOf(0) }
+    var selectedOptionIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var correctCount by rememberSaveable { mutableStateOf(0) }
+    var incorrectCount by rememberSaveable { mutableStateOf(0) }
 
     fun resetAttempt() {
         activeAttemptQuestions = emptyList()
         activeAttemptSelectedAnswers = emptyMap()
+        savedAttemptQuestions = emptyList()
+        savedAttemptAnswers = emptyList()
         currentQuestionIndex = 0
         selectedOptionIndex = null
         correctCount = 0
@@ -211,9 +253,9 @@ fun TopicQuizFlow(
     fun handleBack() {
         when (flowState) {
             QuizFlowState.TOPIC_SELECTION -> { resetAttempt(); onBackToPractice() }
-            QuizFlowState.QUESTION -> { resetAttempt(); flowState = QuizFlowState.TOPIC_SELECTION }
-            QuizFlowState.QUIZ_RESULT -> { resetAttempt(); flowState = QuizFlowState.TOPIC_SELECTION }
-            QuizFlowState.QUIZ_REVIEW -> flowState = QuizFlowState.QUIZ_RESULT
+            QuizFlowState.QUESTION -> { resetAttempt(); flowStateName = QuizFlowState.TOPIC_SELECTION.name }
+            QuizFlowState.QUIZ_RESULT -> { resetAttempt(); flowStateName = QuizFlowState.TOPIC_SELECTION.name }
+            QuizFlowState.QUIZ_REVIEW -> flowStateName = QuizFlowState.QUIZ_RESULT.name
         }
     }
     val currentBack by rememberUpdatedState { handleBack() }
@@ -222,8 +264,10 @@ fun TopicQuizFlow(
         onDispose { onBackHandlerChanged(null) }
     }
 
-    LaunchedEffect(initialTopicId) {
+    LaunchedEffect(initialTopicId, reloadGeneration) {
         isLoading = true
+        loadError = null
+        try {
         val allTopics = contentRepository.getTopics()
         val loadedTopics = mutableListOf<QuizTopicState>()
 
@@ -246,6 +290,17 @@ fun TopicQuizFlow(
         }
 
         topics = loadedTopics
+        val restoredQuestions = savedAttemptQuestions.mapNotNull { it.fromSnapshot() }
+        if (restoredQuestions.isNotEmpty()) {
+            loadedTopics.firstOrNull { it.id == selectedTopicId }?.let { restoredTopic ->
+                activeTopic = restoredTopic.copy(questions = restoredQuestions)
+                activeAttemptQuestions = restoredQuestions
+                activeAttemptSelectedAnswers = savedAttemptAnswers.mapNotNull { entry ->
+                    val splitAt = entry.lastIndexOf(SnapshotField)
+                    entry.takeIf { splitAt > 0 }?.let { it.substring(0, splitAt) to it.substring(splitAt + 1).toIntOrNull() }
+                }.mapNotNull { (id, answer) -> answer?.let { id to it } }.toMap()
+            }
+        }
         if (loadedTopics.isNotEmpty()) {
             val initialTarget = if (initialTopicId != null) {
                 loadedTopics.find { it.id == initialTopicId } ?: loadedTopics.first()
@@ -254,19 +309,27 @@ fun TopicQuizFlow(
             }
             selectedTopicId = initialTarget.id
 
-            if (initialTopicId != null) {
+            if (initialTopicId != null && restoredQuestions.isEmpty()) {
                 val shuffled = shuffleQuizQuestionOrder(initialTarget.questions)
                 activeTopic = initialTarget.copy(questions = shuffled)
                 activeAttemptQuestions = shuffled
                 activeAttemptSelectedAnswers = emptyMap()
+                savedAttemptAnswers = emptyList()
                 currentQuestionIndex = 0
                 selectedOptionIndex = null
                 correctCount = 0
                 incorrectCount = 0
-                flowState = QuizFlowState.QUESTION
+                savedAttemptQuestions = shuffled.map { it.toSnapshot() }
+                flowStateName = QuizFlowState.QUESTION.name
             }
         }
-        isLoading = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loadError = e.message ?: "Unable to load quiz questions."
+        } finally {
+            isLoading = false
+        }
     }
 
     if (isLoading) {
@@ -278,6 +341,12 @@ fun TopicQuizFlow(
         ) {
             CircularProgressIndicator(color = OrangeAccent)
         }
+    } else if (loadError != null) {
+        QuizLoadErrorScreen(
+            message = loadError.orEmpty(),
+            onRetry = { reloadGeneration++ },
+            onBack = onBackToPractice
+        )
     } else if (topics.isEmpty()) {
         Box(
             modifier = Modifier
@@ -326,11 +395,13 @@ fun TopicQuizFlow(
                         activeTopic = topic.copy(questions = shuffled)
                         activeAttemptQuestions = shuffled
                         activeAttemptSelectedAnswers = emptyMap()
+                        savedAttemptAnswers = emptyList()
                         currentQuestionIndex = 0
                         selectedOptionIndex = null
                         correctCount = 0
                         incorrectCount = 0
-                        flowState = QuizFlowState.QUESTION
+                        savedAttemptQuestions = shuffled.map { it.toSnapshot() }
+                        flowStateName = QuizFlowState.QUESTION.name
                     },
                     onBack = {
                         handleBack()
@@ -353,6 +424,7 @@ fun TopicQuizFlow(
                         if (selectedOptionIndex == null) {
                             selectedOptionIndex = index
                             activeAttemptSelectedAnswers = activeAttemptSelectedAnswers + (question.id to index)
+                            savedAttemptAnswers = (activeAttemptSelectedAnswers + (question.id to index)).map { "${it.key}$SnapshotField${it.value}" }
                             if (index == question.correctOptionIndex) {
                                 correctCount++
                             } else {
@@ -365,7 +437,7 @@ fun TopicQuizFlow(
                             currentQuestionIndex++
                             selectedOptionIndex = null
                         } else {
-                            flowState = QuizFlowState.QUIZ_RESULT
+                            flowStateName = QuizFlowState.QUIZ_RESULT.name
                         }
                     },
                     onBack = {
@@ -390,15 +462,17 @@ fun TopicQuizFlow(
                         activeTopic = topic.copy(questions = shuffled)
                         activeAttemptQuestions = shuffled
                         activeAttemptSelectedAnswers = emptyMap()
+                        savedAttemptAnswers = emptyList()
                         currentQuestionIndex = 0
                         selectedOptionIndex = null
                         correctCount = 0
                         incorrectCount = 0
-                        flowState = QuizFlowState.QUESTION
+                        savedAttemptQuestions = shuffled.map { it.toSnapshot() }
+                        flowStateName = QuizFlowState.QUESTION.name
                     },
                     onReviewAnswers = {
                         currentQuestionIndex = 0
-                        flowState = QuizFlowState.QUIZ_REVIEW
+                        flowStateName = QuizFlowState.QUIZ_REVIEW.name
                     },
                     onBackToTopicSelection = {
                         handleBack()
@@ -427,7 +501,7 @@ fun TopicQuizFlow(
                         if (currentQuestionIndex + 1 < activeAttemptQuestions.size) {
                             currentQuestionIndex++
                         } else {
-                            flowState = QuizFlowState.QUIZ_RESULT
+                            flowStateName = QuizFlowState.QUIZ_RESULT.name
                         }
                     },
                     onBack = { handleBack() }

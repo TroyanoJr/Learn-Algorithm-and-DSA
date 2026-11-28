@@ -49,6 +49,7 @@ import com.example.learndsandalgorithm.presentation.theme.AppIconSize
 import com.example.learndsandalgorithm.presentation.theme.AppSpacing
 import com.example.learndsandalgorithm.presentation.theme.AppTouchTarget
 import com.example.learndsandalgorithm.presentation.theme.AppTypography
+import kotlinx.coroutines.CancellationException
 
 private val DarkBgColor = Color(0xFF111115)
 private val DarkCardBgColor = Color(0xFF181820)
@@ -118,12 +119,21 @@ fun TopicLessonsScreen(
     var lessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var completedLessonIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(topicId, selectedLessonId) {
         isLoading = true
-        lessons = contentRepository.getLessonsByTopic(topicId)
-        completedLessonIds = progressRepository.getCompletedLessonIds()
-        isLoading = false
+        loadError = null
+        try {
+            lessons = contentRepository.getLessonsByTopic(topicId)
+            completedLessonIds = progressRepository.getCompletedLessonIds()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loadError = e.message ?: "Unable to load lessons."
+        } finally {
+            isLoading = false
+        }
     }
 
     val completedCount = lessons.count { it.id in completedLessonIds }
@@ -178,6 +188,10 @@ fun TopicLessonsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(color = OrangeAccent)
+            }
+        } else if (loadError != null) {
+            Box(modifier = Modifier.fillMaxSize().padding(AppSpacing.large), contentAlignment = Alignment.Center) {
+                Text(loadError.orEmpty(), style = AppTypography.bodySecondary, color = TextSecondary)
             }
         } else {
             Column(

@@ -8,11 +8,13 @@ import com.example.learndsandalgorithm.domain.model.Question
 import com.example.learndsandalgorithm.domain.model.QuestionType
 import com.example.learndsandalgorithm.domain.repository.ContentRepository
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 sealed interface LessonUiState {
     data object Loading : LessonUiState
@@ -26,7 +28,9 @@ sealed interface LessonUiState {
         val displayedSelectedOptions: Map<String, Int> = emptyMap(),
         val answeredQuestionIds: Set<String> = emptySet(),
         val allQuestionsAnswered: Boolean = true,
-        val completionBlocked: Boolean = false
+        val completionBlocked: Boolean = false,
+        /** The existing lesson remains visible while this different ID is loading. */
+        val loadingLessonId: String? = null
     ) : LessonUiState
     data class Error(val message: String) : LessonUiState
 }
@@ -41,20 +45,28 @@ class LessonViewModel(
     val uiState: StateFlow<LessonUiState> = _uiState.asStateFlow()
 
     private var currentQuestionOriginalIndices: Map<String, List<Int>> = emptyMap()
+    private var requestedLessonId: String? = null
+    private var lessonLoadJob: Job? = null
 
     fun loadLesson(lessonId: String) {
         val currentState = _uiState.value
         if (currentState is LessonUiState.Success && currentState.lesson.id == lessonId) {
             return
         }
-        if (currentState !is LessonUiState.Success) {
+        requestedLessonId = lessonId
+        lessonLoadJob?.cancel()
+        if (currentState is LessonUiState.Success) {
+            _uiState.value = currentState.copy(loadingLessonId = lessonId)
+        } else {
             _uiState.value = LessonUiState.Loading
         }
-        viewModelScope.launch(mainDispatcher) {
+        lessonLoadJob = viewModelScope.launch(mainDispatcher) {
             try {
                 val lesson = contentRepository.getLessonById(lessonId)
                 if (lesson == null) {
-                    _uiState.value = LessonUiState.Error("Lesson not found: $lessonId")
+                    if (requestedLessonId == lessonId) {
+                        _uiState.value = LessonUiState.Error("Lesson not found: $lessonId")
+                    }
                     return@launch
                 }
                 val markdownContent = contentRepository.getLessonContent(lesson)
@@ -66,7 +78,6 @@ class LessonViewModel(
                 val prepared = prepareLessonQuestionsWithMapping(rawQuestions)
                 val shuffledQuestions = prepared.map { it.question }
                 val mappingMap = prepared.associate { it.question.id to it.originalOptionIndices }
-                currentQuestionOriginalIndices = mappingMap
 
                 val savedAnswers = progressRepository.getQuestionAnswers(lesson.id)
                 val displayedOptions = mutableMapOf<String, Int>()
@@ -87,6 +98,9 @@ class LessonViewModel(
 
                 val allAnswered = rawQuestions.isEmpty() || rawQuestions.all { answeredIds.contains(it.id) }
 
+                // A cancelled or slower request must never replace the lesson the user chose later.
+                if (requestedLessonId != lessonId) return@launch
+                currentQuestionOriginalIndices = mappingMap
                 _uiState.value = LessonUiState.Success(
                     lesson = lesson,
                     markdownContent = markdownContent,
@@ -97,17 +111,28 @@ class LessonViewModel(
                     displayedSelectedOptions = displayedOptions,
                     answeredQuestionIds = answeredIds,
                     allQuestionsAnswered = allAnswered,
-                    completionBlocked = false
+                    completionBlocked = false,
+                    loadingLessonId = null
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _uiState.value = LessonUiState.Error(e.message ?: "Failed to load lesson")
+                if (requestedLessonId == lessonId) {
+                    _uiState.value = LessonUiState.Error(e.message ?: "Failed to load lesson")
+                }
             }
         }
     }
 
+    /** Cancels work owned by a composition that is no longer displaying a lesson. */
+    fun cancelLoading() {
+        lessonLoadJob?.cancel()
+        lessonLoadJob = null
+    }
+
     fun selectQuestionAnswer(questionId: String, displayedOptionIndex: Int) {
         val state = _uiState.value
-        if (state is LessonUiState.Success) {
+        if (state is LessonUiState.Success && state.loadingLessonId == null) {
             val originalIndices = currentQuestionOriginalIndices[questionId]
             val originalOptionIndex = originalIndices?.getOrNull(displayedOptionIndex) ?: displayedOptionIndex
 
@@ -130,7 +155,7 @@ class LessonViewModel(
 
     fun markLessonCompleted() {
         val state = _uiState.value
-        if (state is LessonUiState.Success) {
+        if (state is LessonUiState.Success && state.loadingLessonId == null) {
             if (!state.allQuestionsAnswered) {
                 _uiState.value = state.copy(completionBlocked = true)
                 return

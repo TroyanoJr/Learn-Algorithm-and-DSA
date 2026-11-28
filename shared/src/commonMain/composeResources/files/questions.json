@@ -7,7 +7,7 @@
       "O(1)",
       "O(n)",
       "O(log n)",
-      "O(n^2)"
+      "O(n²)"
     ],
     "correctOptionIndex": 0,
     "explanation": "Arrays store elements in contiguous memory, allowing direct index calculation in constant O(1) time.",
@@ -119,7 +119,7 @@
       "O(1)",
       "O(log n)",
       "O(n)",
-      "O(n^2)"
+      "O(n²)"
     ],
     "correctOptionIndex": 2,
     "explanation": "In the worst case, the target element is at the last index or not present at all, requiring n comparisons.",
@@ -3585,7 +3585,7 @@
     "options": [
       "n",
       "n(n - 1) / 2",
-      "n^2 + 1",
+      "n² + 1",
       "log n"
     ],
     "correctOptionIndex": 1,
@@ -4566,8 +4566,8 @@
     "statement": "How many total permutations exist for an array of N unique elements?",
     "options": [
       "N! (N factorial)",
-      "2^N",
-      "N^2",
+      "2ᴺ",
+      "N²",
       "N log N"
     ],
     "correctOptionIndex": 0,
@@ -4874,7 +4874,7 @@
     "statement": "What is the worst-case time complexity for generating all permutations of N distinct items?",
     "options": [
       "O(N!)",
-      "O(2^N)",
+      "O(2ᴺ)",
       "O(N²)",
       "O(N log N)"
     ],
@@ -5276,7 +5276,7 @@
     "statement": "What is the time complexity of the 0/1 Knapsack problem with N items and capacity W?",
     "options": [
       "O(N * W)",
-      "O(2^N)",
+      "O(2ᴺ)",
       "O(N log N)",
       "O(N + W)"
     ],

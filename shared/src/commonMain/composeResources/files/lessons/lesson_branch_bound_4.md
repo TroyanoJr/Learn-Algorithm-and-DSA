@@ -118,8 +118,8 @@ print("Upper bound:", compute_upper_bound(10.0, 0.0, 0.0, items, 0))
 ## Complexity Analysis
 
 - **Initial sorting**: `O(N log N)` once; every fractional bound over the remaining sorted suffix is `O(N)`.
-- **Worst case**: the search has `O(2^N)` nodes and `O(N * 2^N)` total time with linear bound calculations.
-- **Memory**: DFS recursion depth is `O(N)`, while recorded snapshots, copied selections, or a best-first frontier can require substantially more (up to `O(2^N)` frontier nodes).
+- **Worst case**: the search has `O(2ᴺ)` nodes and `O(N × 2ᴺ)` total time with linear bound calculations.
+- **Memory**: DFS recursion depth is `O(N)`, while recorded snapshots, copied selections, or a best-first frontier can require substantially more (up to `O(2ᴺ)` frontier nodes).
 
 ## Summary
 

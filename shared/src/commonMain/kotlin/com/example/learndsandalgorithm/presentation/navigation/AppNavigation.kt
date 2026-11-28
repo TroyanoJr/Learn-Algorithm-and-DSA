@@ -20,9 +20,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +61,9 @@ private val DarkCardBgColor = Color(0xFF1A1A22)
 private val OrangeAccent = Color(0xFFFA6E13)
 private val TextSecondary = Color(0xFF9CA3AF)
 private val SubtleBorderColor = Color(0xFF262632)
+
+internal fun appDestinationFromSavedName(name: String?, fallback: AppDestination): AppDestination =
+    AppDestination.entries.firstOrNull { it.name == name } ?: fallback
 
 private fun buildVectorIcon(name: String, block: PathBuilder.() -> Unit): ImageVector {
     return ImageVector.Builder(
@@ -141,25 +147,40 @@ fun AppNavigation(
     contentRepository: ContentRepository,
     progressRepository: ProgressRepository
 ) {
-    var currentDestination by remember { mutableStateOf(AppDestination.HOME) }
-    var selectedTopicId by remember { mutableStateOf<String?>(null) }
-    var selectedTopicTitle by remember { mutableStateOf<String>("") }
-    var selectedLessonId by remember { mutableStateOf<String?>(null) }
-    var selectedQuizTopicId by remember { mutableStateOf<String?>(null) }
-    var isTopicQuizActive by remember { mutableStateOf(false) }
-    var learnExpandedCategoryId by remember { mutableStateOf<String?>(null) }
+    var currentDestinationName by rememberSaveable { mutableStateOf(AppDestination.HOME.name) }
+    val currentDestination = appDestinationFromSavedName(currentDestinationName, AppDestination.HOME)
+    var selectedTopicId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedTopicTitle by rememberSaveable { mutableStateOf("") }
+    var selectedLessonId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedQuizTopicId by rememberSaveable { mutableStateOf<String?>(null) }
+    var isTopicQuizActive by rememberSaveable { mutableStateOf(false) }
+    var learnExpandedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var lessonBack by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quizBack by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var quizOrigin by remember { mutableStateOf(AppDestination.PRACTICE) }
+    var quizOriginName by rememberSaveable { mutableStateOf(AppDestination.PRACTICE.name) }
+    val quizOrigin = appDestinationFromSavedName(quizOriginName, AppDestination.PRACTICE)
     val registerLessonBack: ((() -> Unit)?) -> Unit = remember { { callback -> lessonBack = callback } }
     val registerQuizBack: ((() -> Unit)?) -> Unit = remember { { callback -> quizBack = callback } }
+
+    // Saved state can survive an interrupted navigation transaction. Restore one valid route,
+    // never two competing overlays/destinations.
+    LaunchedEffect(selectedLessonId, selectedTopicId, isTopicQuizActive) {
+        when {
+            isTopicQuizActive -> {
+                selectedLessonId = null
+                selectedTopicId = null
+                selectedTopicTitle = ""
+            }
+            selectedLessonId != null -> isTopicQuizActive = false
+        }
+    }
 
     PlatformBackHandler(enabled = selectedLessonId != null || selectedTopicId != null || isTopicQuizActive || currentDestination != AppDestination.HOME) {
         when {
             selectedLessonId != null -> lessonBack?.invoke() ?: run { selectedLessonId = null }
-            selectedTopicId != null -> { selectedTopicId = null; selectedTopicTitle = ""; currentDestination = AppDestination.LEARN }
-            isTopicQuizActive -> quizBack?.invoke() ?: run { isTopicQuizActive = false; currentDestination = quizOrigin }
-            currentDestination != AppDestination.HOME -> currentDestination = AppDestination.HOME
+            selectedTopicId != null -> { selectedTopicId = null; selectedTopicTitle = ""; currentDestinationName = AppDestination.LEARN.name }
+            isTopicQuizActive -> quizBack?.invoke() ?: run { isTopicQuizActive = false; currentDestinationName = quizOrigin.name }
+            currentDestination != AppDestination.HOME -> currentDestinationName = AppDestination.HOME.name
         }
     }
 
@@ -174,7 +195,7 @@ fun AppNavigation(
                         selectedLessonId = null
                         selectedTopicId = null
                         isTopicQuizActive = false
-                        currentDestination = destination
+                        currentDestinationName = destination.name
                     }
                 )
             }
@@ -191,13 +212,18 @@ fun AppNavigation(
 
             when {
                 activeLessonId != null -> {
-                    val lessonViewModel = remember(activeLessonId) {
+                    // Keep the loader alive across lesson changes so successful content remains
+                    // visible while the next lesson is fetched.
+                    val lessonViewModel = remember {
                         LessonViewModel(contentRepository, progressRepository)
+                    }
+                    DisposableEffect(lessonViewModel) {
+                        onDispose { lessonViewModel.cancelLoading() }
                     }
                     LessonDetailScreen(
                         lessonId = activeLessonId,
                         viewModel = lessonViewModel,
-                        onBack = { if (selectedTopicId != null) selectedLessonId = null else { selectedLessonId = null; currentDestination = AppDestination.HOME } },
+                        onBack = { if (selectedTopicId != null) selectedLessonId = null else { selectedLessonId = null; currentDestinationName = AppDestination.HOME.name } },
                         onBackHandlerChanged = registerLessonBack,
                         onNavigateToLesson = { nextLessonId ->
                             selectedLessonId = nextLessonId
@@ -214,7 +240,7 @@ fun AppNavigation(
                         onLessonClick = { lesson ->
                             selectedLessonId = lesson.id
                         },
-                        onBack = { selectedTopicId = null; selectedTopicTitle = ""; currentDestination = AppDestination.LEARN }
+                        onBack = { selectedTopicId = null; selectedTopicTitle = ""; currentDestinationName = AppDestination.LEARN.name }
                     )
                 }
                 isTopicQuizActive -> {
@@ -225,7 +251,7 @@ fun AppNavigation(
                         onBackToPractice = {
                             isTopicQuizActive = false
                             selectedQuizTopicId = null
-                            currentDestination = quizOrigin
+                            currentDestinationName = quizOrigin.name
                         }
                     )
                 }
@@ -237,7 +263,7 @@ fun AppNavigation(
                                 selectedLessonId = lessonId
                             },
                             onOpenTopicQuiz = { topicId ->
-                                quizOrigin = AppDestination.HOME
+                                quizOriginName = AppDestination.HOME.name
                                 selectedQuizTopicId = topicId
                                 isTopicQuizActive = true
                             }
@@ -256,7 +282,7 @@ fun AppNavigation(
                             }
                         )
                         AppDestination.PRACTICE -> PracticeScreen(
-                            onOpenTopicQuiz = { selectedQuizTopicId = null; quizOrigin = AppDestination.PRACTICE; isTopicQuizActive = true }
+                            onOpenTopicQuiz = { selectedQuizTopicId = null; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true }
                         )
                     }
                 }

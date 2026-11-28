@@ -33,7 +33,7 @@ private val ComplexitySecondary = Color(0xFF9CA3AF)
 private val ComplexityParagraphs = listOf(
     "• This comparison illustrates pruning efficiency on this specific input instance, not a universal performance guarantee.",
     "• Pruning reduces work when a valid condition safely eliminates branches early.",
-    "• In the worst case (when no branches are pruned), worst-case time complexity remains exponential (O(2^N) or O(N!))."
+    "• In the worst case (when no branches are pruned), worst-case time complexity remains exponential (O(2ᴺ) or O(N!))."
 )
 private fun complexityContext(frame: ComplexitySceneFrame) = if (frame.sortedInput)
     "Sorted input makes the skipped suffix safe. O(H) describes theoretical recursive stack space; this demonstration uses iterative loops."

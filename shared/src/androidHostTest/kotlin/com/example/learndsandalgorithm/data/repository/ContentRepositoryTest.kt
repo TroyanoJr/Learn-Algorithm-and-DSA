@@ -12,6 +12,10 @@ import com.example.learndsandalgorithm.presentation.practice.prepareQuizQuestion
 import com.example.learndsandalgorithm.presentation.practice.shuffleQuizQuestionOrder
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,6 +55,107 @@ class ContentRepositoryTest {
     private fun loadQuestionCatalog() = catalogJson
         .decodeFromString<List<QuestionDto>>(readResourceText("files/questions.json"))
         .map { it.toDomain() }
+
+    @Test
+    fun testEducationalCatalogHasNoKnownFormattingOrEncodingDefects() {
+        val issues = mutableListOf<String>()
+        val topicJson = catalogJson.parseToJsonElement(readResourceText("files/topics.json"))
+        val lessonJson = catalogJson.parseToJsonElement(readResourceText("files/lessons.json"))
+        val questionJson = catalogJson.parseToJsonElement(readResourceText("files/questions.json"))
+
+        validateCatalogStrings("topics.json", topicJson, issues)
+        validateCatalogStrings("lessons.json", lessonJson, issues)
+        validateCatalogStrings("questions.json", questionJson, issues)
+
+        val lessons = catalogJson.decodeFromString<List<LessonDto>>(readResourceText("files/lessons.json"))
+        lessons.forEach { lesson ->
+            val content = readResourceText(lesson.contentPath)
+            validateMarkdown("${lesson.contentPath} [${lesson.id}]", content, issues)
+        }
+        val lessonDirectory = sequenceOf(
+            File("shared/src/commonMain/composeResources/files/lessons"),
+            File("src/commonMain/composeResources/files/lessons")
+        ).firstOrNull { it.isDirectory }
+        lessonDirectory?.listFiles { file -> file.extension == "md" }
+            ?.filter { file -> lessons.none { it.contentPath.endsWith(file.name) } }
+            ?.forEach { file ->
+                validateMarkdown("${file.path} [unregistered lesson resource]", file.readText(Charsets.UTF_8), issues)
+            }
+
+        assertTrue(issues.isEmpty(), issues.joinToString(separator = "\n"))
+    }
+
+    @Test
+    fun testContentValidatorFindsProseDefectsButIgnoresCodeExamples() {
+        val issues = mutableListOf<String>()
+        validateMarkdown(
+            "sample.md [sample_lesson]",
+            """
+                A formula uses O(n^2) and \\(x^2\\).
+                `O(n^2)` is a code sample.
+                ```text
+                \\frac{n}{2} and O(n^2)
+                ```
+            """.trimIndent(),
+            issues
+        )
+
+        assertEquals(
+            listOf(
+                "sample.md [sample_lesson]:1: unprocessed mathematical delimiter",
+                "sample.md [sample_lesson]:1: caret-formatted mathematical exponent"
+            ),
+            issues
+        )
+    }
+
+    private fun validateCatalogStrings(resource: String, element: JsonElement, issues: MutableList<String>) {
+        when (element) {
+            is JsonObject -> element.forEach { (key, value) ->
+                validateCatalogStrings("$resource.$key", value, issues)
+            }
+            is JsonArray -> element.forEachIndexed { index, value ->
+                validateCatalogStrings("$resource[$index]", value, issues)
+            }
+            is JsonPrimitive -> if (element.isString) {
+                validateMarkdown(resource, element.content, issues)
+            }
+        }
+    }
+
+    private fun validateMarkdown(location: String, content: String, issues: MutableList<String>) {
+        if (content.contains('\uFFFD')) issues += "$location: Unicode replacement character"
+        listOf("Ã", "Â", "â€").forEach { marker ->
+            if (content.contains(marker)) issues += "$location: possible mojibake '$marker'"
+        }
+
+        val lines = content.lines()
+        var inFence = false
+        var fenceCount = 0
+        lines.forEachIndexed { index, line ->
+            if (line.trimStart().startsWith("```") || line.trimStart().startsWith("~~~")) {
+                inFence = !inFence
+                fenceCount++
+                return@forEachIndexed
+            }
+            if (inFence) return@forEachIndexed
+
+            val prose = line.replace(Regex("(?<!\\\\)`[^`]*`"), "")
+            val lineLocation = "$location:${index + 1}"
+            if (Regex("\\\\(?:frac|sqrt|sum|left|right|begin|end)\\b").containsMatchIn(prose)) {
+                issues += "$lineLocation: raw LaTeX command"
+            }
+            if (prose.contains("\\(") || prose.contains("\\)") ||
+                prose.contains("\\[") || prose.contains("\\]") || prose.contains('$')
+            ) {
+                issues += "$lineLocation: unprocessed mathematical delimiter"
+            }
+            if (Regex("\\b[A-Za-z][A-Za-z0-9]*\\^\\d+|\\^\\(").containsMatchIn(prose)) {
+                issues += "$lineLocation: caret-formatted mathematical exponent"
+            }
+        }
+        if (fenceCount % 2 != 0 || inFence) issues += "$location: unbalanced Markdown code fence"
+    }
 
     private val allLessonIds = listOf(
         "lesson_introduction_ds_1", "lesson_introduction_ds_2", "lesson_introduction_algo_1", "lesson_introduction_algo_2",
@@ -762,7 +867,7 @@ class ContentRepositoryTest {
         assertEquals("arrays", q1.topicId)
         assertNull(q1.lessonId)
         assertEquals("What is the time complexity of accessing an element in an array by its index?", q1.statement)
-        assertEquals(listOf("O(1)", "O(n)", "O(log n)", "O(n^2)"), q1.options)
+        assertEquals(listOf("O(1)", "O(n)", "O(log n)", "O(n²)"), q1.options)
         assertEquals(0, q1.correctOptionIndex)
         assertEquals("Arrays store elements in contiguous memory, allowing direct index calculation in constant O(1) time.", q1.explanation)
         assertEquals(QuestionDifficulty.EASY, q1.difficulty)
@@ -792,7 +897,7 @@ class ContentRepositoryTest {
         assertEquals("linear_search", q4.topicId)
         assertNull(q4.lessonId)
         assertEquals("What is the worst-case time complexity of Linear Search on an unsorted array of size n?", q4.statement)
-        assertEquals(listOf("O(1)", "O(log n)", "O(n)", "O(n^2)"), q4.options)
+        assertEquals(listOf("O(1)", "O(log n)", "O(n)", "O(n²)"), q4.options)
         assertEquals(2, q4.correctOptionIndex)
         assertEquals("In the worst case, the target element is at the last index or not present at all, requiring n comparisons.", q4.explanation)
         assertEquals(QuestionDifficulty.EASY, q4.difficulty)

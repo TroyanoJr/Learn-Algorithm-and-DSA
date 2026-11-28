@@ -134,7 +134,7 @@ internal object DpMemoizationTrace {
                 action = MemoAction.FINISHED,
                 explanation = "Memoization complete! Fib($targetN) = $finalAns. " +
                     if (steps.any { it.action == MemoAction.CACHE_HIT }) {
-                        "Cached results were reused for ${steps.filter { it.action == MemoAction.CACHE_HIT }.mapNotNull { it.currentN }.distinct().joinToString { "Fib($it)" }}; memoization reduces asymptotic runtime from O(2^N) to O(N)."
+                        "Cached results were reused for ${steps.filter { it.action == MemoAction.CACHE_HIT }.mapNotNull { it.currentN }.distinct().joinToString { "Fib($it)" }}; memoization reduces asymptotic runtime from O(2ᴺ) to O(N)."
                     } else {
                         "No cache hits occurred in this run. Memoization has O(N) time and O(N) space for this recurrence."
                     },
