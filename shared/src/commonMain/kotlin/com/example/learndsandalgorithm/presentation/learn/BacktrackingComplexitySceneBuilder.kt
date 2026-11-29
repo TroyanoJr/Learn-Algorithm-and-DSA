@@ -9,7 +9,7 @@ internal data class ComplexitySceneFrame(
     val pruned: List<ComplexityElementState>,
     val haltIndex: Int?,
     val sortedInput: Boolean,
-    val savedCalls: Int?,
+    val savedElementChecks: Int?,
     val savingsPercent: Double?,
     val activeStrategy: ComplexityStrategy?,
     val activeIndex: Int?
@@ -36,8 +36,8 @@ internal object BacktrackingComplexitySceneBuilder {
                     else -> Unit
                 }
             }
-            val saved = if (step.action == ComplexityAction.FINISHED) step.unprunedCalls - step.prunedCalls else null
-            val percentage = saved?.let { if (step.unprunedCalls == 0) 0.0 else it * 100.0 / step.unprunedCalls }
+            val saved = if (step.action == ComplexityAction.FINISHED) step.unprunedElementChecks - step.prunedElementChecks else null
+            val percentage = saved?.let { if (step.unprunedElementChecks == 0) 0.0 else it * 100.0 / step.unprunedElementChecks }
             val activeStrategy = when (step.action) {
                 ComplexityAction.EVALUATE_UNPRUNED -> ComplexityStrategy.UNPRUNED
                 ComplexityAction.EVALUATE_PRUNED, ComplexityAction.PRUNED_HALT -> ComplexityStrategy.PRUNED

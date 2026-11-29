@@ -19,8 +19,8 @@ class BacktrackingComplexitySceneTest {
         assertTrue(scene.frames.first().unpruned.all { it == ComplexityElementState.PENDING })
         assertTrue(scene.frames.first().pruned.all { it == ComplexityElementState.PENDING })
         scene.frames.forEach { frame ->
-            assertEquals(frame.step.unprunedCalls, frame.unpruned.count { it == ComplexityElementState.EVAL })
-            assertEquals(frame.step.prunedCalls, frame.pruned.count { it == ComplexityElementState.VALID || it == ComplexityElementState.HALT })
+            assertEquals(frame.step.unprunedElementChecks, frame.unpruned.count { it == ComplexityElementState.EVAL })
+            assertEquals(frame.step.prunedElementChecks, frame.pruned.count { it == ComplexityElementState.VALID || it == ComplexityElementState.HALT })
             if (frame.haltIndex == null) assertFalse(ComplexityElementState.SKIP in frame.pruned)
             frame.haltIndex?.let { haltIndex ->
                 assertEquals(ComplexityElementState.HALT, frame.pruned[haltIndex])
@@ -34,30 +34,30 @@ class BacktrackingComplexitySceneTest {
             assertEquals(expected, frame.activeStrategy)
             assertEquals(if (expected == null) null else frame.step.currentIndex, frame.activeIndex)
         }
-        scene.frames.take(8).forEach { assertNull(it.savedCalls); assertNull(it.savingsPercent) }
+        scene.frames.take(8).forEach { assertNull(it.savedElementChecks); assertNull(it.savingsPercent) }
         val halt = scene.frames.single { it.step.action == ComplexityAction.PRUNED_HALT }
         assertEquals(listOf(ComplexityElementState.VALID, ComplexityElementState.VALID, ComplexityElementState.HALT, ComplexityElementState.SKIP), halt.pruned)
         assertTrue(halt.unpruned.all { it == ComplexityElementState.EVAL })
         assertEquals(2, halt.haltIndex)
         val last = scene.frames.last()
-        assertEquals(4, last.step.unprunedCalls)
-        assertEquals(3, last.step.prunedCalls)
-        assertEquals(1, last.savedCalls)
+        assertEquals(4, last.step.unprunedElementChecks)
+        assertEquals(3, last.step.prunedElementChecks)
+        assertEquals(1, last.savedElementChecks)
         assertEquals(25.0, last.savingsPercent)
         assertTrue(last.sortedInput)
     }
 
     @Test
-    fun alternateInputsDoNotClaimSortedSafetyAndZeroCallsAreSafe() {
+    fun alternateInputsDoNotClaimSortedSafetyAndZeroElementChecksAreSafe() {
         val unsorted = BacktrackingComplexitySceneBuilder.build(BacktrackingComplexityTrace.createTrace(listOf(5, 1, 1), 2))
         assertFalse(unsorted.frames.last().sortedInput)
         assertEquals(listOf(ComplexityElementState.HALT, ComplexityElementState.SKIP, ComplexityElementState.SKIP), unsorted.frames.last().pruned)
         assertEquals(3, unsorted.elements.map { it.id }.toSet().size)
         val noPruning = BacktrackingComplexitySceneBuilder.build(BacktrackingComplexityTrace.createTrace(listOf(1, 2), 2)).frames.last()
-        assertEquals(0, noPruning.savedCalls)
+        assertEquals(0, noPruning.savedElementChecks)
         assertTrue(noPruning.pruned.all { it == ComplexityElementState.VALID })
         val empty = BacktrackingComplexitySceneBuilder.build(BacktrackingComplexityTrace.createTrace(emptyList(), 2)).frames.last()
-        assertEquals(0, empty.savedCalls)
+        assertEquals(0, empty.savedElementChecks)
         assertEquals(0.0, empty.savingsPercent)
     }
 

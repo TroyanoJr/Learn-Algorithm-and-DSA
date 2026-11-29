@@ -1052,4 +1052,136 @@ class ContentRepositoryTest {
         assertEquals(0, q14.correctOptionIndex)
         assertEquals("Selection Sort performs at most 1 swap per pass (n - 1 total swaps max), minimizing memory write operations.", q14.explanation)
     }
+
+    @Test
+    fun testBatch14AEducationalCorrectionsMatchProductionResources() = runBlocking {
+        val backtrackingLesson = readResourceText("files/lessons/lesson_backtracking_6.md")
+        assertTrue(backtrackingLesson.contains("returns `2`"))
+        assertTrue(backtrackingLesson.contains("invoked three times"))
+        assertTrue(backtrackingLesson.contains("checks three elements instead of all four"))
+        assertTrue(backtrackingLesson.contains("Bound-guided optimization search"))
+        assertTrue(backtrackingLesson.contains("depth-first, breadth-first, or best-first"))
+        assertTrue(backtrackingLesson.contains("best-first search can use a priority queue"))
+        assertFalse(backtrackingLesson.contains("Breadth-First Bounding"))
+
+        val returnedValueQuestion = repository.getQuestionsByLessonId("lesson_backtracking_6")
+            .single { it.id == "q_lesson_backtracking_6_2" }
+        assertTrue(returnedValueQuestion.statement.startsWith("What value does `searchPruned` return"))
+        assertFalse(returnedValueQuestion.statement.contains("How many calls execute"))
+        assertEquals(listOf("2", "4", "0", "3"), returnedValueQuestion.options)
+        assertEquals(0, returnedValueQuestion.correctOptionIndex)
+        assertEquals("2", returnedValueQuestion.options[returnedValueQuestion.correctOptionIndex])
+        assertTrue(returnedValueQuestion.explanation.contains("returns 2"))
+        assertTrue(returnedValueQuestion.explanation.contains("invoked three times"))
+        assertTrue(returnedValueQuestion.explanation.contains("rejected value is inspected"))
+
+        val branchBoundQuestion = repository.getQuestionsByLessonId("lesson_branch_bound_3")
+            .single { it.id == "q_lesson_branch_bound_3_3" }
+        assertEquals(listOf("True", "False"), branchBoundQuestion.options)
+        assertEquals(1, branchBoundQuestion.correctOptionIndex)
+        assertEquals("False", branchBoundQuestion.options[branchBoundQuestion.correctOptionIndex])
+        assertTrue(branchBoundQuestion.explanation.contains("valid branching"))
+        assertTrue(branchBoundQuestion.explanation.contains("feasible incumbent"))
+        assertTrue(branchBoundQuestion.explanation.contains("safe pruning"))
+        assertTrue(branchBoundQuestion.explanation.contains("termination"))
+        assertTrue(branchBoundQuestion.explanation.contains("Node-selection order alone"))
+
+        val partitionQuestion = repository.getQuestionsByLessonId("lesson_divide_conquer_6")
+            .single { it.id == "q_lesson_divide_conquer_6_2" }
+        assertTrue(partitionQuestion.statement.contains("abstract split divides 10 elements"))
+        assertTrue(partitionQuestion.statement.contains("balanced = (n / 2, n - n / 2)"))
+        assertEquals(
+            listOf(
+                "(5, 5) and (1, 9)",
+                "(10, 0) and (10, 0)",
+                "(9, 1) and (1, 9)",
+                "(2, 8) and (2, 8)"
+            ),
+            partitionQuestion.options
+        )
+        assertEquals("(5, 5) and (1, 9)", partitionQuestion.options[partitionQuestion.correctOptionIndex])
+        assertEquals(0, partitionQuestion.correctOptionIndex)
+        assertTrue(partitionQuestion.explanation.contains("(5, 5)"))
+        assertTrue(partitionQuestion.explanation.contains("(1, 9)"))
+        assertTrue(partitionQuestion.explanation.contains("Quick Sort pivot excluded"))
+
+        val quickSortQuestion = repository.getQuestionsByTopic("divide_conquer")
+            .single { it.id == "q_divide_conquer_8" }
+        assertTrue(quickSortQuestion.statement.contains("conventional recursive Quick Sort"))
+        assertTrue(quickSortQuestion.statement.contains("balanced partitions"))
+        assertEquals(
+            listOf(
+                "Merge Sort requires O(N) extra space, while Quick Sort requires O(log N) stack space",
+                "Both require O(N) extra space",
+                "Merge Sort requires O(1) space and Quick Sort requires O(N) space",
+                "Neither algorithm uses any extra memory"
+            ),
+            quickSortQuestion.options
+        )
+        assertEquals(0, quickSortQuestion.correctOptionIndex)
+        assertTrue(quickSortQuestion.options[quickSortQuestion.correctOptionIndex].contains("O(log N)"))
+        assertTrue(quickSortQuestion.explanation.contains("O(log N)"))
+        assertTrue(quickSortQuestion.explanation.contains("O(N) stack space in the worst case"))
+    }
+
+    @Test
+    fun testBatch14ACatalogCountsAndIdentifiersRemainStable() {
+        val topics = loadTopicCatalog()
+        val lessons = loadLessonCatalog()
+        val questions = loadQuestionCatalog()
+        assertEquals(19, topics.size)
+        assertEquals(86, lessons.size)
+        assertEquals(391, questions.size)
+        assertEquals(allLessonIds.toSet(), lessons.map { it.id }.toSet())
+
+        val lessonDirectory = sequenceOf(
+            File("shared/src/commonMain/composeResources/files/lessons"),
+            File("src/commonMain/composeResources/files/lessons")
+        ).first { it.isDirectory }
+        val markdownFiles = lessonDirectory.listFiles { file -> file.extension == "md" }!!.map { it.name }.toSet()
+        val registeredResources = lessons.map { it.contentPath.substringAfterLast('/') }.toSet()
+        assertEquals(88, markdownFiles.size)
+        assertEquals(
+            setOf("lesson_linear_search_1.md", "lesson_linear_search_2.md"),
+            markdownFiles - registeredResources
+        )
+
+        val screenSource = sequenceOf(
+            File("shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/LessonDetailScreen.kt"),
+            File("src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/LessonDetailScreen.kt")
+        ).first { it.isFile }.readText()
+        val visualizerPredicate = screenSource.substringAfter("private fun hasVisualizerForLesson")
+            .substringBefore("@Composable")
+        val theoreticalLessonIds = Regex("\\\"([A-Za-z0-9_]+)\\\"")
+            .findAll(visualizerPredicate)
+            .map { it.groupValues[1] }
+            .toSet()
+        assertEquals(
+            setOf(
+                "lesson_introduction_ds_1", "lesson_introduction_ds_2",
+                "lesson_introduction_algo_1", "lesson_introduction_algo_2",
+                "searching_1", "searching_4", "sorting_1", "sorting_5",
+                "lesson_arrays_1", "lesson_arrays_5", "lesson_linked_list_5"
+            ),
+            theoreticalLessonIds
+        )
+        assertEquals(11, theoreticalLessonIds.size)
+        assertEquals(75, lessons.count { it.id !in theoreticalLessonIds })
+
+        val questionsById = questions.associateBy { it.id }
+        assertEquals(
+            setOf(
+                "q_lesson_backtracking_6_2",
+                "q_lesson_branch_bound_3_3",
+                "q_lesson_divide_conquer_6_2",
+                "q_divide_conquer_8"
+            ),
+            setOf(
+                questionsById.getValue("q_lesson_backtracking_6_2").id,
+                questionsById.getValue("q_lesson_branch_bound_3_3").id,
+                questionsById.getValue("q_lesson_divide_conquer_6_2").id,
+                questionsById.getValue("q_divide_conquer_8").id
+            )
+        )
+    }
 }

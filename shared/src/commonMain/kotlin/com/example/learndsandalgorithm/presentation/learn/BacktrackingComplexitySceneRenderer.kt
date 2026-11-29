@@ -38,10 +38,10 @@ private val ComplexityParagraphs = listOf(
 private fun complexityContext(frame: ComplexitySceneFrame) = if (frame.sortedInput)
     "Sorted input makes the skipped suffix safe. O(H) describes theoretical recursive stack space; this demonstration uses iterative loops."
 else "Input is not sorted: stopping at the first rejected value may skip later valid values. O(H) is theoretical recursive stack space; this demonstration uses iterative loops."
-private fun complexitySavings(frame: ComplexitySceneFrame): String = if (frame.savedCalls == null) {
+private fun complexitySavings(frame: ComplexitySceneFrame): String = if (frame.savedElementChecks == null) {
     if (frame.step.currentIndex == null) "Awaiting evaluation."
     else "Current index ${frame.step.currentIndex} · value ${frame.step.currentValue}"
-} else "Saved ${frame.savedCalls} call(s) · ${formatGreedyDecimal(frame.savingsPercent ?: 0.0)}% reduction"
+} else "Saved ${frame.savedElementChecks} element check(s) · ${formatGreedyDecimal(frame.savingsPercent ?: 0.0)}% reduction"
 
 @Composable
 internal fun BacktrackingComplexitySceneRenderer(presentation: ComplexityPresentation, frame: ComplexitySceneFrame) {
@@ -63,12 +63,12 @@ internal fun BacktrackingComplexitySceneRenderer(presentation: ComplexityPresent
         val badge = extent("STACK SPACE O(H)", 9)
         val inputs = maximum(presentation.frames.map { "Array: ${it.step.array} · Condition: x ≤ ${it.step.limit}" }, 10, false)
         val headings = maximum(listOf("UNPRUNED (BRUTE FORCE)", "PRUNED (BACKTRACKING)"), 10)
-        val calls = maximum(presentation.frames.flatMap { listOf("${it.step.unprunedCalls} Calls", "${it.step.prunedCalls} Calls") }, 16)
+        val checks = maximum(presentation.frames.flatMap { listOf("${it.step.unprunedElementChecks} Element Checks", "${it.step.prunedElementChecks} Element Checks") }, 16)
         val values = maximum(presentation.elements.map { it.value.toString() }, 10)
         val states = maximum(ComplexityElementState.entries.map { it.name }, 9)
         val explanationHeading = extent("PRUNING & WORST-CASE COMPLEXITY:", 10)
         val initial = ComplexityLayoutMetrics(title.first, badge.first + 12f, maxOf(title.second, badge.second + 6f),
-            inputs.first, inputs.second, headings.first, headings.second, calls.second, 1f,
+            inputs.first, inputs.second, headings.first, headings.second, checks.second, 1f,
             maxOf(values.first, states.first) + 8f, values.second + states.second + 4f,
             explanationHeading.first, explanationHeading.second, listOf(1f, 1f, 1f, 1f), 1f)
         val descriptions = listOf("Evaluates all ${presentation.elements.size} elements unconditionally") +
@@ -113,11 +113,11 @@ internal fun BacktrackingComplexitySceneRenderer(presentation: ComplexityPresent
                 label("STACK SPACE O(H)", layout.badge, ComplexityGreen, 9, centered = true)
                 label("Array: ${frame.step.array} · Condition: x ≤ ${frame.step.limit}", layout.input, ComplexitySecondary, 10, false, wrap = true)
                 card(layout.unprunedCard, ComplexityRegion, ComplexityBorder)
-                card(layout.prunedCard, ComplexityRegion, if (frame.step.prunedCalls > 0) ComplexityGreen else ComplexityBorder)
+                card(layout.prunedCard, ComplexityRegion, if (frame.step.prunedElementChecks > 0) ComplexityGreen else ComplexityBorder)
                 label("UNPRUNED (BRUTE FORCE)", layout.unprunedHeading, ComplexityOrange, 10, centered = true)
                 label("PRUNED (BACKTRACKING)", layout.prunedHeading, ComplexityGreen, 10, centered = true)
-                label("${frame.step.unprunedCalls} Calls", layout.unprunedCalls, Color.White, 16, centered = true)
-                label("${frame.step.prunedCalls} Calls", layout.prunedCalls, ComplexityGreen, 16, centered = true)
+                label("${frame.step.unprunedElementChecks} Element Checks", layout.unprunedElementChecks, Color.White, 16, centered = true)
+                label("${frame.step.prunedElementChecks} Element Checks", layout.prunedElementChecks, ComplexityGreen, 16, centered = true)
                 label("Evaluates all ${presentation.elements.size} elements unconditionally", layout.unprunedExplanation, ComplexitySecondary, 9, false, wrap = true)
                 label("Stops evaluation when val > ${frame.step.limit}", layout.prunedExplanation, ComplexitySecondary, 9, false, wrap = true)
                 fun element(index: Int, rect: ComplexityRect, state: ComplexityElementState, strategy: ComplexityStrategy) {
@@ -143,7 +143,7 @@ internal fun BacktrackingComplexitySceneRenderer(presentation: ComplexityPresent
                 (ComplexityParagraphs + complexityContext(frame)).forEachIndexed { i, paragraph ->
                     label(paragraph, layout.paragraphs[i], Color.White, 9, false, wrap = true)
                 }
-                label(complexitySavings(frame), layout.savings, if (frame.savedCalls != null) ComplexityGreen else if (frame.step.action == ComplexityAction.PRUNED_HALT) ComplexityRed else ComplexityOrange, 9, wrap = true)
+                label(complexitySavings(frame), layout.savings, if (frame.savedElementChecks != null) ComplexityGreen else if (frame.step.action == ComplexityAction.PRUNED_HALT) ComplexityRed else ComplexityOrange, 9, wrap = true)
             }
         }
     }

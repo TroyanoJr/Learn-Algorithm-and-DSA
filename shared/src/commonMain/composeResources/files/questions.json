@@ -3241,15 +3241,15 @@
     "topicId": "divide_conquer",
     "lessonId": "lesson_divide_conquer_6",
     "type": "CODE_OUTPUT",
-    "statement": "What partition sizes result from a perfectly balanced split of 10 elements vs a maximally unbalanced split?\n\n```pseudocode\ngood = 10 / 2\nbad = 1\nprint(good, bad)\n```",
+    "statement": "An abstract split divides 10 elements into two parts. Which complete pair of part sizes represents a balanced split and a maximally unbalanced split?\n\n```pseudocode\nn = 10\nbalanced = (n / 2, n - n / 2)\nunbalanced = (1, n - 1)\nprint(balanced, unbalanced)\n```",
     "options": [
-      "5 and 1",
-      "10 and 0",
-      "9 and 1",
-      "2 and 8"
+      "(5, 5) and (1, 9)",
+      "(10, 0) and (10, 0)",
+      "(9, 1) and (1, 9)",
+      "(2, 8) and (2, 8)"
     ],
     "correctOptionIndex": 0,
-    "explanation": "A balanced split divides 10 into 5 and 5 (or 5), while a maximally unbalanced split yields 1 and n-1 (represented here as 1).",
+    "explanation": "For this abstract split, 10 divides evenly into (5, 5); the maximally unbalanced pair is (1, 9). These are abstract subproblem sizes and do not model a Quick Sort pivot excluded from its subarrays.",
     "difficulty": "MEDIUM"
   },
   {
@@ -3381,7 +3381,7 @@
     "topicId": "divide_conquer",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "How does the auxiliary space complexity of Merge Sort compare to Quick Sort?",
+    "statement": "For the conventional recursive Quick Sort implementation with balanced partitions (typical average-case behavior), how does recursive stack space compare with Merge Sort's auxiliary space?",
     "options": [
       "Merge Sort requires O(N) extra space, while Quick Sort requires O(log N) stack space",
       "Both require O(N) extra space",
@@ -3389,7 +3389,7 @@
       "Neither algorithm uses any extra memory"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Merge Sort needs O(N) auxiliary merging buffers, while Quick Sort sorts in-place using O(log N) recursive stack space.",
+    "explanation": "Merge Sort uses O(N) auxiliary merging space. Conventional recursive Quick Sort uses O(log N) stack space with balanced partitions (typical average-case behavior), but can use O(N) stack space in the worst case. Tail-recursion elimination or other implementation optimizations can change stack bounds.",
     "difficulty": "MEDIUM"
   },
   {
@@ -4763,7 +4763,7 @@
     "topicId": "backtracking",
     "lessonId": "lesson_backtracking_6",
     "type": "CODE_OUTPUT",
-    "statement": "How many calls execute when searching `[1, 2, 5, 8]` with limit 2 when pruning stops as soon as `arr[i] > 2`?\n\n```pseudocode\nfunction searchPruned(arr, index, limit)\n    if index >= length(arr) or arr[index] > limit then return 0\n    return 1 + searchPruned(arr, index + 1, limit)\nend function\nprint(searchPruned([1, 2, 5, 8], 0, 2))\n```",
+    "statement": "What value does `searchPruned` return for `[1, 2, 5, 8]` with limit 2?\n\n```pseudocode\nfunction searchPruned(arr, index, limit)\n    if index >= length(arr) or arr[index] > limit then return 0\n    return 1 + searchPruned(arr, index + 1, limit)\nend function\nprint(searchPruned([1, 2, 5, 8], 0, 2))\n```",
     "options": [
       "2",
       "4",
@@ -4771,7 +4771,7 @@
       "3"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Index 0 (val 1) -> 1 + call(1); Index 1 (val 2) -> 1 + call(2); Index 2 (val 5 > 2) -> 0 (pruned!). Total = 2.",
+    "explanation": "It returns 2 because indices 0 and 1 each contribute 1, while index 2 returns 0. The function is nevertheless invoked three times: indices 0, 1, and 2. The rejected value is inspected before pruning stops the recursion.",
     "difficulty": "MEDIUM"
   },
   {
@@ -5450,8 +5450,8 @@
       "True",
       "False"
     ],
-    "correctOptionIndex": 0,
-    "explanation": "True. Queue order determines how quickly good solutions are found, but bounding correctness guarantees optimal results.",
+    "correctOptionIndex": 1,
+    "explanation": "False. Correctness also depends on valid branching, feasible incumbent solutions when applicable, safe pruning bounds, and correct search termination. Node-selection order alone does not guarantee correctness.",
     "difficulty": "MEDIUM"
   },
   {

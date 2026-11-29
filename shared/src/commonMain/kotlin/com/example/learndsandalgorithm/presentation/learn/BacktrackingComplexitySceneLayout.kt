@@ -18,7 +18,7 @@ internal data class ComplexitySceneLayoutResult(
     val width: Float, val height: Float, val header: ComplexityRect, val headerTitle: ComplexityRect,
     val badge: ComplexityRect, val input: ComplexityRect, val unprunedCard: ComplexityRect, val prunedCard: ComplexityRect,
     val unprunedHeading: ComplexityRect, val prunedHeading: ComplexityRect,
-    val unprunedCalls: ComplexityRect, val prunedCalls: ComplexityRect,
+    val unprunedElementChecks: ComplexityRect, val prunedElementChecks: ComplexityRect,
     val unprunedExplanation: ComplexityRect, val prunedExplanation: ComplexityRect,
     val unprunedElements: List<ComplexityRect>, val prunedElements: List<ComplexityRect>,
     val explanationRegion: ComplexityRect, val explanationHeading: ComplexityRect,
@@ -54,8 +54,8 @@ internal object BacktrackingComplexitySceneLayout {
         val unpruned = ComplexityRect(8f, cardY, cardWidth, cardHeight)
         val pruned = ComplexityRect(unpruned.right + 8f, cardY, cardWidth, cardHeight)
         fun heading(card: ComplexityRect) = ComplexityRect(card.x + 8f, card.y + 6f, card.width - 16f, m.strategyHeadingHeight)
-        fun calls(card: ComplexityRect) = ComplexityRect(card.x + 8f, heading(card).bottom + 3f, card.width - 16f, m.callHeight)
-        fun description(card: ComplexityRect) = ComplexityRect(card.x + 8f, calls(card).bottom + 3f, card.width - 16f, m.strategyExplanationHeight)
+        fun elementChecks(card: ComplexityRect) = ComplexityRect(card.x + 8f, heading(card).bottom + 3f, card.width - 16f, m.callHeight)
+        fun description(card: ComplexityRect) = ComplexityRect(card.x + 8f, elementChecks(card).bottom + 3f, card.width - 16f, m.strategyExplanationHeight)
         fun elements(card: ComplexityRect) = presentation.elements.map { element ->
             ComplexityRect(card.x + 8f + (element.index % columns) * (elementWidth + 4f),
                 description(card).bottom + 4f + (element.index / columns) * (m.elementHeight + 4f), elementWidth, m.elementHeight)
@@ -68,7 +68,7 @@ internal object BacktrackingComplexitySceneLayout {
         }
         val savings = ComplexityRect(16f, y + 2f, inner - 16f, m.savingsHeight)
         return ComplexitySceneLayoutResult(width, explanation.bottom + 8f, header, title, badge, input, unpruned, pruned,
-            heading(unpruned), heading(pruned), calls(unpruned), calls(pruned), description(unpruned), description(pruned),
+            heading(unpruned), heading(pruned), elementChecks(unpruned), elementChecks(pruned), description(unpruned), description(pruned),
             elements(unpruned), elements(pruned), explanation, explanationHeading, paragraphs, savings)
     }
 }

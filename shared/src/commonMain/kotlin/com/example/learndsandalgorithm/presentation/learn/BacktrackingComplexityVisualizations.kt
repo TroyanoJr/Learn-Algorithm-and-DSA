@@ -42,7 +42,7 @@ internal fun BacktrackingComplexityVisualizationCard(
             ComplexityAction.EVALUATE_UNPRUNED -> "UNPRUNED EVALUATION AT INDEX ${step.currentIndex}"
             ComplexityAction.EVALUATE_PRUNED -> "PRUNED EVALUATION: ${step.currentValue} ≤ ${step.limit} (VALID)"
             ComplexityAction.PRUNED_HALT -> "PRUNED HALT: ${step.currentValue} > ${step.limit} (STOP EVALUATION)"
-            ComplexityAction.FINISHED -> "COMPARISON COMPLETE · SAVED ${step.unprunedCalls - step.prunedCalls} CALL(S)"
+            ComplexityAction.FINISHED -> "COMPARISON COMPLETE · SAVED ${step.unprunedElementChecks - step.prunedElementChecks} ELEMENT CHECK(S)"
         }
 
         val statusColor = when (step.action) {

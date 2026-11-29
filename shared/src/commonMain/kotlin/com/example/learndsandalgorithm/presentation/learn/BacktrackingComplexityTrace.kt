@@ -13,8 +13,8 @@ internal data class BacktrackingComplexityStep(
     val limit: Int = 2,
     val currentIndex: Int? = null,
     val currentValue: Int? = null,
-    val unprunedCalls: Int = 0,
-    val prunedCalls: Int = 0,
+    val unprunedElementChecks: Int = 0,
+    val prunedElementChecks: Int = 0,
     val action: ComplexityAction = ComplexityAction.INIT,
     val explanation: String,
     val badgeText: String,
@@ -34,8 +34,8 @@ internal object BacktrackingComplexityTrace {
             BacktrackingComplexityStep(
                 array = array,
                 limit = limit,
-                unprunedCalls = 0,
-                prunedCalls = 0,
+                unprunedElementChecks = 0,
+                prunedElementChecks = 0,
                 action = ComplexityAction.INIT,
                 explanation = "Backtracking Complexity & Trade-offs: Comparing unpruned Brute Force vs pruned Backtracking on array $array for values ≤ $limit. This comparison illustrates pruning on this particular input instance, not a universal performance guarantee.",
                 badgeText = "READY · ARRAY $array (LIMIT $limit)"
@@ -52,10 +52,10 @@ internal object BacktrackingComplexityTrace {
                     limit = limit,
                     currentIndex = idx,
                     currentValue = valNum,
-                    unprunedCalls = unprunedCount,
-                    prunedCalls = 0,
+                    unprunedElementChecks = unprunedCount,
+                    prunedElementChecks = 0,
                     action = ComplexityAction.EVALUATE_UNPRUNED,
-                    explanation = "Unpruned (Brute Force) Step ${idx + 1}: Evaluates element $valNum at index $idx unconditionally. Total unpruned calls: $unprunedCount.",
+                    explanation = "Unpruned (Brute Force) Step ${idx + 1}: Evaluates element $valNum at index $idx unconditionally. Total unpruned element checks: $unprunedCount.",
                     badgeText = "UNPRUNED STEP ${idx + 1}: EVAL $valNum"
                 )
             )
@@ -72,8 +72,8 @@ internal object BacktrackingComplexityTrace {
                         limit = limit,
                         currentIndex = idx,
                         currentValue = valNum,
-                        unprunedCalls = unprunedCount,
-                        prunedCalls = prunedCount,
+                        unprunedElementChecks = unprunedCount,
+                        prunedElementChecks = prunedCount,
                         action = ComplexityAction.PRUNED_HALT,
                         explanation = "Pruned (Backtracking) Step ${idx + 1}: Element $valNum at index $idx exceeds limit $limit ($valNum > $limit). PRUNE & HALT RECURSION IMMEDIATELY!",
                         badgeText = "PRUNED HALT AT index $idx ($valNum > $limit)"
@@ -87,10 +87,10 @@ internal object BacktrackingComplexityTrace {
                         limit = limit,
                         currentIndex = idx,
                         currentValue = valNum,
-                        unprunedCalls = unprunedCount,
-                        prunedCalls = prunedCount,
+                        unprunedElementChecks = unprunedCount,
+                        prunedElementChecks = prunedCount,
                         action = ComplexityAction.EVALUATE_PRUNED,
-                        explanation = "Pruned (Backtracking) Step ${idx + 1}: Element $valNum ≤ limit $limit (valid). Total pruned calls so far: $prunedCount.",
+                        explanation = "Pruned (Backtracking) Step ${idx + 1}: Element $valNum ≤ limit $limit (valid). Total pruned element checks so far: $prunedCount.",
                         badgeText = "PRUNED STEP ${idx + 1}: VALID $valNum ≤ $limit"
                     )
                 )
@@ -102,11 +102,11 @@ internal object BacktrackingComplexityTrace {
             BacktrackingComplexityStep(
                 array = array,
                 limit = limit,
-                unprunedCalls = unprunedCount,
-                prunedCalls = prunedCount,
+                unprunedElementChecks = unprunedCount,
+                prunedElementChecks = prunedCount,
                 action = ComplexityAction.FINISHED,
-                explanation = "Comparison complete! Unpruned search required $unprunedCount calls vs Pruned search required $prunedCount calls (saved ${unprunedCount - prunedCount} call(s)). Note: Pruning reduces work when a valid condition safely eliminates branches on specific inputs. In the worst case where no branches are pruned, worst-case complexity remains exponential.",
-                badgeText = "COMPLETE: PRUNED ($prunedCount CALLS) VS UNPRUNED ($unprunedCount CALLS)",
+                explanation = "Comparison complete! Unpruned search checked $unprunedCount elements; pruned search checked $prunedCount elements (saved ${unprunedCount - prunedCount} element check(s)). Pruning reduces work when a valid condition safely eliminates branches on specific inputs. This particular array example has O(N) worst-case time complexity. In general backtracking problems with exponential search spaces, pruning may reduce explored states without changing the exponential worst-case complexity.",
+                badgeText = "COMPLETE: PRUNED ($prunedCount CHECKS) VS UNPRUNED ($unprunedCount CHECKS)",
                 isTerminal = true
             )
         )

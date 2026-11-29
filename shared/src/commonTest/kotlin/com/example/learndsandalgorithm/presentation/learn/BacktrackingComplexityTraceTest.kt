@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 class BacktrackingComplexityTraceTest {
 
     @Test
-    fun createTraceComparesPrunedVsUnprunedCalls() {
+    fun createTraceComparesPrunedVsUnprunedElementChecks() {
         val steps = BacktrackingComplexityTrace.createTrace(array = listOf(1, 2, 5, 8), limit = 2)
         assertTrue(steps.isNotEmpty())
 
@@ -16,10 +16,10 @@ class BacktrackingComplexityTraceTest {
         assertEquals(ComplexityAction.FINISHED, lastStep.action)
 
         // Unpruned evaluates all 4 elements
-        assertEquals(4, lastStep.unprunedCalls)
+        assertEquals(4, lastStep.unprunedElementChecks)
 
-        // Pruned halts at element 5 (> 2), resulting in 3 calls
-        assertEquals(3, lastStep.prunedCalls)
-        assertTrue(lastStep.prunedCalls < lastStep.unprunedCalls)
+        // Pruned halts at element 5 (> 2), resulting in 3 element checks
+        assertEquals(3, lastStep.prunedElementChecks)
+        assertTrue(lastStep.prunedElementChecks < lastStep.unprunedElementChecks)
     }
 }
