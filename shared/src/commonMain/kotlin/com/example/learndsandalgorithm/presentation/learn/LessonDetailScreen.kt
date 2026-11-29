@@ -1162,6 +1162,8 @@ private fun RenderVisualizerCardForLesson(lessonId: String, title: String) {
         "lesson_linked_list_2" -> LinkedListTraversalSearchAccessVisualizationCard()
         "lesson_linked_list_3" -> LinkedListInsertionVisualizationCard()
         "lesson_linked_list_4" -> LinkedListRemovalVisualizationCard()
+        "lesson_linked_list_6" -> DoublyLinkedListVisualizationCard()
+        "lesson_linked_list_7" -> CircularLinkedListVisualizationCard()
         "searching_2" -> LinearSearchVisualizationCard()
         "searching_3" -> BinarySearchVisualizationCard()
         "sorting_2" -> BubbleSortVisualizationCard()

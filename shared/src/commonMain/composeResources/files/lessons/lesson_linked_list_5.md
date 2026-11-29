@@ -1,6 +1,6 @@
 # Performance, Singly vs. Doubly Linked Lists, and Review
 
-Throughout this module, you learned how singly linked lists connect data in individual nodes using pointer references. To conclude the topic, this lesson compares the performance profiles of arrays and linked lists, introduces doubly linked lists, and reviews the entire five-lesson learning sequence.
+Throughout this module, you learned how singly linked lists connect data in individual nodes using pointer references. This lesson compares the performance profiles of arrays and linked lists, introduces linked list variants, and reviews the singly linked list fundamentals covered so far.
 
 ## Singly vs. Doubly Linked Lists
 
@@ -38,10 +38,12 @@ Comparing time complexity clarifies why algorithm selection depends on operation
 - **Choose an Array when:** You need fast O(1) index lookup, predictable memory footprint with low pointer overhead, or cache-friendly sequential memory reads.
 - **Choose a Linked List when:** You perform frequent O(1) insertions or deletions at the beginning of the collection, or when you need dynamic growth without allocating contiguous memory blocks.
 
-## Five-Lesson Module Summary
+## Singly Linked List Fundamentals Review
 
 1. **Nodes and the Head:** Nodes store data and a `next` reference; `head` points to the start and `null` marks the tail.
 2. **Traversal, Search, and Access:** Sequential pointer navigation from `head` takes O(n) time for search and position access.
 3. **Inserting Nodes:** Safe pointer updates require setting `newNode.next = prev.next` before `prev.next = newNode`.
 4. **Removing Nodes:** Removing `head` takes O(1) time; removing interior nodes requires bypassing via a predecessor (`prev.next = curr.next`).
 5. **Performance & Doubly Linked Lists:** Doubly linked lists add a `prev` reference for O(1) predecessor access at the cost of higher memory overhead per node.
+
+The next lessons explore **Doubly Linked Lists** and **Circular Linked Lists** in more detail.

@@ -184,6 +184,22 @@
     "contentPath": "files/lessons/lesson_linked_list_5.md"
   },
   {
+    "id": "lesson_linked_list_6",
+    "topicId": "linked_list",
+    "title": "Doubly Linked Lists",
+    "order": 6,
+    "xp": 30,
+    "contentPath": "files/lessons/lesson_linked_list_6.md"
+  },
+  {
+    "id": "lesson_linked_list_7",
+    "topicId": "linked_list",
+    "title": "Circular Linked Lists",
+    "order": 7,
+    "xp": 30,
+    "contentPath": "files/lessons/lesson_linked_list_7.md"
+  },
+  {
     "id": "lesson_stack_1",
     "topicId": "stack",
     "title": "Stack Fundamentals and LIFO",

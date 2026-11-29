@@ -711,6 +711,72 @@
     "difficulty": "EASY"
   },
   {
+    "id": "q_lesson_linked_list_6",
+    "topicId": "linked_list",
+    "lessonId": "lesson_linked_list_6",
+    "type": "MULTIPLE_CHOICE",
+    "statement": "What is the worst-case cost of finding a value and then unlinking its node in a doubly linked list?",
+    "options": ["O(n), because finding the node may require traversal", "O(1), because every node has a prev reference", "O(log n), because the nodes are ordered", "O(n²), because both links must be changed"],
+    "correctOptionIndex": 0,
+    "explanation": "Unlinking a known node takes O(1), but searching for a value can require visiting all n nodes.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_lesson_linked_list_6_2",
+    "topicId": "linked_list",
+    "lessonId": "lesson_linked_list_6",
+    "type": "CODE_OUTPUT",
+    "statement": "What does this print?\n\n```pseudocode\na = Node(4)\nb = Node(9)\na.next = b\nb.prev = a\nprint(b.data)\nprint(b.prev.data)\n```",
+    "options": ["9 then 4", "4 then 9", "9 then 9", "4 only"],
+    "correctOptionIndex": 0,
+    "explanation": "b contains 9, and b.prev refers to a, which contains 4.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_lesson_linked_list_6_3",
+    "topicId": "linked_list",
+    "lessonId": "lesson_linked_list_6",
+    "type": "TRUE_FALSE",
+    "statement": "In a completed non-empty doubly linked list, head.prev and tail.next are null.",
+    "options": ["True", "False"],
+    "correctOptionIndex": 0,
+    "explanation": "The head has no predecessor and the tail has no successor, including when both references point to the same node.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_lesson_linked_list_7",
+    "topicId": "linked_list",
+    "lessonId": "lesson_linked_list_7",
+    "type": "MULTIPLE_CHOICE",
+    "statement": "How should a traversal detect that it has completed one lap of a non-empty circular list?",
+    "options": ["Stop when the current node is the same node as the starting node", "Stop when a displayed value equals the starting value", "Stop when current.next is null", "Stop after visiting the tail twice"],
+    "correctOptionIndex": 0,
+    "explanation": "After visiting the start, follow NEXT until the reference returns to that same node. Equal values may occur in different nodes.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_lesson_linked_list_7_2",
+    "topicId": "linked_list",
+    "lessonId": "lesson_linked_list_7",
+    "type": "CODE_OUTPUT",
+    "statement": "What does this print?\n\n```pseudocode\na = Node(4)\nb = Node(9)\na.next = b\nb.next = a\ncurrent = a\ndo\n    print(current.data)\n    current = current.next\nwhile current is not a\n```",
+    "options": ["4 then 9", "4 only", "9 then 4", "4, 9, 4"],
+    "correctOptionIndex": 0,
+    "explanation": "The loop visits a and b, then stops when b.next returns to the same node a.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_lesson_linked_list_7_3",
+    "topicId": "linked_list",
+    "lessonId": "lesson_linked_list_7",
+    "type": "TRUE_FALSE",
+    "statement": "In a completed single-node circular linked list, the node's next reference points to itself.",
+    "options": ["True", "False"],
+    "correctOptionIndex": 0,
+    "explanation": "The only node is both head and tail, and tail.next points back to head.",
+    "difficulty": "EASY"
+  },
+  {
     "id": "q_linked_list_1",
     "topicId": "linked_list",
     "statement": "What values does the traversal print?\n\n```pseudocode\nhead = Node(4)\nhead.next = Node(9)\ncurrent = head\nwhile current != null do\n    print(current.data)\n    current = current.next\nend while\n```",
