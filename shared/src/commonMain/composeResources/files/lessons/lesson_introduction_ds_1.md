@@ -12,6 +12,8 @@ These terms describe different parts of a program:
 
 In this example, the student number and name have data types, the roster is stored in a data structure, and the steps for finding and updating a record are an algorithm. A program combines data and instructions to carry out that task.
 
+An **abstract data type (ADT)** describes the operations and their behavior without prescribing how they are implemented. For example, the stack ADT adds and removes the most recently added item. An array or a linked list can implement those same stack rules; the implementation determines how the operations are carried out.
+
 ## Why Data Structures Matter
 
 Data structures are foundational to computer science because they determine how effectively a program can access and modify memory. Selecting the right data structure reduces memory usage and speeds up program execution.

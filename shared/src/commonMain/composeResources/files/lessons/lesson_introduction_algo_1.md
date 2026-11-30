@@ -23,6 +23,8 @@ The following simple algorithm compares two numbers and returns the larger value
 
 To trace it, use `a = 8` and `b = 3`. The algorithm checks whether `8 > 3`. That condition is true, so it returns `a`, which is `8`. For `a = 3` and `b = 8`, the condition `3 > 8` is false, so it takes the `ELSE` branch and returns `b`, which is `8`. The result is correct in both cases because `8` is the larger of the two inputs. An algorithm is **correct** when it produces a result that meets the problem's requirements for its valid inputs.
 
+Examples help find mistakes, but do not establish correctness for every valid input. A correctness argument states the required input conditions and explains why every possible case produces the required result and why the algorithm terminates. Here, if `a > b`, returning `a` is correct; otherwise `b >= a`, so returning `b` is correct, including when the inputs are equal. For a loop, an **invariant** is a statement that remains true before and after each iteration; together with a reason the loop ends, it can help explain why the final result is correct.
+
 ```pseudocode
 ALGORITHM findMax(a, b)
     IF a > b THEN

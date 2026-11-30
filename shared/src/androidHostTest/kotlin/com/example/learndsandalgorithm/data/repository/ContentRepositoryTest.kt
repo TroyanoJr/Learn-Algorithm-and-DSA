@@ -10,6 +10,8 @@ import com.example.learndsandalgorithm.presentation.learn.shuffleQuestionOptions
 import com.example.learndsandalgorithm.presentation.learn.prepareLessonQuestions
 import com.example.learndsandalgorithm.presentation.practice.prepareQuizQuestions
 import com.example.learndsandalgorithm.presentation.practice.shuffleQuizQuestionOrder
+import com.example.learndsandalgorithm.presentation.practice.loadQuickQuizPool
+import com.example.learndsandalgorithm.presentation.practice.selectQuickQuizQuestions
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -28,6 +30,21 @@ import kotlin.test.assertTrue
 class ContentRepositoryTest {
 
     private val repository: ContentRepository = ContentRepositoryImpl(readResourceText = { path -> readResourceText(path) })
+
+    @Test
+    fun testQuickQuizPoolIncludesCompleteRegisteredCatalog() = runBlocking {
+        val topics = repository.getTopics()
+        val pool = loadQuickQuizPool(repository, topics)
+        assertEquals(19, topics.size)
+        assertEquals(403, pool.size)
+        assertEquals(403, pool.map { it.id }.toSet().size)
+        assertEquals(133, pool.count { it.lessonId == null })
+        assertEquals(270, pool.count { it.lessonId != null })
+        assertEquals(topics.map { it.id }.toSet(), pool.map { it.topicId }.toSet())
+        val selected = selectQuickQuizQuestions(pool, kotlin.random.Random(42))
+        assertEquals(8, selected.size)
+        assertEquals(8, selected.map { it.id }.toSet().size)
+    }
 
     private val catalogJson = Json {
         ignoreUnknownKeys = true
@@ -159,12 +176,12 @@ class ContentRepositoryTest {
 
     private val allLessonIds = listOf(
         "lesson_introduction_ds_1", "lesson_introduction_ds_2", "lesson_introduction_algo_1", "lesson_introduction_algo_2",
-        "lesson_arrays_1", "lesson_arrays_2", "lesson_arrays_3", "lesson_arrays_4", "lesson_arrays_5",
+        "lesson_arrays_1", "lesson_arrays_2", "lesson_arrays_3", "lesson_arrays_4", "lesson_arrays_5", "lesson_arrays_6",
         "searching_1", "searching_2", "searching_3", "searching_4",
         "sorting_1", "sorting_2", "sorting_3", "sorting_4", "sorting_5",
         "lesson_linked_list_1", "lesson_linked_list_2", "lesson_linked_list_3", "lesson_linked_list_4", "lesson_linked_list_5", "lesson_linked_list_6", "lesson_linked_list_7",
         "lesson_stack_1", "lesson_stack_2", "lesson_stack_3", "lesson_stack_4",
-        "lesson_queues_1", "lesson_queues_2", "lesson_queues_3", "lesson_queues_4",
+        "lesson_queues_1", "lesson_queues_2", "lesson_queues_3", "lesson_queues_4", "lesson_queues_5",
         "lesson_iteration_recursion_1", "lesson_iteration_recursion_2", "lesson_iteration_recursion_3", "lesson_iteration_recursion_4",
         "lesson_hash_tables_1", "lesson_hash_tables_2", "lesson_hash_tables_3", "lesson_hash_tables_4",
         "lesson_trees_1", "lesson_trees_2", "lesson_trees_3", "lesson_trees_4",
@@ -288,15 +305,15 @@ class ContentRepositoryTest {
         val backtrackingLessons = repository.getLessonsByTopic("backtracking")
         val dpLessons = repository.getLessonsByTopic("dynamic_programming")
         val bbLessons = repository.getLessonsByTopic("branch_bound")
-        assertEquals(88, totalLessons + iterationLessons.size + hashTablesLessons.size + treesLessons.size + divideConquerLessons.size + bruteForceLessons.size + greedyLessons.size + heapLessons.size + graphLessons.size + backtrackingLessons.size + dpLessons.size + bbLessons.size, "Should load exactly 88 lessons total")
+        assertEquals(90, totalLessons + iterationLessons.size + hashTablesLessons.size + treesLessons.size + divideConquerLessons.size + bruteForceLessons.size + greedyLessons.size + heapLessons.size + graphLessons.size + backtrackingLessons.size + dpLessons.size + bbLessons.size, "Should load exactly 90 lessons total")
         assertEquals(2, dsIntroLessons.size, "DS Intro should have 2 lessons")
         assertEquals(2, algoIntroLessons.size, "Algo Intro should have 2 lessons")
-        assertEquals(5, arraysLessons.size, "Arrays should have 5 lessons")
+        assertEquals(6, arraysLessons.size, "Arrays should have 6 lessons")
         assertEquals(4, searchLessons.size, "Searching should have 4 lessons")
         assertEquals(5, sortingLessons.size, "Sorting should have 5 lessons")
         assertEquals(7, linkedListLessons.size, "Linked List should have 7 lessons")
         assertEquals(4, stackLessons.size, "Stack should have 4 lessons")
-        assertEquals(4, queueLessons.size, "Queues should have 4 lessons")
+        assertEquals(5, queueLessons.size, "Queues should have 5 lessons")
         assertEquals(4, iterationLessons.size, "Iteration & Recursion should have 4 lessons")
         assertEquals(4, hashTablesLessons.size, "Hash Tables should have 4 lessons")
         assertEquals(4, treesLessons.size, "Trees should have 4 lessons")
@@ -539,8 +556,8 @@ class ContentRepositoryTest {
             val lessonQs = repository.getQuestionsByLessonId(lessonId)
             lessonQuestionsTotal += lessonQs.size
         }
-        assertEquals(264, lessonQuestionsTotal, "Should load 264 lesson-specific questions")
-        assertEquals(397, quizTotal + lessonQuestionsTotal, "Total questions across quizzes and lessons must be 397")
+        assertEquals(270, lessonQuestionsTotal, "Should load 270 lesson-specific questions")
+        assertEquals(403, quizTotal + lessonQuestionsTotal, "Total questions across quizzes and lessons must be 403")
     }
 
     @Test
@@ -549,9 +566,9 @@ class ContentRepositoryTest {
         val lessonQuestions = allLessonIds.flatMap { repository.getQuestionsByLessonId(it) }
         val allQuestions = quizQuestions + lessonQuestions
 
-        assertEquals(397, allQuestions.size, "Total collected questions must be 397")
+        assertEquals(403, allQuestions.size, "Total collected questions must be 403")
         val uniqueIds = allQuestions.map { it.id }.toSet()
-        assertEquals(397, uniqueIds.size, "All question IDs must be unique")
+        assertEquals(403, uniqueIds.size, "All question IDs must be unique")
     }
 
     @Test
@@ -575,17 +592,17 @@ class ContentRepositoryTest {
         assertTrue(topicQuestions.all { it.lessonId == null })
 
         val lessonQuestions = allLessonIds.flatMap { repository.getQuestionsByLessonId(it) }
-        assertEquals(264, lessonQuestions.size)
+        assertEquals(270, lessonQuestions.size)
         assertTrue(lessonQuestions.all { it.lessonId in allLessonIds })
-        assertEquals(397, topicQuestions.size + lessonQuestions.size)
+        assertEquals(403, topicQuestions.size + lessonQuestions.size)
         val registeredTopicIds = repository.getTopics().map { it.id }.toSet()
         assertTrue((topicQuestions + lessonQuestions).all { it.topicId in registeredTopicIds })
 
         val addedIds = allLessonIds.filter { it != "lesson_arrays_1" }
             .flatMap { listOf("q_${it}_2", "q_${it}_3") }.toSet()
         val addedQuestions = lessonQuestions.filter { it.id in addedIds }
-        assertEquals(174, addedQuestions.size)
-        assertEquals(174, addedQuestions.map { it.id }.toSet().size)
+        assertEquals(178, addedQuestions.size)
+        assertEquals(178, addedQuestions.map { it.id }.toSet().size)
         addedQuestions.filter { it.type == QuestionType.TRUE_FALSE }.forEach { question ->
             assertEquals(listOf("True", "False"), question.options, question.id)
             assertTrue(question.correctOptionIndex in 0..1, question.id)
@@ -611,9 +628,9 @@ class ContentRepositoryTest {
             assertEquals(3, lessonSet.size, "Lesson '$lessonId' must have three questions")
         }
 
-        assertEquals(91, lessonQuestions.count { it.type == QuestionType.MULTIPLE_CHOICE })
-        assertEquals(88, lessonQuestions.count { it.type == QuestionType.TRUE_FALSE })
-        assertEquals(85, lessonQuestions.count { it.type == QuestionType.CODE_OUTPUT })
+        assertEquals(93, lessonQuestions.count { it.type == QuestionType.MULTIPLE_CHOICE })
+        assertEquals(90, lessonQuestions.count { it.type == QuestionType.TRUE_FALSE })
+        assertEquals(87, lessonQuestions.count { it.type == QuestionType.CODE_OUTPUT })
         assertEquals(QuestionType.MULTIPLE_CHOICE, lessonQuestions.single { it.id == "q_lesson_introduction_ds_1_2" }.type)
         assertEquals(QuestionType.MULTIPLE_CHOICE, lessonQuestions.single { it.id == "q_lesson_arrays_5_2" }.type)
 
@@ -712,9 +729,9 @@ class ContentRepositoryTest {
         val allLessonQuestions = allLessonIds.flatMap { repository.getQuestionsByLessonId(it) }
         val allTopicQuestions = listOf("arrays", "linear_search", "sorting", "linked_list", "stack", "queues", "iteration_recursion", "hash_tables", "trees", "divide_conquer", "brute_force", "greedy", "heap", "graphs", "backtracking", "dynamic_programming", "branch_bound")
             .flatMap { repository.getQuestionsByTopic(it) }
-        assertEquals(264, allLessonQuestions.size)
+        assertEquals(270, allLessonQuestions.size)
         assertEquals(133, allTopicQuestions.size)
-        assertEquals(397, allLessonQuestions.size + allTopicQuestions.size)
+        assertEquals(403, allLessonQuestions.size + allTopicQuestions.size)
         allLessonIds.forEach { lessonId ->
             assertEquals(3, allLessonQuestions.count { it.lessonId == lessonId }, lessonId)
         }
@@ -1151,13 +1168,44 @@ class ContentRepositoryTest {
     }
 
     @Test
+    fun testBatch14CLessonsAndVisualizerRegistration() = runBlocking {
+        val screenSource = sequenceOf(
+            File("shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/LessonDetailScreen.kt"),
+            File("src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/LessonDetailScreen.kt")
+        ).first { it.isFile }.readText()
+        val dispatch = screenSource.substringAfter("private fun RenderVisualizerCardForLesson")
+        val cases = listOf(
+            listOf("lesson_arrays_6", "arrays", "Multidimensional Arrays", "6", "MultidimensionalArrayVisualizationCard"),
+            listOf("lesson_queues_5", "queues", "Double-Ended Queues (Deque)", "5", "DequeVisualizationCard")
+        )
+        cases.forEach { (id, topic, title, order, card) ->
+            val lesson = repository.getLessonById(id)
+            assertNotNull(lesson, "Lesson $id must exist")
+            assertEquals(id, lesson.id)
+            assertEquals(topic, lesson.topicId)
+            assertEquals(title, lesson.title)
+            assertEquals(order.toInt(), lesson.order)
+            assertEquals(30, lesson.xp)
+            assertEquals("files/lessons/$id.md", lesson.contentPath)
+            val content = repository.getLessonContent(lesson)
+            assertTrue(content.isNotBlank(), "$id content must not be blank")
+            assertFalse(content.startsWith("# Error"), "$id content must resolve")
+            val questions = repository.getQuestionsByLessonId(id)
+            assertEquals(3, questions.size)
+            assertTrue(questions.all { it.lessonId == id && it.topicId == topic })
+            assertEquals(setOf(QuestionType.MULTIPLE_CHOICE, QuestionType.CODE_OUTPUT, QuestionType.TRUE_FALSE), questions.map { it.type }.toSet())
+            assertTrue(dispatch.contains("\"$id\" -> $card()"), "$id must be explicitly registered in visualizer dispatch")
+        }
+    }
+
+    @Test
     fun testBatch14ACatalogCountsAndIdentifiersRemainStable() {
         val topics = loadTopicCatalog()
         val lessons = loadLessonCatalog()
         val questions = loadQuestionCatalog()
         assertEquals(19, topics.size)
-        assertEquals(88, lessons.size)
-        assertEquals(397, questions.size)
+        assertEquals(90, lessons.size)
+        assertEquals(403, questions.size)
         assertEquals(allLessonIds.toSet(), lessons.map { it.id }.toSet())
 
         val lessonDirectory = sequenceOf(
@@ -1166,7 +1214,7 @@ class ContentRepositoryTest {
         ).first { it.isDirectory }
         val markdownFiles = lessonDirectory.listFiles { file -> file.extension == "md" }!!.map { it.name }.toSet()
         val registeredResources = lessons.map { it.contentPath.substringAfterLast('/') }.toSet()
-        assertEquals(90, markdownFiles.size)
+        assertEquals(92, markdownFiles.size)
         assertEquals(
             setOf("lesson_linear_search_1.md", "lesson_linear_search_2.md"),
             markdownFiles - registeredResources
@@ -1192,7 +1240,7 @@ class ContentRepositoryTest {
             theoreticalLessonIds
         )
         assertEquals(11, theoreticalLessonIds.size)
-        assertEquals(77, lessons.count { it.id !in theoreticalLessonIds })
+        assertEquals(79, lessons.count { it.id !in theoreticalLessonIds })
 
         val questionsById = questions.associateBy { it.id }
         assertEquals(

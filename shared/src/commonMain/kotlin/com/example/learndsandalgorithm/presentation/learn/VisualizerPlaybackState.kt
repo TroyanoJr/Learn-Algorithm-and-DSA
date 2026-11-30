@@ -8,7 +8,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.delay
+
+internal class VisualizerSpeedState {
+    var multiplier by mutableStateOf(1f)
+}
+internal val LocalVisualizerSpeed = staticCompositionLocalOf<VisualizerSpeedState?> { null }
+internal fun playbackDelay(baseMillis: Long, multiplier: Float): Long = (baseMillis / multiplier).toLong().coerceAtLeast(1L)
+
+internal suspend fun advancePlaybackAfterDelay(
+    state: VisualizerPlaybackState,
+    delayMillis: Long,
+    wait: suspend (Long) -> Unit = { delay(it) }
+) {
+    if (!state.isPlaying || state.isCompleted) return
+    wait(delayMillis)
+    if (state.isPlaying && !state.isCompleted) state.stepIndex++
+}
 
 internal class VisualizerPlaybackState(
     val initialStep: Int,
@@ -81,6 +98,7 @@ internal fun rememberVisualizerPlaybackState(
     stepDelayMillis: Long = 1000L,
     key: Any? = null
 ): VisualizerPlaybackState {
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
     val state = rememberSaveable(
         key,
         saver = VisualizerPlaybackState.saver(initialStep, stepCount)
@@ -92,18 +110,9 @@ internal fun rememberVisualizerPlaybackState(
         )
     }
 
-    LaunchedEffect(state.isPlaying, state.safeStepIndex, state.stepCount, key) {
+    LaunchedEffect(state.isPlaying, state.safeStepIndex, state.stepCount, key, speed) {
         if (state.isPlaying && !state.isCompleted) {
-            delay(stepDelayMillis)
-            if (state.isPlaying) {
-                if (state.safeStepIndex < 0) {
-                    state.stepIndex = 0
-                } else if (state.safeStepIndex < state.maxStepIndex) {
-                    state.stepIndex++
-                } else {
-                    state.isPlaying = false
-                }
-            }
+            advancePlaybackAfterDelay(state, playbackDelay(stepDelayMillis, speed))
         } else if (state.isCompleted) {
             state.isPlaying = false
         }

@@ -381,6 +381,38 @@
     "difficulty": "EASY"
   },
   {
+    "id": "q_lesson_arrays_6",
+    "topicId": "arrays",
+    "lessonId": "lesson_arrays_6",
+    "statement": "Which expression gives the row-major offset of [row][column] in a contiguous R × C matrix?",
+    "options": ["row × C + column", "column × R + row", "row + column", "row × R + column"],
+    "correctOptionIndex": 0,
+    "explanation": "Each preceding row occupies C positions, followed by column positions in the current row.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_lesson_arrays_6_2",
+    "topicId": "arrays",
+    "lessonId": "lesson_arrays_6",
+    "type": "CODE_OUTPUT",
+    "statement": "A contiguous 2 × 3 matrix uses column-major storage. What offset is printed for [0][1]?\n\n```pseudocode\nrows = 2\nrow = 0\ncolumn = 1\noffset = column * rows + row\nprint(offset)\n```",
+    "options": ["0", "1", "2", "3"],
+    "correctOptionIndex": 2,
+    "explanation": "The offset is column × R + row = 1 × 2 + 0 = 2.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_lesson_arrays_6_3",
+    "topicId": "arrays",
+    "lessonId": "lesson_arrays_6",
+    "type": "TRUE_FALSE",
+    "statement": "Traversing a matrix by columns changes its physical storage order.",
+    "options": ["True", "False"],
+    "correctOptionIndex": 1,
+    "explanation": "Traversal order describes visits; it does not rearrange storage.",
+    "difficulty": "EASY"
+  },
+  {
     "id": "q_lesson_arrays_2",
     "topicId": "arrays",
     "lessonId": "lesson_arrays_2",
@@ -1918,6 +1950,38 @@
     "difficulty": "EASY"
   },
 {
+    "id": "q_lesson_queues_5",
+    "topicId": "queues",
+    "lessonId": "lesson_queues_5",
+    "statement": "Which operations does a deque support?",
+    "options": ["Insertion and removal at both ends", "Insertion only at the rear", "Removal only at the front", "Access only at the middle"],
+    "correctOptionIndex": 0,
+    "explanation": "A deque permits insertion and removal at both front and rear.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_lesson_queues_5_2",
+    "topicId": "queues",
+    "lessonId": "lesson_queues_5",
+    "type": "CODE_OUTPUT",
+    "statement": "What logical deque remains after these operations?\n\n```pseudocode\nd = empty deque\ninsertFront(d, \"A\")\ninsertRear(d, \"B\")\nremoveRear(d)\nprint(d)  // front to rear\n```",
+    "options": ["[]", "[A]", "[B]", "[B, A]"],
+    "correctOptionIndex": 1,
+    "explanation": "The deque is [A, B] before removing B at the rear, leaving [A].",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_lesson_queues_5_3",
+    "topicId": "queues",
+    "lessonId": "lesson_queues_5",
+    "type": "TRUE_FALSE",
+    "statement": "A nonempty deque's rear index always identifies the next rear insertion position.",
+    "options": ["True", "False"],
+    "correctOptionIndex": 1,
+    "explanation": "The rear index identifies the last occupied slot; nextRearIndex identifies the next insertion position.",
+    "difficulty": "EASY"
+  },
+  {
     "id": "q_lesson_queues_4",
     "topicId": "queues",
     "lessonId": "lesson_queues_4",

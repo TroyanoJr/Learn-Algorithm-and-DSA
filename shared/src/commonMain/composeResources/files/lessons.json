@@ -40,6 +40,14 @@
     "contentPath": "files/lessons/lesson_arrays_5.md"
   },
   {
+    "id": "lesson_arrays_6",
+    "topicId": "arrays",
+    "title": "Multidimensional Arrays",
+    "order": 6,
+    "xp": 30,
+    "contentPath": "files/lessons/lesson_arrays_6.md"
+  },
+  {
     "id": "searching_1",
     "topicId": "linear_search",
     "title": "What Is Searching?",
@@ -262,6 +270,14 @@
     "order": 4,
     "xp": 30,
     "contentPath": "files/lessons/lesson_queues_4.md"
+  },
+  {
+    "id": "lesson_queues_5",
+    "topicId": "queues",
+    "title": "Double-Ended Queues (Deque)",
+    "order": 5,
+    "xp": 30,
+    "contentPath": "files/lessons/lesson_queues_5.md"
   },
   {
     "id": "lesson_iteration_recursion_1",

@@ -212,7 +212,8 @@ private data class PracticeMode(
 
 @Composable
 fun PracticeScreen(
-    onOpenTopicQuiz: () -> Unit = {}
+    onOpenTopicQuiz: () -> Unit = {},
+    onOpenQuickQuiz: () -> Unit = {}
 ) {
     var selectedModeId by remember { mutableStateOf("topic_quiz") }
     var activeDialogMode by remember { mutableStateOf<PracticeMode?>(null) }
@@ -242,20 +243,20 @@ fun PracticeScreen(
                 id = "quick_quiz",
                 title = "Quick Quiz",
                 description = "Test your knowledge in 5 minutes",
-                metaText = "Coming Soon",
-                isAvailable = false,
+                metaText = "8 questions",
+                isAvailable = true,
                 icon = IconBolt,
                 iconBgColor = Color(0xFF2A1A10),
                 iconBorderColor = OrangeAccent,
                 iconTextColor = OrangeAccent,
                 featuredHeader = "QUICK QUIZ",
-                featuredBadge = "Coming Soon",
+                featuredBadge = "Available ✓",
                 featuredTitle = "Warm up with a focused set",
-                stat1Main = "5 questions",
+                stat1Main = "8 questions",
                 stat1Sub = "questions",
                 stat2Main = "5 min",
                 stat2Sub = "estimated",
-                buttonText = "Coming Soon"
+                buttonText = "Start Quick Quiz ➔"
             ),
             PracticeMode(
                 id = "exams",
@@ -335,7 +336,7 @@ fun PracticeScreen(
             onStart = {
                 activeDialogMode = null
                 if (mode.isAvailable) {
-                    onOpenTopicQuiz()
+                    if (mode.id == "quick_quiz") onOpenQuickQuiz() else onOpenTopicQuiz()
                 }
             }
         )

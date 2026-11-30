@@ -2,6 +2,10 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -72,6 +78,34 @@ private data class OptionStyle(
     val iconStr: String?
 )
 
+internal fun shouldCelebrateLessonQuiz(before: LessonUiState.Success?, after: LessonUiState.Success?, lessonId: String, celebrated: Boolean): Boolean =
+    before != null && after != null && before.lesson.id == lessonId && after.lesson.id == lessonId &&
+        before.loadingLessonId == null && after.loadingLessonId == null && before.questions.isNotEmpty() && after.questions.isNotEmpty() &&
+        !before.allQuestionsAnswered && after.allQuestionsAnswered && !celebrated
+
+@Composable
+private fun LessonQuizConfetti(onFinished: () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, tween(1500))
+        onFinished()
+    }
+    Canvas(Modifier.fillMaxSize().zIndex(1f)) {
+        val colors = listOf(OrangeAccent, BlueAccent, GreenAccent, Color.White)
+        val fade = ((1f - progress.value) / 0.25f).coerceIn(0f, 1f)
+        repeat(64) { index ->
+            val startX = ((index * 37 % 97) / 97f) * size.width
+            val drift = kotlin.math.sin(progress.value * 5f + index) * (10 + index % 16).dp.toPx()
+            val y = ((progress.value * (0.85f + (index % 5) * 0.08f) + (index * 17 % 90) / 100f) % 1.25f - 0.12f) * size.height
+            val particle = Size((5 + index % 6).dp.toPx(), (5 + (index * 3) % 6).dp.toPx())
+            val position = Offset(startX + drift, y)
+            rotate(degrees = progress.value * (180f + (index % 4) * 90f) + index * 17f, pivot = position) {
+                drawRect(colors[index % colors.size].copy(alpha = fade), position, particle)
+            }
+        }
+    }
+}
+
 @Composable
 fun LessonDetailScreen(
     lessonId: String,
@@ -85,13 +119,13 @@ fun LessonDetailScreen(
 
     var lessonQuestionIndex by rememberSaveable(lessonId) { mutableStateOf(0) }
     var isLessonCompleted by rememberSaveable(lessonId) { mutableStateOf(false) }
-    var showCelebrationOverlay by rememberSaveable(lessonId) { mutableStateOf(false) }
+    var celebratedQuiz by rememberSaveable(lessonId) { mutableStateOf(false) }
+    var showConfetti by remember(lessonId) { mutableStateOf(false) }
     var showVisualizerModal by rememberSaveable(lessonId) { mutableStateOf(false) }
     var showQuestionsModal by rememberSaveable(lessonId) { mutableStateOf(false) }
     val latestOnBack by rememberUpdatedState(onBack)
     val latestBackAction by rememberUpdatedState<() -> Unit> {
         when {
-            showCelebrationOverlay -> showCelebrationOverlay = false
             showQuestionsModal -> showQuestionsModal = false
             showVisualizerModal -> showVisualizerModal = false
             else -> latestOnBack()
@@ -261,7 +295,7 @@ fun LessonDetailScreen(
 
                 LaunchedEffect(lessonId) {
                     scrollState.scrollTo(0)
-                    showCelebrationOverlay = false
+                    showConfetti = false
                     showVisualizerModal = false
                     showQuestionsModal = false
                 }
@@ -391,22 +425,6 @@ fun LessonDetailScreen(
                                 else -> BorderStroke(1.dp, CardBorderColor)
                             }
 
-                            var wasAllAnswered by remember { mutableStateOf(state.allQuestionsAnswered) }
-                            var playCompletionPulse by remember { mutableStateOf(false) }
-
-                            LaunchedEffect(state.allQuestionsAnswered) {
-                                if (state.allQuestionsAnswered && !wasAllAnswered) {
-                                    playCompletionPulse = true
-                                }
-                                wasAllAnswered = state.allQuestionsAnswered
-                            }
-
-                            val badgeScale by animateFloatAsState(
-                                targetValue = if (playCompletionPulse) 1.22f else 1.0f,
-                                animationSpec = tween(durationMillis = 320),
-                                finishedListener = { playCompletionPulse = false }
-                            )
-
                             Surface(
                                 color = DarkCardBgColor,
                                 shape = RoundedCornerShape(AppCornerRadius.card),
@@ -432,11 +450,7 @@ fun LessonDetailScreen(
                                         Surface(
                                             color = if (state.allQuestionsAnswered) Color(0xFF092317) else Color(0xFF2A1C12),
                                             shape = RoundedCornerShape(AppCornerRadius.compact),
-                                            border = BorderStroke(1.dp, if (state.allQuestionsAnswered) GreenAccent else OrangeAccent),
-                                            modifier = Modifier.graphicsLayer {
-                                                scaleX = badgeScale
-                                                scaleY = badgeScale
-                                            }
+                                            border = BorderStroke(1.dp, if (state.allQuestionsAnswered) GreenAccent else OrangeAccent)
                                         ) {
                                             Text(
                                                 text = if (state.allQuestionsAnswered) "Completed ✓" else "$answeredCount of $totalQuestions Answered",
@@ -509,7 +523,6 @@ fun LessonDetailScreen(
                                 val latestState = viewModel.uiState.value
                                 if (latestState is LessonUiState.Success && latestState.isCompleted) {
                                     isLessonCompleted = true
-                                    showCelebrationOverlay = true
                                 }
                             },
                             onNavigateToNextLesson = onNavigateToLesson,
@@ -521,9 +534,11 @@ fun LessonDetailScreen(
 
                     // Direct Interactive Fullscreen Visualizer Dialog
                     if (showVisualizerModal) {
+                        val speed = remember { VisualizerSpeedState() }
                         CompositionLocalProvider(
                             LocalAutoExpandVisualizer provides true,
-                            LocalVisualizerClose provides { showVisualizerModal = false }
+                            LocalVisualizerClose provides { showVisualizerModal = false },
+                            LocalVisualizerSpeed provides speed
                         ) {
                             RenderVisualizerCardForLesson(lessonId = state.lesson.id, title = state.lesson.title)
                         }
@@ -574,7 +589,15 @@ fun LessonDetailScreen(
                                     correctIndex = question.correctOptionIndex,
                                     explanation = question.explanation,
                                     selectedOption = state.displayedSelectedOptions[question.id],
-                                    onSelectOption = { viewModel.selectQuestionAnswer(question.id, it) },
+                                    onSelectOption = {
+                                        val before = viewModel.uiState.value as? LessonUiState.Success
+                                        viewModel.selectQuestionAnswer(question.id, it)
+                                        val updated = viewModel.uiState.value as? LessonUiState.Success
+                                        if (shouldCelebrateLessonQuiz(before, updated, lessonId, celebratedQuiz)) {
+                                            celebratedQuiz = true
+                                            showConfetti = true
+                                        }
+                                    },
                                     questionType = question.type,
                                     questionNumber = questionIndex + 1,
                                     questionCount = state.questions.size,
@@ -604,25 +627,7 @@ fun LessonDetailScreen(
                         }
                     }
 
-                    // Full-Screen Celebration Overlay (Figma Reference)
-                    if (showCelebrationOverlay) {
-                        LessonCompletionCelebrationOverlay(
-                            lessonTitle = state.lesson.title,
-                            xpAmount = state.lesson.xp,
-                            nextLessonId = state.nextLessonId,
-                            onContinue = {
-                                showCelebrationOverlay = false
-                                if (state.nextLessonId != null) {
-                                    onNavigateToLesson(state.nextLessonId)
-                                } else {
-                                    onBack()
-                                }
-                            },
-                            onReview = {
-                                showCelebrationOverlay = false
-                            }
-                        )
-                    }
+                    if (showConfetti) LessonQuizConfetti { showConfetti = false }
 
                     // Retain the previous screen for visual continuity but consume gestures
                     // until its replacement has been prepared, so old answers/completion cannot
@@ -1155,9 +1160,11 @@ private fun RenderVisualizerCardForLesson(lessonId: String, title: String) {
         "lesson_queues_2" -> QueueVisualizationCard(QueueDemonstration.OPERATIONS, title = title)
         "lesson_queues_3" -> QueueVisualizationCard(QueueDemonstration.IMPLEMENTATIONS, title = title)
         "lesson_queues_4" -> QueueVisualizationCard(QueueDemonstration.CIRCULAR_BUFFER, title = title)
+        "lesson_queues_5" -> DequeVisualizationCard()
         "lesson_arrays_2" -> ArrayResizeVisualizationCard()
         "lesson_arrays_3" -> ArrayTraversalVisualizationCard()
         "lesson_arrays_4" -> ArrayInsertDeleteVisualizationCard()
+        "lesson_arrays_6" -> MultidimensionalArrayVisualizationCard()
         "lesson_linked_list_1" -> LinkedListIntroductionVisualizationCard()
         "lesson_linked_list_2" -> LinkedListTraversalSearchAccessVisualizationCard()
         "lesson_linked_list_3" -> LinkedListInsertionVisualizationCard()

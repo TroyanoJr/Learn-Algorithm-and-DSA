@@ -15,14 +15,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -137,6 +143,8 @@ internal fun VisualizerPlaybackBar(
     cornerRadius: Dp = 10.dp,
     modifier: Modifier = Modifier
 ) {
+    val speed = LocalVisualizerSpeed.current
+    var speedMenuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -195,6 +203,18 @@ internal fun VisualizerPlaybackBar(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 PlaybackIcon(PlaybackGlyph.SkipNext, "Next step", if (!isCompleted) VisualizerTextPrimary else VisualizerTextSecondary.copy(alpha = 0.3f), Modifier.size(18.dp))
+            }
+        }
+        if (speed != null) Box(Modifier.width(58.dp)) {
+            Surface(color = VisualizerDarkCardBgColor, shape = RoundedCornerShape(cornerRadius),
+                border = BorderStroke(1.dp, VisualizerCardBorderColor),
+                modifier = Modifier.fillMaxWidth().height(controlSize).clickable { speedMenuOpen = true }) {
+                Box(contentAlignment = Alignment.Center) { Text(if (speed.multiplier % 1f == 0f) "${speed.multiplier.toInt()}x" else "${speed.multiplier}x", color = VisualizerTextPrimary, fontSize = 11.sp) }
+            }
+            DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                listOf(0.5f to "Slow", 1f to "Normal", 1.5f to "Fast", 2f to "Faster").forEach { (value, label) ->
+                    DropdownMenuItem(text = { Text("${if (value % 1f == 0f) value.toInt().toString() else value.toString()}x · $label") }, onClick = { speed.multiplier = value; speedMenuOpen = false })
+                }
             }
         }
     }

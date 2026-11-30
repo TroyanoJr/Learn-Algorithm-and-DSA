@@ -93,9 +93,10 @@ internal fun StackVisualizationCard(
 
     val step = steps[activeStepIndex]
 
-    LaunchedEffect(activeIsPlaying, activeStepIndex, steps) {
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    LaunchedEffect(activeIsPlaying, activeStepIndex, steps, speed) {
         if (activeIsPlaying && activeStepIndex < steps.lastIndex) {
-            delay(1000L)
+            delay(playbackDelay(1000L, speed))
             if (activeStepIndex < steps.lastIndex) {
                 updateActiveStepIndex(activeStepIndex + 1)
             } else {

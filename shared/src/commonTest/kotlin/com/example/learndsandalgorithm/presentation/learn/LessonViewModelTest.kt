@@ -62,6 +62,85 @@ class LessonViewModelTest {
     )
 
     @Test
+    fun answeringCorrectlyDoesNotAwardLessonXpUntilCompletion() = runBlocking {
+        val progress = SettingsProgressRepository(MapSettings())
+        val content = FakeContentRepository(
+            lessonMap = mapOf(testLesson.id to testLesson),
+            lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
+        )
+        val model = LessonViewModel(content, progress, mainDispatcher = Dispatchers.Unconfined)
+        model.loadLesson(testLesson.id)
+        val questions = (model.uiState.value as LessonUiState.Success).questions
+        model.selectQuestionAnswer(questions[0].id, questions[0].correctOptionIndex)
+        assertFalse((model.uiState.value as LessonUiState.Success).allQuestionsAnswered)
+        model.selectQuestionAnswer(questions[1].id, questions[1].correctOptionIndex)
+        val state = model.uiState.value as LessonUiState.Success
+        assertTrue(state.questions.all { state.displayedSelectedOptions[it.id] == it.correctOptionIndex })
+        assertEquals(0, progress.getTotalXp())
+        assertFalse(progress.getCompletedLessonIds().contains(testLesson.id))
+        model.markLessonCompleted()
+        model.markLessonCompleted()
+        assertEquals(testLesson.xp, progress.getTotalXp())
+    }
+
+    @Test
+    fun celebrationFollowsActualAnswerSubmissionRegardlessOfCorrectness() = runBlocking {
+        val q3 = q1.copy(id = "q3")
+        val cases = listOf(listOf(true, true, true), listOf(false, false, false), listOf(true, false, true))
+        cases.forEach { correct ->
+            val progress = SettingsProgressRepository(MapSettings())
+            val model = LessonViewModel(FakeContentRepository(
+                lessonMap = mapOf(testLesson.id to testLesson),
+                lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2, q3))
+            ), progress, mainDispatcher = Dispatchers.Unconfined)
+            model.loadLesson(testLesson.id)
+            val questions = (model.uiState.value as LessonUiState.Success).questions
+            var celebrated = false
+            listOf(2, 0, 1).forEachIndexed { index, questionIndex ->
+                val before = model.uiState.value as LessonUiState.Success
+                val question = questions[questionIndex]
+                val answer = if (correct[index]) question.correctOptionIndex else (question.correctOptionIndex + 1) % question.options.size
+                model.selectQuestionAnswer(question.id, answer)
+                val after = model.uiState.value as LessonUiState.Success
+                val event = shouldCelebrateLessonQuiz(before, after, testLesson.id, celebrated)
+                assertEquals(index == 2, event)
+                celebrated = celebrated || event
+            }
+            val completed = model.uiState.value as LessonUiState.Success
+            model.selectQuestionAnswer(questions.first().id, questions.first().correctOptionIndex)
+            assertFalse(shouldCelebrateLessonQuiz(completed, model.uiState.value as LessonUiState.Success, testLesson.id, celebrated))
+            assertEquals(0, progress.getTotalXp())
+        }
+    }
+
+    @Test
+    fun celebrationResumesPartialProgressAndIsolatesLessons() = runBlocking {
+        val progress = SettingsProgressRepository(MapSettings())
+        progress.saveQuestionAnswer(testLesson.id, q1.id, 0)
+        val model = LessonViewModel(FakeContentRepository(
+            lessonMap = mapOf(testLesson.id to testLesson),
+            lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
+        ), progress, mainDispatcher = Dispatchers.Unconfined)
+        model.loadLesson(testLesson.id)
+        val before = model.uiState.value as LessonUiState.Success
+        val remaining = before.questions.single { it.id == q2.id }
+        model.selectQuestionAnswer(remaining.id, remaining.correctOptionIndex)
+        val after = model.uiState.value as LessonUiState.Success
+        assertTrue(shouldCelebrateLessonQuiz(before, after, testLesson.id, false))
+        assertFalse(shouldCelebrateLessonQuiz(before, after, "another_lesson", false))
+        assertFalse(shouldCelebrateLessonQuiz(before, after, testLesson.id, true))
+        assertFalse(shouldCelebrateLessonQuiz(after, after, testLesson.id, false))
+        assertFalse(shouldCelebrateLessonQuiz(null, after, testLesson.id, false))
+        assertFalse(shouldCelebrateLessonQuiz(before, after.copy(questions = emptyList()), testLesson.id, false))
+        val reopened = LessonViewModel(FakeContentRepository(
+            lessonMap = mapOf(testLesson.id to testLesson), lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
+        ), progress, mainDispatcher = Dispatchers.Unconfined)
+        reopened.loadLesson(testLesson.id)
+        val restored = reopened.uiState.value as LessonUiState.Success
+        assertFalse(shouldCelebrateLessonQuiz(restored, restored, testLesson.id, false))
+    }
+
+    @Test
     fun testDetectIncompleteQuestionProgress() = runBlocking {
         val contentRepo = FakeContentRepository(
             lessonMap = mapOf(testLesson.id to testLesson),

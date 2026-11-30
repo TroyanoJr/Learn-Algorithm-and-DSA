@@ -154,6 +154,7 @@ fun AppNavigation(
     var selectedLessonId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedQuizTopicId by rememberSaveable { mutableStateOf<String?>(null) }
     var isTopicQuizActive by rememberSaveable { mutableStateOf(false) }
+    var isQuickQuiz by rememberSaveable { mutableStateOf(false) }
     var learnExpandedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var lessonBack by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quizBack by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -247,6 +248,7 @@ fun AppNavigation(
                     TopicQuizFlow(
                         contentRepository = contentRepository,
                         initialTopicId = selectedQuizTopicId,
+                        quickQuiz = isQuickQuiz,
                         onBackHandlerChanged = registerQuizBack,
                         onBackToPractice = {
                             isTopicQuizActive = false
@@ -263,6 +265,7 @@ fun AppNavigation(
                                 selectedLessonId = lessonId
                             },
                             onOpenTopicQuiz = { topicId ->
+                                isQuickQuiz = false
                                 quizOriginName = AppDestination.HOME.name
                                 selectedQuizTopicId = topicId
                                 isTopicQuizActive = true
@@ -282,7 +285,8 @@ fun AppNavigation(
                             }
                         )
                         AppDestination.PRACTICE -> PracticeScreen(
-                            onOpenTopicQuiz = { selectedQuizTopicId = null; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true }
+                            onOpenTopicQuiz = { isQuickQuiz = false; selectedQuizTopicId = null; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true },
+                            onOpenQuickQuiz = { isQuickQuiz = true; selectedQuizTopicId = null; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true }
                         )
                     }
                 }

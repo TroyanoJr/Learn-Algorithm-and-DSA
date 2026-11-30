@@ -15,6 +15,8 @@ Hash tables provide fast O(1) average-case performance for primary dictionary op
 - **Insertion (`insert`)** — Average case: O(1) amortized; worst case: O(N). Insertion is O(1) on average and O(N) when a resize/rehash is triggered or all keys collide.
 - **Deletion (`remove`)** — Average case: O(1); worst case: O(N). Deletion finds the key in O(1) average time and unlinks it or marks it as deleted.
 
+With open addressing, a deleted slot cannot simply become a never-used empty slot: a lookup might stop there and miss a key placed later in the same probe sequence. Instead, a **tombstone** marks the slot as deleted. Lookup continues past tombstones and stops at a never-used slot or after checking the full probe sequence. Insertion may reuse a tombstone, but must continue searching far enough to rule out an existing copy of the key before inserting. For example, if A and B collide and B is placed after A, deleting A with a tombstone still allows a lookup to reach B. Rehashing can remove accumulated tombstones.
+
 ## Load Factor and Resizing
 
 As elements are added to a hash table, the load factor alpha = k/N increases:

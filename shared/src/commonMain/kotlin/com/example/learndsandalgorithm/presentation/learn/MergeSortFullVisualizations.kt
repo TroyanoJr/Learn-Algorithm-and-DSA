@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 
 private val FullMergeOrange = Color(0xFFFA6E13)
 private val FullMergeBlue = Color(0xFF38BDF8)
@@ -153,18 +152,10 @@ private fun rememberMergeSortFullPlaybackController(
         }
     }
 
-    LaunchedEffect(playback.isPlaying, playback.safeStepIndex, playback.stepCount, controllerGeneration) {
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    LaunchedEffect(playback.isPlaying, playback.safeStepIndex, playback.stepCount, controllerGeneration, speed) {
         if (playback.isPlaying && !playback.isCompleted) {
-            delay(1000L)
-            if (playback.isPlaying) {
-                if (playback.safeStepIndex < 0) {
-                    playback.stepIndex = 0
-                } else if (playback.safeStepIndex < playback.maxStepIndex) {
-                    playback.stepIndex++
-                } else {
-                    playback.isPlaying = false
-                }
-            }
+            advancePlaybackAfterDelay(playback, playbackDelay(1000L, speed))
         } else if (playback.isCompleted) {
             playback.isPlaying = false
         }

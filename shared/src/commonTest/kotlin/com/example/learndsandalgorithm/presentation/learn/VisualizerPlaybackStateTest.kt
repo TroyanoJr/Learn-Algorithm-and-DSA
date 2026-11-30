@@ -5,8 +5,77 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class VisualizerPlaybackStateTest {
+    @Test fun cancelledDelayCannotDuplicateOrSkipAnAutomaticStep() = runBlocking {
+        val state = VisualizerPlaybackState(initialStep = 0, stepCount = 4)
+        state.togglePlayback()
+        val oldGate = CompletableDeferred<Unit>()
+        val old = launch(start = CoroutineStart.UNDISPATCHED) {
+            advancePlaybackAfterDelay(state, playbackDelay(1000, 1f)) { oldGate.await() }
+        }
+        old.cancelAndJoin()
+        val newGate = CompletableDeferred<Unit>()
+        val next = launch(start = CoroutineStart.UNDISPATCHED) {
+            advancePlaybackAfterDelay(state, playbackDelay(1000, 2f)) { newGate.await() }
+        }
+        oldGate.complete(Unit)
+        assertEquals(0, state.safeStepIndex)
+        newGate.complete(Unit)
+        next.join()
+        assertEquals(1, state.safeStepIndex)
+        state.togglePlayback()
+        advancePlaybackAfterDelay(state, 500) { error("Paused playback must not wait") }
+        assertEquals(1, state.safeStepIndex)
+    }
+    @Test fun manualStepDuringPendingDelayDoesNotAdvanceTwice() = runBlocking {
+        val state = VisualizerPlaybackState(initialStep = 0, stepCount = 4)
+        val gate = CompletableDeferred<Unit>()
+        state.togglePlayback()
+        val pending = launch(start = CoroutineStart.UNDISPATCHED) {
+            advancePlaybackAfterDelay(state, 1000) { gate.await() }
+        }
+        state.next()
+        gate.complete(Unit)
+        pending.join()
+        assertEquals(1, state.safeStepIndex)
+        assertFalse(state.isPlaying)
+    }
+    @Test fun playbackSpeedsScaleDelayWithoutMovingPosition() {
+        val state = VisualizerPlaybackState(initialStep = 0, stepCount = 5)
+        state.next()
+        val speed = VisualizerSpeedState()
+        assertEquals(1f, speed.multiplier)
+        listOf(0.5f to 2000L, 1f to 1000L, 1.5f to 666L, 2f to 500L).forEach { (value, expected) ->
+            speed.multiplier = value
+            assertEquals(expected, playbackDelay(1000L, speed.multiplier))
+            assertEquals(1, state.safeStepIndex)
+        }
+    }
+
+    @Test fun changingSpeedPreservesPlayingAndPausedState() {
+        val playback = VisualizerPlaybackState(initialStep = 0, stepCount = 4)
+        val speed = VisualizerSpeedState()
+        playback.next()
+        playback.togglePlayback()
+        speed.multiplier = 2f
+        assertTrue(playback.isPlaying)
+        assertEquals(1, playback.safeStepIndex)
+        playback.togglePlayback()
+        speed.multiplier = 0.5f
+        assertFalse(playback.isPlaying)
+        assertEquals(1, playback.safeStepIndex)
+        playback.next()
+        assertEquals(2, playback.safeStepIndex)
+        playback.reset()
+        assertEquals(0, playback.safeStepIndex)
+        assertFalse(playback.isPlaying)
+    }
 
     @Test
     fun initialStateZeroBehavesCorrectly() {
