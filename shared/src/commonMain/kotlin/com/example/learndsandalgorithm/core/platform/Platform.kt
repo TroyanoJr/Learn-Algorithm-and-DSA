@@ -9,6 +9,9 @@ interface Platform {
 expect fun getPlatform(): Platform
 
 @Composable
+expect fun applicationVersion(): String?
+
+@Composable
 expect fun LandscapeOrientationEffect(enabled: Boolean)
 
 @Composable

@@ -10,4 +10,5 @@ interface ProgressRepository {
     fun markLessonCompleted(lessonId: String, xp: Int)
     fun saveQuestionAnswer(lessonId: String, questionId: String, originalOptionIndex: Int)
     fun getQuestionAnswers(lessonId: String): Map<String, Int>
+    fun resetProgress()
 }

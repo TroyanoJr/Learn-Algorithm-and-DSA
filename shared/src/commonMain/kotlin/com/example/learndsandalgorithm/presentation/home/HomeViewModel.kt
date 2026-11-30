@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 
 class HomeViewModel(
     private val contentRepository: ContentRepository,
@@ -38,14 +39,16 @@ class HomeViewModel(
 
     private val _uiState = MutableStateFlow(HomeUiState(isLoading = true))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+    private var loadJob: Job? = null
 
     init {
         loadHomeData()
     }
 
     fun loadHomeData() {
+        loadJob?.cancel()
         _uiState.update { it.copy(isLoading = true) }
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
                 val completedIds = progressRepository.getCompletedLessonIds()
                 val totalXp = progressRepository.getTotalXp()

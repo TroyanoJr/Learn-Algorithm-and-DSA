@@ -36,6 +36,13 @@ class MockProgressRepository : ProgressRepository {
 
     private val questionAnswers = mutableMapOf<String, MutableMap<String, Int>>()
 
+    override fun resetProgress() {
+        completedLessonIds.clear()
+        questionAnswers.clear()
+        totalXp = 0
+        currentProgress = currentProgress.copy(overallProgress = 0)
+    }
+
     override fun saveQuestionAnswer(lessonId: String, questionId: String, originalOptionIndex: Int) {
         if (lessonId.isBlank() || questionId.isBlank()) return
         val answersForLesson = questionAnswers.getOrPut(lessonId) { mutableMapOf() }

@@ -8,6 +8,13 @@ class SettingsProgressRepository(
     private val settings: Settings = Settings()
 ) : ProgressRepository {
 
+    override fun resetProgress() {
+        synchronized(progressWriteLock) {
+            val keys = settings.keys.filter { it == KEY_COMPLETED_LESSON_IDS || it == KEY_TOTAL_XP || it.startsWith(KEY_PREFIX_LESSON_ANSWERS) }
+            keys.forEach { settings.remove(it) }
+        }
+    }
+
     companion object {
         private const val KEY_COMPLETED_LESSON_IDS = "completed_lesson_ids"
         private const val KEY_TOTAL_XP = "total_xp"

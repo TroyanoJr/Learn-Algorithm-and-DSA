@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.example.learndsandalgorithm.domain.model.Topic
 import com.example.learndsandalgorithm.domain.model.TopicCategory
 import com.example.learndsandalgorithm.domain.model.UserStats
@@ -145,7 +147,8 @@ private val IconCheckCircle = buildVectorIcon("CheckCircle") {
 fun HomeScreen(
     viewModel: HomeViewModel,
     onLessonClick: (lessonId: String) -> Unit = {},
-    onOpenTopicQuiz: (topicId: String) -> Unit = {}
+    onOpenTopicQuiz: (topicId: String) -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -165,6 +168,7 @@ fun HomeScreen(
             uiState = uiState,
             onLessonClick = onLessonClick,
             onOpenTopicQuiz = onOpenTopicQuiz,
+            onOpenSettings = onOpenSettings,
             innerPadding = PaddingValues(0.dp)
         )
     }
@@ -175,7 +179,8 @@ fun HomeScreenContent(
     uiState: HomeUiState,
     onLessonClick: (lessonId: String) -> Unit,
     onOpenTopicQuiz: (topicId: String) -> Unit,
-    innerPadding: PaddingValues
+    innerPadding: PaddingValues,
+    onOpenSettings: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -185,7 +190,7 @@ fun HomeScreenContent(
             .padding(horizontal = AppSpacing.large, vertical = AppSpacing.medium),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
     ) {
-        HomeHeader()
+        HomeHeader(onOpenSettings)
         HomeStatistics(uiState.userStats)
         if (uiState.continueLearning != null) {
             ContinueLearningSection(
@@ -207,7 +212,7 @@ fun HomeScreenContent(
 }
 
 @Composable
-fun HomeHeader() {
+fun HomeHeader(onOpenSettings: () -> Unit = {}) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -226,6 +231,7 @@ fun HomeHeader() {
                 color = TextPrimary
             )
         }
+        Box(modifier = Modifier.size(48.dp).semantics { contentDescription = "Open settings" }.clickable { onOpenSettings() }, contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 .size(AppIconSize.boxMedium)
@@ -235,10 +241,11 @@ fun HomeHeader() {
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "DSA",
+                text = "⚙",
                 style = AppTypography.bodySecondary.copy(fontWeight = FontWeight.Bold),
                 color = OrangeAccent
             )
+        }
         }
     }
 }

@@ -11,8 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.delay
 
-internal class VisualizerSpeedState {
-    var multiplier by mutableStateOf(1f)
+internal class VisualizerSpeedState(initialSpeed: Float = 1f) {
+    var multiplier by mutableStateOf(initialSpeed)
 }
 internal val LocalVisualizerSpeed = staticCompositionLocalOf<VisualizerSpeedState?> { null }
 internal fun playbackDelay(baseMillis: Long, multiplier: Float): Long = (baseMillis / multiplier).toLong().coerceAtLeast(1L)

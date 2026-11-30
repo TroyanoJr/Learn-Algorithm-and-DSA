@@ -49,6 +49,7 @@ import com.example.learndsandalgorithm.presentation.learn.LessonViewModel
 import com.example.learndsandalgorithm.presentation.learn.TopicLessonsScreen
 import com.example.learndsandalgorithm.presentation.practice.PracticeScreen
 import com.example.learndsandalgorithm.presentation.practice.TopicQuizFlow
+import com.example.learndsandalgorithm.data.repository.PlaybackPreferencesRepository
 import com.example.learndsandalgorithm.presentation.theme.AppCardPadding
 import com.example.learndsandalgorithm.presentation.theme.AppCornerRadius
 import com.example.learndsandalgorithm.presentation.theme.AppIconSize
@@ -141,11 +142,26 @@ private fun getDestinationIcon(destination: AppDestination): ImageVector = when 
     AppDestination.PRACTICE -> IconTarget
 }
 
+internal fun shouldShowBottomNavigation(settingsOpen: Boolean, lessonId: String?, topicId: String?, quizActive: Boolean): Boolean =
+    !settingsOpen && lessonId == null && topicId == null && !quizActive
+
+internal data class SettingsRouteSnapshot(
+    val settingsOpen: Boolean, val lessonId: String?, val topicId: String?,
+    val topicTitle: String, val quizActive: Boolean, val destination: String
+)
+
+internal fun normalizeSettingsRoute(route: SettingsRouteSnapshot): SettingsRouteSnapshot =
+    if (route.settingsOpen) route.copy(lessonId = null, topicId = null, topicTitle = "", quizActive = false, destination = AppDestination.HOME.name) else route
+
+internal fun closeSettingsRoute(route: SettingsRouteSnapshot): SettingsRouteSnapshot =
+    normalizeSettingsRoute(route.copy(settingsOpen = true)).copy(settingsOpen = false)
+
 @Composable
 fun AppNavigation(
     homeViewModel: HomeViewModel,
     contentRepository: ContentRepository,
-    progressRepository: ProgressRepository
+    progressRepository: ProgressRepository,
+    playbackPreferences: PlaybackPreferencesRepository
 ) {
     var currentDestinationName by rememberSaveable { mutableStateOf(AppDestination.HOME.name) }
     val currentDestination = appDestinationFromSavedName(currentDestinationName, AppDestination.HOME)
@@ -155,6 +171,7 @@ fun AppNavigation(
     var selectedQuizTopicId by rememberSaveable { mutableStateOf<String?>(null) }
     var isTopicQuizActive by rememberSaveable { mutableStateOf(false) }
     var isQuickQuiz by rememberSaveable { mutableStateOf(false) }
+    var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var learnExpandedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var lessonBack by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quizBack by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -162,11 +179,25 @@ fun AppNavigation(
     val quizOrigin = appDestinationFromSavedName(quizOriginName, AppDestination.PRACTICE)
     val registerLessonBack: ((() -> Unit)?) -> Unit = remember { { callback -> lessonBack = callback } }
     val registerQuizBack: ((() -> Unit)?) -> Unit = remember { { callback -> quizBack = callback } }
+    fun closeSettings() {
+        val route = closeSettingsRoute(SettingsRouteSnapshot(isSettingsOpen, selectedLessonId, selectedTopicId, selectedTopicTitle, isTopicQuizActive, currentDestinationName))
+        isSettingsOpen = route.settingsOpen
+        selectedLessonId = route.lessonId
+        selectedTopicId = route.topicId
+        selectedTopicTitle = route.topicTitle
+        isTopicQuizActive = route.quizActive
+        currentDestinationName = route.destination
+    }
 
     // Saved state can survive an interrupted navigation transaction. Restore one valid route,
     // never two competing overlays/destinations.
-    LaunchedEffect(selectedLessonId, selectedTopicId, isTopicQuizActive) {
+    LaunchedEffect(selectedLessonId, selectedTopicId, isTopicQuizActive, isSettingsOpen) {
         when {
+            isSettingsOpen -> {
+                val route = normalizeSettingsRoute(SettingsRouteSnapshot(true, selectedLessonId, selectedTopicId, selectedTopicTitle, isTopicQuizActive, currentDestinationName))
+                selectedLessonId = route.lessonId; selectedTopicId = route.topicId; selectedTopicTitle = route.topicTitle
+                isTopicQuizActive = route.quizActive; currentDestinationName = route.destination
+            }
             isTopicQuizActive -> {
                 selectedLessonId = null
                 selectedTopicId = null
@@ -176,8 +207,9 @@ fun AppNavigation(
         }
     }
 
-    PlatformBackHandler(enabled = selectedLessonId != null || selectedTopicId != null || isTopicQuizActive || currentDestination != AppDestination.HOME) {
+    PlatformBackHandler(enabled = isSettingsOpen || selectedLessonId != null || selectedTopicId != null || isTopicQuizActive || currentDestination != AppDestination.HOME) {
         when {
+            isSettingsOpen -> closeSettings()
             selectedLessonId != null -> lessonBack?.invoke() ?: run { selectedLessonId = null }
             selectedTopicId != null -> { selectedTopicId = null; selectedTopicTitle = ""; currentDestinationName = AppDestination.LEARN.name }
             isTopicQuizActive -> quizBack?.invoke() ?: run { isTopicQuizActive = false; currentDestinationName = quizOrigin.name }
@@ -185,7 +217,7 @@ fun AppNavigation(
         }
     }
 
-    val showBottomBar = selectedLessonId == null && selectedTopicId == null && !isTopicQuizActive
+    val showBottomBar = shouldShowBottomNavigation(isSettingsOpen, selectedLessonId, selectedTopicId, isTopicQuizActive)
 
     Scaffold(
         bottomBar = {
@@ -212,6 +244,7 @@ fun AppNavigation(
             val activeTopicId = selectedTopicId
 
             when {
+                isSettingsOpen -> SettingsScreen(onBack = { closeSettings() }, preferences = playbackPreferences, progressRepository = progressRepository, onReset = { homeViewModel.loadHomeData() })
                 activeLessonId != null -> {
                     // Keep the loader alive across lesson changes so successful content remains
                     // visible while the next lesson is fetched.
@@ -224,6 +257,7 @@ fun AppNavigation(
                     LessonDetailScreen(
                         lessonId = activeLessonId,
                         viewModel = lessonViewModel,
+                        defaultPlaybackSpeed = playbackPreferences.getDefaultSpeed(),
                         onBack = { if (selectedTopicId != null) selectedLessonId = null else { selectedLessonId = null; currentDestinationName = AppDestination.HOME.name } },
                         onBackHandlerChanged = registerLessonBack,
                         onNavigateToLesson = { nextLessonId ->
@@ -261,6 +295,7 @@ fun AppNavigation(
                     when (currentDestination) {
                         AppDestination.HOME -> HomeScreen(
                             viewModel = homeViewModel,
+                            onOpenSettings = { isSettingsOpen = true },
                             onLessonClick = { lessonId ->
                                 selectedLessonId = lessonId
                             },

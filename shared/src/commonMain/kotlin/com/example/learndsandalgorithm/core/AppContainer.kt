@@ -6,6 +6,7 @@ import com.example.learndsandalgorithm.data.repository.MockTopicRepository
 import com.example.learndsandalgorithm.data.repository.MockUserRepository
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
 import com.example.learndsandalgorithm.data.repository.SettingsProgressRepository
+import com.example.learndsandalgorithm.data.repository.PlaybackPreferencesRepository
 import com.example.learndsandalgorithm.domain.repository.ContentRepository
 import com.example.learndsandalgorithm.domain.usecase.GetLesson
 import com.example.learndsandalgorithm.domain.usecase.GetLessons
@@ -20,6 +21,7 @@ class AppContainer {
     val topicRepository by lazy { MockTopicRepository() }
     val lessonRepository by lazy { MockLessonRepository() }
     val progressRepository: ProgressRepository by lazy { SettingsProgressRepository() }
+    val playbackPreferences by lazy { PlaybackPreferencesRepository() }
     val userRepository by lazy { MockUserRepository() }
     val contentRepository: ContentRepository by lazy { ContentRepositoryImpl() }
 

@@ -8,8 +8,58 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
+import com.example.learndsandalgorithm.presentation.navigation.resetProgressIfConfirmed
 
 class SettingsProgressRepositoryTest {
+
+    @Test
+    fun resetFailureIsNotReportedAsSuccess() {
+        val backing = MockProgressRepository()
+        val failing = object : ProgressRepository by backing {
+            override fun resetProgress() { error("storage failure") }
+        }
+        assertFalse(resetProgressIfConfirmed(false, failing))
+        assertFailsWith<IllegalStateException> { resetProgressIfConfirmed(true, failing) }
+    }
+
+    @Test
+    fun resetRemovesOnlyLearningDataAndIsRepeatable() {
+        val settings = MapSettings()
+        val progress = SettingsProgressRepository(settings)
+        val preferences = PlaybackPreferencesRepository(settings)
+        progress.markLessonCompleted("old_lesson", 50)
+        progress.saveQuestionAnswer("old_lesson", "q1", 1)
+        progress.saveQuestionAnswer("unregistered_lesson", "q2", 0)
+        preferences.setDefaultSpeed(1.5f)
+        settings.putString("purchase_entitlement", "preserve")
+        assertFalse(resetProgressIfConfirmed(false, progress))
+        assertEquals(50, progress.getTotalXp())
+        assertEquals(mapOf("q1" to 1), progress.getQuestionAnswers("old_lesson"))
+        assertTrue(resetProgressIfConfirmed(true, progress))
+        progress.resetProgress()
+        assertTrue(progress.getCompletedLessonIds().isEmpty())
+        assertEquals(0, progress.getTotalXp())
+        assertTrue(progress.getQuestionAnswers("old_lesson").isEmpty())
+        assertTrue(progress.getQuestionAnswers("unregistered_lesson").isEmpty())
+        assertEquals(1.5f, preferences.getDefaultSpeed())
+        assertEquals("preserve", settings.getString("purchase_entitlement", ""))
+    }
+
+    @Test
+    fun playbackPreferencePersistsAndRejectsInvalidValues() {
+        val settings = MapSettings()
+        assertEquals(1f, PlaybackPreferencesRepository(settings).getDefaultSpeed())
+        PlaybackPreferencesRepository.supportedSpeeds.forEach { speed ->
+            PlaybackPreferencesRepository(settings).setDefaultSpeed(speed)
+            assertEquals(speed, PlaybackPreferencesRepository(settings).getDefaultSpeed())
+        }
+        settings.putString("default_playback_speed", "invalid")
+        assertEquals(1f, PlaybackPreferencesRepository(settings).getDefaultSpeed())
+        settings.putString("default_playback_speed", "3")
+        assertEquals(1f, PlaybackPreferencesRepository(settings).getDefaultSpeed())
+    }
 
     @Test
     fun testEmptyInitialState() {

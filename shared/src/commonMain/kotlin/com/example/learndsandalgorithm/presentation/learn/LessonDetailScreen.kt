@@ -113,6 +113,7 @@ fun LessonDetailScreen(
     onBack: () -> Unit,
     onBackHandlerChanged: ((() -> Unit)?) -> Unit = {},
     onNavigateToLesson: (String) -> Unit = {},
+    defaultPlaybackSpeed: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -534,7 +535,7 @@ fun LessonDetailScreen(
 
                     // Direct Interactive Fullscreen Visualizer Dialog
                     if (showVisualizerModal) {
-                        val speed = remember { VisualizerSpeedState() }
+                        val speed = remember { VisualizerSpeedState(defaultPlaybackSpeed) }
                         CompositionLocalProvider(
                             LocalAutoExpandVisualizer provides true,
                             LocalVisualizerClose provides { showVisualizerModal = false },

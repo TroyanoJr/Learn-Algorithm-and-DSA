@@ -10,8 +10,20 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import com.example.learndsandalgorithm.data.repository.PlaybackPreferencesRepository
+import com.russhwolf.settings.MapSettings
 
 class VisualizerPlaybackStateTest {
+    @Test fun savedDefaultInitializesNewVisualizerWithoutPersistingTemporaryChanges() {
+        val preferences = PlaybackPreferencesRepository(MapSettings())
+        preferences.setDefaultSpeed(1.5f)
+        val first = VisualizerSpeedState(preferences.getDefaultSpeed())
+        assertEquals(1.5f, first.multiplier)
+        first.multiplier = 2f
+        assertEquals(1.5f, preferences.getDefaultSpeed())
+        val next = VisualizerSpeedState(preferences.getDefaultSpeed())
+        assertEquals(1.5f, next.multiplier)
+    }
     @Test fun cancelledDelayCannotDuplicateOrSkipAnAutomaticStep() = runBlocking {
         val state = VisualizerPlaybackState(initialStep = 0, stepCount = 4)
         state.togglePlayback()

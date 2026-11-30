@@ -23,7 +23,8 @@ fun App() {
         AppNavigation(
             homeViewModel = homeViewModel,
             contentRepository = container.contentRepository,
-            progressRepository = container.progressRepository
+            progressRepository = container.progressRepository,
+            playbackPreferences = container.playbackPreferences
         )
     }
 }
