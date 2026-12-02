@@ -1,0 +1,43 @@
+package com.example.learndsandalgorithm.domain.model
+
+/** Stable IDs for the approved permanently free lessons. */
+object FreeLessonCatalog {
+    val lessonIds: Set<String> = setOf(
+        "lesson_introduction_ds_1",
+        "lesson_introduction_ds_2",
+        "lesson_arrays_1",
+        "lesson_arrays_2",
+        "lesson_arrays_3",
+        "lesson_linked_list_1",
+        "lesson_linked_list_2",
+        "lesson_stack_1",
+        "lesson_stack_2",
+        "lesson_queues_1",
+        "lesson_queues_2",
+        "lesson_hash_tables_1",
+        "lesson_hash_tables_2",
+        "lesson_trees_1",
+        "lesson_trees_2",
+        "lesson_heap_1",
+        "lesson_graphs_1",
+        "lesson_graphs_2",
+        "lesson_graphs_3",
+        "lesson_introduction_algo_1",
+        "lesson_introduction_algo_2",
+        "searching_1",
+        "searching_2",
+        "searching_3",
+        "sorting_1",
+        "sorting_4",
+        "lesson_brute_force_1",
+        "lesson_iteration_recursion_1",
+        "lesson_iteration_recursion_3",
+        "lesson_divide_conquer_1",
+        "lesson_divide_conquer_3",
+        "lesson_greedy_1",
+        "lesson_backtracking_1",
+        "lesson_dynamic_programming_1",
+        "lesson_dynamic_programming_2",
+        "lesson_branch_bound_1",
+    )
+}

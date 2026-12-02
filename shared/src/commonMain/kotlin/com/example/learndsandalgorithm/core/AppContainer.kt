@@ -1,5 +1,10 @@
 package com.example.learndsandalgorithm.core
 
+import com.example.learndsandalgorithm.data.repository.LessonAccessService
+import com.example.learndsandalgorithm.presentation.practice.QuizAvailability
+import com.example.learndsandalgorithm.data.repository.QuestionAccessResolver
+import com.example.learndsandalgorithm.data.repository.MonetizationRepository
+import com.example.learndsandalgorithm.data.repository.MonetizationStorage
 import com.example.learndsandalgorithm.data.repository.ContentRepositoryImpl
 import com.example.learndsandalgorithm.data.repository.MockLessonRepository
 import com.example.learndsandalgorithm.data.repository.MockTopicRepository
@@ -16,7 +21,7 @@ import com.example.learndsandalgorithm.domain.usecase.GetTopic
 import com.example.learndsandalgorithm.domain.usecase.GetTopics
 import com.example.learndsandalgorithm.domain.usecase.GetUserStats
 
-class AppContainer {
+class AppContainer(private val monetizationStorage: MonetizationStorage, private val enforceQuestionAccess: Boolean = false) {
     // Repositories
     val topicRepository by lazy { MockTopicRepository() }
     val lessonRepository by lazy { MockLessonRepository() }
@@ -24,6 +29,14 @@ class AppContainer {
     val playbackPreferences by lazy { PlaybackPreferencesRepository() }
     val userRepository by lazy { MockUserRepository() }
     val contentRepository: ContentRepository by lazy { ContentRepositoryImpl() }
+
+    val monetizationRepository by lazy { MonetizationRepository(contentRepository, monetizationStorage) }
+
+    val questionAccessResolver by lazy { QuestionAccessResolver(contentRepository, monetizationRepository) }
+
+    val quizAvailability by lazy { QuizAvailability(contentRepository, questionAccessResolver, enforceQuestionAccess) }
+
+    val lessonAccessService by lazy { LessonAccessService(contentRepository, monetizationRepository, enforceQuestionAccess) }
 
     // Use Cases
     val getTopics by lazy { GetTopics(topicRepository) }

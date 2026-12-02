@@ -20,10 +20,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.learndsandalgorithm.domain.repository.ContentRepository
+import kotlinx.coroutines.CancellationException
 import com.example.learndsandalgorithm.presentation.theme.AppCardPadding
 import com.example.learndsandalgorithm.presentation.theme.AppCornerRadius
 import com.example.learndsandalgorithm.presentation.theme.AppIconSize
@@ -190,12 +194,22 @@ private val IconChevronRight = buildVectorIcon("ChevronRight") {
     close()
 }
 
+internal sealed interface PracticeAvailabilityState {
+    data object Loading : PracticeAvailabilityState
+    data object Failed : PracticeAvailabilityState
+    data class Ready(val topicQuestionCount: Int, val quickAvailable: Boolean) : PracticeAvailabilityState
+}
+
+internal fun practiceUnavailableLabel(implemented: Boolean): String =
+    if (implemented) "Unavailable" else "Coming Soon"
+
 private data class PracticeMode(
     val id: String,
     val title: String,
     val description: String,
     val metaText: String,
     val isAvailable: Boolean,
+    val isImplemented: Boolean = true,
     val icon: ImageVector,
     val iconBgColor: Color,
     val iconBorderColor: Color,
@@ -212,54 +226,120 @@ private data class PracticeMode(
 
 @Composable
 fun PracticeScreen(
+    contentRepository: ContentRepository,
+    quizAvailability: QuizAvailability,
     onOpenTopicQuiz: () -> Unit = {},
     onOpenQuickQuiz: () -> Unit = {}
 ) {
     var selectedModeId by remember { mutableStateOf("topic_quiz") }
-    var activeDialogMode by remember { mutableStateOf<PracticeMode?>(null) }
+    var activeDialogModeId by remember { mutableStateOf<String?>(null) }
+    var pendingStartModeId by remember { mutableStateOf<String?>(null) }
+    var availability by remember(contentRepository, quizAvailability) {
+        mutableStateOf<PracticeAvailabilityState>(PracticeAvailabilityState.Loading)
+    }
+    var refreshGeneration by remember { mutableStateOf(0) }
+    fun refreshAvailability() {
+        availability = PracticeAvailabilityState.Loading
+        refreshGeneration++
+    }
+    LaunchedEffect(contentRepository, quizAvailability, refreshGeneration) {
+        availability = PracticeAvailabilityState.Loading
+        try {
+            val topics = contentRepository.getTopics()
+            val topicPools = quizAvailability.generalQuestions(topics)
+            val questionCount = topicPools.values.sumOf { it.size }
+            val quickAvailable = quizAvailability.quickQuestions(topics).size >= 8
+            availability = PracticeAvailabilityState.Ready(questionCount, quickAvailable)
+            val startMode = pendingStartModeId
+            pendingStartModeId = null
+            val canStart = when (startMode) {
+                "topic_quiz" -> questionCount > 0
+                "quick_quiz" -> quickAvailable
+                else -> false
+            }
+            if (canStart) {
+                activeDialogModeId = null
+                if (startMode == "quick_quiz") onOpenQuickQuiz() else onOpenTopicQuiz()
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            pendingStartModeId = null
+            availability = PracticeAvailabilityState.Failed
+        }
+    }
 
-    val practiceModes = remember {
+    val ready = availability as? PracticeAvailabilityState.Ready
+    if (ready == null) {
+        Box(modifier = Modifier.fillMaxSize().background(DarkBgColor).padding(AppSpacing.large),
+            contentAlignment = Alignment.Center) {
+            if (availability == PracticeAvailabilityState.Loading) {
+                CircularProgressIndicator(color = OrangeAccent)
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
+                    Text("Unable to load practice availability.", color = TextSecondary, style = AppTypography.bodySecondary)
+                    Surface(color = OrangeAccent, shape = RoundedCornerShape(AppCornerRadius.compact),
+                        modifier = Modifier.clickable { refreshAvailability() }) {
+                        Text("Retry", color = DarkBgColor, style = AppTypography.bodyPrimary,
+                            modifier = Modifier.padding(horizontal = AppSpacing.large, vertical = AppSpacing.small))
+                    }
+                }
+            }
+        }
+        return
+    }
+    val topicQuestionCount = ready.topicQuestionCount
+    val topicAvailable = topicQuestionCount > 0
+    val quickAvailable = ready.quickAvailable
+    fun openMode(modeId: String) {
+        selectedModeId = modeId
+        activeDialogModeId = modeId
+        if (modeId == "topic_quiz" || modeId == "quick_quiz") refreshAvailability()
+    }
+
+    val practiceModes = remember(topicAvailable, quickAvailable, topicQuestionCount) {
         listOf(
             PracticeMode(
                 id = "topic_quiz",
                 title = "Topic Quiz",
                 description = "Focus on a specific concept",
-                metaText = "8 questions per topic · 10 min",
-                isAvailable = true,
+                metaText = "$topicQuestionCount accessible questions",
+                isAvailable = topicAvailable,
                 icon = IconBrain,
                 iconBgColor = Color(0xFF1E162A),
                 iconBorderColor = PurpleAccent,
                 iconTextColor = PurpleAccent,
                 featuredHeader = "TOPIC QUIZ",
-                featuredBadge = "Available ✓",
+                featuredBadge = if (topicAvailable) "Available" else "Unavailable",
                 featuredTitle = "Focus on a specific concept",
-                stat1Main = "8 questions",
-                stat1Sub = "per topic",
+                stat1Main = "Questions",
+                stat1Sub = "vary by topic",
                 stat2Main = "10 min",
                 stat2Sub = "estimated",
-                buttonText = "Start Topic Quiz ➔"
+                buttonText = if (topicAvailable) "Start Topic Quiz" else "Unavailable"
             ),
             PracticeMode(
                 id = "quick_quiz",
                 title = "Quick Quiz",
                 description = "Test your knowledge in 5 minutes",
                 metaText = "8 questions",
-                isAvailable = true,
+                isAvailable = quickAvailable,
                 icon = IconBolt,
                 iconBgColor = Color(0xFF2A1A10),
                 iconBorderColor = OrangeAccent,
                 iconTextColor = OrangeAccent,
                 featuredHeader = "QUICK QUIZ",
-                featuredBadge = "Available ✓",
+                featuredBadge = if (quickAvailable) "Available" else "Unavailable",
                 featuredTitle = "Warm up with a focused set",
                 stat1Main = "8 questions",
                 stat1Sub = "questions",
                 stat2Main = "5 min",
                 stat2Sub = "estimated",
-                buttonText = "Start Quick Quiz ➔"
+                buttonText = if (quickAvailable) "Start Quick Quiz" else "Unavailable"
             ),
             PracticeMode(
                 id = "exams",
+                isImplemented = false,
                 title = "Exams",
                 description = "Put your skills to the test",
                 metaText = "Coming Soon",
@@ -279,6 +359,7 @@ fun PracticeScreen(
             ),
             PracticeMode(
                 id = "challenges",
+                isImplemented = false,
                 title = "Challenges",
                 description = "Solve real coding problems",
                 metaText = "Coming Soon",
@@ -312,31 +393,25 @@ fun PracticeScreen(
             verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
         ) {
             PracticeHeader()
-            RecommendedCard(onOpenTopicQuiz = onOpenTopicQuiz)
+            RecommendedCard(available = topicAvailable, questionCount = topicQuestionCount, onOpenTopicQuiz = onOpenTopicQuiz)
             PracticeModesSection(
                 modes = practiceModes,
                 selectedModeId = selectedModeId,
-                onSelectMode = { modeId ->
-                    selectedModeId = modeId
-                    activeDialogMode = practiceModes.find { it.id == modeId }
-                },
-                onStartMode = { modeId ->
-                    selectedModeId = modeId
-                    activeDialogMode = practiceModes.find { it.id == modeId }
-                }
+                onSelectMode = { modeId -> openMode(modeId) },
+                onStartMode = { modeId -> openMode(modeId) }
             )
         }
     }
 
+    val activeDialogMode = practiceModes.firstOrNull { it.id == activeDialogModeId }
     if (activeDialogMode != null) {
-        val mode = activeDialogMode!!
         PracticeModeInfoDialog(
-            mode = mode,
-            onDismiss = { activeDialogMode = null },
+            mode = activeDialogMode,
+            onDismiss = { activeDialogModeId = null },
             onStart = {
-                activeDialogMode = null
-                if (mode.isAvailable) {
-                    if (mode.id == "quick_quiz") onOpenQuickQuiz() else onOpenTopicQuiz()
+                if (activeDialogMode.isAvailable) {
+                    pendingStartModeId = activeDialogMode.id
+                    refreshAvailability()
                 }
             }
         )
@@ -388,7 +463,7 @@ private fun PracticeHeader() {
 }
 
 @Composable
-private fun RecommendedCard(onOpenTopicQuiz: () -> Unit) {
+private fun RecommendedCard(available: Boolean, questionCount: Int, onOpenTopicQuiz: () -> Unit) {
     Surface(
         color = DarkCardBgColor,
         shape = RoundedCornerShape(AppCornerRadius.card),
@@ -396,7 +471,7 @@ private fun RecommendedCard(onOpenTopicQuiz: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = AppTouchTarget.minimum)
-            .clickable { onOpenTopicQuiz() }
+            .clickable(enabled = available) { onOpenTopicQuiz() }
     ) {
         Row(
             modifier = Modifier
@@ -440,7 +515,7 @@ private fun RecommendedCard(onOpenTopicQuiz: () -> Unit) {
                         color = TextPrimary
                     )
                     Text(
-                        text = "8 questions per topic · Arrays, Searching & Sorting",
+                        text = if (available) "$questionCount accessible questions across topics" else "No quizzes currently available",
                         style = AppTypography.caption,
                         color = TextSecondary
                     )
@@ -499,7 +574,7 @@ private fun PracticeModesSection(
             }
 
             Text(
-                text = "1 available mode",
+                text = "${modes.count { it.isAvailable }} available modes",
                 style = AppTypography.caption,
                 color = TextSecondary
             )
@@ -512,10 +587,7 @@ private fun PracticeModesSection(
                 isSelected = isSelected,
                 onClickMode = { onSelectMode(mode.id) },
                 onClickArrow = {
-                    onSelectMode(mode.id)
-                    if (mode.isAvailable) {
-                        onStartMode(mode.id)
-                    }
+                    if (mode.isAvailable) onStartMode(mode.id)
                 }
             )
         }
@@ -592,7 +664,7 @@ private fun PracticeModeCard(
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = "Coming Soon",
+                                    text = practiceUnavailableLabel(mode.isImplemented),
                                     color = TextSecondary,
                                     style = AppTypography.badge.copy(fontSize = 9.sp)
                                 )

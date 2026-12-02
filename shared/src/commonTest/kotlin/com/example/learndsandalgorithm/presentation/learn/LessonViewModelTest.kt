@@ -1,12 +1,21 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.data.repository.LessonAccessService
+import com.example.learndsandalgorithm.data.repository.LessonRouteAuthorizer
+import com.example.learndsandalgorithm.data.repository.LessonRouteResult
+import com.example.learndsandalgorithm.data.repository.MonetizationRepository
+import com.example.learndsandalgorithm.data.repository.MonetizationStorage
+import com.example.learndsandalgorithm.data.repository.ProgressRepository
 import com.example.learndsandalgorithm.data.repository.SettingsProgressRepository
 import com.example.learndsandalgorithm.domain.model.Lesson
 import com.example.learndsandalgorithm.domain.model.Question
 import com.example.learndsandalgorithm.domain.model.QuestionDifficulty
 import com.example.learndsandalgorithm.domain.model.Topic
+import com.example.learndsandalgorithm.domain.model.TopicCategory
+import com.example.learndsandalgorithm.domain.model.TopicLevel
 import com.example.learndsandalgorithm.domain.repository.ContentRepository
 import com.russhwolf.settings.MapSettings
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -20,12 +29,31 @@ class FakeContentRepository(
     private val lessonQuestionsMap: Map<String, List<Question>> = emptyMap()
 ) : ContentRepository {
 
-    override suspend fun getTopics() = emptyList<Topic>()
+    override suspend fun getTopics() = lessonMap.values.map { it.topicId }.distinct().mapIndexed { index, id ->
+        Topic(id, id, TopicCategory.DATA_STRUCTURES, TopicLevel.FOUNDATION, index)
+    }
     override suspend fun getLessonsByTopic(topicId: String) = lessonMap.values.filter { it.topicId == topicId }
     override suspend fun getLessonById(id: String) = lessonMap[id]
     override suspend fun getLessonContent(lesson: Lesson) = lessonContentMap[lesson.id] ?: ""
     override suspend fun getQuestionsByTopic(topicId: String) = emptyList<Question>()
     override suspend fun getQuestionsByLessonId(lessonId: String) = lessonQuestionsMap[lessonId] ?: emptyList()
+}
+
+private class TestLessonViewModel(content: ContentRepository, progress: ProgressRepository, mainDispatcher: CoroutineDispatcher) {
+    private val storage = object : MonetizationStorage {
+        override fun read(): String? = null
+        override fun write(record: String) = Unit
+    }
+    private val access = LessonAccessService(content, MonetizationRepository(content, storage))
+    private val authorizer = LessonRouteAuthorizer(access)
+    private val model = LessonViewModel(content, progress, mainDispatcher, access)
+    val uiState get() = model.uiState
+    suspend fun loadLesson(id: String) {
+        val result = authorizer.request(id) as LessonRouteResult.Opened
+        model.loadLesson(id, result.session)
+    }
+    fun selectQuestionAnswer(id: String, option: Int) = model.selectQuestionAnswer(id, option)
+    fun markLessonCompleted() = model.markLessonCompleted()
 }
 
 class LessonViewModelTest {
@@ -68,7 +96,7 @@ class LessonViewModelTest {
             lessonMap = mapOf(testLesson.id to testLesson),
             lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
         )
-        val model = LessonViewModel(content, progress, mainDispatcher = Dispatchers.Unconfined)
+        val model = TestLessonViewModel(content, progress, mainDispatcher = Dispatchers.Unconfined)
         model.loadLesson(testLesson.id)
         val questions = (model.uiState.value as LessonUiState.Success).questions
         model.selectQuestionAnswer(questions[0].id, questions[0].correctOptionIndex)
@@ -89,7 +117,7 @@ class LessonViewModelTest {
         val cases = listOf(listOf(true, true, true), listOf(false, false, false), listOf(true, false, true))
         cases.forEach { correct ->
             val progress = SettingsProgressRepository(MapSettings())
-            val model = LessonViewModel(FakeContentRepository(
+            val model = TestLessonViewModel(FakeContentRepository(
                 lessonMap = mapOf(testLesson.id to testLesson),
                 lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2, q3))
             ), progress, mainDispatcher = Dispatchers.Unconfined)
@@ -117,7 +145,7 @@ class LessonViewModelTest {
     fun celebrationResumesPartialProgressAndIsolatesLessons() = runBlocking {
         val progress = SettingsProgressRepository(MapSettings())
         progress.saveQuestionAnswer(testLesson.id, q1.id, 0)
-        val model = LessonViewModel(FakeContentRepository(
+        val model = TestLessonViewModel(FakeContentRepository(
             lessonMap = mapOf(testLesson.id to testLesson),
             lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
         ), progress, mainDispatcher = Dispatchers.Unconfined)
@@ -132,7 +160,7 @@ class LessonViewModelTest {
         assertFalse(shouldCelebrateLessonQuiz(after, after, testLesson.id, false))
         assertFalse(shouldCelebrateLessonQuiz(null, after, testLesson.id, false))
         assertFalse(shouldCelebrateLessonQuiz(before, after.copy(questions = emptyList()), testLesson.id, false))
-        val reopened = LessonViewModel(FakeContentRepository(
+        val reopened = TestLessonViewModel(FakeContentRepository(
             lessonMap = mapOf(testLesson.id to testLesson), lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
         ), progress, mainDispatcher = Dispatchers.Unconfined)
         reopened.loadLesson(testLesson.id)
@@ -147,7 +175,7 @@ class LessonViewModelTest {
             lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
         )
         val progressRepo = SettingsProgressRepository(MapSettings())
-        val viewModel = LessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
+        val viewModel = TestLessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
 
         viewModel.loadLesson(testLesson.id)
 
@@ -167,7 +195,7 @@ class LessonViewModelTest {
             lessonMap = mapOf(testLesson.id to testLesson),
             lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
         )
-        val viewModel = LessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
+        val viewModel = TestLessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
 
         viewModel.loadLesson(testLesson.id)
 
@@ -183,7 +211,7 @@ class LessonViewModelTest {
             lessonQuestionsMap = mapOf(testLesson.id to emptyList())
         )
         val progressRepo = SettingsProgressRepository(MapSettings())
-        val viewModel = LessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
+        val viewModel = TestLessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
 
         viewModel.loadLesson(testLesson.id)
 
@@ -198,7 +226,7 @@ class LessonViewModelTest {
             lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
         )
         val progressRepo = SettingsProgressRepository(MapSettings())
-        val viewModel = LessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
+        val viewModel = TestLessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
 
         viewModel.loadLesson(testLesson.id)
 
@@ -218,7 +246,7 @@ class LessonViewModelTest {
             lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
         )
         val progressRepo = SettingsProgressRepository(MapSettings())
-        val viewModel = LessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
+        val viewModel = TestLessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
 
         viewModel.loadLesson(testLesson.id)
 
@@ -248,7 +276,7 @@ class LessonViewModelTest {
             lessonMap = mapOf(testLesson.id to testLesson),
             lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2))
         )
-        val viewModel = LessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
+        val viewModel = TestLessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
 
         viewModel.loadLesson(testLesson.id)
 
@@ -263,7 +291,7 @@ class LessonViewModelTest {
             lessonQuestionsMap = mapOf(testLesson.id to emptyList())
         )
         val progressRepo = SettingsProgressRepository(MapSettings())
-        val viewModel = LessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
+        val viewModel = TestLessonViewModel(contentRepo, progressRepo, mainDispatcher = Dispatchers.Unconfined)
 
         viewModel.loadLesson(testLesson.id)
 

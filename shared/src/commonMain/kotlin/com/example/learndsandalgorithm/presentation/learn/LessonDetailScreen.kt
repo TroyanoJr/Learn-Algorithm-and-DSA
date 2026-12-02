@@ -30,6 +30,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.example.learndsandalgorithm.data.repository.LessonSession
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -109,6 +110,7 @@ private fun LessonQuizConfetti(onFinished: () -> Unit) {
 @Composable
 fun LessonDetailScreen(
     lessonId: String,
+    session: LessonSession,
     viewModel: LessonViewModel,
     onBack: () -> Unit,
     onBackHandlerChanged: ((() -> Unit)?) -> Unit = {},
@@ -137,8 +139,8 @@ fun LessonDetailScreen(
         onDispose { onBackHandlerChanged(null) }
     }
 
-    LaunchedEffect(lessonId) {
-        viewModel.loadLesson(lessonId)
+    LaunchedEffect(lessonId, session) {
+        viewModel.loadLesson(lessonId, session)
         lessonQuestionIndex = 0
     }
 
@@ -273,7 +275,7 @@ fun LessonDetailScreen(
                         Surface(
                             color = OrangeAccent,
                             shape = RoundedCornerShape(AppCornerRadius.compact),
-                            modifier = Modifier.clickable { viewModel.loadLesson(lessonId) }
+                            modifier = Modifier.clickable { viewModel.loadLesson(lessonId, session) }
                         ) {
                             Text(
                                 text = "Retry",

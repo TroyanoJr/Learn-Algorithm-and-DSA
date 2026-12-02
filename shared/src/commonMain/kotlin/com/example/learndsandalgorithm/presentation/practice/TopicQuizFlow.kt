@@ -58,6 +58,8 @@ import com.example.learndsandalgorithm.presentation.theme.AppSpacing
 import com.example.learndsandalgorithm.presentation.theme.AppTouchTarget
 import com.example.learndsandalgorithm.presentation.theme.AppTypography
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.random.Random
 
 private val DarkBgColor = Color(0xFF111115)
@@ -180,13 +182,14 @@ internal fun shuffleQuizQuestionOrder(
     shuffleQuestionOrder: (List<QuizQuestionState>) -> List<QuizQuestionState> = { it.shuffled() }
 ): List<QuizQuestionState> = shuffleQuestionOrder(questions)
 
+internal fun isValidQuickQuestion(question: Question): Boolean =
+    question.id.isNotBlank() && question.topicId.isNotBlank() && question.statement.isNotBlank() &&
+        question.explanation.isNotBlank() && question.options.size >= 2 && question.options.all { it.isNotBlank() } &&
+        question.correctOptionIndex in question.options.indices &&
+        (question.type != QuestionType.TRUE_FALSE || question.options == listOf("True", "False"))
+
 internal fun selectQuickQuizQuestions(pool: List<Question>, random: Random = Random.Default): List<Question> {
-    val unique = pool.filter { question ->
-        question.id.isNotBlank() && question.topicId.isNotBlank() && question.statement.isNotBlank() &&
-            question.explanation.isNotBlank() && question.options.size >= 2 && question.options.all { it.isNotBlank() } &&
-            question.correctOptionIndex in question.options.indices &&
-            (question.type != QuestionType.TRUE_FALSE || question.options == listOf("True", "False"))
-    }.distinctBy { it.id }
+    val unique = pool.filter(::isValidQuickQuestion).distinctBy { it.id }
     require(unique.size >= 8) { "At least eight unique questions are required." }
     return unique.shuffled(random).take(8)
 }
@@ -254,16 +257,18 @@ private fun QuizLoadErrorScreen(message: String, onRetry: () -> Unit, onBack: ()
 @Composable
 fun TopicQuizFlow(
     contentRepository: ContentRepository,
+    quizAvailability: QuizAvailability,
     initialTopicId: String? = null,
     quickQuiz: Boolean = false,
     onBackHandlerChanged: ((() -> Unit)?) -> Unit = {},
     onBackToPractice: () -> Unit
 ) {
     var topics by remember { mutableStateOf<List<QuizTopicState>>(emptyList()) }
-    var quickPool by remember { mutableStateOf<List<Question>>(emptyList()) }
     var isLoading by rememberSaveable { mutableStateOf(true) }
     var loadError by rememberSaveable { mutableStateOf<String?>(null) }
     var reloadGeneration by rememberSaveable { mutableStateOf(0) }
+    var requestedTopic by remember { mutableStateOf<String?>(null) }
+    var autoStart by rememberSaveable { mutableStateOf(true) }
 
     var selectedTopicId by rememberSaveable { mutableStateOf("arrays") }
     var activeTopic by remember { mutableStateOf<QuizTopicState?>(null) }
@@ -283,6 +288,8 @@ fun TopicQuizFlow(
     var completedDuration by rememberSaveable { mutableStateOf<Long?>(null) }
 
     fun resetAttempt() {
+        AuthorizedQuizAttempt.clear()
+        activeTopic = null
         activeAttemptQuestions = emptyList()
         activeAttemptSelectedAnswers = emptyMap()
         savedAttemptQuestions = emptyList()
@@ -298,8 +305,15 @@ fun TopicQuizFlow(
     fun handleBack() {
         when (flowState) {
             QuizFlowState.TOPIC_SELECTION -> { resetAttempt(); onBackToPractice() }
-            QuizFlowState.QUESTION -> { resetAttempt(); if (quickQuiz) onBackToPractice() else flowStateName = QuizFlowState.TOPIC_SELECTION.name }
-            QuizFlowState.QUIZ_RESULT -> { resetAttempt(); if (quickQuiz) onBackToPractice() else flowStateName = QuizFlowState.TOPIC_SELECTION.name }
+            QuizFlowState.QUESTION, QuizFlowState.QUIZ_RESULT -> {
+                resetAttempt()
+                if (quickQuiz) onBackToPractice() else {
+                    requestedTopic = null
+                    flowStateName = QuizFlowState.TOPIC_SELECTION.name
+                    isLoading = true
+                    reloadGeneration++
+                }
+            }
             QuizFlowState.QUIZ_REVIEW -> flowStateName = QuizFlowState.QUIZ_RESULT.name
         }
     }
@@ -309,78 +323,95 @@ fun TopicQuizFlow(
         onDispose { onBackHandlerChanged(null) }
     }
 
+    fun requestStart(topicId: String) {
+        if (isLoading) return
+        requestedTopic = topicId
+        isLoading = true
+        reloadGeneration++
+    }
+
     LaunchedEffect(initialTopicId, reloadGeneration) {
         isLoading = true
         loadError = null
         try {
-        val allTopics = contentRepository.getTopics()
-        if (quickQuiz) {
-            quickPool = loadQuickQuizPool(contentRepository, allTopics)
-            selectQuickQuizQuestions(quickPool, Random(0))
-        }
-        val loadedTopics = mutableListOf<QuizTopicState>()
-
-        allTopics.forEach { topic ->
-            val rawQuestions = contentRepository.getQuestionsByTopic(topic.id)
-            if (rawQuestions.isNotEmpty()) {
-                val preparedQuestions = prepareQuizQuestions(rawQuestions)
-                val categoryName = if (topic.category == TopicCategory.DATA_STRUCTURES) "Data Structures" else "Algorithms"
-
-                loadedTopics.add(
-                    QuizTopicState(
-                        id = topic.id,
-                        title = topic.title,
-                        category = categoryName,
-                        questionCount = preparedQuestions.size,
-                        questions = preparedQuestions
-                    )
+            val allTopics = contentRepository.getTopics()
+            val pools = quizAvailability.generalQuestions(allTopics)
+            currentCoroutineContext().ensureActive()
+            val loadedTopics = allTopics.mapNotNull { topic ->
+                val questions = pools[topic.id].orEmpty()
+                if (questions.isEmpty()) null else QuizTopicState(
+                    topic.id, topic.title,
+                    if (topic.category == TopicCategory.DATA_STRUCTURES) "Data Structures" else "Algorithms",
+                    questions.size, prepareQuizQuestions(questions)
                 )
             }
-        }
-
-        if (quickQuiz && loadedTopics.isEmpty()) loadedTopics.add(QuizTopicState("quick", "Quick Quiz", "Practice", 0, emptyList()))
-        topics = loadedTopics
-        val restoredQuestions = if (quickQuiz && savedAttemptQuestions.isNotEmpty())
-            restoreQuickQuizQuestions(savedAttemptQuestions) else savedAttemptQuestions.mapNotNull { it.fromSnapshot() }
-        if (restoredQuestions.isNotEmpty()) {
-            (if (quickQuiz) QuizTopicState("quick", "Quick Quiz", "Practice", restoredQuestions.size, restoredQuestions) else loadedTopics.firstOrNull { it.id == selectedTopicId })?.let { restoredTopic ->
-                activeTopic = restoredTopic.copy(questions = restoredQuestions)
+            topics = loadedTopics
+            val restoring = requestedTopic == null && savedAttemptQuestions.isNotEmpty()
+            if (restoring) {
+                val restoredId = if (quickQuiz) "quick" else selectedTopicId
+                val restoredQuestions = if (quickQuiz) restoreQuickQuizQuestions(savedAttemptQuestions)
+                    else savedAttemptQuestions.mapNotNull { it.fromSnapshot() }.also {
+                        require(it.isNotEmpty() && it.size == savedAttemptQuestions.size && it.map { q -> q.id }.toSet().size == it.size)
+                    }
+                if (!AuthorizedQuizAttempt.matches(restoredId, quickQuiz, savedAttemptQuestions, quizAvailability.enforcementEnabled)) {
+                    require(!quizAvailability.enforcementEnabled) {
+                        "This saved quiz can no longer be verified. Please start a new attempt."
+                    }
+                    val canonical = if (quickQuiz) quizAvailability.quickQuestions(allTopics)
+                        else quizAvailability.generalQuestions(allTopics)[restoredId].orEmpty()
+                    currentCoroutineContext().ensureActive()
+                    require(matchesCanonicalSnapshot(restoredQuestions, canonical)) {
+                        "This saved quiz could not be verified. Please start a new attempt."
+                    }
+                    AuthorizedQuizAttempt.record(restoredId, quickQuiz, savedAttemptQuestions, quizAvailability.enforcementEnabled)
+                }
+                val metadata = if (quickQuiz) QuizTopicState("quick", "Quick Quiz", "Practice", 8, restoredQuestions)
+                    else allTopics.firstOrNull { it.id == selectedTopicId }?.let { topic ->
+                        QuizTopicState(topic.id, topic.title,
+                            if (topic.category == TopicCategory.DATA_STRUCTURES) "Data Structures" else "Algorithms",
+                            restoredQuestions.size, restoredQuestions)
+                    } ?: error("The saved quiz topic is unavailable.")
+                activeTopic = metadata.copy(questions = restoredQuestions)
                 activeAttemptQuestions = restoredQuestions
                 activeAttemptSelectedAnswers = savedAttemptAnswers.mapNotNull { entry ->
                     val splitAt = entry.lastIndexOf(SnapshotField)
                     entry.takeIf { splitAt > 0 }?.let { it.substring(0, splitAt) to it.substring(splitAt + 1).toIntOrNull() }
                 }.mapNotNull { (id, answer) -> answer?.let { id to it } }.toMap()
-            }
-        }
-        if (loadedTopics.isNotEmpty()) {
-            val initialTarget = if (initialTopicId != null) {
-                loadedTopics.find { it.id == initialTopicId } ?: loadedTopics.first()
+                autoStart = false
             } else {
-                loadedTopics.first()
+                val startId = requestedTopic ?: if (autoStart) {
+                    if (quickQuiz) "quick" else initialTopicId
+                } else null
+                if (startId != null) {
+                    val selected = if (quickQuiz) {
+                        val pool = quizAvailability.quickQuestions(allTopics)
+                        currentCoroutineContext().ensureActive()
+                        val prepared = prepareQuizQuestions(selectQuickQuizQuestions(pool))
+                        QuizTopicState("quick", "Quick Quiz", "Practice", prepared.size, prepared)
+                    } else {
+                        requireTopicQuestions(pools, startId)
+                        val topic = loadedTopics.first { it.id == startId }
+                        topic.copy(questions = shuffleQuizQuestionOrder(topic.questions))
+                    }
+                    resetAttempt()
+                    selectedTopicId = selected.id
+                    activeTopic = selected
+                    activeAttemptQuestions = selected.questions
+                    savedAttemptQuestions = selected.questions.map { it.toSnapshot() }
+                    AuthorizedQuizAttempt.record(selected.id, quickQuiz, savedAttemptQuestions, quizAvailability.enforcementEnabled)
+                    attemptStartedAt = QuizMonotonicClock.nowMillis()
+                    flowStateName = QuizFlowState.QUESTION.name
+                    requestedTopic = null
+                    autoStart = false
+                } else if (selectedTopicId !in loadedTopics.map { it.id }) {
+                    selectedTopicId = loadedTopics.firstOrNull()?.id.orEmpty()
+                }
             }
-            if (restoredQuestions.isEmpty()) selectedTopicId = initialTarget.id
-
-            if ((initialTopicId != null || quickQuiz) && restoredQuestions.isEmpty()) {
-                val shuffled = if (quickQuiz) prepareQuizQuestions(selectQuickQuizQuestions(quickPool)) else shuffleQuizQuestionOrder(initialTarget.questions)
-                activeTopic = if (quickQuiz) QuizTopicState("quick", "Quick Quiz", "Practice", 8, shuffled) else initialTarget.copy(questions = shuffled)
-                activeAttemptQuestions = shuffled
-                activeAttemptSelectedAnswers = emptyMap()
-                savedAttemptAnswers = emptyList()
-                currentQuestionIndex = 0
-                selectedOptionIndex = null
-                correctCount = 0
-                incorrectCount = 0
-                savedAttemptQuestions = shuffled.map { it.toSnapshot() }
-                attemptStartedAt = QuizMonotonicClock.nowMillis()
-                completedDuration = null
-                flowStateName = QuizFlowState.QUESTION.name
-            }
-        }
+            isLoading = false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             loadError = e.message ?: "Unable to load quiz questions."
-        } finally {
             isLoading = false
         }
     }
@@ -397,10 +428,26 @@ fun TopicQuizFlow(
     } else if (loadError != null) {
         QuizLoadErrorScreen(
             message = loadError.orEmpty(),
-            onRetry = { reloadGeneration++ },
-            onBack = onBackToPractice
+            onRetry = {
+                if (savedAttemptQuestions.isNotEmpty() &&
+                    !AuthorizedQuizAttempt.matches(if (quickQuiz) "quick" else selectedTopicId, quickQuiz, savedAttemptQuestions, quizAvailability.enforcementEnabled)) {
+                    val retryTopic = if (quickQuiz) "quick" else selectedTopicId
+                    resetAttempt()
+                    requestedTopic = retryTopic
+                }
+                isLoading = true
+                reloadGeneration++
+            },
+            onBack = { resetAttempt(); onBackToPractice() }
         )
-    } else if (topics.isEmpty()) {
+    } else if (flowState != QuizFlowState.TOPIC_SELECTION && activeTopic == null) {
+        QuizLoadErrorScreen("This saved quiz could not be restored.", onRetry = {
+            resetAttempt()
+            requestedTopic = if (quickQuiz) "quick" else selectedTopicId
+            isLoading = true
+            reloadGeneration++
+        }, onBack = { resetAttempt(); onBackToPractice() })
+    } else if (topics.isEmpty() && activeTopic == null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -443,21 +490,7 @@ fun TopicQuizFlow(
                     topics = topics,
                     selectedTopicId = selectedTopicId,
                     onSelectTopic = { selectedTopicId = it },
-                    onStartQuizForTopic = { topic ->
-                        val shuffled = if (quickQuiz) prepareQuizQuestions(selectQuickQuizQuestions(quickPool)) else shuffleQuizQuestionOrder(topic.questions)
-                        activeTopic = topic.copy(questions = shuffled)
-                        activeAttemptQuestions = shuffled
-                        activeAttemptSelectedAnswers = emptyMap()
-                        savedAttemptAnswers = emptyList()
-                        currentQuestionIndex = 0
-                        selectedOptionIndex = null
-                        correctCount = 0
-                        incorrectCount = 0
-                        savedAttemptQuestions = shuffled.map { it.toSnapshot() }
-                        attemptStartedAt = QuizMonotonicClock.nowMillis()
-                        completedDuration = null
-                        flowStateName = QuizFlowState.QUESTION.name
-                    },
+                    onStartQuizForTopic = { topic -> requestStart(topic.id) },
                     onBack = {
                         handleBack()
                     }
@@ -465,7 +498,7 @@ fun TopicQuizFlow(
             }
 
             QuizFlowState.QUESTION -> {
-                val topic = activeTopic ?: topics.first()
+                val topic = requireNotNull(activeTopic)
                 val question = topic.questions.getOrNull(currentQuestionIndex) ?: topic.questions.first()
 
                 QuizQuestionScreen(
@@ -503,7 +536,7 @@ fun TopicQuizFlow(
             }
 
             QuizFlowState.QUIZ_RESULT -> {
-                val topic = activeTopic ?: topics.first()
+                val topic = requireNotNull(activeTopic)
                 val total = topic.questions.size
                 val percentage = if (total > 0) (correctCount * 100) / total else 0
 
@@ -514,21 +547,7 @@ fun TopicQuizFlow(
                     totalQuestions = total,
                     percentage = percentage,
                     duration = formatQuizDuration(completedDuration ?: 0L),
-                    onTryAgain = {
-                        val shuffled = if (quickQuiz) prepareQuizQuestions(selectQuickQuizQuestions(quickPool)) else shuffleQuizQuestionOrder(topic.questions)
-                        activeTopic = topic.copy(questions = shuffled)
-                        activeAttemptQuestions = shuffled
-                        activeAttemptSelectedAnswers = emptyMap()
-                        savedAttemptAnswers = emptyList()
-                        currentQuestionIndex = 0
-                        selectedOptionIndex = null
-                        correctCount = 0
-                        incorrectCount = 0
-                        savedAttemptQuestions = shuffled.map { it.toSnapshot() }
-                        attemptStartedAt = QuizMonotonicClock.nowMillis()
-                        completedDuration = null
-                        flowStateName = QuizFlowState.QUESTION.name
-                    },
+                    onTryAgain = { requestStart(if (quickQuiz) "quick" else topic.id) },
                     onReviewAnswers = {
                         currentQuestionIndex = 0
                         flowStateName = QuizFlowState.QUIZ_REVIEW.name
@@ -544,7 +563,7 @@ fun TopicQuizFlow(
             }
 
             QuizFlowState.QUIZ_REVIEW -> {
-                val topic = activeTopic ?: topics.first()
+                val topic = requireNotNull(activeTopic)
                 val question = activeAttemptQuestions.getOrNull(currentQuestionIndex) ?: activeAttemptQuestions.first()
                 val userSelectedIdx = activeAttemptSelectedAnswers[question.id]
 

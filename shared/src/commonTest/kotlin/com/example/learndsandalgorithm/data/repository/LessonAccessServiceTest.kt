@@ -1,0 +1,248 @@
+package com.example.learndsandalgorithm.data.repository
+
+import com.example.learndsandalgorithm.core.AppContainer
+import com.example.learndsandalgorithm.domain.model.*
+import com.example.learndsandalgorithm.domain.repository.ContentRepository
+import com.example.learndsandalgorithm.presentation.home.selectContinueLearning
+import com.example.learndsandalgorithm.presentation.learn.LessonUiState
+import com.example.learndsandalgorithm.presentation.learn.LessonViewModel
+import com.example.learndsandalgorithm.presentation.practice.QuizAvailability
+import com.russhwolf.settings.MapSettings
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlin.test.*
+
+class LessonAccessServiceTest {
+    private class Fixture(val content: ContentRepository = productionTestContentRepository(), enabled: Boolean = true) {
+        var time = 1_000_000L
+        var premium = false
+        var reads = 0
+        val storage = object : MonetizationStorage {
+            var record: String? = null
+            override fun read(): String? { reads++; return record }
+            override fun write(record: String) { this.record = record }
+        }
+        val monetization = MonetizationRepository(content, storage, MonetizationClock { time }, PremiumEntitlementProvider { premium })
+        val access = LessonAccessService(content, monetization, enabled)
+        val routes = LessonRouteAuthorizer(access)
+        suspend fun pass(kind: PassKind, id: String) {
+            val target = PassTarget(kind, id)
+            assertEquals(PendingSelectionResult.SELECTED, monetization.selectPendingTarget(target))
+            repeat(kind.rewardsRequired) { i ->
+                val token = "${kind.name}-$id-$i"
+                assertEquals(RewardSessionResult.STARTED, monetization.beginRewardSession(target, token))
+                assertEquals(if (i == kind.rewardsRequired - 1) RewardResult.ACTIVATED else RewardResult.PROGRESS,
+                    monetization.recordEarnedReward(target, "event-$token", token))
+            }
+        }
+    }
+
+    @Test fun catalogClassificationAndSharedEnforcement(): Unit = runBlocking {
+        val f = Fixture()
+        val before = f.reads
+        val production = AppContainer(f.storage)
+        assertFalse(production.quizAvailability.enforcementEnabled)
+        assertFalse(production.lessonAccessService.enforcementEnabled)
+        val enforced = AppContainer(f.storage, enforceQuestionAccess = true)
+        assertTrue(enforced.quizAvailability.enforcementEnabled)
+        assertTrue(enforced.lessonAccessService.enforcementEnabled)
+        val decisions = f.access.decisions()
+        assertEquals(1, f.reads - before)
+        assertEquals(90, decisions.size)
+        assertEquals(36, decisions.values.count { it.access == LessonAccess.FREE && it.allowed })
+        assertEquals(54, decisions.values.count { it.access == LessonAccess.LOCKED && !it.allowed })
+        assertNull(f.access.authorize("unknown"))
+        val unrestricted = LessonAccessService(f.content, f.monetization, false)
+        assertEquals(90, unrestricted.decisions().values.count { it.allowed })
+        decisions.keys.forEach { assertNotNull(unrestricted.authorize(it)) }
+        assertNull(unrestricted.authorize("unknown"))
+        val malformedContent = object : ContentRepository by f.content {
+            override suspend fun getLessonById(id: String): Lesson? =
+                f.content.getLessonById(id)?.copy(topicId = "missing-topic")
+        }
+        val malformed = Fixture(malformedContent, enabled = false)
+        assertNull(malformed.access.authorize("lesson_arrays_1"))
+        val topics = f.content.getTopics()
+        val resolver = QuestionAccessResolver(f.content, f.monetization)
+        val enforcedQuiz = QuizAvailability(f.content, resolver, true)
+        val unrestrictedQuiz = QuizAvailability(f.content, resolver, false)
+        assertEquals(65, enforcedQuiz.generalQuestions(topics).values.sumOf { it.size })
+        assertEquals(133, unrestrictedQuiz.generalQuestions(topics).values.sumOf { it.size })
+        f.premium = true
+        assertEquals(90, f.access.decisions().values.count { it.allowed })
+        assertEquals(54, f.access.decisions().values.count { it.access == LessonAccess.PREMIUM })
+    }
+
+    @Test fun passesOverlapExpireIndependentlyAndSessionsRemainBound(): Unit = runBlocking {
+        val f = Fixture()
+        assertIs<LessonRouteResult.Denied>(f.routes.request("lesson_arrays_4"))
+        f.pass(PassKind.LESSON, "lesson_arrays_4")
+        val opened = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_4"))
+        assertEquals(LessonAccess.LESSON_PASS, opened.session.access)
+        assertTrue(f.access.isActive(opened.session, "lesson_arrays_4"))
+        assertFalse(f.access.isActive(opened.session, "lesson_trees_4"))
+        f.time += 1_000
+        f.pass(PassKind.TOPIC, "arrays")
+        assertEquals(LessonAccess.TOPIC_PASS, f.access.decisions().getValue("lesson_arrays_4").access)
+        f.time += PassKind.LESSON.durationMillis - 1_000
+        assertTrue(f.access.isActive(opened.session, "lesson_arrays_4"))
+        assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_4"))
+        f.time += 1_000
+        f.routes.close()
+        assertIs<LessonRouteResult.Denied>(f.routes.request("lesson_arrays_4"))
+        assertFalse(f.access.isActive(opened.session, "lesson_arrays_4"))
+        assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1"))
+    }
+
+    @Test fun contentReadsAndProgressRequireCurrentSessionAndNextDoesNotSkip(): Unit = runBlocking {
+        val real = productionTestContentRepository()
+        var markdownReads = 0
+        var questionReads = 0
+        val tracked = object : ContentRepository by real {
+            override suspend fun getLessonContent(lesson: Lesson): String { markdownReads++; return "content" }
+            override suspend fun getQuestionsByLessonId(lessonId: String): List<Question> { questionReads++; return emptyList() }
+        }
+        val f = Fixture(tracked)
+        val progress = SettingsProgressRepository(MapSettings())
+        val model = LessonViewModel(tracked, progress, Dispatchers.Unconfined, f.access)
+        model.loadLesson("lesson_arrays_1")
+        assertIs<LessonUiState.Error>(model.uiState.value)
+        assertEquals(0, markdownReads)
+        assertEquals(0, questionReads)
+        val session = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        model.loadLesson("lesson_arrays_4", session)
+        assertIs<LessonUiState.Error>(model.uiState.value)
+        assertEquals(0, markdownReads)
+        assertEquals(0, questionReads)
+        model.loadLesson("lesson_arrays_1", session)
+        val first = assertIs<LessonUiState.Success>(model.uiState.value)
+        assertEquals(1, markdownReads)
+        assertEquals(1, questionReads)
+        val next = first.nextLessonId!!
+        val ordered = tracked.getLessonsByTopic(first.lesson.topicId)
+        assertEquals(ordered.filter { it.order > first.lesson.order }.minByOrNull { it.order }?.id, next)
+        model.loadLesson("lesson_arrays_1") // same ID without a session must not reuse Success
+        assertIs<LessonUiState.Error>(model.uiState.value)
+        assertEquals(1, markdownReads)
+        assertEquals(1, questionReads)
+        model.loadLesson("lesson_arrays_1", session)
+        f.routes.close()
+        model.markLessonCompleted()
+        assertTrue(progress.getCompletedLessonIds().isEmpty())
+        model.loadLesson("lesson_arrays_1", session)
+        assertIs<LessonUiState.Error>(model.uiState.value)
+        val current = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_3")).session
+        model.loadLesson("lesson_arrays_3", current)
+        val lockedNext = assertIs<LessonUiState.Success>(model.uiState.value).nextLessonId
+        assertEquals("lesson_arrays_4", lockedNext)
+        assertIs<LessonRouteResult.Denied>(f.routes.request(lockedNext!!))
+        assertTrue(f.access.isActive(current, "lesson_arrays_3"))
+        assertEquals("lesson_arrays_3", assertIs<LessonUiState.Success>(model.uiState.value).lesson.id)
+    }
+
+    @Test fun expiredPassDoesNotInterruptAnAuthorizedLessonOrCompletion(): Unit = runBlocking {
+        val original = productionTestContentRepository()
+        val content = object : ContentRepository by original {
+            override suspend fun getLessonContent(lesson: Lesson) = "content"
+            override suspend fun getQuestionsByLessonId(lessonId: String) = listOf(
+                Question("quiz", "arrays", "Question", listOf("a", "b"), 0, "Explanation",
+                    QuestionDifficulty.EASY, "lesson_arrays_4")
+            )
+        }
+        val f = Fixture(content)
+        f.pass(PassKind.LESSON, "lesson_arrays_4")
+        val session = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_4")).session
+        val progress = SettingsProgressRepository(MapSettings())
+        val model = LessonViewModel(content, progress, Dispatchers.Unconfined, f.access)
+        model.loadLesson("lesson_arrays_4", session)
+        f.time += PassKind.LESSON.durationMillis
+        assertTrue(f.access.isActive(session, "lesson_arrays_4"))
+        assertSame(session, f.access.activeSessionFor("lesson_arrays_4"))
+        val recreated = LessonViewModel(content, progress, Dispatchers.Unconfined, f.access)
+        recreated.loadLesson("lesson_arrays_4", f.access.activeSessionFor("lesson_arrays_4"))
+        assertIs<LessonUiState.Success>(recreated.uiState.value)
+        model.loadLesson("lesson_arrays_4", session)
+        val question = assertIs<LessonUiState.Success>(model.uiState.value).questions.single()
+        model.selectQuestionAnswer(question.id, question.correctOptionIndex)
+        model.markLessonCompleted()
+        assertTrue("lesson_arrays_4" in progress.getCompletedLessonIds())
+        assertTrue(assertIs<LessonUiState.Success>(model.uiState.value).isCompleted)
+        f.routes.close()
+        assertIs<LessonRouteResult.Denied>(f.routes.request("lesson_arrays_4"))
+        assertTrue("lesson_arrays_4" in progress.getCompletedLessonIds())
+    }
+
+    @Test fun staleAndCancelledRequestsNeverReplaceCurrentSession(): Unit = runBlocking {
+        val original = productionTestContentRepository()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val delayed = object : ContentRepository by original {
+            override suspend fun getLessonById(id: String): Lesson? {
+                if (id == "lesson_arrays_1") { started.complete(Unit); release.await() }
+                return original.getLessonById(id)
+            }
+        }
+        val f = Fixture(delayed)
+        val slow = async(start = CoroutineStart.UNDISPATCHED) { f.routes.request("lesson_arrays_1") }
+        started.await()
+        val newer = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_2"))
+        release.complete(Unit)
+        assertEquals(LessonRouteResult.Stale, slow.await())
+        assertTrue(f.access.isActive(newer.session, "lesson_arrays_2"))
+        f.routes.cancelPending()
+        assertIs<LessonRouteResult.Denied>(f.routes.request("unknown"))
+        assertTrue(f.access.isActive(newer.session, "lesson_arrays_2"))
+        f.routes.close()
+        // A restored ID is reauthorized and cannot use the closed session.
+        assertNull(f.access.activeSessionFor("lesson_arrays_2"))
+        assertFalse(f.access.isActive(newer.session, "lesson_arrays_2"))
+        assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_2"))
+
+        val cancelStarted = CompletableDeferred<Unit>()
+        val cancelRelease = CompletableDeferred<Unit>()
+        val cancelContent = object : ContentRepository by original {
+            override suspend fun getLessonById(id: String): Lesson? {
+                cancelStarted.complete(Unit)
+                cancelRelease.await()
+                return original.getLessonById(id)
+            }
+        }
+        val cancelled = Fixture(cancelContent)
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { cancelled.routes.request("lesson_arrays_1") }
+        cancelStarted.await()
+        cancelled.routes.cancelPending()
+        cancelRelease.complete(Unit)
+        assertEquals(LessonRouteResult.Stale, waiting.await())
+        assertNull(cancelled.access.activeSessionFor("lesson_arrays_1"))
+    }
+
+    @Test fun continueLearningKeepsFullCurriculumAndHistoricalCompletion(): Unit = runBlocking {
+        val f = Fixture()
+        val topics = f.content.getTopics()
+        val lessons = topics.flatMap { f.content.getLessonsByTopic(it.id) }
+        val decisions = f.access.decisions()
+        val free = decisions.values.filter { it.allowed }.map { it.lesson.id }.toSet()
+        val first = selectContinueLearning(topics, lessons, emptySet(), decisions)!!
+        assertTrue(decisions.getValue(first.lessonId).allowed)
+        val firstLocked = lessons.indexOfFirst { decisions[it.id]?.allowed == false }
+        val prefixCompleted = lessons.take(firstLocked).map { it.id }.toSet()
+        val accessibleAfterLocked = lessons.drop(firstLocked).first { decisions[it.id]?.allowed == true }
+        assertEquals(accessibleAfterLocked.id,
+            selectContinueLearning(topics, lessons, prefixCompleted, decisions)?.lessonId)
+        val lockedRemaining = selectContinueLearning(topics, lessons, free, decisions)!!
+        assertTrue(lockedRemaining.requiresUnlock)
+        assertFalse(lockedRemaining.isAllComplete)
+        assertFalse(decisions.getValue(lockedRemaining.lessonId).allowed)
+        val allComplete = selectContinueLearning(topics, lessons, lessons.map { it.id }.toSet(), decisions)!!
+        assertTrue(allComplete.isAllComplete)
+        assertFalse(allComplete.requiresUnlock)
+        val historical = free + "lesson_arrays_4"
+        val next = selectContinueLearning(topics, lessons, historical, decisions)!!
+        assertTrue(next.requiresUnlock)
+        assertNotEquals("lesson_arrays_4", next.lessonId)
+        assertEquals(90, lessons.size)
+    }
+}

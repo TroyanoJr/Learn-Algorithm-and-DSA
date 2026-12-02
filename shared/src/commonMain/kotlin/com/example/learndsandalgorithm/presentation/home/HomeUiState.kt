@@ -14,7 +14,8 @@ data class ContinueLearningInfo(
     val totalTopicLessons: Int,
     val categoryName: String,
     val topicProgressFloat: Float,
-    val isAllComplete: Boolean = false
+    val isAllComplete: Boolean = false,
+    val requiresUnlock: Boolean = false
 )
 
 data class RecommendedPracticeInfo(

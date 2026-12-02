@@ -340,7 +340,7 @@ fun ContinueLearningSection(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "CONTINUE LEARNING",
+            text = if (info.requiresUnlock) "UNLOCK TO CONTINUE" else "CONTINUE LEARNING",
             style = AppTypography.sectionHeader,
             color = TextSecondary
         )
@@ -389,13 +389,13 @@ fun ContinueLearningSection(
                     }
                     Column {
                         Text(
-                            text = info.topicTitle,
+                            text = if (info.requiresUnlock) "Unlock ${info.topicTitle}" else info.topicTitle,
                             style = AppTypography.sectionTitle,
                             color = TextPrimary
                         )
                         Spacer(modifier = Modifier.height(AppSpacing.extraSmall))
                         Text(
-                            text = if (info.isAllComplete) "All 14 lessons complete" else "Lesson ${info.lessonOrder} of ${info.totalTopicLessons} • ${info.categoryName}",
+                            text = if (info.isAllComplete) "Curriculum complete" else "Lesson ${info.lessonOrder} of ${info.totalTopicLessons} • ${info.categoryName}",
                             style = AppTypography.caption,
                             color = TextSecondary
                         )

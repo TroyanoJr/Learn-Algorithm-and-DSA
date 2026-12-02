@@ -4,9 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.learndsandalgorithm.data.mock.mockActivities
 import com.example.learndsandalgorithm.data.mock.mockUserStats
+import com.example.learndsandalgorithm.data.repository.LessonAccessService
+import com.example.learndsandalgorithm.data.repository.LessonAccessDecision
 import com.example.learndsandalgorithm.data.repository.ContentRepositoryImpl
 import com.example.learndsandalgorithm.data.repository.MockProgressRepository
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
+import com.example.learndsandalgorithm.presentation.practice.QuizAvailability
+import com.example.learndsandalgorithm.domain.model.Lesson
+import com.example.learndsandalgorithm.domain.model.Question
+import com.example.learndsandalgorithm.domain.model.Topic
 import com.example.learndsandalgorithm.domain.model.Progress
 import com.example.learndsandalgorithm.domain.model.TopicCategory
 import com.example.learndsandalgorithm.domain.model.UserStats
@@ -21,10 +27,43 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+
+internal fun recommendedPracticeInfo(topic: Topic, questions: List<Question>): RecommendedPracticeInfo =
+    RecommendedPracticeInfo(topic.id, "${topic.title} Quiz", questions.size,
+        "${questions.size} questions to reinforce your ${topic.title.lowercase()} skills.")
+
+internal fun selectContinueLearning(
+    topics: List<Topic>, lessons: List<Lesson>, completed: Set<String>, access: Map<String, LessonAccessDecision>?
+): ContinueLearningInfo? {
+    val incomplete = lessons.filter { it.id !in completed }
+    val available = incomplete.firstOrNull { access == null || access[it.id]?.allowed == true }
+    val completedTarget = topics.firstOrNull()?.let { topic -> lessons.lastOrNull { it.topicId == topic.id } }
+    val target = available ?: incomplete.firstOrNull() ?: completedTarget ?: return null
+    val topic = topics.firstOrNull { it.id == target.topicId } ?: return null
+    val inTopic = lessons.filter { it.topicId == topic.id }
+    val complete = incomplete.isEmpty()
+    val locked = available == null && !complete
+    val progress = if (inTopic.isEmpty()) 0f else inTopic.count { it.id in completed }.toFloat() / inTopic.size
+    return ContinueLearningInfo(
+        topicId = topic.id,
+        topicTitle = if (complete) "Curriculum Complete! \uD83C\uDF89" else topic.title,
+        lessonId = target.id,
+        lessonTitle = if (complete) "All Available Lessons Complete" else target.title,
+        lessonOrder = target.order,
+        totalTopicLessons = inTopic.size,
+        categoryName = if (complete) "Curriculum" else if (topic.category == TopicCategory.DATA_STRUCTURES) "Data Structures" else "Algorithms",
+        topicProgressFloat = if (complete) 1f else progress,
+        isAllComplete = complete,
+        requiresUnlock = locked
+    )
+}
 
 class HomeViewModel(
     private val contentRepository: ContentRepository,
-    private val progressRepository: ProgressRepository
+    private val progressRepository: ProgressRepository,
+    private val quizAvailability: QuizAvailability? = null,
+    private val lessonAccessService: LessonAccessService? = null
 ) : ViewModel() {
 
     @Suppress("UNUSED_PARAMETER")
@@ -43,6 +82,13 @@ class HomeViewModel(
 
     init {
         loadHomeData()
+    }
+
+    /** Called by the application owner when its retained dependencies are permanently cleared. */
+    internal fun dispose() {
+        loadJob?.cancel()
+        loadJob = null
+        viewModelScope.cancel()
     }
 
     fun loadHomeData() {
@@ -81,69 +127,21 @@ class HomeViewModel(
                 val algoTotalCount = algoLessons.size
                 val algoPercent = if (algoTotalCount > 0) ((algoCompletedCount.toFloat() / algoTotalCount) * 100).toInt().coerceIn(0, 100) else 0
 
-                // Continue Learning active lesson selection
-                var activeContinueInfo: ContinueLearningInfo? = null
-                for (topic in availableTopics) {
-                    val topicLessons = contentRepository.getLessonsByTopic(topic.id)
-                    val nextIncomplete = topicLessons.firstOrNull { it.id !in completedIds }
-                    if (nextIncomplete != null) {
-                        val topicCompletedCount = topicLessons.count { it.id in completedIds }
-                        val progressFloat = if (topicLessons.isNotEmpty()) topicCompletedCount.toFloat() / topicLessons.size else 0f
-                        val catName = if (topic.category == TopicCategory.DATA_STRUCTURES) "Data Structures" else "Algorithms"
-                        activeContinueInfo = ContinueLearningInfo(
-                            topicId = topic.id,
-                            topicTitle = topic.title,
-                            lessonId = nextIncomplete.id,
-                            lessonTitle = nextIncomplete.title,
-                            lessonOrder = nextIncomplete.order,
-                            totalTopicLessons = topicLessons.size,
-                            categoryName = catName,
-                            topicProgressFloat = progressFloat,
-                            isAllComplete = false
-                        )
-                        break
-                    }
-                }
-
-                if (activeContinueInfo == null && availableTopics.isNotEmpty()) {
-                    val firstTopic = availableTopics.first()
-                    val topicLessons = contentRepository.getLessonsByTopic(firstTopic.id)
-                    val lastLesson = topicLessons.lastOrNull()
-                    if (lastLesson != null) {
-                        activeContinueInfo = ContinueLearningInfo(
-                            topicId = firstTopic.id,
-                            topicTitle = "Curriculum Complete! 🎉",
-                            lessonId = lastLesson.id,
-                            lessonTitle = "All Available Lessons Complete",
-                            lessonOrder = topicLessons.size,
-                            totalTopicLessons = topicLessons.size,
-                            categoryName = "Curriculum",
-                            topicProgressFloat = 1.0f,
-                            isAllComplete = true
-                        )
-                    }
-                }
+                // Full curriculum remains the progress denominator, including locked lessons.
+                val lessonDecisions = lessonAccessService?.decisions()
+                val activeContinueInfo = selectContinueLearning(availableTopics, allLessons, completedIds, lessonDecisions)
 
                 // Recommended Practice Selection
-                val quizTopics = availableTopics.filter { topic ->
-                    contentRepository.getQuestionsByTopic(topic.id).isNotEmpty()
-                }
-
+                val questionPools = quizAvailability?.generalQuestions(availableTopics)
+                    ?: availableTopics.associate { it.id to contentRepository.getQuestionsByTopic(it.id).filter { q -> q.lessonId == null } }
+                val quizTopics = availableTopics.filter { !questionPools[it.id].isNullOrEmpty() }
                 val targetTopic = quizTopics.firstOrNull { topic ->
                     val topicLessons = contentRepository.getLessonsByTopic(topic.id)
                     topicLessons.any { it.id !in completedIds }
                 } ?: quizTopics.firstOrNull()
-
-                val activeRecommendedInfo = if (targetTopic != null) {
-                    val quizQuestions = contentRepository.getQuestionsByTopic(targetTopic.id)
-                    val qCount = quizQuestions.size
-                    RecommendedPracticeInfo(
-                        topicId = targetTopic.id,
-                        topicTitle = "${targetTopic.title} Quiz",
-                        questionCount = qCount,
-                        description = "$qCount questions to reinforce your ${targetTopic.title.lowercase()} skills."
-                    )
-                } else null
+                val activeRecommendedInfo = targetTopic?.let { topic ->
+                    recommendedPracticeInfo(topic, questionPools[topic.id].orEmpty())
+                }
 
                 // Recent Topics Progress (topics with at least 1 completed lesson)
                 val recentTopicsMap = mutableMapOf<String, Int>()
@@ -190,7 +188,7 @@ class HomeViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false) }
+                _uiState.update { it.copy(isLoading = false, recommendedPractice = null, continueLearning = null) }
             }
         }
     }

@@ -2,6 +2,8 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.learndsandalgorithm.data.repository.LessonAccessService
+import com.example.learndsandalgorithm.data.repository.LessonSession
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
 import com.example.learndsandalgorithm.domain.model.Lesson
 import com.example.learndsandalgorithm.domain.model.Question
@@ -38,7 +40,8 @@ sealed interface LessonUiState {
 class LessonViewModel(
     private val contentRepository: ContentRepository,
     private val progressRepository: ProgressRepository,
-    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    private val lessonAccessService: LessonAccessService? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<LessonUiState>(LessonUiState.Loading)
@@ -46,22 +49,33 @@ class LessonViewModel(
 
     private var currentQuestionOriginalIndices: Map<String, List<Int>> = emptyMap()
     private var requestedLessonId: String? = null
+    private var currentSession: LessonSession? = null
     private var lessonLoadJob: Job? = null
 
-    fun loadLesson(lessonId: String) {
-        val currentState = _uiState.value
-        if (currentState is LessonUiState.Success && currentState.lesson.id == lessonId) {
+    fun loadLesson(lessonId: String, session: LessonSession? = null) {
+        val service = lessonAccessService
+        if (service == null || !service.isActive(session, lessonId)) {
+            lessonLoadJob?.cancel()
+            requestedLessonId = null
+            currentSession = null
+            currentQuestionOriginalIndices = emptyMap()
+            _uiState.value = LessonUiState.Error("Lesson authorization required")
             return
         }
+        val currentState = _uiState.value
+        if (currentSession === session && currentState is LessonUiState.Success && currentState.lesson.id == lessonId) return
         requestedLessonId = lessonId
         lessonLoadJob?.cancel()
-        if (currentState is LessonUiState.Success) {
-            _uiState.value = currentState.copy(loadingLessonId = lessonId)
-        } else {
-            _uiState.value = LessonUiState.Loading
-        }
+        currentSession = session
+        // A prior session is revoked before this one is committed; do not display its content.
+        _uiState.value = LessonUiState.Loading
         lessonLoadJob = viewModelScope.launch(mainDispatcher) {
             try {
+                fun checkSession() {
+                    if (requestedLessonId != lessonId || currentSession !== session || !service.isActive(session, lessonId))
+                        throw CancellationException("Lesson session ended")
+                }
+                checkSession()
                 val lesson = contentRepository.getLessonById(lessonId)
                 if (lesson == null) {
                     if (requestedLessonId == lessonId) {
@@ -69,10 +83,15 @@ class LessonViewModel(
                     }
                     return@launch
                 }
+                checkSession()
+                if (lesson != session?.lesson) throw IllegalStateException("Lesson changed after authorization")
                 val markdownContent = contentRepository.getLessonContent(lesson)
+                checkSession()
                 val topicLessons = contentRepository.getLessonsByTopic(lesson.topicId)
-                val nextLesson = topicLessons.firstOrNull { it.order > lesson.order }
+                val nextLesson = topicLessons.filter { it.order > lesson.order }.minByOrNull { it.order }
+                checkSession()
                 val rawQuestions = contentRepository.getQuestionsByLessonId(lesson.id)
+                checkSession()
                 val isCompleted = lesson.id in progressRepository.getCompletedLessonIds()
 
                 val prepared = prepareLessonQuestionsWithMapping(rawQuestions)
@@ -99,7 +118,7 @@ class LessonViewModel(
                 val allAnswered = rawQuestions.isEmpty() || rawQuestions.all { answeredIds.contains(it.id) }
 
                 // A cancelled or slower request must never replace the lesson the user chose later.
-                if (requestedLessonId != lessonId) return@launch
+                checkSession()
                 currentQuestionOriginalIndices = mappingMap
                 _uiState.value = LessonUiState.Success(
                     lesson = lesson,
@@ -132,7 +151,9 @@ class LessonViewModel(
 
     fun selectQuestionAnswer(questionId: String, displayedOptionIndex: Int) {
         val state = _uiState.value
-        if (state is LessonUiState.Success && state.loadingLessonId == null) {
+        if (state is LessonUiState.Success && state.loadingLessonId == null &&
+            lessonAccessService?.isActive(currentSession, state.lesson.id) == true) {
+            if (state.questions.none { it.id == questionId && displayedOptionIndex in it.options.indices }) return
             val originalIndices = currentQuestionOriginalIndices[questionId]
             val originalOptionIndex = originalIndices?.getOrNull(displayedOptionIndex) ?: displayedOptionIndex
 
@@ -155,7 +176,8 @@ class LessonViewModel(
 
     fun markLessonCompleted() {
         val state = _uiState.value
-        if (state is LessonUiState.Success && state.loadingLessonId == null) {
+        if (state is LessonUiState.Success && state.loadingLessonId == null &&
+            lessonAccessService?.isActive(currentSession, state.lesson.id) == true) {
             if (!state.allQuestionsAnswered) {
                 _uiState.value = state.copy(completionBlocked = true)
                 return

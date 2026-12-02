@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -25,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +41,10 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.learndsandalgorithm.data.repository.LessonAccessService
+import com.example.learndsandalgorithm.data.repository.LessonRouteAuthorizer
+import com.example.learndsandalgorithm.data.repository.LessonRouteResult
+import com.example.learndsandalgorithm.data.repository.LessonSession
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
 import com.example.learndsandalgorithm.core.platform.PlatformBackHandler
 import com.example.learndsandalgorithm.domain.repository.ContentRepository
@@ -47,6 +54,7 @@ import com.example.learndsandalgorithm.presentation.learn.LearnScreen
 import com.example.learndsandalgorithm.presentation.learn.LessonDetailScreen
 import com.example.learndsandalgorithm.presentation.learn.LessonViewModel
 import com.example.learndsandalgorithm.presentation.learn.TopicLessonsScreen
+import com.example.learndsandalgorithm.presentation.practice.QuizAvailability
 import com.example.learndsandalgorithm.presentation.practice.PracticeScreen
 import com.example.learndsandalgorithm.presentation.practice.TopicQuizFlow
 import com.example.learndsandalgorithm.data.repository.PlaybackPreferencesRepository
@@ -56,6 +64,9 @@ import com.example.learndsandalgorithm.presentation.theme.AppIconSize
 import com.example.learndsandalgorithm.presentation.theme.AppSpacing
 import com.example.learndsandalgorithm.presentation.theme.AppTouchTarget
 import com.example.learndsandalgorithm.presentation.theme.AppTypography
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private val DarkBgColor = Color(0xFF111115)
 private val DarkCardBgColor = Color(0xFF1A1A22)
@@ -161,7 +172,9 @@ fun AppNavigation(
     homeViewModel: HomeViewModel,
     contentRepository: ContentRepository,
     progressRepository: ProgressRepository,
-    playbackPreferences: PlaybackPreferencesRepository
+    playbackPreferences: PlaybackPreferencesRepository,
+    quizAvailability: QuizAvailability,
+    lessonAccessService: LessonAccessService
 ) {
     var currentDestinationName by rememberSaveable { mutableStateOf(AppDestination.HOME.name) }
     val currentDestination = appDestinationFromSavedName(currentDestinationName, AppDestination.HOME)
@@ -177,9 +190,70 @@ fun AppNavigation(
     var quizBack by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quizOriginName by rememberSaveable { mutableStateOf(AppDestination.PRACTICE.name) }
     val quizOrigin = appDestinationFromSavedName(quizOriginName, AppDestination.PRACTICE)
+    val scope = rememberCoroutineScope()
+    val lessonAuthorizer = remember(lessonAccessService) { LessonRouteAuthorizer(lessonAccessService) }
+    var lessonSession by remember(lessonAccessService) {
+        mutableStateOf(lessonAccessService.activeSessionFor(selectedLessonId))
+    }
+    var pendingLessonId by remember { mutableStateOf<String?>(null) }
+    var unlockLessonId by remember { mutableStateOf<String?>(null) }
+    var authorizationJob by remember { mutableStateOf<Job?>(null) }
+    var requestGeneration by remember { mutableStateOf(0L) }
+
+    fun cancelLessonRequest() {
+        requestGeneration++
+        authorizationJob?.cancel()
+        authorizationJob = null
+        pendingLessonId = null
+        lessonAuthorizer.cancelPending()
+    }
+    fun leaveLesson() {
+        cancelLessonRequest()
+        lessonAuthorizer.close()
+        lessonSession = null
+        selectedLessonId = null
+    }
+    fun requestLesson(id: String) {
+        cancelLessonRequest()
+        val generation = requestGeneration
+        pendingLessonId = id
+        unlockLessonId = null
+        authorizationJob = scope.launch {
+            try {
+                val result = lessonAuthorizer.request(id)
+                if (requestGeneration != generation) return@launch
+                when (result) {
+                    is LessonRouteResult.Opened -> {
+                        lessonSession = result.session
+                        selectedLessonId = result.session.lesson.id
+                    }
+                    is LessonRouteResult.Denied -> unlockLessonId = result.lessonId
+                    LessonRouteResult.Stale -> Unit
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (requestGeneration == generation) unlockLessonId = id
+            } finally {
+                if (requestGeneration == generation) pendingLessonId = null
+            }
+        }
+    }
+    // A saved route is a request, not an authorization. No protected screen is rendered until it succeeds.
+    LaunchedEffect(Unit) {
+        val restoredId = selectedLessonId
+        if (restoredId != null && !lessonAccessService.isActive(lessonSession, restoredId) &&
+            !isSettingsOpen && !isTopicQuizActive) {
+            selectedLessonId = null
+            requestLesson(restoredId)
+        }
+    }
+    DisposableEffect(lessonAuthorizer) {
+        onDispose { lessonAuthorizer.cancelPending() }
+    }
     val registerLessonBack: ((() -> Unit)?) -> Unit = remember { { callback -> lessonBack = callback } }
     val registerQuizBack: ((() -> Unit)?) -> Unit = remember { { callback -> quizBack = callback } }
     fun closeSettings() {
+        leaveLesson()
         val route = closeSettingsRoute(SettingsRouteSnapshot(isSettingsOpen, selectedLessonId, selectedTopicId, selectedTopicTitle, isTopicQuizActive, currentDestinationName))
         isSettingsOpen = route.settingsOpen
         selectedLessonId = route.lessonId
@@ -194,11 +268,13 @@ fun AppNavigation(
     LaunchedEffect(selectedLessonId, selectedTopicId, isTopicQuizActive, isSettingsOpen) {
         when {
             isSettingsOpen -> {
+                if (selectedLessonId != null || lessonSession != null) leaveLesson()
                 val route = normalizeSettingsRoute(SettingsRouteSnapshot(true, selectedLessonId, selectedTopicId, selectedTopicTitle, isTopicQuizActive, currentDestinationName))
                 selectedLessonId = route.lessonId; selectedTopicId = route.topicId; selectedTopicTitle = route.topicTitle
                 isTopicQuizActive = route.quizActive; currentDestinationName = route.destination
             }
             isTopicQuizActive -> {
+                if (selectedLessonId != null || lessonSession != null) leaveLesson()
                 selectedLessonId = null
                 selectedTopicId = null
                 selectedTopicTitle = ""
@@ -207,10 +283,12 @@ fun AppNavigation(
         }
     }
 
-    PlatformBackHandler(enabled = isSettingsOpen || selectedLessonId != null || selectedTopicId != null || isTopicQuizActive || currentDestination != AppDestination.HOME) {
+    PlatformBackHandler(enabled = unlockLessonId != null || pendingLessonId != null || isSettingsOpen || selectedLessonId != null || selectedTopicId != null || isTopicQuizActive || currentDestination != AppDestination.HOME) {
         when {
+            unlockLessonId != null -> unlockLessonId = null
+            pendingLessonId != null -> cancelLessonRequest()
             isSettingsOpen -> closeSettings()
-            selectedLessonId != null -> lessonBack?.invoke() ?: run { selectedLessonId = null }
+            selectedLessonId != null -> lessonBack?.invoke() ?: run { leaveLesson() }
             selectedTopicId != null -> { selectedTopicId = null; selectedTopicTitle = ""; currentDestinationName = AppDestination.LEARN.name }
             isTopicQuizActive -> quizBack?.invoke() ?: run { isTopicQuizActive = false; currentDestinationName = quizOrigin.name }
             currentDestination != AppDestination.HOME -> currentDestinationName = AppDestination.HOME.name
@@ -225,7 +303,7 @@ fun AppNavigation(
                 AppBottomNavigation(
                     currentDestination = currentDestination,
                     onNavigate = { destination ->
-                        selectedLessonId = null
+                        leaveLesson()
                         selectedTopicId = null
                         isTopicQuizActive = false
                         currentDestinationName = destination.name
@@ -245,25 +323,29 @@ fun AppNavigation(
 
             when {
                 isSettingsOpen -> SettingsScreen(onBack = { closeSettings() }, preferences = playbackPreferences, progressRepository = progressRepository, onReset = { homeViewModel.loadHomeData() })
-                activeLessonId != null -> {
-                    // Keep the loader alive across lesson changes so successful content remains
-                    // visible while the next lesson is fetched.
-                    val lessonViewModel = remember {
-                        LessonViewModel(contentRepository, progressRepository)
+                activeLessonId != null && lessonAccessService.isActive(lessonSession, activeLessonId) -> {
+                    val authorizedSession = requireNotNull(lessonSession)
+                    val lessonViewModel = remember(authorizedSession) {
+                        LessonViewModel(contentRepository, progressRepository, lessonAccessService = lessonAccessService)
                     }
                     DisposableEffect(lessonViewModel) {
                         onDispose { lessonViewModel.cancelLoading() }
                     }
                     LessonDetailScreen(
                         lessonId = activeLessonId,
+                        session = authorizedSession,
                         viewModel = lessonViewModel,
                         defaultPlaybackSpeed = playbackPreferences.getDefaultSpeed(),
-                        onBack = { if (selectedTopicId != null) selectedLessonId = null else { selectedLessonId = null; currentDestinationName = AppDestination.HOME.name } },
+                        onBack = { leaveLesson(); if (selectedTopicId == null) currentDestinationName = AppDestination.HOME.name },
                         onBackHandlerChanged = registerLessonBack,
                         onNavigateToLesson = { nextLessonId ->
-                            selectedLessonId = nextLessonId
+                            requestLesson(nextLessonId)
                         }
                     )
+                }
+                activeLessonId != null -> {
+                    // Restored ID has not yet been authorized.
+                    Box(modifier = Modifier.fillMaxSize())
                 }
                 activeTopicId != null -> {
                     TopicLessonsScreen(
@@ -273,14 +355,15 @@ fun AppNavigation(
                         progressRepository = progressRepository,
                         selectedLessonId = selectedLessonId,
                         onLessonClick = { lesson ->
-                            selectedLessonId = lesson.id
+                            requestLesson(lesson.id)
                         },
-                        onBack = { selectedTopicId = null; selectedTopicTitle = ""; currentDestinationName = AppDestination.LEARN.name }
+                        onBack = { cancelLessonRequest(); selectedTopicId = null; selectedTopicTitle = ""; currentDestinationName = AppDestination.LEARN.name }
                     )
                 }
                 isTopicQuizActive -> {
                     TopicQuizFlow(
                         contentRepository = contentRepository,
+                        quizAvailability = quizAvailability,
                         initialTopicId = selectedQuizTopicId,
                         quickQuiz = isQuickQuiz,
                         onBackHandlerChanged = registerQuizBack,
@@ -295,11 +378,12 @@ fun AppNavigation(
                     when (currentDestination) {
                         AppDestination.HOME -> HomeScreen(
                             viewModel = homeViewModel,
-                            onOpenSettings = { isSettingsOpen = true },
+                            onOpenSettings = { leaveLesson(); isSettingsOpen = true },
                             onLessonClick = { lessonId ->
-                                selectedLessonId = lessonId
+                                requestLesson(lessonId)
                             },
                             onOpenTopicQuiz = { topicId ->
+                                leaveLesson()
                                 isQuickQuiz = false
                                 quizOriginName = AppDestination.HOME.name
                                 selectedQuizTopicId = topicId
@@ -315,11 +399,14 @@ fun AppNavigation(
                                 learnExpandedCategoryId = categoryId
                             },
                             onTopicClick = { topicId, topicTitle ->
+                                cancelLessonRequest()
                                 selectedTopicId = topicId
                                 selectedTopicTitle = topicTitle
                             }
                         )
                         AppDestination.PRACTICE -> PracticeScreen(
+                            contentRepository = contentRepository,
+                            quizAvailability = quizAvailability,
                             onOpenTopicQuiz = { isQuickQuiz = false; selectedQuizTopicId = null; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true },
                             onOpenQuickQuiz = { isQuickQuiz = true; selectedQuizTopicId = null; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true }
                         )
@@ -327,6 +414,14 @@ fun AppNavigation(
                 }
             }
         }
+    }
+    if (unlockLessonId != null) {
+        AlertDialog(
+            onDismissRequest = { unlockLessonId = null },
+            title = { Text("Lesson unavailable") },
+            text = { Text("This lesson requires access. Unlock options will be available later.") },
+            confirmButton = { TextButton(onClick = { unlockLessonId = null }) { Text("Dismiss") } }
+        )
     }
 }
 
