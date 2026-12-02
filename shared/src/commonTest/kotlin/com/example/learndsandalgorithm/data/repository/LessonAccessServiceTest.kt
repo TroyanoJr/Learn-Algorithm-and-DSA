@@ -13,6 +13,7 @@ import com.example.learndsandalgorithm.presentation.navigation.lessonRequestDisp
 import com.example.learndsandalgorithm.presentation.navigation.closePassesForLesson
 import com.example.learndsandalgorithm.presentation.navigation.accessNoticeFor
 import com.example.learndsandalgorithm.presentation.navigation.noticeInContext
+import com.example.learndsandalgorithm.presentation.navigation.LessonTransitionCoordinator
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -44,6 +45,94 @@ class LessonAccessServiceTest {
                     monetization.recordEarnedReward(target, "event-$token", token))
             }
         }
+    }
+
+    @Test fun transitionWaitsForPreparedAuthorizedDestinationAndRetainsOnlyPresentation(): Unit = runBlocking {
+        val f = Fixture()
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        val coordinator = LessonTransitionCoordinator<String>()
+        val preparing = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var snapshot: String? = null
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+            f.routes.request("lesson_arrays_2", prepare = {
+                preparing.complete(Unit)
+                release.await()
+                assertTrue(f.access.isActive(source, "lesson_arrays_1"))
+                snapshot = "celebration and source pixels"
+            })
+        }
+        preparing.await()
+        assertNull(coordinator.current)
+        assertTrue(f.access.isActive(source, "lesson_arrays_1"))
+        release.complete(Unit)
+        val opened = assertIs<LessonRouteResult.Opened>(waiting.await())
+        val transition = assertNotNull(coordinator.startAfterOpen(opened, snapshot))
+        assertEquals("lesson_arrays_2", transition.destinationId)
+        assertEquals("celebration and source pixels", transition.outgoing)
+        assertNull(coordinator.startAfterOpen(opened, snapshot))
+        assertEquals(transition, coordinator.current)
+        assertFalse(f.access.isActive(source, "lesson_arrays_1"))
+        assertTrue(f.access.isActive(opened.session, "lesson_arrays_2"))
+        coordinator.finish(transition.id)
+        assertNull(coordinator.current)
+    }
+
+    @Test fun transitionRejectsFailuresAndCleansUpInterruptedPresentations(): Unit = runBlocking {
+        val f = Fixture()
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        val coordinator = LessonTransitionCoordinator<String>()
+        val denied = f.routes.request("lesson_arrays_4")
+        assertNull(coordinator.startAfterOpen(denied, "source"))
+        val failed = f.routes.request("lesson_arrays_2", prepare = { error("snapshot failed") })
+        assertEquals(LessonRouteResult.Unavailable, failed)
+        assertNull(coordinator.startAfterOpen(failed, "source"))
+        assertNull(coordinator.startAfterOpen(LessonRouteResult.Stale, "source"))
+        assertTrue(f.access.isActive(source, "lesson_arrays_1"))
+        val first = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_2"))
+        assertNull(coordinator.startAfterOpen(first, null))
+        val firstTransition = assertNotNull(coordinator.startAfterOpen(first, "first frame"))
+        val second = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_3"))
+        val secondTransition = assertNotNull(coordinator.startAfterOpen(second, "interrupted viewport"))
+        coordinator.finish(firstTransition.id)
+        assertEquals(secondTransition, coordinator.current)
+        coordinator.clear()
+        assertNull(coordinator.current)
+        coordinator.finish(secondTransition.id)
+        assertNull(coordinator.current)
+    }
+
+    @Test fun celebrationContinuationKeepsEventUntilCommitAndDoesNotRepeatXp(): Unit = runBlocking {
+        val original = productionTestContentRepository()
+        val content = object : ContentRepository by original {
+            override suspend fun getLessonContent(lesson: Lesson) = "content"
+            override suspend fun getQuestionsByLessonId(lessonId: String) = emptyList<Question>()
+        }
+        val f = Fixture(content)
+        val progress = SettingsProgressRepository(MapSettings())
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        val sourceModel = LessonViewModel(content, progress, Dispatchers.Unconfined, f.access)
+        sourceModel.loadLesson("lesson_arrays_1", source)
+        sourceModel.markLessonCompleted()
+        val celebration = assertNotNull(assertIs<LessonUiState.Success>(sourceModel.uiState.value).completionEvent)
+        val xp = progress.getTotalXp()
+        assertTrue(xp > 0)
+        assertIs<LessonRouteResult.Denied>(f.routes.request("lesson_arrays_4"))
+        assertEquals(celebration, assertIs<LessonUiState.Success>(sourceModel.uiState.value).completionEvent)
+
+        val destination = LessonViewModel(content, progress, Dispatchers.Unconfined, f.access)
+        var prepared: LessonViewModel.PreparedLesson? = null
+        val opened = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_2", prepare = {
+            prepared = destination.prepareCandidate(it)
+            assertEquals(celebration, assertIs<LessonUiState.Success>(sourceModel.uiState.value).completionEvent)
+        }))
+        destination.installPrepared(requireNotNull(prepared))
+        val coordinator = LessonTransitionCoordinator<String>()
+        assertNotNull(coordinator.startAfterOpen(opened, "celebration pixels"))
+        assertNull(coordinator.startAfterOpen(opened, "celebration pixels"))
+        assertNull(assertIs<LessonUiState.Success>(destination.uiState.value).completionEvent)
+        sourceModel.markLessonCompleted()
+        assertEquals(xp, progress.getTotalXp())
     }
 
     @Test fun myPassesAuthorizationPreservesOriginUntilCurrentSuccess(): Unit = runBlocking {
@@ -109,6 +198,83 @@ class LessonAccessServiceTest {
         assertFalse(closePassesForLesson(result, origin, current))
         assertNull(fixture.access.activeSessionFor("lesson_arrays_1"))
         fixture.routes.close()
+    }
+
+    @Test fun preparedViewModelInstallsOnlyAfterAuthorizationCommit(): Unit = runBlocking {
+        val f = Fixture()
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        val progress = SettingsProgressRepository(MapSettings())
+        val savedQuestion = f.content.getQuestionsByLessonId("lesson_arrays_2").first()
+        progress.saveQuestionAnswer("lesson_arrays_2", savedQuestion.id, 1)
+        val sourceModel = LessonViewModel(f.content, progress, Dispatchers.Unconfined, f.access)
+        sourceModel.installPrepared(sourceModel.prepareCandidate(source))
+        val destination = LessonViewModel(f.content, progress, Dispatchers.Unconfined, f.access)
+        var prepared: LessonViewModel.PreparedLesson? = null
+        val result = f.routes.request("lesson_arrays_2", prepare = { candidate ->
+            prepared = destination.prepareCandidate(candidate)
+            assertTrue(f.access.isActive(source, source.lesson.id))
+            assertFailsWith<IllegalStateException> { destination.installPrepared(prepared!!) }
+        })
+        val next = assertIs<LessonRouteResult.Opened>(result).session
+        destination.installPrepared(prepared!!)
+        val state = assertIs<LessonUiState.Success>(destination.uiState.value)
+        assertEquals(next.lesson.id, state.lesson.id)
+        assertEquals(1, state.questionAnswers[savedQuestion.id])
+        assertNull(state.completionEvent)
+        sourceModel.markLessonCompleted()
+        assertTrue(progress.getCompletedLessonIds().isEmpty())
+        assertFalse(f.access.isActive(source, source.lesson.id))
+        assertTrue(f.access.isActive(next, next.lesson.id))
+    }
+
+    @Test fun preparationPreservesSourceUntilDestinationCommit(): Unit = runBlocking {
+        val f = Fixture()
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            f.routes.request("lesson_arrays_2", prepare = { started.complete(Unit); release.await() })
+        }
+        started.await()
+        assertTrue(f.access.isActive(source, source.lesson.id))
+        release.complete(Unit)
+        val next = assertIs<LessonRouteResult.Opened>(pending.await()).session
+        assertTrue(f.access.isActive(next, next.lesson.id))
+        assertFalse(f.access.isActive(source, source.lesson.id))
+    }
+
+    @Test fun newerAuthorizationInvalidatesOlderPreparedCandidate(): Unit = runBlocking {
+        val f = Fixture()
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val slow = async(start = CoroutineStart.UNDISPATCHED) {
+            f.routes.request("lesson_arrays_2", prepare = { started.complete(Unit); release.await() })
+        }
+        started.await()
+        assertTrue(f.access.isActive(source, source.lesson.id))
+        val newer = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_3")).session
+        release.complete(Unit)
+        assertEquals(LessonRouteResult.Stale, slow.await())
+        assertTrue(f.access.isActive(newer, newer.lesson.id))
+    }
+
+    @Test fun failedAndCancelledPreparationNeverRevokeSource(): Unit = runBlocking {
+        val f = Fixture()
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        assertEquals(LessonRouteResult.Unavailable, f.routes.request("lesson_arrays_2", prepare = { error("failed") }))
+        assertTrue(f.access.isActive(source, source.lesson.id))
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            f.routes.request("lesson_arrays_2", prepare = { started.complete(Unit); release.await() })
+        }
+        started.await()
+        f.routes.cancelPending()
+        release.complete(Unit)
+        assertEquals(LessonRouteResult.Stale, pending.await())
+        assertTrue(f.access.isActive(source, source.lesson.id))
+        assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_2"))
     }
 
     @Test fun catalogClassificationAndSharedEnforcement(): Unit = runBlocking {

@@ -1,6 +1,11 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,8 +39,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
@@ -218,6 +231,9 @@ internal data class LessonNavigationContext(
     val quizActive: Boolean, val settingsOpen: Boolean, val premiumOpen: Boolean, val myPassesOpen: Boolean = false
 )
 
+internal fun shouldStartLessonRequest(pendingLessonId: String?, requestedId: String): Boolean =
+    pendingLessonId != requestedId
+
 internal enum class LessonRequestDisposition { OPEN, NOTICE, IGNORE }
 internal fun lessonRequestDisposition(result: LessonRouteResult, origin: LessonNavigationContext,
     current: LessonNavigationContext): LessonRequestDisposition = when {
@@ -283,6 +299,9 @@ fun AppNavigation(
         mutableStateOf(lessonAccessService.activeSessionFor(selectedLessonId))
     }
     var pendingLessonId by remember { mutableStateOf<String?>(null) }
+    var preparedModel by remember { mutableStateOf<Pair<LessonSession, LessonViewModel>?>(null) }
+    var captureLesson by remember { mutableStateOf<(suspend () -> ImageBitmap)?>(null) }
+    val lessonTransition = remember { LessonTransitionCoordinator<ImageBitmap>() }
     var accessNotice by remember { mutableStateOf<AccessNotice?>(null) }
     var authorizationJob by remember { mutableStateOf<Job?>(null) }
     var requestGeneration by remember { mutableStateOf(0L) }
@@ -300,25 +319,47 @@ fun AppNavigation(
     }
     fun leaveLesson() {
         cancelLessonRequest()
+        lessonTransition.clear()
         lessonAuthorizer.close()
         lessonSession = null
+        preparedModel = null
         selectedLessonId = null
     }
     fun requestLesson(id: String) {
+        if (!shouldStartLessonRequest(pendingLessonId, id)) return
         cancelLessonRequest()
         val generation = requestGeneration
         pendingLessonId = id
         val origin = navigationContext()
         authorizationJob = scope.launch {
             try {
-                val result = lessonAuthorizer.request(id) {
-                    requestGeneration == generation && navigationContext() == origin
-                }
+                var candidateModel: LessonViewModel? = null
+                var prepared: LessonViewModel.PreparedLesson? = null
+                var outgoing: ImageBitmap? = null
+                val result = lessonAuthorizer.request(id, prepare = { candidate ->
+                    if (origin.lessonId != null) {
+                        val model = LessonViewModel(contentRepository, progressRepository, lessonAccessService = lessonAccessService)
+                        prepared = model.prepareCandidate(candidate)
+                        candidateModel = model
+                        // Capture the complete visible viewport while the source session still owns it.
+                        // This also includes a completion celebration, if present.
+                        outgoing = checkNotNull(captureLesson) { "Lesson presentation is not available" }.invoke()
+                    }
+                }) { requestGeneration == generation && navigationContext() == origin &&
+                    (origin.lessonId == null || lessonAccessService.isActive(lessonSession, origin.lessonId)) }
                 if (requestGeneration != generation || navigationContext() != origin) return@launch
                 when (lessonRequestDisposition(result, origin, navigationContext())) {
                     LessonRequestDisposition.OPEN -> {
                         val opened = result as LessonRouteResult.Opened
                         if (closePassesForLesson(result, origin, navigationContext())) isMyPassesOpen = false
+                        val model = candidateModel
+                        val content = prepared
+                        if (model != null && content != null) {
+                            model.installPrepared(content)
+                            preparedModel = opened.session to model
+                        } else preparedModel = null
+                        lessonTransition.startAfterOpen(opened, outgoing)
+                        lessonBack = null
                         lessonSession = opened.session
                         selectedLessonId = opened.session.lesson.id
                     }
@@ -488,23 +529,54 @@ fun AppNavigation(
                     }, onReset = { homeViewModel.loadHomeData() })
                 activeLessonId != null && lessonAccessService.isActive(lessonSession, activeLessonId) -> {
                     val authorizedSession = requireNotNull(lessonSession)
+                    val lessonCaptureLayer = rememberGraphicsLayer()
+                    DisposableEffect(lessonCaptureLayer) {
+                        captureLesson = { lessonCaptureLayer.toImageBitmap() }
+                        onDispose { captureLesson = null }
+                    }
                     val lessonViewModel = remember(authorizedSession) {
-                        LessonViewModel(contentRepository, progressRepository, lessonAccessService = lessonAccessService)
+                        preparedModel?.takeIf { it.first === authorizedSession }?.second
+                            ?: LessonViewModel(contentRepository, progressRepository, lessonAccessService = lessonAccessService)
                     }
                     DisposableEffect(lessonViewModel) {
                         onDispose { lessonViewModel.cancelLoading() }
                     }
-                    LessonDetailScreen(
-                        lessonId = activeLessonId,
-                        session = authorizedSession,
-                        viewModel = lessonViewModel,
-                        defaultPlaybackSpeed = playbackPreferences.getDefaultSpeed(),
-                        onBack = { leaveLesson(); if (selectedTopicId == null) currentDestinationName = AppDestination.HOME.name },
-                        onBackHandlerChanged = registerLessonBack,
-                        onNavigateToLesson = { nextLessonId ->
-                            requestLesson(nextLessonId)
+                    val transition = lessonTransition.current
+                    val progress = remember(transition?.id) { Animatable(if (transition == null) 1f else 0f) }
+                    LaunchedEffect(transition?.id) {
+                        if (transition != null) {
+                            progress.animateTo(1f, tween(LESSON_TRANSITION_DURATION_MILLIS, easing = FastOutSlowInEasing))
+                            lessonTransition.finish(transition.id)
                         }
-                    )
+                    }
+                    Box(Modifier.fillMaxSize().clipToBounds().background(DarkBgColor).drawWithContent {
+                        lessonCaptureLayer.record { this@drawWithContent.drawContent() }
+                        drawLayer(lessonCaptureLayer)
+                    }) {
+                        if (transition != null) {
+                            Image(transition.outgoing, contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier.fillMaxSize().graphicsLayer {
+                                    translationX = lessonSlideOffsets(size.width, progress.value).first
+                                })
+                        }
+                        key(authorizedSession) {
+                            LessonDetailScreen(
+                                lessonId = activeLessonId,
+                                session = authorizedSession,
+                                viewModel = lessonViewModel,
+                                defaultPlaybackSpeed = playbackPreferences.getDefaultSpeed(),
+                                navigationPending = pendingLessonId != null,
+                                onBack = { leaveLesson(); if (selectedTopicId == null) currentDestinationName = AppDestination.HOME.name },
+                                onBackHandlerChanged = registerLessonBack,
+                                onCancelPendingNavigation = { if (pendingLessonId != null) cancelLessonRequest() },
+                                onNavigateToLesson = { nextLessonId -> requestLesson(nextLessonId) },
+                                modifier = Modifier.graphicsLayer {
+                                    translationX = lessonSlideOffsets(size.width, progress.value).second
+                                }
+                            )
+                        }
+                    }
                 }
                 activeLessonId != null -> {
                     // Restored ID has not yet been authorized.

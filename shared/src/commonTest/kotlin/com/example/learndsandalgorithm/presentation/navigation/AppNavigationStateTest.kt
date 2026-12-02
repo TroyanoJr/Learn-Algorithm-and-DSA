@@ -9,6 +9,22 @@ import kotlin.test.assertNull
 import kotlin.test.assertIs
 
 class AppNavigationStateTest {
+    @Test fun coordinatedLessonSlideKeepsBothPresentationsAdjacent() {
+        assertEquals(320, LESSON_TRANSITION_DURATION_MILLIS)
+        for (fraction in listOf(0f, .25f, .5f, .75f, 1f)) {
+            val (outgoing, incoming) = lessonSlideOffsets(400f, fraction)
+            assertEquals(-400f * fraction, outgoing)
+            assertEquals(outgoing + 400f, incoming)
+        }
+        assertEquals(-0f to 400f, lessonSlideOffsets(400f, -1f))
+        assertEquals(-400f to 0f, lessonSlideOffsets(400f, 2f))
+    }
+    @Test fun repeatedPendingLessonRequestsAreIgnored() {
+        assertTrue(shouldStartLessonRequest(null, "next"))
+        assertFalse(shouldStartLessonRequest("next", "next"))
+        assertTrue(shouldStartLessonRequest("next", "different"))
+    }
+
     @Test fun speedLabelsMatchSupportedChoices() {
         assertEquals(listOf("0.5x", "1x", "1.5x", "2x"), listOf(0.5f, 1f, 1.5f, 2f).map(::formatPlaybackSpeed))
     }

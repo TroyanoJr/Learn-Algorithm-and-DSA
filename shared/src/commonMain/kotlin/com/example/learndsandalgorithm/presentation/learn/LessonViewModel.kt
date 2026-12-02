@@ -57,6 +57,39 @@ class LessonViewModel(
     private var currentSession: LessonSession? = null
     private var lessonLoadJob: Job? = null
 
+    internal data class PreparedLesson(val session: LessonSession, val state: LessonUiState.Success,
+        val mapping: Map<String, List<Int>>)
+
+    /** Called only for a candidate issued by the central authorizer, before it commits the session. */
+    internal suspend fun prepareCandidate(session: LessonSession): PreparedLesson {
+        val lesson = contentRepository.getLessonById(session.lesson.id) ?: error("Lesson unavailable")
+        require(lesson == session.lesson) { "Lesson changed after authorization" }
+        val markdown = contentRepository.getLessonContent(lesson)
+        val next = contentRepository.getLessonsByTopic(lesson.topicId).filter { it.order > lesson.order }.minByOrNull { it.order }
+        val questions = contentRepository.getQuestionsByLessonId(lesson.id)
+        val completed = lesson.id in progressRepository.getCompletedLessonIds()
+        val prepared = prepareLessonQuestionsWithMapping(questions)
+        val mapping = prepared.associate { it.question.id to it.originalOptionIndices }
+        val answers = progressRepository.getQuestionAnswers(lesson.id)
+        val displayed = prepared.mapNotNull { item ->
+            val original = answers[item.question.id] ?: return@mapNotNull null
+            val index = item.originalOptionIndices.indexOf(original)
+            if (index < 0) null else item.question.id to index
+        }.toMap()
+        return PreparedLesson(session, LessonUiState.Success(lesson, markdown, next?.id,
+            prepared.map { it.question }, completed, answers, displayed, answers.keys,
+            questions.isEmpty() || questions.all { it.id in answers }), mapping)
+    }
+
+    internal fun installPrepared(prepared: PreparedLesson) {
+        check(lessonAccessService?.isActive(prepared.session, prepared.session.lesson.id) == true)
+        lessonLoadJob?.cancel()
+        requestedLessonId = prepared.session.lesson.id
+        currentSession = prepared.session
+        currentQuestionOriginalIndices = prepared.mapping
+        _uiState.value = prepared.state
+    }
+
     fun loadLesson(lessonId: String, session: LessonSession? = null) {
         val service = lessonAccessService
         if (service == null || !service.isActive(session, lessonId)) {

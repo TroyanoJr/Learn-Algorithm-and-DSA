@@ -10,6 +10,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,14 +48,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.learndsandalgorithm.domain.model.QuestionType
@@ -117,13 +126,14 @@ fun LessonDetailScreen(
     onBack: () -> Unit,
     onBackHandlerChanged: ((() -> Unit)?) -> Unit = {},
     onNavigateToLesson: (String) -> Unit = {},
+    onCancelPendingNavigation: () -> Unit = {},
     defaultPlaybackSpeed: Float = 1f,
+    navigationPending: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
     var lessonQuestionIndex by rememberSaveable(lessonId) { mutableStateOf(0) }
-    var isLessonCompleted by rememberSaveable(lessonId) { mutableStateOf(false) }
     var celebratedQuiz by rememberSaveable(lessonId) { mutableStateOf(false) }
     var showConfetti by remember(lessonId) { mutableStateOf(false) }
     var showVisualizerModal by rememberSaveable(lessonId) { mutableStateOf(false) }
@@ -147,17 +157,27 @@ fun LessonDetailScreen(
         lessonQuestionIndex = 0
     }
 
-    LaunchedEffect(uiState) {
-        val state = uiState
-        if (state is LessonUiState.Success) {
-            isLessonCompleted = state.isCompleted
+    val completionState = (uiState as? LessonUiState.Success)?.takeIf {
+        it.completionEvent?.lessonId == lessonId
+    }
+    val celebrationFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(completionState != null) {
+        if (completionState != null) {
+            focusManager.clearFocus(force = true)
+            celebrationFocus.requestFocus()
         }
     }
-
+    LaunchedEffect(navigationPending) {
+        if (navigationPending && completionState == null) focusManager.clearFocus(force = true)
+    }
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(DarkBgColor)
+            .then(if (completionState != null)
+                Modifier.focusProperties { canFocus = false }.clearAndSetSemantics { } else Modifier)
     ) {
         val isTransitionLoading = (uiState as? LessonUiState.Success)?.loadingLessonId != null
         if (isTransitionLoading) {
@@ -292,8 +312,8 @@ fun LessonDetailScreen(
             }
 
             is LessonUiState.Success -> {
-                val scrollState = rememberScrollState()
-                val quizQuestionScrollState = rememberScrollState()
+                val scrollState = remember(lessonId) { ScrollState(0) }
+                val quizQuestionScrollState = remember(lessonId) { ScrollState(0) }
 
                 LaunchedEffect(lessonQuestionIndex) {
                     quizQuestionScrollState.scrollTo(0)
@@ -306,31 +326,16 @@ fun LessonDetailScreen(
                     showQuestionsModal = false
                 }
 
-                var animProgress by remember { mutableStateOf(0f) }
-                LaunchedEffect(lessonId) {
-                    animProgress = 0f
-                    animProgress = 1f
-                }
-                val transitionAlpha by animateFloatAsState(
-                    targetValue = animProgress,
-                    animationSpec = tween(300)
-                )
-                val transitionTranslation by animateFloatAsState(
-                    targetValue = (1f - animProgress) * 40f,
-                    animationSpec = tween(300)
-                )
-
                 Box(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().then(
+                        if (navigationPending && completionState == null)
+                            Modifier.focusProperties { canFocus = false }.clearAndSetSemantics { } else Modifier
+                    )
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(scrollState)
-                            .graphicsLayer {
-                                alpha = transitionAlpha
-                                translationX = transitionTranslation
-                            }
                             .padding(horizontal = AppSpacing.large, vertical = AppSpacing.medium),
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
                     ) {
@@ -522,14 +527,10 @@ fun LessonDetailScreen(
 
                         // Finish Lesson Section with Next Lesson capability
                         FinishLessonSection(
-                            isCompleted = isLessonCompleted,
+                            isCompleted = state.isCompleted,
                             nextLessonId = state.nextLessonId,
                             onComplete = {
                                 viewModel.markLessonCompleted()
-                                val latestState = viewModel.uiState.value
-                                if (latestState is LessonUiState.Success && latestState.isCompleted) {
-                                    isLessonCompleted = true
-                                }
                             },
                             onNavigateToNextLesson = onNavigateToLesson,
                             onBackToTopic = { latestBackAction() }
@@ -634,23 +635,12 @@ fun LessonDetailScreen(
                     }
 
                     if (showConfetti) LessonQuizConfetti { showConfetti = false }
-                    state.completionEvent?.takeIf { it.lessonId == lessonId }?.let { event ->
-                        Dialog(onDismissRequest = { viewModel.dismissCompletion(lessonId) },
-                            properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                            LessonCompletionCelebrationOverlay(state.lesson.title, event.xpAwarded, state.nextLessonId,
-                                onContinue = {
-                                    if (viewModel.dismissCompletion(lessonId)) {
-                                        if (state.nextLessonId != null) onNavigateToLesson(state.nextLessonId) else latestOnBack()
-                                    }
-                                }, onReview = { viewModel.dismissCompletion(lessonId) })
-                        }
-                    }
                     if (state.completionError) Text("Unable to confirm saved progress. Please try again.", color = Color.White)
 
                     // Retain the previous screen for visual continuity but consume gestures
                     // until its replacement has been prepared, so old answers/completion cannot
                     // be acted on as though they belonged to the requested lesson.
-                    if (state.loadingLessonId != null) {
+                    if (state.loadingLessonId != null || navigationPending) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -661,6 +651,25 @@ fun LessonDetailScreen(
                 }
             }
         }
+    }
+    completionState?.let { state ->
+        val event = requireNotNull(state.completionEvent)
+        Box(Modifier.fillMaxSize().semantics {
+            isTraversalGroup = true
+            paneTitle = "Lesson completed"
+        }.focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
+            .focusRequester(celebrationFocus).focusable()
+            .clickable(indication = null, interactionSource = null) { }) {
+            LessonCompletionCelebrationOverlay(state.lesson.title, event.xpAwarded, state.nextLessonId,
+                onContinue = {
+                    if (state.nextLessonId != null) onNavigateToLesson(state.nextLessonId)
+                    else if (viewModel.dismissCompletion(lessonId)) latestOnBack()
+                }, onReview = {
+                    onCancelPendingNavigation()
+                    viewModel.dismissCompletion(lessonId)
+                })
+        }
+    }
     }
 }
 

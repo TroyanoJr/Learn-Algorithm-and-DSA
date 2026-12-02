@@ -122,7 +122,8 @@ sealed interface LessonRouteResult {
 /** Latest request wins; denial never revokes the current session. */
 class LessonRouteAuthorizer(private val access: LessonAccessService) {
     private var generation = 0L
-    suspend fun request(lessonId: String, isCurrent: () -> Boolean = { true }): LessonRouteResult {
+    suspend fun request(lessonId: String, prepare: suspend (LessonSession) -> Unit = {},
+        isCurrent: () -> Boolean = { true }): LessonRouteResult {
         val request = ++generation
         val result = try { access.evaluate(lessonId) }
         catch (e: CancellationException) { throw e }
@@ -131,6 +132,11 @@ class LessonRouteAuthorizer(private val access: LessonAccessService) {
         if (generation != request || !isCurrent()) return LessonRouteResult.Stale
         return when (result) {
             is LessonAuthorization.Allowed -> {
+                try { prepare(result.session) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { return if (generation == request && isCurrent()) LessonRouteResult.Unavailable else LessonRouteResult.Stale }
+                currentCoroutineContext().ensureActive()
+                if (generation != request || !isCurrent()) return LessonRouteResult.Stale
                 access.activate(result.session)
                 LessonRouteResult.Opened(result.session)
             }
