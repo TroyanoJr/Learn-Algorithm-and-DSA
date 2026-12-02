@@ -3,6 +3,13 @@ package com.example.learndsandalgorithm.data.repository
 import com.example.learndsandalgorithm.data.mock.mockProgress
 import com.example.learndsandalgorithm.domain.model.Progress
 import com.russhwolf.settings.Settings
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+private data class StoredProgress(val version: Int, val completed: Set<String>, val totalXp: Int)
 
 class SettingsProgressRepository(
     private val settings: Settings = Settings()
@@ -10,12 +17,17 @@ class SettingsProgressRepository(
 
     override fun resetProgress() {
         synchronized(progressWriteLock) {
+            // Never replace unreadable or corrupt progress with an empty record.
+            readProgress()
+            // Keep an authoritative empty record so interrupted legacy-key deletion cannot resurrect progress.
+            writeVerified(StoredProgress(1, emptySet(), 0))
             val keys = settings.keys.filter { it == KEY_COMPLETED_LESSON_IDS || it == KEY_TOTAL_XP || it.startsWith(KEY_PREFIX_LESSON_ANSWERS) }
             keys.forEach { settings.remove(it) }
         }
     }
 
     companion object {
+        private const val KEY_PROGRESS_RECORD = "lesson_progress_v1"
         private const val KEY_COMPLETED_LESSON_IDS = "completed_lesson_ids"
         private const val KEY_TOTAL_XP = "total_xp"
         private const val KEY_PREFIX_LESSON_ANSWERS = "lesson_answers_"
@@ -30,31 +42,65 @@ class SettingsProgressRepository(
     }
 
     override fun updateLessonProgress(lessonId: String, isCompleted: Boolean) {
-        if (isCompleted) {
-            markLessonCompleted(lessonId, 0)
+        if (isCompleted && lessonId.isNotBlank()) {
+            check(markLessonCompleted(lessonId, 0) != CompletionResult.Unconfirmed) { "Progress completion was not confirmed" }
         }
     }
 
-    override fun getCompletedLessonIds(): Set<String> {
-        val rawString = settings.getString(KEY_COMPLETED_LESSON_IDS, "")
-        if (rawString.isBlank()) return emptySet()
-        return rawString.split(",").map(String::trim).filter { it.isNotBlank() }.toSet()
+    private val json = Json { encodeDefaults = true }
+
+    private fun decode(raw: String): StoredProgress {
+        val record = json.decodeFromString<StoredProgress>(raw)
+        require(record.version == 1 && record.totalXp >= 0 && record.completed.none { it.isBlank() || it != it.trim() }) {
+            "Invalid stored progress"
+        }
+        return record
     }
 
-    override fun getTotalXp(): Int {
-        return settings.getInt(KEY_TOTAL_XP, 0).coerceAtLeast(0)
+    private fun writeVerified(record: StoredProgress) {
+        val encoded = json.encodeToString(record)
+        try {
+            settings.putString(KEY_PROGRESS_RECORD, encoded)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            // Some backends can report failure after committing. Reconcile only when read-back confirms it.
+            val confirmed = try { settings.getStringOrNull(KEY_PROGRESS_RECORD)?.let(::decode) == record }
+                catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) { false }
+            if (!confirmed) throw e
+        }
+        check(settings.getStringOrNull(KEY_PROGRESS_RECORD)?.let(::decode) == record) { "Progress write could not be verified" }
     }
 
-    override fun markLessonCompleted(lessonId: String, xp: Int) {
-        if (lessonId.isBlank()) return
-        synchronized(progressWriteLock) {
-            val currentSet = getCompletedLessonIds().toMutableSet()
-            if (currentSet.add(lessonId)) {
-                settings.putString(KEY_COMPLETED_LESSON_IDS, currentSet.joinToString(","))
-                val safeXp = xp.coerceAtLeast(0)
-                val updatedXp = (getTotalXp().toLong() + safeXp).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                settings.putInt(KEY_TOTAL_XP, updatedXp)
-            }
+    private fun readProgress(): StoredProgress {
+        val existing = settings.getStringOrNull(KEY_PROGRESS_RECORD)
+        if (existing != null) return decode(existing)
+        check(KEY_PROGRESS_RECORD !in settings.keys) { "Stored progress exists but is unreadable" }
+        val legacy = settings.getString(KEY_COMPLETED_LESSON_IDS, "")
+            .split(",").map(String::trim).filter { it.isNotBlank() }.toSet()
+        val record = StoredProgress(1, legacy, settings.getInt(KEY_TOTAL_XP, 0).coerceAtLeast(0))
+        writeVerified(record)
+        return record
+    }
+
+    override fun getCompletedLessonIds(): Set<String> = synchronized(progressWriteLock) { readProgress().completed }
+    override fun getTotalXp(): Int = synchronized(progressWriteLock) { readProgress().totalXp }
+
+    override fun markLessonCompleted(lessonId: String, xp: Int): CompletionResult {
+        if (lessonId.isBlank() || lessonId != lessonId.trim()) return CompletionResult.Unconfirmed
+        return synchronized(progressWriteLock) {
+            try {
+                val current = readProgress()
+                if (lessonId in current.completed) CompletionResult.AlreadyCompleted
+                else {
+                    val updatedXp = (current.totalXp.toLong() + xp.coerceAtLeast(0).toLong())
+                        .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    val updated = current.copy(completed = current.completed + lessonId, totalXp = updatedXp)
+                    writeVerified(updated)
+                    CompletionResult.Completed(lessonId, updatedXp - current.totalXp)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { CompletionResult.Unconfirmed }
         }
     }
 

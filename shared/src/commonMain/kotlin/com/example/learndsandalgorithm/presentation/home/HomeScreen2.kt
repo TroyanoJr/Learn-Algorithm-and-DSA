@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,10 +28,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.example.learndsandalgorithm.domain.model.PassKind
+import com.example.learndsandalgorithm.presentation.access.formatRemainingTime
 import com.example.learndsandalgorithm.domain.model.Topic
 import com.example.learndsandalgorithm.domain.model.TopicCategory
 import com.example.learndsandalgorithm.domain.model.UserStats
@@ -53,6 +60,7 @@ import com.example.learndsandalgorithm.presentation.theme.AppCornerRadius
 import com.example.learndsandalgorithm.presentation.theme.AppIconSize
 import com.example.learndsandalgorithm.presentation.theme.AppSpacing
 import com.example.learndsandalgorithm.presentation.theme.AppTypography
+import com.example.learndsandalgorithm.presentation.theme.AppTouchTarget
 
 private val DarkBgColor = Color(0xFF111115)
 private val DarkCardBgColor = Color(0xFF1A1A22)
@@ -148,12 +156,26 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onLessonClick: (lessonId: String) -> Unit = {},
     onOpenTopicQuiz: (topicId: String) -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenPremium: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenMyPasses: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
 
-    LaunchedEffect(Unit) {
-        viewModel.loadHomeData()
+    LaunchedEffect(lifecycleState) {
+        if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) viewModel.loadHomeData(refresh = !uiState.isLoading)
+        else viewModel.cancelHomeLoad()
+    }
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.cancelHomeLoad() }
+    }
+
+    LaunchedEffect(uiState.accessRefreshRevision, uiState.isLoading, uiState.isRefreshing, lifecycleState) {
+        if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !uiState.isLoading && !uiState.isRefreshing) {
+            scheduleHomeRefresh(uiState, viewModel.accessTimeMillis(), refresh = { viewModel.loadHomeData(refresh = true) })
+        }
     }
 
     if (uiState.isLoading) {
@@ -166,9 +188,12 @@ fun HomeScreen(
     } else {
         HomeScreenContent(
             uiState = uiState,
+            accessTimeMillis = viewModel.accessTimeMillis() ?: uiState.accessEvaluatedAtMillis,
             onLessonClick = onLessonClick,
             onOpenTopicQuiz = onOpenTopicQuiz,
+            onOpenPremium = onOpenPremium,
             onOpenSettings = onOpenSettings,
+            onOpenMyPasses = onOpenMyPasses,
             innerPadding = PaddingValues(0.dp)
         )
     }
@@ -177,10 +202,13 @@ fun HomeScreen(
 @Composable
 fun HomeScreenContent(
     uiState: HomeUiState,
+    accessTimeMillis: Long? = uiState.accessEvaluatedAtMillis,
     onLessonClick: (lessonId: String) -> Unit,
     onOpenTopicQuiz: (topicId: String) -> Unit,
     innerPadding: PaddingValues,
-    onOpenSettings: () -> Unit = {}
+    onOpenPremium: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenMyPasses: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -198,6 +226,7 @@ fun HomeScreenContent(
                 onLessonClick = onLessonClick
             )
         }
+        AccessContextCards(uiState, accessTimeMillis, onOpenMyPasses)
         OverallProgressSection(uiState)
         if (uiState.recentTopicsProgress.isNotEmpty()) {
             RecentTopicsSection(uiState)
@@ -207,6 +236,52 @@ fun HomeScreenContent(
                 info = uiState.recommendedPractice,
                 onOpenTopicQuiz = onOpenTopicQuiz
             )
+        }
+        if (shouldShowPremiumPromotion(uiState.verifiedPremium)) {
+            PremiumPromotion(uiState.commercialAccessEnforced, onOpenPremium)
+        }
+    }
+}
+
+@Composable
+private fun AccessContextCards(state: HomeUiState, accessTimeMillis: Long?, onOpenMyPasses: () -> Unit) {
+    if (!state.accessInformationAvailable) {
+        Text("Access verification unavailable. Please try again.", color = TextSecondary, style = AppTypography.caption)
+    }
+    val time = accessTimeMillis ?: return
+    state.activePasses.filter { it.expiresAtMillis > time }.forEach { pass ->
+        AccessInfoCard("${if (pass.kind == PassKind.LESSON) "Lesson" else "Topic"} Pass · ${pass.title}",
+            "${formatRemainingTime(pass.expiresAtMillis, time)} remaining", onOpenMyPasses)
+    }
+    state.pendingUnlocks.forEach { pending ->
+        AccessInfoCard("${if (pending.kind == PassKind.LESSON) "Lesson" else "Topic"} unlock · ${pending.title}",
+            "${pending.earned} / ${pending.required} rewards earned", onOpenMyPasses)
+    }
+}
+
+@Composable
+private fun AccessInfoCard(title: String, detail: String, onClick: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF29243C)),
+        border = BorderStroke(1.dp, Color(0xFF4B3C6C)), shape = RoundedCornerShape(AppCornerRadius.card),
+        modifier = Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum).clickable(onClick = onClick)) {
+        Column(Modifier.padding(AppCardPadding.standard), verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)) {
+            Text(title, color = Color(0xFFA78BFA), style = AppTypography.cardTitle)
+            Text(detail, color = TextSecondary, style = AppTypography.caption)
+        }
+    }
+}
+
+@Composable
+private fun PremiumPromotion(enforcementEnabled: Boolean, onOpenPremium: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = DarkCardBgColor),
+        border = BorderStroke(1.dp, HighlightedCardBorderColor), shape = RoundedCornerShape(AppCornerRadius.card),
+        modifier = Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum).clickable { onOpenPremium() }) {
+        Column(Modifier.padding(AppCardPadding.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)) {
+            Text("Learn DSA Premium", color = TextPrimary, style = AppTypography.cardTitle)
+            Text(if (enforcementEnabled) "Unlock the full curriculum" else "Preview Premium benefits", color = TextSecondary, style = AppTypography.bodySecondary)
+            Text("Explore Premium", color = OrangeAccent, style = AppTypography.bodyPrimary)
+            if (!enforcementEnabled) Text("All lessons are currently accessible.", color = TextSecondary, style = AppTypography.caption)
+            Text("Purchases are not available yet.", color = TextSecondary, style = AppTypography.caption)
         }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.example.learndsandalgorithm.data.repository.MonetizationRepository
 import com.example.learndsandalgorithm.data.repository.PlaybackPreferencesRepository
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
 import com.example.learndsandalgorithm.presentation.theme.*
@@ -35,7 +36,9 @@ internal fun formatPlaybackSpeed(speed: Float): String =
     if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
 
 @Composable
-internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferencesRepository, progressRepository: ProgressRepository, onReset: () -> Unit) {
+internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferencesRepository, progressRepository: ProgressRepository,
+    monetizationRepository: MonetizationRepository, onOpenPremium: () -> Unit, onReset: () -> Unit, onOpenMyPasses: () -> Unit = {}) {
+    val (premiumState, _) = rememberPremiumEntitlement(monetizationRepository)
     val version = applicationVersion()
     var speed by remember { mutableStateOf(preferences.getDefaultSpeed()) }
     var speedDialog by remember { mutableStateOf(false) }
@@ -51,7 +54,8 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
             Text("Settings", Modifier.padding(12.dp), color = Color.White, style = AppTypography.sectionTitle)
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-            SettingsSection("Premium") { SettingsRow("Upgrade to Premium", "Coming soon") }
+            SettingsSection("Premium") { PremiumSettingsCard(premiumState, onOpenPremium) }
+            SettingsSection("Passes") { SettingsRow("My Passes", "") { onOpenMyPasses() } }
             SettingsSection("Preferences") {
                 SettingsRow("Appearance", "Coming soon"); SettingsRow("Language", "English")
                 SettingsRow("Playback Speed", formatPlaybackSpeed(speed)) { speedDialog = true }
@@ -73,12 +77,32 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
             runCatching { preferences.setDefaultSpeed(value) }.onSuccess { speed = value; speedDialog = false }.onFailure { error = "Could not save playback speed." }
         } } }
     }, confirmButton = { TextButton(onClick = { speedDialog = false }) { Text("Close") } })
-    if (resetDialog) AlertDialog(onDismissRequest = { resetDialog = false }, title = { Text("Reset Progress?") }, text = { Text("Completed lessons, saved lesson answers, and earned XP will be permanently reset.") },
+    if (resetDialog) AlertDialog(onDismissRequest = { resetDialog = false }, title = { Text("Reset Progress?") }, text = { Text("Completed lessons, saved lesson answers, and earned XP will be permanently reset. Purchases, passes, reward progress, and preferences will be preserved.") },
         confirmButton = { TextButton(onClick = { resetDialog = false; runCatching { resetProgressIfConfirmed(true, progressRepository) }.onSuccess { onReset() }.onFailure { onReset(); error = "Could not reset progress. Some data may remain." } }) { Text("Reset Progress") } },
         dismissButton = { TextButton(onClick = { resetDialog = false }) { Text("Cancel") } })
     if (statsDialog) AlertDialog(onDismissRequest = { statsDialog = false }, title = { Text("Learning Statistics") }, text = { HomeStatistics(UserStats(totalXp = progressRepository.getTotalXp(), completedLessons = progressRepository.getCompletedLessonIds().size)) }, confirmButton = { TextButton(onClick = { statsDialog = false }) { Text("Close") } })
     if (aboutDialog) AlertDialog(onDismissRequest = { aboutDialog = false }, title = { Text("Learn DS and Algorithms") }, text = { Text("Learn data structures and algorithms through lessons, visualizations, and practice.") }, confirmButton = { TextButton(onClick = { aboutDialog = false }) { Text("Close") } })
     error?.let { message -> AlertDialog(onDismissRequest = { error = null }, title = { Text("Unable to complete action") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { error = null }) { Text("Close") } }) }
+}
+
+@Composable
+private fun PremiumSettingsCard(state: PremiumEntitlementState, onOpen: () -> Unit) {
+    val presentation = premiumSettingsPresentation(state)
+    Row(Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum).clickable { onOpen() }
+        .padding(AppCardPadding.standard), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
+        Box(Modifier.size(AppIconSize.boxLarge).background(Color(0xFF38251B), RoundedCornerShape(AppCornerRadius.compact)),
+            contentAlignment = Alignment.Center) { PremiumCrown(Modifier.size(AppIconSize.large)) }
+        Column(Modifier.weight(1f)) {
+            Text(presentation.title, color = Color.White, style = AppTypography.cardTitle)
+            Text(presentation.detail, color = if (state == PremiumEntitlementState.ACTIVE) Orange else Secondary,
+                style = AppTypography.caption)
+            if (presentation.showUpgrade) {
+                Text("Upgrade to Premium", color = Orange, style = AppTypography.caption)
+            }
+        }
+        Text("›", color = Orange, style = AppTypography.sectionTitle)
+    }
 }
 
 @Composable private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {

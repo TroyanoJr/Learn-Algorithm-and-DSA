@@ -77,7 +77,7 @@ class MonetizationRepository(
         catch (e: Exception) { throw MonetizationStorageException("Monetization storage write failed", e) }
     }
 
-    private fun load(): StoredState {
+    private fun load(validationTime: Long? = null): StoredState {
         val raw = storageRead() ?: return StoredState(3, emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptySet(), 0, 0)
         val state = try {
             val parsed = json.parseToJsonElement(raw)
@@ -114,7 +114,7 @@ class MonetizationRepository(
                 state.lessonProgress.size <= 1 && state.topicProgress.size <= 1 &&
                 (state.lessonProgress.isEmpty() || state.pendingLesson != null) &&
                 (state.topicProgress.isEmpty() || state.pendingTopic != null) &&
-                state.lessonPasses.values.count { it > now() } <= 1)))) throw MonetizationStorageException("Unsupported or invalid monetization state")
+                state.lessonPasses.values.count { it > (validationTime ?: now()) } <= 1)))) throw MonetizationStorageException("Unsupported or invalid monetization state")
         // A truly empty V1 record has no history. Otherwise renewals may have overwritten
         // earlier expirations, so retain all data and conservatively exhaust both pools.
         if (state.version != 1) return state
@@ -128,6 +128,8 @@ class MonetizationRepository(
     }
 
     private fun now(): Long = clock.nowMillis().also { require(it >= 0) { "Invalid wall clock" } }
+
+    fun currentTimeMillis(): Long = now()
 
     /** Legacy conflicts remain in V2 until the user resolves each kind explicitly. Legacy pass
      * histories that exceed V3 limits stay readable in V2; they are never silently truncated. */
@@ -153,38 +155,46 @@ class MonetizationRepository(
     /** An operation-scoped view. The caller must supply a canonical, valid lesson. */
     inner class EntitlementSnapshot internal constructor(
         val premium: Boolean,
+        val premiumVerificationAvailable: Boolean,
         val temporaryPassesAvailable: Boolean,
-        private val activeLessonIds: Set<String>,
-        private val activeTopicIds: Set<String>
+        val evaluatedAtMillis: Long,
+        val activeLessonPasses: Map<String, Long>,
+        val activeTopicPasses: Map<String, Long>,
+        val pendingLessonProgress: Map<String, Int>,
+        val pendingTopicProgress: Map<String, Int>
     ) {
-        fun hasTopicPass(topicId: String): Boolean = topicId in activeTopicIds
+        fun hasTopicPass(topicId: String): Boolean = topicId in activeTopicPasses
         fun access(lesson: Lesson): LessonAccess = lessonAccess(lesson, premium,
-            lesson.topicId in activeTopicIds, lesson.id in activeLessonIds)
+            lesson.topicId in activeTopicPasses, lesson.id in activeLessonPasses)
     }
 
     /** Read once per eligibility operation; no persisted state is changed. */
-    suspend fun entitlementSnapshot(): EntitlementSnapshot = withContext(Dispatchers.Default) { lock.withLock {
-        val hasPremium = premium.hasVerifiedLifetimePremium()
-        try {
-            val state = load()
-            val time = now()
-            EntitlementSnapshot(hasPremium, true, state.lessonPasses.filterValues { it > time }.keys.toSet(),
-                state.topicPasses.filterValues { it > time }.keys.toSet())
-        } catch (e: MonetizationStorageException) {
-            EntitlementSnapshot(hasPremium, false, emptySet(), emptySet())
+    suspend fun entitlementSnapshot(): EntitlementSnapshot = withContext(Dispatchers.Default) {
+        val verified = try { premium.hasVerifiedLifetimePremium() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { null }
+        lock.withLock {
+            val hasPremium = verified == true
+            try {
+                val state = load()
+                val time = now()
+                EntitlementSnapshot(hasPremium, verified != null, true, time, state.lessonPasses.filterValues { it > time }.toMap(),
+                    state.topicPasses.filterValues { it > time }.toMap(), state.lessonProgress.toMap(), state.topicProgress.toMap())
+            } catch (e: MonetizationStorageException) {
+                EntitlementSnapshot(hasPremium, verified != null, false, now(), emptyMap(), emptyMap(), emptyMap(), emptyMap())
+            }
         }
-    } }
+    }
 
     suspend fun access(lessonId: String): LessonAccess {
         val lesson = content.getLessonById(lessonId) ?: return LessonAccess.LOCKED
         if (lesson.id in FreeLessonCatalog.lessonIds) return LessonAccess.FREE
-        if (premium.hasVerifiedLifetimePremium()) return LessonAccess.PREMIUM
-        return withContext(Dispatchers.Default) { lock.withLock {
-            val state = load()
-            val time = now()
-            lessonAccess(lesson, false, (state.topicPasses[lesson.topicId] ?: 0) > time,
-                (state.lessonPasses[lesson.id] ?: 0) > time)
-        } }
+        val snapshot = entitlementSnapshot()
+        val access = snapshot.access(lesson)
+        if (access != LessonAccess.LOCKED) return access
+        if (!snapshot.temporaryPassesAvailable) throw MonetizationStorageException("Monetization storage unavailable")
+        if (!snapshot.premiumVerificationAvailable) throw IllegalStateException("Premium verification unavailable")
+        return LessonAccess.LOCKED
     }
 
     suspend fun progress(target: PassTarget): RewardProgress = withContext(Dispatchers.Default) { lock.withLock {
@@ -216,58 +226,111 @@ class MonetizationRepository(
         PassKind.TOPIC -> content.getLessonsByTopic(target.id).all { it.id in FreeLessonCatalog.lessonIds }
     }
 
-    /** Storage errors propagate as MonetizationStorageException, never as a locked status. */
-    suspend fun status(target: PassTarget): PassStatus {
-        if (target.id.isBlank() || !validTarget(target))
-            return PassStatus(null, AcquisitionEligibility.INVALID_TARGET, 0, 0, null)
-        val hasPremium = premium.hasVerifiedLifetimePremium()
-        val isFree = isPermanentlyFree(target)
+    private fun statusFromState(target: PassTarget, state: StoredState, time: Long,
+        hasPremium: Boolean, isFree: Boolean): PassStatus {
+        val lessons = target.kind == PassKind.LESSON
+        val passes = if (lessons) state.lessonPasses else state.topicPasses
+        val progress = if (lessons) state.lessonProgress else state.topicProgress
+        val earned = progress[target.id] ?: 0
+        val expires = passes[target.id]
+        val remaining = if (lessons) 2 - state.lessonActivations!! else 1 - state.topicActivations!!
+        val active = expires != null && expires > time
+        val lifecycle = when {
+            active -> PassLifecycle.ACTIVE
+            earned >= target.kind.rewardsRequired -> PassLifecycle.READY
+            earned > 0 -> PassLifecycle.PARTIAL
+            expires != null -> PassLifecycle.EXPIRED
+            else -> PassLifecycle.NOT_STARTED
+        }
+        val eligibility = when {
+            isFree -> AcquisitionEligibility.FREE
+            hasPremium -> AcquisitionEligibility.PREMIUM
+            active -> AcquisitionEligibility.ACTIVE
+            remaining == 0 -> AcquisitionEligibility.EXHAUSTED
+            lessons && state.lessonPasses.values.any { it > time } -> AcquisitionEligibility.ANOTHER_LESSON_ACTIVE
+            earned >= target.kind.rewardsRequired -> AcquisitionEligibility.READY_TO_ACTIVATE
+            else -> AcquisitionEligibility.ELIGIBLE
+        }
+        return PassStatus(lifecycle, eligibility, earned, remaining, expires)
+    }
+
+    private fun previewFromState(target: PassTarget, state: StoredState, time: Long,
+        hasPremium: Boolean, isFree: Boolean): PendingTargetPreview {
+        val lesson = target.kind == PassKind.LESSON
+        val progress = if (lesson) state.lessonProgress else state.topicProgress
+        val selected = if (lesson) state.pendingLesson else state.pendingTopic
+        val conflicts = (progress.keys + listOfNotNull(selected)).filter { it != target.id }
+            .sorted().associateWith { progress[it] ?: 0 }
+        return PendingTargetPreview(statusFromState(target, state, time, hasPremium, isFree), conflicts,
+            conflicts.filterValues { it >= target.kind.rewardsRequired }.keys, state.rewardEvents.size,
+            selected == target.id)
+    }
+
+    /** Retained records and counters from one storage read; null storage means unavailable. */
+    internal data class MyPassesStored(
+        val lessonPasses: Map<String, Long>, val topicPasses: Map<String, Long>,
+        val lessonPending: Map<String, PendingTargetPreview>, val topicPending: Map<String, PendingTargetPreview>,
+        val lessonRemaining: Int, val topicRemaining: Int
+    )
+    internal data class MyPassesSnapshot(val premium: Boolean?, val evaluatedAtMillis: Long,
+        val stored: MyPassesStored?)
+
+    internal suspend fun myPassesSnapshot(): MyPassesSnapshot {
+        val verified = try { premium.hasVerifiedLifetimePremium() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { null }
         return withContext(Dispatchers.Default) { lock.withLock {
-            val state = load()
             val time = now()
-            val lessons = target.kind == PassKind.LESSON
-            val passes = if (lessons) state.lessonPasses else state.topicPasses
-            val progress = if (lessons) state.lessonProgress else state.topicProgress
-            val earned = progress[target.id] ?: 0
-            val expires = passes[target.id]
-            val remaining = if (lessons) 2 - state.lessonActivations!! else 1 - state.topicActivations!!
-            val active = expires != null && expires > time
-            val lifecycle = when {
-                active -> PassLifecycle.ACTIVE
-                earned >= target.kind.rewardsRequired -> PassLifecycle.READY
-                earned > 0 -> PassLifecycle.PARTIAL
-                expires != null -> PassLifecycle.EXPIRED
-                else -> PassLifecycle.NOT_STARTED
+            val state = try { load(time) } catch (e: MonetizationStorageException) { null }
+            val stored = state?.let { record ->
+                fun pending(kind: PassKind, progress: Map<String, Int>, selected: String?): Map<String, PendingTargetPreview> =
+                    (progress.keys + listOfNotNull(selected)).sorted().associateWith { id ->
+                        previewFromState(PassTarget(kind, id), record, time, verified == true, false)
+                    }
+                MyPassesStored(record.lessonPasses.toMap(), record.topicPasses.toMap(),
+                    pending(PassKind.LESSON, record.lessonProgress, record.pendingLesson),
+                    pending(PassKind.TOPIC, record.topicProgress, record.pendingTopic),
+                    2 - record.lessonActivations!!, 1 - record.topicActivations!!)
             }
-            val eligibility = when {
-                isFree -> AcquisitionEligibility.FREE
-                hasPremium -> AcquisitionEligibility.PREMIUM
-                active -> AcquisitionEligibility.ACTIVE
-                remaining == 0 -> AcquisitionEligibility.EXHAUSTED
-                lessons && state.lessonPasses.values.any { it > time } -> AcquisitionEligibility.ANOTHER_LESSON_ACTIVE
-                earned >= target.kind.rewardsRequired -> AcquisitionEligibility.READY_TO_ACTIVATE
-                else -> AcquisitionEligibility.ELIGIBLE
-            }
-            PassStatus(lifecycle, eligibility, earned, remaining, expires)
+            MyPassesSnapshot(verified, time, stored)
         } }
     }
 
-    /** Read-only preview; a future confirmation operation must revalidate under the lock. */
-    suspend fun previewPendingTarget(target: PassTarget): PendingTargetPreview {
-        val targetStatus = status(target)
-        if (targetStatus.eligibility == AcquisitionEligibility.INVALID_TARGET)
-            return PendingTargetPreview(targetStatus, emptyMap(), emptySet(), 0)
-        val conflicts = withContext(Dispatchers.Default) { lock.withLock {
-            val state = load()
-            val lesson = target.kind == PassKind.LESSON
-            val progress = if (lesson) state.lessonProgress else state.topicProgress
-            val selected = if (lesson) state.pendingLesson else state.pendingTopic
-            val conflicts = (progress.keys + listOfNotNull(selected)).filter { it != target.id }
-                .sorted().associateWith { progress[it] ?: 0 }
-            conflicts to state.rewardEvents.size
+    /** A verified, operation-scoped read for the unlock modal. */
+    internal data class UnlockSnapshot(val entitlement: EntitlementSnapshot,
+        val previews: Map<PassTarget, PendingTargetPreview>)
+
+    internal suspend fun unlockSnapshot(targets: List<PassTarget>): UnlockSnapshot {
+        val free = targets.associateWith { target ->
+            require(target.id.isNotBlank() && validTarget(target)) { "Invalid target" }
+            isPermanentlyFree(target)
+        }
+        val verified = premium.hasVerifiedLifetimePremium()
+        return withContext(Dispatchers.Default) { lock.withLock {
+            val time = now()
+            val state = load(time)
+            val entitlement = EntitlementSnapshot(verified, true, true, time,
+                state.lessonPasses.filterValues { it > time }.toMap(),
+                state.topicPasses.filterValues { it > time }.toMap(),
+                state.lessonProgress.toMap(), state.topicProgress.toMap())
+            UnlockSnapshot(entitlement, targets.associateWith {
+                previewFromState(it, state, time, verified, free.getValue(it))
+            })
         } }
-        return PendingTargetPreview(targetStatus, conflicts.first,
-            conflicts.first.filterValues { it >= target.kind.rewardsRequired }.keys, conflicts.second)
+    }
+
+    /** Storage and premium verification errors propagate. */
+    suspend fun status(target: PassTarget): PassStatus {
+        if (target.id.isBlank() || !validTarget(target))
+            return PassStatus(null, AcquisitionEligibility.INVALID_TARGET, 0, 0, null)
+        return unlockSnapshot(listOf(target)).previews.getValue(target).status
+    }
+
+    suspend fun previewPendingTarget(target: PassTarget): PendingTargetPreview {
+        if (target.id.isBlank() || !validTarget(target))
+            return PendingTargetPreview(PassStatus(null, AcquisitionEligibility.INVALID_TARGET, 0, 0, null),
+                emptyMap(), emptySet(), 0)
+        return unlockSnapshot(listOf(target)).previews.getValue(target)
     }
 
     /**

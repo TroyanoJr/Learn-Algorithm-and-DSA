@@ -27,7 +27,8 @@ data class PendingTargetPreview(
     val status: PassStatus,
     val conflictingProgress: Map<String, Int>,
     val protectedTargets: Set<String>,
-    val rewardEventCount: Int
+    val rewardEventCount: Int,
+    val matchesPendingTarget: Boolean = false
 )
 
 /** Implemented by a future trusted billing integration, not by a Settings boolean. */

@@ -39,6 +39,7 @@ fun App() {
             progressRepository = container.progressRepository,
             quizAvailability = container.quizAvailability,
             lessonAccessService = container.lessonAccessService,
+            monetizationRepository = container.monetizationRepository,
             playbackPreferences = container.playbackPreferences
         )
     }

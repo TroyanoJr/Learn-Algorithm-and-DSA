@@ -54,6 +54,7 @@ private class TestLessonViewModel(content: ContentRepository, progress: Progress
     }
     fun selectQuestionAnswer(id: String, option: Int) = model.selectQuestionAnswer(id, option)
     fun markLessonCompleted() = model.markLessonCompleted()
+    fun dismissCompletion(id: String) = model.dismissCompletion(id)
 }
 
 class LessonViewModelTest {
@@ -88,6 +89,113 @@ class LessonViewModelTest {
         explanation = "Direct memory indexing gives O(1) access.",
         difficulty = QuestionDifficulty.EASY
     )
+
+    @Test
+    fun firstCompletionEmitsOnceAndReviewDismisses() = runBlocking {
+        val progress = SettingsProgressRepository(MapSettings())
+        val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson))
+        val model = TestLessonViewModel(content, progress, Dispatchers.Unconfined)
+        model.loadLesson(testLesson.id)
+        assertEquals(null, (model.uiState.value as LessonUiState.Success).completionEvent)
+        model.markLessonCompleted()
+        val event = (model.uiState.value as LessonUiState.Success).completionEvent
+        assertEquals(LessonCompletionEvent(testLesson.id, testLesson.xp), event)
+        model.markLessonCompleted()
+        assertEquals(event, (model.uiState.value as LessonUiState.Success).completionEvent)
+        assertTrue(model.dismissCompletion(testLesson.id))
+        assertFalse(model.dismissCompletion(testLesson.id))
+        model.markLessonCompleted()
+        assertEquals(null, (model.uiState.value as LessonUiState.Success).completionEvent)
+        assertEquals(testLesson.xp, progress.getTotalXp())
+        val reopened = TestLessonViewModel(content, progress, Dispatchers.Unconfined)
+        reopened.loadLesson(testLesson.id)
+        assertEquals(null, (reopened.uiState.value as LessonUiState.Success).completionEvent)
+    }
+
+    @Test
+    fun failedPersistenceDoesNotCelebrate() = runBlocking {
+        val delegate = SettingsProgressRepository(MapSettings())
+        var fail = true
+        val failing = object : ProgressRepository by delegate {
+            override fun markLessonCompleted(lessonId: String, xp: Int): com.example.learndsandalgorithm.data.repository.CompletionResult {
+                if (fail) error("write failed")
+                return delegate.markLessonCompleted(lessonId, xp)
+            }
+        }
+        val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson))
+        val model = TestLessonViewModel(content, failing, Dispatchers.Unconfined)
+        model.loadLesson(testLesson.id)
+        model.markLessonCompleted()
+        val state = model.uiState.value as LessonUiState.Success
+        assertFalse(state.isCompleted)
+        assertEquals(null, state.completionEvent)
+        assertTrue(state.completionError)
+        fail = false
+        model.markLessonCompleted()
+        val recovered = model.uiState.value as LessonUiState.Success
+        assertTrue(recovered.isCompleted)
+        assertFalse(recovered.completionError)
+        assertEquals(LessonCompletionEvent(testLesson.id, testLesson.xp), recovered.completionEvent)
+    }
+
+    @Test
+    fun unconfirmedCompletionCanRecoverWithoutFalseCelebration() = runBlocking {
+        val delegate = SettingsProgressRepository(MapSettings())
+        var attempts = 0
+        val uncertain = object : ProgressRepository by delegate {
+            override fun markLessonCompleted(lessonId: String, xp: Int): com.example.learndsandalgorithm.data.repository.CompletionResult {
+                attempts++
+                if (attempts == 1) {
+                    delegate.markLessonCompleted(lessonId, xp)
+                    return com.example.learndsandalgorithm.data.repository.CompletionResult.Unconfirmed
+                }
+                return delegate.markLessonCompleted(lessonId, xp)
+            }
+        }
+        val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson))
+        val model = TestLessonViewModel(content, uncertain, Dispatchers.Unconfined)
+        model.loadLesson(testLesson.id)
+        model.markLessonCompleted()
+        assertTrue((model.uiState.value as LessonUiState.Success).completionError)
+        model.markLessonCompleted()
+        val recovered = model.uiState.value as LessonUiState.Success
+        assertTrue(recovered.isCompleted)
+        assertFalse(recovered.completionError)
+        assertEquals(null, recovered.completionEvent)
+        assertEquals(testLesson.xp, delegate.getTotalXp())
+    }
+
+    @Test
+    fun incorrectAnswersStillPermitOneCompletionEvent() = runBlocking {
+        val progress = SettingsProgressRepository(MapSettings())
+        val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson),
+            lessonQuestionsMap = mapOf(testLesson.id to listOf(q1, q2)))
+        val model = TestLessonViewModel(content, progress, Dispatchers.Unconfined)
+        model.loadLesson(testLesson.id)
+        model.markLessonCompleted()
+        assertEquals(null, (model.uiState.value as LessonUiState.Success).completionEvent)
+        val questions = (model.uiState.value as LessonUiState.Success).questions
+        questions.forEach { model.selectQuestionAnswer(it.id, (it.correctOptionIndex + 1) % it.options.size) }
+        model.markLessonCompleted()
+        assertEquals(LessonCompletionEvent(testLesson.id, testLesson.xp),
+            (model.uiState.value as LessonUiState.Success).completionEvent)
+    }
+
+    @Test
+    fun completionEventDoesNotCrossLessonBoundaries() = runBlocking {
+        val other = testLesson.copy(id = "lesson_arrays_2", title = "Next", order = 2)
+        val progress = SettingsProgressRepository(MapSettings())
+        val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson, other.id to other))
+        val model = TestLessonViewModel(content, progress, Dispatchers.Unconfined)
+        model.loadLesson(testLesson.id)
+        model.markLessonCompleted()
+        assertEquals(testLesson.id, (model.uiState.value as LessonUiState.Success).completionEvent?.lessonId)
+        model.loadLesson(other.id)
+        assertEquals(other.id, (model.uiState.value as LessonUiState.Success).lesson.id)
+        assertEquals(null, (model.uiState.value as LessonUiState.Success).completionEvent)
+        model.dismissCompletion(testLesson.id)
+        assertEquals(null, (model.uiState.value as LessonUiState.Success).completionEvent)
+    }
 
     @Test
     fun answeringCorrectlyDoesNotAwardLessonXpUntilCompletion() = runBlocking {

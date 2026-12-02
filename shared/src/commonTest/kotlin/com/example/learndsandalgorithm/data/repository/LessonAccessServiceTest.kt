@@ -7,6 +7,12 @@ import com.example.learndsandalgorithm.presentation.home.selectContinueLearning
 import com.example.learndsandalgorithm.presentation.learn.LessonUiState
 import com.example.learndsandalgorithm.presentation.learn.LessonViewModel
 import com.example.learndsandalgorithm.presentation.practice.QuizAvailability
+import com.example.learndsandalgorithm.presentation.navigation.LessonNavigationContext
+import com.example.learndsandalgorithm.presentation.navigation.LessonRequestDisposition
+import com.example.learndsandalgorithm.presentation.navigation.lessonRequestDisposition
+import com.example.learndsandalgorithm.presentation.navigation.closePassesForLesson
+import com.example.learndsandalgorithm.presentation.navigation.accessNoticeFor
+import com.example.learndsandalgorithm.presentation.navigation.noticeInContext
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -38,6 +44,71 @@ class LessonAccessServiceTest {
                     monetization.recordEarnedReward(target, "event-$token", token))
             }
         }
+    }
+
+    @Test fun myPassesAuthorizationPreservesOriginUntilCurrentSuccess(): Unit = runBlocking {
+        val source = productionTestContentRepository()
+        var unavailable = false
+        val content = object : ContentRepository by source {
+            override suspend fun getLessonById(id: String): Lesson? {
+                if (unavailable) error("unavailable")
+                return source.getLessonById(id)
+            }
+        }
+        val fixture = Fixture(content)
+        val home = LessonNavigationContext("HOME", null, null, false, false, false)
+        val passes = home.copy(myPassesOpen = true)
+        val denied = fixture.routes.request("lesson_arrays_4")
+        assertIs<LessonRouteResult.Denied>(denied)
+        assertEquals(LessonRequestDisposition.NOTICE, lessonRequestDisposition(denied, passes, passes))
+        assertFalse(closePassesForLesson(denied, passes, passes))
+        val notice = accessNoticeFor(denied, passes)
+        assertNotNull(noticeInContext(notice, passes))
+        assertNull(noticeInContext(notice, home))
+        unavailable = true
+        val failed = fixture.routes.request("lesson_arrays_4")
+        assertEquals(LessonRouteResult.Unavailable, failed)
+        assertEquals(LessonRequestDisposition.NOTICE, lessonRequestDisposition(failed, passes, passes))
+        assertFalse(closePassesForLesson(failed, passes, passes))
+        unavailable = false
+        val invalid = fixture.routes.request("missing")
+        assertEquals(LessonRequestDisposition.NOTICE, lessonRequestDisposition(invalid, passes, passes))
+        assertFalse(closePassesForLesson(invalid, passes, passes))
+        val opened = fixture.routes.request("lesson_arrays_1")
+        assertIs<LessonRouteResult.Opened>(opened)
+        assertTrue(closePassesForLesson(opened, passes, passes))
+        assertFalse(closePassesForLesson(opened, passes, home))
+        assertEquals(LessonRequestDisposition.IGNORE, lessonRequestDisposition(opened, passes, home))
+        assertEquals(LessonRequestDisposition.IGNORE, lessonRequestDisposition(LessonRouteResult.Stale, passes, passes))
+        fixture.routes.close()
+    }
+
+    @Test fun leavingMyPassesInvalidatesPendingAuthorization(): Unit = runBlocking {
+        val source = productionTestContentRepository()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val content = object : ContentRepository by source {
+            override suspend fun getLessonById(id: String): Lesson? {
+                entered.complete(Unit)
+                release.await()
+                return source.getLessonById(id)
+            }
+        }
+        val fixture = Fixture(content)
+        val home = LessonNavigationContext("HOME", null, null, false, false, false)
+        val origin = home.copy(myPassesOpen = true)
+        var current = origin
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            fixture.routes.request("lesson_arrays_1") { current == origin }
+        }
+        entered.await()
+        current = home
+        release.complete(Unit)
+        val result = pending.await()
+        assertEquals(LessonRouteResult.Stale, result)
+        assertFalse(closePassesForLesson(result, origin, current))
+        assertNull(fixture.access.activeSessionFor("lesson_arrays_1"))
+        fixture.routes.close()
     }
 
     @Test fun catalogClassificationAndSharedEnforcement(): Unit = runBlocking {
@@ -74,6 +145,26 @@ class LessonAccessServiceTest {
         f.premium = true
         assertEquals(90, f.access.decisions().values.count { it.allowed })
         assertEquals(54, f.access.decisions().values.count { it.access == LessonAccess.PREMIUM })
+    }
+
+    @Test fun commercialRefreshCanReuseLoadedCatalog(): Unit = runBlocking {
+        val source = productionTestContentRepository()
+        var catalogReads = 0
+        val tracked = object : ContentRepository by source {
+            override suspend fun getTopics(): List<Topic> { catalogReads++; return source.getTopics() }
+            override suspend fun getLessonsByTopic(topicId: String): List<Lesson> {
+                catalogReads++
+                return source.getLessonsByTopic(topicId)
+            }
+        }
+        val f = Fixture(tracked)
+        val topics = tracked.getTopics()
+        val lessons = topics.flatMap { tracked.getLessonsByTopic(it.id) }
+        catalogReads = 0
+        assertFalse(f.access.presentation(topics, lessons).premium)
+        f.premium = true
+        assertTrue(f.access.presentation(topics, lessons).premium)
+        assertEquals(0, catalogReads)
     }
 
     @Test fun passesOverlapExpireIndependentlyAndSessionsRemainBound(): Unit = runBlocking {
@@ -175,6 +266,26 @@ class LessonAccessServiceTest {
         assertTrue("lesson_arrays_4" in progress.getCompletedLessonIds())
     }
 
+    @Test fun technicalFailureAndInvalidContentAreNotCommercialDenials(): Unit = runBlocking {
+        val content = productionTestContentRepository()
+        var broken = false
+        val storage = object : MonetizationStorage {
+            override fun read(): String? = null
+            override fun write(record: String) = Unit
+        }
+        val repo = MonetizationRepository(content, storage, MonetizationClock { 1_000_000L },
+            PremiumEntitlementProvider { if (broken) error("offline") else false })
+        val service = LessonAccessService(content, repo, true)
+        val routes = LessonRouteAuthorizer(service)
+        val active = assertIs<LessonRouteResult.Opened>(routes.request("lesson_arrays_1")).session
+        assertIs<LessonRouteResult.Denied>(routes.request("lesson_arrays_4"))
+        broken = true
+        assertEquals(LessonRouteResult.Unavailable, routes.request("lesson_arrays_4"))
+        assertEquals(LessonRouteResult.Invalid, routes.request("missing"))
+        assertTrue(service.isActive(active, "lesson_arrays_1"))
+        assertIs<LessonRouteResult.Opened>(routes.request("lesson_arrays_2"))
+    }
+
     @Test fun staleAndCancelledRequestsNeverReplaceCurrentSession(): Unit = runBlocking {
         val original = productionTestContentRepository()
         val started = CompletableDeferred<Unit>()
@@ -193,7 +304,7 @@ class LessonAccessServiceTest {
         assertEquals(LessonRouteResult.Stale, slow.await())
         assertTrue(f.access.isActive(newer.session, "lesson_arrays_2"))
         f.routes.cancelPending()
-        assertIs<LessonRouteResult.Denied>(f.routes.request("unknown"))
+        assertEquals(LessonRouteResult.Invalid, f.routes.request("unknown"))
         assertTrue(f.access.isActive(newer.session, "lesson_arrays_2"))
         f.routes.close()
         // A restored ID is reauthorized and cannot use the closed session.
@@ -217,6 +328,48 @@ class LessonAccessServiceTest {
         cancelRelease.complete(Unit)
         assertEquals(LessonRouteResult.Stale, waiting.await())
         assertNull(cancelled.access.activeSessionFor("lesson_arrays_1"))
+    }
+
+    @Test fun changedNavigationContextPreventsSessionActivation(): Unit = runBlocking {
+        val original = productionTestContentRepository()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val content = object : ContentRepository by original {
+            override suspend fun getLessonById(id: String): Lesson? {
+                if (id == "lesson_arrays_2") { started.complete(Unit); release.await() }
+                return original.getLessonById(id)
+            }
+        }
+        val f = Fixture(content)
+        val active = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        var sameContext = true
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+            f.routes.request("lesson_arrays_2") { sameContext }
+        }
+        started.await()
+        sameContext = false
+        release.complete(Unit)
+        assertEquals(LessonRouteResult.Stale, waiting.await())
+        assertTrue(f.access.isActive(active, "lesson_arrays_1"))
+    }
+
+    @Test fun obsoleteTechnicalFailureCannotReplaceCurrentSession(): Unit = runBlocking {
+        val original = productionTestContentRepository()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val content = object : ContentRepository by original {
+            override suspend fun getLessonById(id: String): Lesson? {
+                if (id == "lesson_arrays_4") { started.complete(Unit); release.await(); error("read failure") }
+                return original.getLessonById(id)
+            }
+        }
+        val f = Fixture(content)
+        val slow = async(start = CoroutineStart.UNDISPATCHED) { f.routes.request("lesson_arrays_4") }
+        started.await()
+        val active = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        release.complete(Unit)
+        assertEquals(LessonRouteResult.Stale, slow.await())
+        assertTrue(f.access.isActive(active, "lesson_arrays_1"))
     }
 
     @Test fun continueLearningKeepsFullCurriculumAndHistoricalCompletion(): Unit = runBlocking {

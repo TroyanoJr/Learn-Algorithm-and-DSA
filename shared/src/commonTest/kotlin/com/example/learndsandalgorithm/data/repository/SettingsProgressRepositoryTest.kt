@@ -1,6 +1,8 @@
 package com.example.learndsandalgorithm.data.repository
 
 import com.russhwolf.settings.MapSettings
+import com.russhwolf.settings.Settings
+import kotlin.test.assertIs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -13,6 +15,146 @@ import kotlin.test.assertFailsWith
 import com.example.learndsandalgorithm.presentation.navigation.resetProgressIfConfirmed
 
 class SettingsProgressRepositoryTest {
+
+    @Test fun authoritativeRecordPreservesLegacyAndResetCannotResurrect() {
+        val settings = MapSettings().apply {
+            putString("completed_lesson_ids", " old, second ")
+            putInt("total_xp", 81)
+            putString("lesson_answers_old", "q:1")
+            putString("purchase_entitlement", "kept")
+        }
+        val repo = SettingsProgressRepository(settings)
+        assertEquals(setOf("old", "second"), repo.getCompletedLessonIds())
+        assertEquals(81, repo.getTotalXp())
+        assertEquals(mapOf("q" to 1), repo.getQuestionAnswers("old"))
+        settings.putInt("total_xp", 999)
+        assertEquals(81, SettingsProgressRepository(settings).getTotalXp())
+        repo.resetProgress()
+        settings.putString("completed_lesson_ids", "old")
+        settings.putInt("total_xp", 81)
+        assertEquals(emptySet(), SettingsProgressRepository(settings).getCompletedLessonIds())
+        assertEquals(0, repo.getTotalXp())
+        assertEquals("kept", settings.getString("purchase_entitlement", ""))
+    }
+
+    @Test fun corruptAuthoritativeRecordNeverFallsBackToLegacy() {
+        val settings = MapSettings().apply {
+            putString("completed_lesson_ids", "old")
+            putInt("total_xp", 10)
+            putString("lesson_progress_v1", "broken")
+        }
+        val repo = SettingsProgressRepository(settings)
+        assertFailsWith<IllegalArgumentException> { repo.getCompletedLessonIds() }
+        assertEquals(CompletionResult.Unconfirmed, repo.markLessonCompleted("new", 20))
+        assertFailsWith<IllegalArgumentException> { repo.resetProgress() }
+        assertEquals("broken", settings.getString("lesson_progress_v1", ""))
+    }
+
+    @Test fun unreadableExistingRecordIsNeverReplacedByLegacy() {
+        val backing = MapSettings().apply {
+            putString("lesson_progress_v1", "existing")
+            putString("completed_lesson_ids", "old")
+            putInt("total_xp", 10)
+        }
+        val settings = object : Settings by backing {
+            override fun getStringOrNull(key: String): String? =
+                if (key == "lesson_progress_v1") null else backing.getStringOrNull(key)
+        }
+        val repo = SettingsProgressRepository(settings)
+        assertFailsWith<IllegalStateException> { repo.getTotalXp() }
+        assertEquals(CompletionResult.Unconfirmed, repo.markLessonCompleted("new", 10))
+        assertEquals("existing", backing.getString("lesson_progress_v1", ""))
+    }
+
+    @Test fun completionResultReportsExactSaturatedAward() {
+        val settings = MapSettings().apply { putInt("total_xp", Int.MAX_VALUE - 3) }
+        val repo = SettingsProgressRepository(settings)
+        assertEquals(CompletionResult.Completed("a", 3), repo.markLessonCompleted("a", 50))
+        assertEquals(CompletionResult.AlreadyCompleted, repo.markLessonCompleted("a", 50))
+        assertEquals(CompletionResult.Completed("b", 0), repo.markLessonCompleted("b", -2))
+        assertEquals(Int.MAX_VALUE, repo.getTotalXp())
+        assertEquals(setOf("a", "b"), repo.getCompletedLessonIds())
+    }
+
+    @Test fun failedWritesAndReadbackRecoverWithoutDoubleAward() {
+        val backing = MapSettings()
+        var mode = 0
+        var failRead = false
+        val settings = object : Settings by backing {
+            override fun putString(key: String, value: String) {
+                if (key == "lesson_progress_v1" && mode == 1) error("before write")
+                backing.putString(key, value)
+                if (key == "lesson_progress_v1" && mode == 2) error("after write")
+                if (key == "lesson_progress_v1" && mode == 3) failRead = true
+            }
+            override fun getStringOrNull(key: String): String? {
+                if (key == "lesson_progress_v1" && failRead) error("read failed")
+                return backing.getStringOrNull(key)
+            }
+        }
+        val repo = SettingsProgressRepository(settings)
+        assertEquals(0, repo.getTotalXp())
+        mode = 1
+        assertEquals(CompletionResult.Unconfirmed, repo.markLessonCompleted("a", 10))
+        assertFailsWith<IllegalStateException> { repo.updateLessonProgress("a", true) }
+        mode = 2
+        assertEquals(CompletionResult.Completed("a", 10), repo.markLessonCompleted("a", 10))
+        mode = 3
+        assertEquals(CompletionResult.Unconfirmed, repo.markLessonCompleted("b", 20))
+        failRead = false; mode = 0
+        assertEquals(CompletionResult.AlreadyCompleted, repo.markLessonCompleted("b", 20))
+        assertEquals(setOf("a", "b"), repo.getCompletedLessonIds())
+        assertEquals(30, repo.getTotalXp())
+    }
+
+    @Test fun separateRepositoriesSerializeCompletionUpdates(): Unit = runBlocking {
+        val storage = MapSettings()
+        val first = SettingsProgressRepository(storage)
+        val second = SettingsProgressRepository(storage)
+        (0 until 30).map { index -> async(Dispatchers.Default) {
+            (if (index % 2 == 0) first else second).markLessonCompleted("concurrent_$index", 7)
+        } }.awaitAll().forEach { assertIs<CompletionResult.Completed>(it) }
+        assertEquals(30, first.getCompletedLessonIds().size)
+        assertEquals(210, second.getTotalXp())
+    }
+
+    @Test fun migrationReadbackFailureRecoversStoredRecordWithoutAddingLegacyXp() {
+        val backing = MapSettings().apply { putString("completed_lesson_ids", "old"); putInt("total_xp", 42) }
+        var failRead = false
+        val settings = object : Settings by backing {
+            override fun putString(key: String, value: String) {
+                backing.putString(key, value)
+                if (key == "lesson_progress_v1") failRead = true
+            }
+            override fun getStringOrNull(key: String): String? {
+                if (key == "lesson_progress_v1" && failRead) error("readback unavailable")
+                return backing.getStringOrNull(key)
+            }
+        }
+        val repo = SettingsProgressRepository(settings)
+        assertFailsWith<IllegalStateException> { repo.getTotalXp() }
+        failRead = false
+        backing.putInt("total_xp", 999)
+        assertEquals(42, repo.getTotalXp())
+        assertEquals(setOf("old"), repo.getCompletedLessonIds())
+    }
+
+    @Test fun interruptedMigrationPreservesLegacyAndRecovers() {
+        val backing = MapSettings().apply { putString("completed_lesson_ids", "old"); putInt("total_xp", 42) }
+        var fail = true
+        val settings = object : Settings by backing {
+            override fun putString(key: String, value: String) {
+                if (key == "lesson_progress_v1" && fail) error("write unavailable")
+                backing.putString(key, value)
+            }
+        }
+        val repo = SettingsProgressRepository(settings)
+        assertFailsWith<IllegalStateException> { repo.getTotalXp() }
+        assertEquals("old", backing.getString("completed_lesson_ids", ""))
+        fail = false
+        assertEquals(42, repo.getTotalXp())
+        assertEquals(setOf("old"), repo.getCompletedLessonIds())
+    }
 
     @Test
     fun resetFailureIsNotReportedAsSuccess() {

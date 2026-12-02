@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.learndsandalgorithm.data.repository.LessonAccessService
 import com.example.learndsandalgorithm.data.repository.LessonSession
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
+import com.example.learndsandalgorithm.data.repository.CompletionResult
 import com.example.learndsandalgorithm.domain.model.Lesson
 import com.example.learndsandalgorithm.domain.model.Question
 import com.example.learndsandalgorithm.domain.model.QuestionType
@@ -17,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
+
+data class LessonCompletionEvent(val lessonId: String, val xpAwarded: Int)
 
 sealed interface LessonUiState {
     data object Loading : LessonUiState
@@ -31,6 +34,8 @@ sealed interface LessonUiState {
         val answeredQuestionIds: Set<String> = emptySet(),
         val allQuestionsAnswered: Boolean = true,
         val completionBlocked: Boolean = false,
+        val completionEvent: LessonCompletionEvent? = null,
+        val completionError: Boolean = false,
         /** The existing lesson remains visible while this different ID is loading. */
         val loadingLessonId: String? = null
     ) : LessonUiState
@@ -174,6 +179,14 @@ class LessonViewModel(
         }
     }
 
+    fun dismissCompletion(lessonId: String): Boolean {
+        val state = _uiState.value
+        if (state !is LessonUiState.Success || state.lesson.id != lessonId || state.completionEvent?.lessonId != lessonId)
+            return false
+        _uiState.value = state.copy(completionEvent = null)
+        return true
+    }
+
     fun markLessonCompleted() {
         val state = _uiState.value
         if (state is LessonUiState.Success && state.loadingLessonId == null &&
@@ -183,10 +196,23 @@ class LessonViewModel(
                 return
             }
 
-            if (!state.isCompleted) {
-                progressRepository.markLessonCompleted(state.lesson.id, state.lesson.xp)
+            if (state.isCompleted) {
+                if (state.completionError) _uiState.value = state.copy(completionError = false)
+                return
             }
-            _uiState.value = state.copy(isCompleted = true, completionBlocked = false)
+            try {
+                when (val result = progressRepository.markLessonCompleted(state.lesson.id, state.lesson.xp)) {
+                    is CompletionResult.Completed -> {
+                        if (result.lessonId != state.lesson.id) throw IllegalStateException("Unexpected completion result")
+                        _uiState.value = state.copy(isCompleted = true, completionBlocked = false, completionError = false,
+                            completionEvent = LessonCompletionEvent(result.lessonId, result.xpAwarded))
+                    }
+                    CompletionResult.AlreadyCompleted -> _uiState.value = state.copy(isCompleted = true,
+                        completionBlocked = false, completionError = false, completionEvent = null)
+                    CompletionResult.Unconfirmed -> _uiState.value = state.copy(completionError = true)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _uiState.value = state.copy(completionError = true) }
         }
     }
 }

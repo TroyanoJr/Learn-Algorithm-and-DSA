@@ -1,5 +1,7 @@
 package com.example.learndsandalgorithm.presentation.home
 
+import com.example.learndsandalgorithm.data.repository.AccessPassInfo
+import com.example.learndsandalgorithm.data.repository.PendingUnlockInfo
 import com.example.learndsandalgorithm.domain.model.Activity
 import com.example.learndsandalgorithm.domain.model.Progress
 import com.example.learndsandalgorithm.domain.model.Topic
@@ -39,5 +41,14 @@ data class HomeUiState(
     val recentTopicsProgress: Map<String, Int> = emptyMap(),
     val activities: List<Activity> = emptyList(),
     val recommendedPractice: RecommendedPracticeInfo? = null,
-    val isLoading: Boolean = false
+    val activePasses: List<AccessPassInfo> = emptyList(),
+    val pendingUnlocks: List<PendingUnlockInfo> = emptyList(),
+    val verifiedPremium: Boolean? = null,
+    val commercialAccessEnforced: Boolean = false,
+    val accessInformationAvailable: Boolean = true,
+    val accessEvaluatedAtMillis: Long? = null,
+    val accessRefreshDelayMillis: Long = 60_000L,
+    val accessRefreshRevision: Long = 0L,
+    val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false
 )

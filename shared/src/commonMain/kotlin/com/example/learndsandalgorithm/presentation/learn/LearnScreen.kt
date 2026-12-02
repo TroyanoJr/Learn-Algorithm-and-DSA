@@ -30,6 +30,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +52,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.learndsandalgorithm.data.repository.LessonAccessService
+import com.example.learndsandalgorithm.domain.model.FreeLessonCatalog
+import com.example.learndsandalgorithm.presentation.access.accessRefreshDelay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
 import com.example.learndsandalgorithm.domain.model.Lesson
 import com.example.learndsandalgorithm.domain.model.Topic
@@ -166,6 +174,7 @@ private data class LearnTopicItem(
     val title: String,
     val level: TopicLevel,
     val lessonProgressText: String,
+    val freeLessonCount: Int?,
     val status: TopicStatus,
     val isLocked: Boolean
 )
@@ -194,6 +203,7 @@ private data class LearnOverviewData(
 fun LearnScreen(
     contentRepository: ContentRepository,
     progressRepository: ProgressRepository,
+    lessonAccessService: LessonAccessService,
     selectedTopicId: String? = null,
     expandedCategoryId: String? = null,
     onCategoryExpandChange: (String?) -> Unit = {},
@@ -202,6 +212,23 @@ fun LearnScreen(
     var categories by remember { mutableStateOf<List<CourseCategory>>(emptyList()) }
     var overviewData by remember { mutableStateOf(LearnOverviewData(0, 0, 0, 0, 0)) }
     var isLoading by remember { mutableStateOf(true) }
+    var showCommercialLabels by remember { mutableStateOf(false) }
+    var catalog by remember { mutableStateOf<Pair<List<Topic>, List<Lesson>>?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
+    LaunchedEffect(lessonAccessService, lifecycleState, catalog) {
+        val currentCatalog = catalog ?: return@LaunchedEffect
+        if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
+        while (true) {
+            val nextDelay = try {
+                val access = lessonAccessService.presentation(currentCatalog.first, currentCatalog.second)
+                showCommercialLabels = access.enforcementEnabled && access.premiumVerificationAvailable && !access.premium
+                accessRefreshDelay(access, lessonAccessService.currentTimeMillis())
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { showCommercialLabels = false; 60_000L }
+            delay(nextDelay)
+        }
+    }
 
     LaunchedEffect(selectedTopicId) {
         isLoading = true
@@ -238,6 +265,7 @@ fun LearnScreen(
                 title = topic.title,
                 level = topic.level,
                 lessonProgressText = progressText,
+                freeLessonCount = if (total > 0) lessons.count { it.id in FreeLessonCatalog.lessonIds } else null,
                 status = status,
                 isLocked = isLocked
             )
@@ -287,6 +315,7 @@ fun LearnScreen(
 
         val allImplementedTopics = allTopics.filter { (topicLessonsMap[it.id]?.size ?: 0) > 0 }
         val allAvailableLessons = allImplementedTopics.flatMap { topicLessonsMap[it.id] ?: emptyList() }
+        catalog = allTopics to allAvailableLessons
         val totalAvailableLessons = allAvailableLessons.size
         val totalCompletedLessons = allAvailableLessons.count { it.id in completedIds }
         val totalCompletedTopics = allImplementedTopics.count { topic ->
@@ -333,7 +362,7 @@ fun LearnScreen(
             categories.forEach { category ->
                 val isExpanded = category.id == expandedCategoryId
                 CourseCategoryCard(
-                    category = category,
+                    category = if (showCommercialLabels) category else category.copy(topics = category.topics.map { it.copy(freeLessonCount = null) }),
                     isExpanded = isExpanded,
                     onToggleExpand = {
                         onCategoryExpandChange(if (isExpanded) null else category.id)
@@ -673,6 +702,9 @@ private fun TopicItemRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                }
+                topic.freeLessonCount?.let { freeCount ->
+                    Text("$freeCount permanently free lessons", color = TextSecondary, style = AppTypography.caption)
                 }
             }
         }

@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,9 +42,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.learndsandalgorithm.data.repository.LessonAccessService
+import com.example.learndsandalgorithm.data.repository.LessonAccessPresentation
+import com.example.learndsandalgorithm.domain.model.PassKind
+import com.example.learndsandalgorithm.presentation.access.LessonIndicator
+import com.example.learndsandalgorithm.presentation.access.accessRefreshDelay
+import com.example.learndsandalgorithm.presentation.access.formatRemainingTime
+import com.example.learndsandalgorithm.presentation.access.lessonRowPresentation
+import kotlinx.coroutines.delay
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
 import com.example.learndsandalgorithm.domain.model.Lesson
 import com.example.learndsandalgorithm.domain.repository.ContentRepository
@@ -105,12 +120,22 @@ private val IconCheck = buildVectorIcon("Check") {
     close()
 }
 
+private val IconAccessLock = buildVectorIcon("AccessLock") {
+    moveTo(18f, 8f); horizontalLineTo(17f); verticalLineTo(6f)
+    curveTo(17f, 3.24f, 14.76f, 1f, 12f, 1f); curveTo(9.24f, 1f, 7f, 3.24f, 7f, 6f)
+    verticalLineTo(8f); horizontalLineTo(6f); curveTo(4.9f, 8f, 4f, 8.9f, 4f, 10f)
+    verticalLineTo(20f); horizontalLineTo(20f); verticalLineTo(10f); curveTo(20f, 8.9f, 19.1f, 8f, 18f, 8f)
+    close(); moveTo(9f, 6f); curveTo(9f, 4.34f, 10.34f, 3f, 12f, 3f)
+    curveTo(13.66f, 3f, 15f, 4.34f, 15f, 6f); verticalLineTo(8f); horizontalLineTo(9f); close()
+}
+
 @Composable
 fun TopicLessonsScreen(
     topicId: String,
     topicTitle: String,
     contentRepository: ContentRepository,
     progressRepository: ProgressRepository,
+    lessonAccessService: LessonAccessService,
     selectedLessonId: String? = null,
     onLessonClick: (Lesson) -> Unit,
     onBack: () -> Unit,
@@ -120,6 +145,21 @@ fun TopicLessonsScreen(
     var completedLessonIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var isLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var access by remember { mutableStateOf<LessonAccessPresentation?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
+    LaunchedEffect(lessonAccessService, topicId, lifecycleState) {
+        if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
+        while (true) {
+            val nextDelay = try {
+                val latest = lessonAccessService.presentation()
+                access = latest
+                accessRefreshDelay(latest, lessonAccessService.currentTimeMillis())
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { access = null; 60_000L }
+            delay(nextDelay)
+        }
+    }
 
     LaunchedEffect(topicId, selectedLessonId) {
         isLoading = true
@@ -154,18 +194,18 @@ fun TopicLessonsScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .size(AppIconSize.boxSmall)
-                    .clip(CircleShape)
-                    .background(DarkCardBgColor)
+                    .size(AppTouchTarget.minimum)
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = IconArrowBack,
-                    contentDescription = "Back",
-                    tint = TextPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(Modifier.size(AppIconSize.boxSmall).clip(CircleShape).background(DarkCardBgColor), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = IconArrowBack,
+                        contentDescription = "Back",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             Column {
@@ -209,11 +249,25 @@ fun TopicLessonsScreen(
                     color = if (completedCount > 0) GreenAccent else TextSecondary
                 )
 
+                val currentAccess = access
+                val accessTime = lessonAccessService.currentTimeMillis()
+                if (currentAccess != null) {
+                    currentAccess.passes.firstOrNull { it.kind == PassKind.TOPIC && it.targetId == topicId && it.expiresAtMillis > accessTime }?.let { pass ->
+                        Surface(color = Color(0xFF29243C), shape = RoundedCornerShape(AppCornerRadius.card),
+                            border = BorderStroke(1.dp, Color(0xFF4B3C6C)), modifier = Modifier.fillMaxWidth()) {
+                            Text("Topic Pass · ${formatRemainingTime(pass.expiresAtMillis, accessTime)} remaining",
+                                modifier = Modifier.padding(AppCardPadding.standard), color = Color(0xFFA78BFA), style = AppTypography.bodySecondary)
+                        }
+                    }
+                }
                 lessons.forEach { lesson ->
-                    val isCompleted = lesson.id in completedLessonIds
+                    val row = lessonRowPresentation(lesson.id in completedLessonIds, access?.decisions?.get(lesson.id), access, accessTime)
                     LessonCardRow(
                         lesson = lesson,
-                        isCompleted = isCompleted,
+                        isCompleted = row.completed,
+                        indicator = if (access == null && !lessonAccessService.enforcementEnabled) LessonIndicator.NORMAL else row.indicator,
+                        remaining = access?.passes?.firstOrNull { it.kind == PassKind.LESSON && it.targetId == lesson.id && it.expiresAtMillis > accessTime }
+                            ?.let { formatRemainingTime(it.expiresAtMillis, accessTime) },
                         onClick = { onLessonClick(lesson) }
                     )
                 }
@@ -222,10 +276,13 @@ fun TopicLessonsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LessonCardRow(
     lesson: Lesson,
     isCompleted: Boolean,
+    indicator: LessonIndicator,
+    remaining: String?,
     onClick: () -> Unit
 ) {
     Surface(
@@ -248,8 +305,8 @@ private fun LessonCardRow(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall),
                 modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)
                 ) {
                     Box(
@@ -299,6 +356,18 @@ private fun LessonCardRow(
                     style = AppTypography.cardTitle,
                     color = TextPrimary
                 )
+                if (indicator == LessonIndicator.LESSON_PASS && remaining != null) {
+                    Row(Modifier.semantics { contentDescription = "Lesson pass active, $remaining remaining" }
+                        .background(Color(0xFF29243C), RoundedCornerShape(AppCornerRadius.compact))
+                        .border(1.dp, Color(0xFF4B3C6C), RoundedCornerShape(AppCornerRadius.compact))
+                        .padding(horizontal = AppSpacing.small, vertical = AppSpacing.extraSmall),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)) {
+                        Text("◷", color = Color(0xFFA78BFA), style = AppTypography.caption)
+                        Text("$remaining remaining", color = Color(0xFFA78BFA), style = AppTypography.caption)
+                    }
+                } else if (indicator == LessonIndicator.UNAVAILABLE) {
+                    Text("Access information unavailable", color = TextSecondary, style = AppTypography.caption)
+                }
             }
 
             Box(
@@ -311,9 +380,18 @@ private fun LessonCardRow(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (isCompleted) IconCheck else IconChevronRight,
-                    contentDescription = if (isCompleted) "Completed" else "Open lesson",
-                    tint = if (isCompleted) GreenAccent else OrangeAccent,
+                    imageVector = when (indicator) {
+                        LessonIndicator.LOCKED -> IconAccessLock
+                        else -> if (isCompleted) IconCheck else IconChevronRight
+                    },
+                    contentDescription = when (indicator) {
+                        LessonIndicator.LOCKED -> "Restricted lesson"
+                        LessonIndicator.LESSON_PASS -> "Lesson pass active"
+                        LessonIndicator.TOPIC_PASS -> "Topic pass active"
+                        LessonIndicator.UNAVAILABLE -> "Access information unavailable"
+                        LessonIndicator.NORMAL -> if (isCompleted) "Completed" else "Open lesson"
+                    },
+                    tint = if (indicator == LessonIndicator.LOCKED) OrangeAccent else if (isCompleted) GreenAccent else OrangeAccent,
                     modifier = Modifier.size(if (isCompleted) 16.dp else 18.dp)
                 )
             }

@@ -27,11 +27,13 @@ class MockProgressRepository : ProgressRepository {
         return totalXp
     }
 
-    override fun markLessonCompleted(lessonId: String, xp: Int) {
-        if (lessonId.isBlank()) return
-        if (completedLessonIds.add(lessonId)) {
-            totalXp += xp
-        }
+    override fun markLessonCompleted(lessonId: String, xp: Int): CompletionResult {
+        if (lessonId.isBlank() || lessonId != lessonId.trim()) return CompletionResult.Unconfirmed
+        if (!completedLessonIds.add(lessonId)) return CompletionResult.AlreadyCompleted
+        val updated = (totalXp.toLong() + xp.coerceAtLeast(0).toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val awarded = updated - totalXp
+        totalXp = updated
+        return CompletionResult.Completed(lessonId, awarded)
     }
 
     private val questionAnswers = mutableMapOf<String, MutableMap<String, Int>>()

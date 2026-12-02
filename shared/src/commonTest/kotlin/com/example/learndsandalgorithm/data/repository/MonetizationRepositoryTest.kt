@@ -2,7 +2,13 @@ package com.example.learndsandalgorithm.data.repository
 
 import com.example.learndsandalgorithm.domain.model.*
 import com.example.learndsandalgorithm.domain.repository.ContentRepository
+import com.example.learndsandalgorithm.presentation.navigation.UnlockChoice
+import com.example.learndsandalgorithm.presentation.navigation.UnlockModalState
+import com.example.learndsandalgorithm.presentation.navigation.loadUnlockData
+import com.example.learndsandalgorithm.presentation.navigation.loadMyPasses
 import com.russhwolf.settings.MapSettings
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -27,8 +33,9 @@ class MonetizationRepositoryTest {
     private class MemoryStorage : MonetizationStorage {
         var value: String? = null
         var fail = false
+        var writes = 0
         override fun read() = value
-        override fun write(record: String) { if (fail) error("write failed"); value = record }
+        override fun write(record: String) { if (fail) error("write failed"); writes++; value = record }
     }
     private class MapStorage(private val settings: MapSettings) : MonetizationStorage {
         override fun read(): String? = settings.getStringOrNull("monetization.v1.state")
@@ -39,6 +46,149 @@ class MonetizationRepositoryTest {
     }
     private val lesson = PassTarget(PassKind.LESSON, "locked1")
     private val topic = PassTarget(PassKind.TOPIC, "arrays")
+
+    @Test fun unlockSnapshotReadsPendingIdentityAndEligibilityTogether(): Unit = runBlocking {
+        val storage = MemoryStorage()
+        val clock = FakeClock()
+        var premiumReads = 0
+        val repo = MonetizationRepository(content, storage, clock, PremiumEntitlementProvider {
+            premiumReads++
+            false
+        })
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(topic))
+        val record = storage.value
+        val before = premiumReads
+        val snapshot = repo.unlockSnapshot(listOf(lesson, topic))
+        assertEquals(before + 1, premiumReads)
+        assertEquals(clock.value, snapshot.entitlement.evaluatedAtMillis)
+        for (target in listOf(lesson, topic)) {
+            val preview = snapshot.previews.getValue(target)
+            assertTrue(preview.matchesPendingTarget)
+            assertEquals(0, preview.status.earned)
+            assertEquals(AcquisitionEligibility.ELIGIBLE, preview.status.eligibility)
+            assertTrue(preview.conflictingProgress.isEmpty())
+        }
+        assertEquals(record, storage.value)
+    }
+
+    @Test fun unlockSnapshotRecoversVerificationAndUsesOneExpirationTime(): Unit = runBlocking {
+        val storage = MemoryStorage()
+        val clock = FakeClock()
+        var unavailable = false
+        val repo = MonetizationRepository(content, storage, clock, PremiumEntitlementProvider {
+            if (unavailable) error("verification unavailable")
+            false
+        })
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+        repeat(2) { i ->
+            val session = "unlock-snapshot-$i"
+            assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, session))
+            repo.recordEarnedReward(lesson, "unlock-snapshot-event-$i", session)
+        }
+        val record = storage.value
+        val active = repo.unlockSnapshot(listOf(lesson, topic))
+        assertEquals(AcquisitionEligibility.ACTIVE, active.previews.getValue(lesson).status.eligibility)
+        assertTrue(lesson.id in active.entitlement.activeLessonPasses)
+        clock.value += PassKind.LESSON.durationMillis
+        unavailable = true
+        assertFailsWith<IllegalStateException> { repo.unlockSnapshot(listOf(lesson, topic)) }
+        unavailable = false
+        val expired = repo.unlockSnapshot(listOf(lesson, topic))
+        assertFalse(lesson.id in expired.entitlement.activeLessonPasses)
+        assertEquals(PassLifecycle.EXPIRED, expired.previews.getValue(lesson).status.lifecycle)
+        assertEquals(AcquisitionEligibility.ELIGIBLE, expired.previews.getValue(lesson).status.eligibility)
+        assertEquals(record, storage.value)
+    }
+
+    @Test fun modalReadsAndDeferredContinuationsDoNotMutateMonetization(): Unit = runBlocking {
+        val storage = MemoryStorage()
+        val clock = FakeClock()
+        var premium = false
+        val repository = MonetizationRepository(content, storage, clock, PremiumEntitlementProvider { premium })
+        val access = LessonAccessService(content, repository)
+        assertEquals(PendingSelectionResult.SELECTED, repository.selectPendingTarget(lesson))
+        val before = storage.value
+        val writesBefore = storage.writes
+        var navigations = 0
+        val state = UnlockModalState(this, load = { loadUnlockData("locked1", content, repository, access) },
+            findOverlap = { _, _, _ -> null }, resolveTitles = { emptyMap() }, now = { clock.value },
+            onPremium = { navigations++ })
+        state.onForeground()!!.join()
+        storage.value = "invalid"
+        state.refresh()!!.join()
+        assertNotNull(state.error)
+        assertNotNull(state.data)
+        assertNull(state.continueChoice(UnlockChoice.LESSON))
+        storage.value = before
+        state.refresh()!!.join()
+        assertNull(state.error)
+        state.continueChoice(UnlockChoice.LESSON)!!.join()
+        assertNotNull(state.notice)
+        state.clearNotice()
+        premium = true
+        state.continueChoice(UnlockChoice.PREMIUM)!!.join()
+        assertEquals(0, navigations)
+        assertEquals(before, storage.value)
+        assertEquals(writesBefore, storage.writes)
+        assertTrue(premium)
+        state.close()
+    }
+
+    @Test fun myPassesReadsRetainedHistoryCountersAndLegacyProgressWithoutMutation(): Unit = runBlocking {
+        val storage = MemoryStorage()
+        storage.value = """{"version":2,"lessonPasses":{"locked1":1000001,"lesson_arrays_1":1000002,"missing":1000002},"topicPasses":{"arrays":1000001},"lessonProgress":{"locked1":2,"locked2":1,"missing":1},"topicProgress":{"arrays":4},"rewardEvents":["old"],"lessonActivations":2,"topicActivations":1}"""
+        val before = storage.value
+        val clock = FakeClock()
+        var premium = true
+        val repository = MonetizationRepository(content, storage, clock, PremiumEntitlementProvider { premium })
+        val current = loadMyPasses(content, repository)
+        assertEquals(true, current.premium)
+        assertEquals(0, current.lessonRemaining)
+        assertEquals(0, current.topicRemaining)
+        assertEquals(setOf("locked1", "arrays"), current.passes.map { it.targetId }.toSet())
+        assertEquals(setOf("locked1", "locked2", "arrays"), current.pending.map { it.target.id }.toSet())
+        assertEquals(2, current.pending.first { it.target.id == "locked1" }.preview.status.earned)
+        clock.value = 1_000_001L
+        val expired = loadMyPasses(content, repository)
+        assertTrue(expired.passes.all { it.expiresAtMillis <= clock.value })
+        assertEquals(current.passes, expired.passes)
+        assertEquals(before, storage.value)
+        assertEquals(0, storage.writes)
+        premium = false
+    }
+
+    @Test fun myPassesZeroPendingAndUnavailableStatesAreDistinct(): Unit = runBlocking {
+        val storage = MemoryStorage()
+        val clock = FakeClock()
+        var verify = true
+        val repository = MonetizationRepository(content, storage, clock, PremiumEntitlementProvider {
+            if (!verify) error("unavailable")
+            false
+        })
+        val empty = loadMyPasses(content, repository)
+        assertTrue(empty.storageAvailable)
+        assertTrue(empty.pending.isEmpty())
+        assertEquals(2, empty.lessonRemaining)
+        assertEquals(PendingSelectionResult.SELECTED, repository.selectPendingTarget(lesson))
+        assertEquals(PendingSelectionResult.SELECTED, repository.selectPendingTarget(topic))
+        val pending = loadMyPasses(content, repository).pending
+        assertEquals(setOf(lesson, topic), pending.map { it.target }.toSet())
+        assertTrue(pending.all { it.preview.matchesPendingTarget && it.preview.status.earned == 0 })
+        val before = storage.value
+        verify = false
+        val verificationFailure = loadMyPasses(content, repository)
+        assertNull(verificationFailure.premium)
+        assertTrue(verificationFailure.storageAvailable)
+        assertEquals(2, verificationFailure.pending.size)
+        verify = true
+        storage.value = "invalid"
+        val storageFailure = loadMyPasses(content, repository)
+        assertFalse(storageFailure.storageAvailable)
+        assertNull(storageFailure.lessonRemaining)
+        storage.value = before
+        assertEquals(2, loadMyPasses(content, repository).pending.size)
+    }
 
     @Test fun entitlementSnapshotIsReadOnlyFreshAndUsesLessonPrecedence(): Unit = runBlocking {
         val storage = MemoryStorage()
@@ -98,7 +248,26 @@ class MonetizationRepositoryTest {
         assertEquals("invalid", storage.value)
     }
 
-    @Test fun snapshotPropagatesCancellationAndPremiumProviderErrors(): Unit = runBlocking {
+    @Test fun slowPremiumVerificationDoesNotHoldStorageMutex(): Unit = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val repo = MonetizationRepository(content, MemoryStorage(), FakeClock(), PremiumEntitlementProvider {
+            started.complete(Unit)
+            release.await()
+            false
+        })
+        val snapshot = async { repo.entitlementSnapshot() }
+        try {
+            withTimeout(10_000) { started.await() }
+            val progress = withTimeout(10_000) { repo.progress(lesson) }
+            assertEquals(0, progress.earned)
+        } finally {
+            release.complete(Unit)
+        }
+        assertTrue(snapshot.await().premiumVerificationAvailable)
+    }
+
+    @Test fun snapshotPropagatesCancellationAndReportsPremiumProviderErrors(): Unit = runBlocking {
         val cancelStorage = object : MonetizationStorage {
             override fun read(): String? = throw CancellationException("cancelled")
             override fun write(record: String) = Unit
@@ -107,7 +276,10 @@ class MonetizationRepositoryTest {
         assertFailsWith<CancellationException> { cancelled.entitlementSnapshot() }
         val brokenProvider = MonetizationRepository(content, MemoryStorage(), FakeClock(),
             PremiumEntitlementProvider { throw IllegalStateException("provider bug") })
-        assertFailsWith<IllegalStateException> { brokenProvider.entitlementSnapshot() }
+        assertFalse(brokenProvider.entitlementSnapshot().premiumVerificationAvailable)
+        val cancelledProvider = MonetizationRepository(content, MemoryStorage(), FakeClock(),
+            PremiumEntitlementProvider { throw CancellationException("cancelled") })
+        assertFailsWith<CancellationException> { cancelledProvider.entitlementSnapshot() }
     }
 
     @Test fun catalogMatchesRealCurriculum(): Unit = runBlocking {

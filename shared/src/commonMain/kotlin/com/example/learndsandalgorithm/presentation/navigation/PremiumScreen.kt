@@ -1,0 +1,257 @@
+package com.example.learndsandalgorithm.presentation.navigation
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import com.example.learndsandalgorithm.data.repository.MonetizationRepository
+import com.example.learndsandalgorithm.presentation.theme.*
+import kotlinx.coroutines.CancellationException
+
+private val PremiumBackground = Color(0xFF111115)
+private val PremiumCard = Color(0xFF1A1A22)
+private val PremiumBorder = Color(0xFF262632)
+private val PremiumOrange = Color(0xFFFA6E13)
+private val PremiumSecondary = Color(0xFF9CA3AF)
+private val PremiumContainer = Color(0xFF38251B)
+
+internal enum class PremiumEntitlementState { LOADING, FREE, ACTIVE, FAILED }
+internal enum class PremiumPlaceholderAction { PURCHASE, RESTORE, TERMS, PRIVACY }
+internal data class PremiumSettingsPresentation(val title: String, val detail: String, val showUpgrade: Boolean)
+
+internal fun premiumSettingsPresentation(state: PremiumEntitlementState): PremiumSettingsPresentation = when (state) {
+    PremiumEntitlementState.ACTIVE -> PremiumSettingsPresentation("Premium Lifetime", "Active", false)
+    PremiumEntitlementState.FREE -> PremiumSettingsPresentation("Learn DSA Premium", "Lifetime access · No ads", true)
+    PremiumEntitlementState.LOADING -> PremiumSettingsPresentation("Checking Premium status", "Please wait", false)
+    PremiumEntitlementState.FAILED -> PremiumSettingsPresentation("Premium status unavailable", "Open to try again", false)
+}
+
+internal fun showPremiumPurchase(state: PremiumEntitlementState): Boolean = state == PremiumEntitlementState.FREE
+
+internal suspend fun loadPremiumEntitlement(repository: MonetizationRepository): PremiumEntitlementState = try {
+    val snapshot = repository.entitlementSnapshot()
+    when {
+        !snapshot.premiumVerificationAvailable -> PremiumEntitlementState.FAILED
+        snapshot.premium -> PremiumEntitlementState.ACTIVE
+        else -> PremiumEntitlementState.FREE
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    PremiumEntitlementState.FAILED
+}
+
+internal fun premiumPlaceholderMessage(action: PremiumPlaceholderAction): String = when (action) {
+    PremiumPlaceholderAction.PURCHASE -> "Purchases are not available yet."
+    PremiumPlaceholderAction.RESTORE -> "Purchase restoration is not available yet."
+    PremiumPlaceholderAction.TERMS -> "Terms are not available yet."
+    PremiumPlaceholderAction.PRIVACY -> "The privacy policy is not available yet."
+}
+
+@Composable
+internal fun rememberPremiumEntitlement(repository: MonetizationRepository): Pair<PremiumEntitlementState, () -> Unit> {
+    var state by remember(repository) { mutableStateOf(PremiumEntitlementState.LOADING) }
+    var generation by remember(repository) { mutableStateOf(0) }
+    LaunchedEffect(repository, generation) {
+        state = PremiumEntitlementState.LOADING
+        state = loadPremiumEntitlement(repository)
+    }
+    return state to { state = PremiumEntitlementState.LOADING; generation++ }
+}
+
+/** Crown is shared by the Premium hero and Settings card. */
+@Composable
+internal fun PremiumCrown(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val crown = Path().apply {
+            moveTo(size.width * .13f, size.height * .27f)
+            lineTo(size.width * .32f, size.height * .43f)
+            lineTo(size.width * .5f, size.height * .16f)
+            lineTo(size.width * .68f, size.height * .43f)
+            lineTo(size.width * .87f, size.height * .27f)
+            lineTo(size.width * .78f, size.height * .73f)
+            lineTo(size.width * .22f, size.height * .73f)
+            close()
+        }
+        drawPath(crown, PremiumOrange)
+        drawLine(PremiumOrange, Offset(size.width * .22f, size.height * .82f),
+            Offset(size.width * .78f, size.height * .82f), strokeWidth = size.width * .07f)
+    }
+}
+
+internal fun premiumHeroHeight(availableHeight: Dp): Dp = (availableHeight * 0.13f).coerceIn(72.dp, 120.dp)
+
+@Composable
+private fun PremiumHero(height: Dp) {
+    Box(Modifier.size(width = height * (216f / 136f), height = height), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val line = PremiumOrange.copy(alpha = .22f)
+            val nodes = listOf(Offset(size.width * .5f, size.height * .11f),
+                Offset(size.width * .18f, size.height * .38f), Offset(size.width * .82f, size.height * .38f),
+                Offset(size.width * .08f, size.height * .78f), Offset(size.width * .30f, size.height * .80f),
+                Offset(size.width * .70f, size.height * .80f), Offset(size.width * .92f, size.height * .78f))
+            listOf(0 to 1, 0 to 2, 1 to 3, 1 to 4, 2 to 5, 2 to 6).forEach { (a, b) ->
+                drawLine(line, nodes[a], nodes[b], strokeWidth = 1.dp.toPx())
+            }
+            nodes.forEach { drawCircle(line, radius = 4.dp.toPx(), center = it, style = Stroke(1.dp.toPx())) }
+        }
+        Box(Modifier.size(height * (86f / 136f)).background(PremiumContainer, CircleShape), contentAlignment = Alignment.Center) {
+            PremiumCrown(Modifier.size(height * (48f / 136f)))
+        }
+    }
+}
+
+private data class PremiumBenefit(val icon: String, val title: String, val detail: String)
+private val premiumBenefits = listOf(
+    PremiumBenefit("▦", "Complete DSA Curriculum", "Access every lesson across all topics."),
+    PremiumBenefit("∞", "Unlimited Interactive Learning", "Explore every algorithm and visualizer."),
+    PremiumBenefit("◆", "Master Advanced Concepts", "Build deeper problem-solving skills."),
+    PremiumBenefit("✦", "100% Ad-Free Experience", "Focus entirely on learning.")
+)
+
+@Composable
+private fun PremiumBenefitsCard() {
+    Surface(color = PremiumCard, shape = RoundedCornerShape(AppCornerRadius.card),
+        border = BorderStroke(1.dp, PremiumBorder), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(AppCardPadding.standard), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            premiumBenefits.forEach { benefit ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
+                    Box(Modifier.size(AppIconSize.boxLarge).background(PremiumContainer, RoundedCornerShape(AppCornerRadius.compact)),
+                        contentAlignment = Alignment.Center) {
+                        Text(benefit.icon, color = PremiumOrange, style = AppTypography.sectionTitle)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(benefit.title, color = Color.White, style = AppTypography.bodyPrimary.copy(fontWeight = FontWeight.Bold))
+                        Text(benefit.detail, color = PremiumSecondary, style = AppTypography.caption)
+                    }
+                    Text("✓", color = PremiumOrange, style = AppTypography.sectionTitle)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PremiumScreen(
+    repository: MonetizationRepository,
+    onClose: () -> Unit,
+    illustrativePrice: String = "$4.99"
+) {
+    val (entitlement, retry) = rememberPremiumEntitlement(repository)
+    var notice by remember { mutableStateOf<String?>(null) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(PremiumBackground).safeDrawingPadding()) {
+      val heroHeight = premiumHeroHeight(maxHeight)
+      Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.widthIn(max = 520.dp).fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.size(AppTouchTarget.minimum).semantics { contentDescription = "Close Premium" }
+                .clickable { onClose() }, contentAlignment = Alignment.Center) {
+                Text("×", color = Color.White, style = AppTypography.headerTitle)
+            }
+        }
+        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+            .padding(horizontal = AppSpacing.large, vertical = AppSpacing.small),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            when (entitlement) {
+                PremiumEntitlementState.LOADING -> {
+                    CircularProgressIndicator(color = PremiumOrange, modifier = Modifier.padding(AppSpacing.extraLarge))
+                    Text("Checking Premium status…", color = PremiumSecondary, style = AppTypography.bodySecondary)
+                }
+                PremiumEntitlementState.FAILED -> {
+                    Text("Unable to check Premium status.", color = Color.White, style = AppTypography.sectionTitle,
+                        textAlign = TextAlign.Center)
+                    Text("Please try again.", color = PremiumSecondary, style = AppTypography.bodySecondary)
+                    PremiumAction("Retry", primary = true, onClick = retry)
+                }
+                PremiumEntitlementState.FREE, PremiumEntitlementState.ACTIVE -> {
+                    PremiumHero(heroHeight)
+                    Text("LEARN DSA PREMIUM", color = PremiumOrange, style = AppTypography.sectionHeader,
+                        textAlign = TextAlign.Center)
+                    Text(if (entitlement == PremiumEntitlementState.ACTIVE) "Premium Lifetime is active." else "Unlock your full potential.",
+                        color = Color.White, style = AppTypography.displayTitle, textAlign = TextAlign.Center)
+                    Text(if (entitlement == PremiumEntitlementState.ACTIVE) "Enjoy permanent access and ad-free learning." else "Master data structures and algorithms without limits.",
+                        color = PremiumSecondary, style = AppTypography.bodySecondary, textAlign = TextAlign.Center)
+                    PremiumBenefitsCard()
+                    if (showPremiumPurchase(entitlement)) {
+                        Surface(color = PremiumCard, shape = RoundedCornerShape(AppCornerRadius.card),
+                            border = BorderStroke(1.dp, PremiumOrange.copy(alpha = .5f)), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(AppCardPadding.standard), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)) {
+                                Text("ONE-TIME PURCHASE", color = PremiumOrange, style = AppTypography.sectionHeader)
+                                Text(illustrativePrice, color = Color.White, style = AppTypography.displayTitle)
+                                Text("Lifetime Access", color = Color.White, style = AppTypography.cardTitle)
+                                Text("Pay once. Learn forever.", color = PremiumSecondary, style = AppTypography.bodySecondary)
+                                Text("Illustrative price; store price will be shown when available.", color = PremiumSecondary,
+                                    style = AppTypography.caption, textAlign = TextAlign.Center)
+                            }
+                        }
+                        PremiumAction("Unlock Premium Forever", primary = true) {
+                            notice = premiumPlaceholderMessage(PremiumPlaceholderAction.PURCHASE)
+                        }
+                        PremiumAction("Continue with Free", onClick = onClose)
+                        PremiumAction("Restore Purchases") {
+                            notice = premiumPlaceholderMessage(PremiumPlaceholderAction.RESTORE)
+                        }
+                    } else {
+                        Text("Premium Lifetime · Active", color = PremiumOrange, style = AppTypography.cardTitle,
+                            textAlign = TextAlign.Center)
+                    }
+                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.widthIn(min = AppTouchTarget.minimum).heightIn(min = AppTouchTarget.minimum).clickable {
+                            notice = premiumPlaceholderMessage(PremiumPlaceholderAction.TERMS)
+                        }.padding(horizontal = AppSpacing.small), contentAlignment = Alignment.Center) {
+                            Text("Terms", color = PremiumSecondary, style = AppTypography.caption)
+                        }
+                        Text("·", color = PremiumSecondary)
+                        Box(Modifier.widthIn(min = AppTouchTarget.minimum).heightIn(min = AppTouchTarget.minimum).clickable {
+                            notice = premiumPlaceholderMessage(PremiumPlaceholderAction.PRIVACY)
+                        }.padding(horizontal = AppSpacing.small), contentAlignment = Alignment.Center) {
+                            Text("Privacy Policy", color = PremiumSecondary, style = AppTypography.caption)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+    notice?.let { message ->
+        AlertDialog(onDismissRequest = { notice = null }, title = { Text("Unavailable") }, text = { Text(message) },
+            confirmButton = { TextButton(onClick = { notice = null }) { Text("Close") } })
+    }
+}
+
+@Composable
+private fun PremiumAction(label: String, primary: Boolean = false, onClick: () -> Unit) {
+    Surface(color = if (primary) PremiumOrange else Color.Transparent,
+        shape = RoundedCornerShape(AppCornerRadius.card), modifier = Modifier.fillMaxWidth()
+            .heightIn(min = AppTouchTarget.minimum).clickable(onClick = onClick)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(AppCardPadding.standard)) {
+            Text(label, color = if (primary) PremiumBackground else Color.White,
+                style = AppTypography.bodyPrimary.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center)
+        }
+    }
+}

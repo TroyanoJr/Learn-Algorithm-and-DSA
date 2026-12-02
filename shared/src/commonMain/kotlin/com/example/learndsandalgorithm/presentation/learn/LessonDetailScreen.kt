@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.learndsandalgorithm.domain.model.QuestionType
@@ -129,6 +131,7 @@ fun LessonDetailScreen(
     val latestOnBack by rememberUpdatedState(onBack)
     val latestBackAction by rememberUpdatedState<() -> Unit> {
         when {
+            (uiState as? LessonUiState.Success)?.completionEvent?.lessonId == lessonId -> viewModel.dismissCompletion(lessonId)
             showQuestionsModal -> showQuestionsModal = false
             showVisualizerModal -> showVisualizerModal = false
             else -> latestOnBack()
@@ -631,6 +634,18 @@ fun LessonDetailScreen(
                     }
 
                     if (showConfetti) LessonQuizConfetti { showConfetti = false }
+                    state.completionEvent?.takeIf { it.lessonId == lessonId }?.let { event ->
+                        Dialog(onDismissRequest = { viewModel.dismissCompletion(lessonId) },
+                            properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                            LessonCompletionCelebrationOverlay(state.lesson.title, event.xpAwarded, state.nextLessonId,
+                                onContinue = {
+                                    if (viewModel.dismissCompletion(lessonId)) {
+                                        if (state.nextLessonId != null) onNavigateToLesson(state.nextLessonId) else latestOnBack()
+                                    }
+                                }, onReview = { viewModel.dismissCompletion(lessonId) })
+                        }
+                    }
+                    if (state.completionError) Text("Unable to confirm saved progress. Please try again.", color = Color.White)
 
                     // Retain the previous screen for visual continuity but consume gestures
                     // until its replacement has been prepared, so old answers/completion cannot
@@ -921,6 +936,21 @@ private fun FinishLessonSection(
 }
 
 @Composable
+private fun LessonCompletionConfetti() {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(1200)) }
+    Canvas(Modifier.fillMaxSize()) {
+        val opacity = (1f - progress.value).coerceIn(0f, 1f)
+        repeat(20) { index ->
+            val x = ((index * 37 % 97) / 97f) * size.width
+            val y = ((index * 29 % 100) / 100f + progress.value * .25f) * size.height
+            drawCircle(if (index % 2 == 0) OrangeAccent.copy(alpha = opacity) else Color.White.copy(alpha = opacity * .5f),
+                radius = (2 + index % 3).dp.toPx(), center = Offset(x, y))
+        }
+    }
+}
+
+@Composable
 private fun LessonCompletionCelebrationOverlay(
     lessonTitle: String,
     xpAmount: Int,
@@ -939,10 +969,10 @@ private fun LessonCompletionCelebrationOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xF2111115))
-            .clickable(enabled = false) {}
             .padding(horizontal = AppSpacing.large, vertical = AppSpacing.medium),
         contentAlignment = Alignment.Center
     ) {
+        LessonCompletionConfetti()
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1012,7 +1042,7 @@ private fun LessonCompletionCelebrationOverlay(
                 )
 
                 Text(
-                    text = "Lesson completed!",
+                    text = "Lesson Completed!",
                     style = AppTypography.displayTitle,
                     color = TextPrimary
                 )
@@ -1023,6 +1053,7 @@ private fun LessonCompletionCelebrationOverlay(
                     color = TextSecondary
                 )
 
+                Text("Great work! Keep building your skills.", style = AppTypography.bodySecondary, color = TextSecondary)
                 Spacer(modifier = Modifier.height(AppSpacing.extraSmall))
 
                 // XP Reward Card
@@ -1100,7 +1131,7 @@ private fun LessonCompletionCelebrationOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (nextLessonId != null) "Continue to next lesson →" else "Back to Topic →",
+                            text = if (nextLessonId != null) "Next Lesson →" else "Back to Topic →",
                             color = Color(0xFF111115),
                             style = AppTypography.cardTitle
                         )
@@ -1124,7 +1155,7 @@ private fun LessonCompletionCelebrationOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Review lesson",
+                            text = "Review Lesson",
                             color = TextPrimary,
                             style = AppTypography.cardTitle
                         )

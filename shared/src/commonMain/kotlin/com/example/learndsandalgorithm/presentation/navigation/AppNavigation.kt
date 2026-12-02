@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.learndsandalgorithm.data.repository.MonetizationRepository
 import com.example.learndsandalgorithm.data.repository.LessonAccessService
 import com.example.learndsandalgorithm.data.repository.LessonRouteAuthorizer
 import com.example.learndsandalgorithm.data.repository.LessonRouteResult
@@ -153,19 +154,100 @@ private fun getDestinationIcon(destination: AppDestination): ImageVector = when 
     AppDestination.PRACTICE -> IconTarget
 }
 
-internal fun shouldShowBottomNavigation(settingsOpen: Boolean, lessonId: String?, topicId: String?, quizActive: Boolean): Boolean =
-    !settingsOpen && lessonId == null && topicId == null && !quizActive
+internal fun shouldShowBottomNavigation(settingsOpen: Boolean, lessonId: String?, topicId: String?, quizActive: Boolean,
+    premiumOpen: Boolean = false, myPassesOpen: Boolean = false): Boolean =
+    !settingsOpen && !premiumOpen && !myPassesOpen && lessonId == null && topicId == null && !quizActive
 
 internal data class SettingsRouteSnapshot(
     val settingsOpen: Boolean, val lessonId: String?, val topicId: String?,
-    val topicTitle: String, val quizActive: Boolean, val destination: String
+    val topicTitle: String, val quizActive: Boolean, val destination: String,
+    val premiumOpen: Boolean = false, val premiumOrigin: String = PremiumOrigin.SETTINGS.name,
+    val myPassesOpen: Boolean = false, val myPassesOrigin: String = MyPassesOrigin.HOME.name
 )
 
-internal fun normalizeSettingsRoute(route: SettingsRouteSnapshot): SettingsRouteSnapshot =
-    if (route.settingsOpen) route.copy(lessonId = null, topicId = null, topicTitle = "", quizActive = false, destination = AppDestination.HOME.name) else route
+internal enum class PremiumOrigin { SETTINGS, HOME, UNLOCK, MY_PASSES }
+internal enum class MyPassesOrigin { SETTINGS, HOME }
+
+internal fun myPassesOriginFromSavedName(name: String): MyPassesOrigin =
+    MyPassesOrigin.entries.firstOrNull { it.name == name } ?: MyPassesOrigin.HOME
+
+internal fun openMyPassesRoute(route: SettingsRouteSnapshot, origin: MyPassesOrigin): SettingsRouteSnapshot =
+    route.copy(settingsOpen = false, premiumOpen = false, myPassesOpen = true, myPassesOrigin = origin.name,
+        lessonId = null, topicId = null, topicTitle = "", quizActive = false, destination = AppDestination.HOME.name)
+
+internal fun closeMyPassesRoute(route: SettingsRouteSnapshot): SettingsRouteSnapshot =
+    route.copy(myPassesOpen = false, settingsOpen = myPassesOriginFromSavedName(route.myPassesOrigin) == MyPassesOrigin.SETTINGS)
+
+internal fun premiumOriginFromSavedName(name: String): PremiumOrigin =
+    PremiumOrigin.entries.firstOrNull { it.name == name } ?: PremiumOrigin.SETTINGS
+
+internal fun normalizeSettingsRoute(route: SettingsRouteSnapshot): SettingsRouteSnapshot {
+    val origin = premiumOriginFromSavedName(route.premiumOrigin)
+    if (route.premiumOpen && origin == PremiumOrigin.UNLOCK)
+        return route.copy(settingsOpen = false, myPassesOpen = false)
+    if (route.premiumOpen && origin == PremiumOrigin.MY_PASSES)
+        return route.copy(settingsOpen = false, myPassesOpen = false, lessonId = null, topicId = null,
+            topicTitle = "", quizActive = false, destination = AppDestination.HOME.name)
+    if (route.myPassesOpen && !route.premiumOpen)
+        return openMyPassesRoute(route, myPassesOriginFromSavedName(route.myPassesOrigin))
+    return if (route.settingsOpen || route.premiumOpen) {
+        route.copy(settingsOpen = !route.premiumOpen || origin == PremiumOrigin.SETTINGS, lessonId = null, topicId = null,
+            topicTitle = "", quizActive = false, destination = AppDestination.HOME.name, premiumOrigin = origin.name,
+            myPassesOpen = false)
+    } else route.copy(myPassesOpen = false)
+}
 
 internal fun closeSettingsRoute(route: SettingsRouteSnapshot): SettingsRouteSnapshot =
-    normalizeSettingsRoute(route.copy(settingsOpen = true)).copy(settingsOpen = false)
+    normalizeSettingsRoute(route.copy(settingsOpen = true, premiumOpen = false)).copy(settingsOpen = false)
+
+internal fun openPremiumRoute(route: SettingsRouteSnapshot, origin: PremiumOrigin): SettingsRouteSnapshot =
+    if (origin == PremiumOrigin.UNLOCK || origin == PremiumOrigin.MY_PASSES) route.copy(settingsOpen = false, myPassesOpen = false, premiumOpen = true, premiumOrigin = origin.name)
+    else normalizeSettingsRoute(route.copy(settingsOpen = origin == PremiumOrigin.SETTINGS, premiumOpen = true, premiumOrigin = origin.name))
+
+internal fun closePremiumRoute(route: SettingsRouteSnapshot): SettingsRouteSnapshot =
+    when (premiumOriginFromSavedName(route.premiumOrigin)) {
+        PremiumOrigin.SETTINGS -> normalizeSettingsRoute(route.copy(settingsOpen = true, premiumOpen = false))
+        PremiumOrigin.HOME -> route.copy(settingsOpen = false, premiumOpen = false, lessonId = null,
+            topicId = null, topicTitle = "", quizActive = false, destination = AppDestination.HOME.name)
+        PremiumOrigin.UNLOCK -> route.copy(settingsOpen = false, premiumOpen = false)
+        PremiumOrigin.MY_PASSES -> route.copy(settingsOpen = false, premiumOpen = false, myPassesOpen = true)
+    }
+
+internal data class LessonNavigationContext(
+    val destination: String, val topicId: String?, val lessonId: String?,
+    val quizActive: Boolean, val settingsOpen: Boolean, val premiumOpen: Boolean, val myPassesOpen: Boolean = false
+)
+
+internal enum class LessonRequestDisposition { OPEN, NOTICE, IGNORE }
+internal fun lessonRequestDisposition(result: LessonRouteResult, origin: LessonNavigationContext,
+    current: LessonNavigationContext): LessonRequestDisposition = when {
+    origin != current || result is LessonRouteResult.Stale -> LessonRequestDisposition.IGNORE
+    result is LessonRouteResult.Opened -> LessonRequestDisposition.OPEN
+    else -> LessonRequestDisposition.NOTICE
+}
+
+internal fun closePassesForLesson(result: LessonRouteResult, origin: LessonNavigationContext,
+    current: LessonNavigationContext): Boolean = origin.myPassesOpen &&
+    lessonRequestDisposition(result, origin, current) == LessonRequestDisposition.OPEN
+
+internal fun premiumOriginForUnlock(origin: LessonNavigationContext): PremiumOrigin =
+    if (origin.myPassesOpen) PremiumOrigin.MY_PASSES else PremiumOrigin.UNLOCK
+
+internal sealed interface AccessNotice {
+    val origin: LessonNavigationContext
+    data class Restricted(override val origin: LessonNavigationContext, val lessonId: String) : AccessNotice
+    data class Unavailable(override val origin: LessonNavigationContext, val message: String) : AccessNotice
+}
+
+internal fun accessNoticeFor(result: LessonRouteResult, origin: LessonNavigationContext): AccessNotice? = when (result) {
+    is LessonRouteResult.Denied -> AccessNotice.Restricted(origin, result.lessonId)
+    LessonRouteResult.Invalid -> AccessNotice.Unavailable(origin, "This lesson could not be found.")
+    LessonRouteResult.Unavailable -> AccessNotice.Unavailable(origin, "Unable to verify access. Please try again.")
+    is LessonRouteResult.Opened, LessonRouteResult.Stale -> null
+}
+
+internal fun noticeInContext(notice: AccessNotice?, context: LessonNavigationContext): AccessNotice? =
+    notice?.takeIf { it.origin == context }
 
 @Composable
 fun AppNavigation(
@@ -174,7 +256,8 @@ fun AppNavigation(
     progressRepository: ProgressRepository,
     playbackPreferences: PlaybackPreferencesRepository,
     quizAvailability: QuizAvailability,
-    lessonAccessService: LessonAccessService
+    lessonAccessService: LessonAccessService,
+    monetizationRepository: MonetizationRepository
 ) {
     var currentDestinationName by rememberSaveable { mutableStateOf(AppDestination.HOME.name) }
     val currentDestination = appDestinationFromSavedName(currentDestinationName, AppDestination.HOME)
@@ -185,6 +268,10 @@ fun AppNavigation(
     var isTopicQuizActive by rememberSaveable { mutableStateOf(false) }
     var isQuickQuiz by rememberSaveable { mutableStateOf(false) }
     var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    var isPremiumOpen by rememberSaveable { mutableStateOf(false) }
+    var isMyPassesOpen by rememberSaveable { mutableStateOf(false) }
+    var myPassesOriginName by rememberSaveable { mutableStateOf(MyPassesOrigin.HOME.name) }
+    var premiumOriginName by rememberSaveable { mutableStateOf(PremiumOrigin.SETTINGS.name) }
     var learnExpandedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var lessonBack by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quizBack by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -196,15 +283,19 @@ fun AppNavigation(
         mutableStateOf(lessonAccessService.activeSessionFor(selectedLessonId))
     }
     var pendingLessonId by remember { mutableStateOf<String?>(null) }
-    var unlockLessonId by remember { mutableStateOf<String?>(null) }
+    var accessNotice by remember { mutableStateOf<AccessNotice?>(null) }
     var authorizationJob by remember { mutableStateOf<Job?>(null) }
     var requestGeneration by remember { mutableStateOf(0L) }
+
+    fun navigationContext() = LessonNavigationContext(currentDestinationName, selectedTopicId, selectedLessonId,
+        isTopicQuizActive, isSettingsOpen, isPremiumOpen, isMyPassesOpen)
 
     fun cancelLessonRequest() {
         requestGeneration++
         authorizationJob?.cancel()
         authorizationJob = null
         pendingLessonId = null
+        accessNotice = null
         lessonAuthorizer.cancelPending()
     }
     fun leaveLesson() {
@@ -217,32 +308,37 @@ fun AppNavigation(
         cancelLessonRequest()
         val generation = requestGeneration
         pendingLessonId = id
-        unlockLessonId = null
+        val origin = navigationContext()
         authorizationJob = scope.launch {
             try {
-                val result = lessonAuthorizer.request(id)
-                if (requestGeneration != generation) return@launch
-                when (result) {
-                    is LessonRouteResult.Opened -> {
-                        lessonSession = result.session
-                        selectedLessonId = result.session.lesson.id
+                val result = lessonAuthorizer.request(id) {
+                    requestGeneration == generation && navigationContext() == origin
+                }
+                if (requestGeneration != generation || navigationContext() != origin) return@launch
+                when (lessonRequestDisposition(result, origin, navigationContext())) {
+                    LessonRequestDisposition.OPEN -> {
+                        val opened = result as LessonRouteResult.Opened
+                        if (closePassesForLesson(result, origin, navigationContext())) isMyPassesOpen = false
+                        lessonSession = opened.session
+                        selectedLessonId = opened.session.lesson.id
                     }
-                    is LessonRouteResult.Denied -> unlockLessonId = result.lessonId
-                    LessonRouteResult.Stale -> Unit
+                    LessonRequestDisposition.NOTICE -> accessNotice = accessNoticeFor(result, origin)
+                    LessonRequestDisposition.IGNORE -> Unit
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                if (requestGeneration == generation) unlockLessonId = id
+                if (requestGeneration == generation && navigationContext() == origin)
+                    accessNotice = accessNoticeFor(LessonRouteResult.Unavailable, origin)
             } finally {
                 if (requestGeneration == generation) pendingLessonId = null
             }
         }
     }
     // A saved route is a request, not an authorization. No protected screen is rendered until it succeeds.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(selectedLessonId, isSettingsOpen, isPremiumOpen, isTopicQuizActive, isMyPassesOpen) {
         val restoredId = selectedLessonId
         if (restoredId != null && !lessonAccessService.isActive(lessonSession, restoredId) &&
-            !isSettingsOpen && !isTopicQuizActive) {
+            !isSettingsOpen && !isPremiumOpen && !isTopicQuizActive && !isMyPassesOpen) {
             selectedLessonId = null
             requestLesson(restoredId)
         }
@@ -252,8 +348,40 @@ fun AppNavigation(
     }
     val registerLessonBack: ((() -> Unit)?) -> Unit = remember { { callback -> lessonBack = callback } }
     val registerQuizBack: ((() -> Unit)?) -> Unit = remember { { callback -> quizBack = callback } }
+    fun closePremium() {
+        val route = closePremiumRoute(SettingsRouteSnapshot(isSettingsOpen, selectedLessonId, selectedTopicId,
+            selectedTopicTitle, isTopicQuizActive, currentDestinationName, isPremiumOpen, premiumOriginName, isMyPassesOpen, myPassesOriginName))
+        isMyPassesOpen = route.myPassesOpen
+        isPremiumOpen = route.premiumOpen
+        isSettingsOpen = route.settingsOpen
+        premiumOriginName = route.premiumOrigin
+        currentDestinationName = route.destination
+    }
+    fun currentSecondaryRoute() = SettingsRouteSnapshot(isSettingsOpen, selectedLessonId, selectedTopicId,
+        selectedTopicTitle, isTopicQuizActive, currentDestinationName, isPremiumOpen, premiumOriginName,
+        isMyPassesOpen, myPassesOriginName)
+    fun applySecondaryRoute(route: SettingsRouteSnapshot) {
+        isSettingsOpen = route.settingsOpen; isPremiumOpen = route.premiumOpen
+        isMyPassesOpen = route.myPassesOpen; myPassesOriginName = route.myPassesOrigin
+        premiumOriginName = route.premiumOrigin; currentDestinationName = route.destination
+        selectedLessonId = route.lessonId; selectedTopicId = route.topicId; selectedTopicTitle = route.topicTitle
+        isTopicQuizActive = route.quizActive
+    }
+    fun openMyPasses(origin: MyPassesOrigin) {
+        leaveLesson()
+        applySecondaryRoute(openMyPassesRoute(currentSecondaryRoute(), origin))
+    }
+    fun closeMyPasses() {
+        cancelLessonRequest()
+        applySecondaryRoute(closeMyPassesRoute(currentSecondaryRoute()))
+    }
+    fun openPremiumFromPasses() {
+        cancelLessonRequest()
+        applySecondaryRoute(openPremiumRoute(currentSecondaryRoute(), PremiumOrigin.MY_PASSES))
+    }
     fun closeSettings() {
         leaveLesson()
+        isPremiumOpen = false
         val route = closeSettingsRoute(SettingsRouteSnapshot(isSettingsOpen, selectedLessonId, selectedTopicId, selectedTopicTitle, isTopicQuizActive, currentDestinationName))
         isSettingsOpen = route.settingsOpen
         selectedLessonId = route.lessonId
@@ -265,13 +393,24 @@ fun AppNavigation(
 
     // Saved state can survive an interrupted navigation transaction. Restore one valid route,
     // never two competing overlays/destinations.
-    LaunchedEffect(selectedLessonId, selectedTopicId, isTopicQuizActive, isSettingsOpen) {
+    LaunchedEffect(selectedLessonId, selectedTopicId, isTopicQuizActive, isSettingsOpen, isPremiumOpen, isMyPassesOpen) {
         when {
-            isSettingsOpen -> {
+            isPremiumOpen && premiumOriginFromSavedName(premiumOriginName) == PremiumOrigin.UNLOCK -> {
+                isMyPassesOpen = false; isSettingsOpen = false
+            }
+            isMyPassesOpen && !isPremiumOpen -> {
                 if (selectedLessonId != null || lessonSession != null) leaveLesson()
-                val route = normalizeSettingsRoute(SettingsRouteSnapshot(true, selectedLessonId, selectedTopicId, selectedTopicTitle, isTopicQuizActive, currentDestinationName))
+                selectedTopicId = null; selectedTopicTitle = ""; isTopicQuizActive = false
+                isSettingsOpen = false; currentDestinationName = AppDestination.HOME.name
+            }
+            isSettingsOpen || isPremiumOpen -> {
+                if (selectedLessonId != null || lessonSession != null) leaveLesson()
+                val route = normalizeSettingsRoute(SettingsRouteSnapshot(isSettingsOpen, selectedLessonId, selectedTopicId, selectedTopicTitle, isTopicQuizActive,
+                    currentDestinationName, isPremiumOpen, premiumOriginName, isMyPassesOpen, myPassesOriginName))
+                isMyPassesOpen = route.myPassesOpen; myPassesOriginName = route.myPassesOrigin
                 selectedLessonId = route.lessonId; selectedTopicId = route.topicId; selectedTopicTitle = route.topicTitle
                 isTopicQuizActive = route.quizActive; currentDestinationName = route.destination
+                isSettingsOpen = route.settingsOpen; isPremiumOpen = route.premiumOpen; premiumOriginName = route.premiumOrigin
             }
             isTopicQuizActive -> {
                 if (selectedLessonId != null || lessonSession != null) leaveLesson()
@@ -283,19 +422,26 @@ fun AppNavigation(
         }
     }
 
-    PlatformBackHandler(enabled = unlockLessonId != null || pendingLessonId != null || isSettingsOpen || selectedLessonId != null || selectedTopicId != null || isTopicQuizActive || currentDestination != AppDestination.HOME) {
+    val currentNavigationContext = navigationContext()
+    val visibleAccessNotice = noticeInContext(accessNotice, currentNavigationContext)
+    LaunchedEffect(currentNavigationContext) {
+        accessNotice = noticeInContext(accessNotice, currentNavigationContext)
+    }
+    PlatformBackHandler(enabled = visibleAccessNotice != null || pendingLessonId != null || isPremiumOpen || isMyPassesOpen || isSettingsOpen || selectedLessonId != null || selectedTopicId != null || isTopicQuizActive || currentDestination != AppDestination.HOME) {
         when {
-            unlockLessonId != null -> unlockLessonId = null
+            visibleAccessNotice != null -> accessNotice = null
             pendingLessonId != null -> cancelLessonRequest()
+            isPremiumOpen -> closePremium()
+            isMyPassesOpen -> closeMyPasses()
             isSettingsOpen -> closeSettings()
             selectedLessonId != null -> lessonBack?.invoke() ?: run { leaveLesson() }
-            selectedTopicId != null -> { selectedTopicId = null; selectedTopicTitle = ""; currentDestinationName = AppDestination.LEARN.name }
+            selectedTopicId != null -> { cancelLessonRequest(); selectedTopicId = null; selectedTopicTitle = ""; currentDestinationName = AppDestination.LEARN.name }
             isTopicQuizActive -> quizBack?.invoke() ?: run { isTopicQuizActive = false; currentDestinationName = quizOrigin.name }
             currentDestination != AppDestination.HOME -> currentDestinationName = AppDestination.HOME.name
         }
     }
 
-    val showBottomBar = shouldShowBottomNavigation(isSettingsOpen, selectedLessonId, selectedTopicId, isTopicQuizActive)
+    val showBottomBar = shouldShowBottomNavigation(isSettingsOpen, selectedLessonId, selectedTopicId, isTopicQuizActive, isPremiumOpen, isMyPassesOpen)
 
     Scaffold(
         bottomBar = {
@@ -322,7 +468,24 @@ fun AppNavigation(
             val activeTopicId = selectedTopicId
 
             when {
-                isSettingsOpen -> SettingsScreen(onBack = { closeSettings() }, preferences = playbackPreferences, progressRepository = progressRepository, onReset = { homeViewModel.loadHomeData() })
+                isPremiumOpen -> PremiumScreen(repository = monetizationRepository, onClose = { closePremium() })
+                isMyPassesOpen -> MyPassesScreen(contentRepository, monetizationRepository, lessonAccessService,
+                    onBack = { closeMyPasses() }, onPremium = { if (isMyPassesOpen) openPremiumFromPasses() },
+                    onLesson = { id -> if (isMyPassesOpen && pendingLessonId == null) requestLesson(id) },
+                    onTopic = { id, title -> if (isMyPassesOpen) { isMyPassesOpen = false; isSettingsOpen = false; cancelLessonRequest();
+                        selectedTopicId = id; selectedTopicTitle = title; currentDestinationName = AppDestination.LEARN.name } },
+                    lessonRequestPending = pendingLessonId != null)
+                isSettingsOpen -> SettingsScreen(onBack = { closeSettings() }, preferences = playbackPreferences,
+                    progressRepository = progressRepository, monetizationRepository = monetizationRepository,
+                    onOpenMyPasses = { openMyPasses(MyPassesOrigin.SETTINGS) },
+                    onOpenPremium = {
+                        leaveLesson()
+                        val route = openPremiumRoute(SettingsRouteSnapshot(isSettingsOpen, selectedLessonId, selectedTopicId,
+                            selectedTopicTitle, isTopicQuizActive, currentDestinationName, isPremiumOpen, premiumOriginName), PremiumOrigin.SETTINGS)
+                        isPremiumOpen = route.premiumOpen
+                        isSettingsOpen = route.settingsOpen
+                        premiumOriginName = route.premiumOrigin
+                    }, onReset = { homeViewModel.loadHomeData() })
                 activeLessonId != null && lessonAccessService.isActive(lessonSession, activeLessonId) -> {
                     val authorizedSession = requireNotNull(lessonSession)
                     val lessonViewModel = remember(authorizedSession) {
@@ -353,6 +516,7 @@ fun AppNavigation(
                         topicTitle = selectedTopicTitle,
                         contentRepository = contentRepository,
                         progressRepository = progressRepository,
+                        lessonAccessService = lessonAccessService,
                         selectedLessonId = selectedLessonId,
                         onLessonClick = { lesson ->
                             requestLesson(lesson.id)
@@ -379,6 +543,15 @@ fun AppNavigation(
                         AppDestination.HOME -> HomeScreen(
                             viewModel = homeViewModel,
                             onOpenSettings = { leaveLesson(); isSettingsOpen = true },
+                            onOpenMyPasses = { openMyPasses(MyPassesOrigin.HOME) },
+                            onOpenPremium = {
+                                leaveLesson()
+                                val route = openPremiumRoute(SettingsRouteSnapshot(isSettingsOpen, selectedLessonId, selectedTopicId,
+                                    selectedTopicTitle, isTopicQuizActive, currentDestinationName, isPremiumOpen, premiumOriginName), PremiumOrigin.HOME)
+                                isPremiumOpen = route.premiumOpen
+                                isSettingsOpen = route.settingsOpen
+                                premiumOriginName = route.premiumOrigin
+                            },
                             onLessonClick = { lessonId ->
                                 requestLesson(lessonId)
                             },
@@ -393,6 +566,7 @@ fun AppNavigation(
                         AppDestination.LEARN -> LearnScreen(
                             contentRepository = contentRepository,
                             progressRepository = progressRepository,
+                            lessonAccessService = lessonAccessService,
                             selectedTopicId = selectedTopicId,
                             expandedCategoryId = learnExpandedCategoryId,
                             onCategoryExpandChange = { categoryId ->
@@ -415,13 +589,18 @@ fun AppNavigation(
             }
         }
     }
-    if (unlockLessonId != null) {
-        AlertDialog(
-            onDismissRequest = { unlockLessonId = null },
-            title = { Text("Lesson unavailable") },
-            text = { Text("This lesson requires access. Unlock options will be available later.") },
-            confirmButton = { TextButton(onClick = { unlockLessonId = null }) { Text("Dismiss") } }
-        )
+    when (val notice = visibleAccessNotice) {
+        is AccessNotice.Unavailable -> AlertDialog(onDismissRequest = { accessNotice = null },
+            title = { Text("Lesson unavailable") }, text = { Text(notice.message) },
+            confirmButton = { TextButton(onClick = { accessNotice = null }) { Text("Dismiss") } })
+        is AccessNotice.Restricted -> UnlockModal(notice.lessonId, contentRepository, monetizationRepository,
+            lessonAccessService, onDismiss = { accessNotice = null }, onPremium = {
+                accessNotice = null
+                premiumOriginName = premiumOriginForUnlock(notice.origin).name
+                if (notice.origin.myPassesOpen) isMyPassesOpen = false
+                isPremiumOpen = true
+            })
+        null -> Unit
     }
 }
 
