@@ -5,6 +5,9 @@ import com.example.learndsandalgorithm.presentation.practice.QuizAvailability
 import com.example.learndsandalgorithm.data.repository.QuestionAccessResolver
 import com.example.learndsandalgorithm.data.repository.MonetizationRepository
 import com.example.learndsandalgorithm.data.repository.MonetizationStorage
+import com.example.learndsandalgorithm.data.repository.MonetizationClock
+import com.example.learndsandalgorithm.data.repository.SystemMonetizationClock
+import com.example.learndsandalgorithm.domain.model.PremiumEntitlementProvider
 import com.example.learndsandalgorithm.data.repository.ContentRepositoryImpl
 import com.example.learndsandalgorithm.data.repository.MockLessonRepository
 import com.example.learndsandalgorithm.data.repository.MockTopicRepository
@@ -21,16 +24,20 @@ import com.example.learndsandalgorithm.domain.usecase.GetTopic
 import com.example.learndsandalgorithm.domain.usecase.GetTopics
 import com.example.learndsandalgorithm.domain.usecase.GetUserStats
 
-class AppContainer(private val monetizationStorage: MonetizationStorage, private val enforceQuestionAccess: Boolean = false) {
+class AppContainer(private val monetizationStorage: MonetizationStorage, private val enforceQuestionAccess: Boolean = false,
+    private val monetizationClock: MonetizationClock = SystemMonetizationClock,
+    private val premiumProvider: PremiumEntitlementProvider = PremiumEntitlementProvider { false },
+    private val progressOverride: ProgressRepository? = null,
+    private val playbackOverride: PlaybackPreferencesRepository? = null) {
     // Repositories
     val topicRepository by lazy { MockTopicRepository() }
     val lessonRepository by lazy { MockLessonRepository() }
-    val progressRepository: ProgressRepository by lazy { SettingsProgressRepository() }
-    val playbackPreferences by lazy { PlaybackPreferencesRepository() }
+    val progressRepository: ProgressRepository by lazy { progressOverride ?: SettingsProgressRepository() }
+    val playbackPreferences by lazy { playbackOverride ?: PlaybackPreferencesRepository() }
     val userRepository by lazy { MockUserRepository() }
     val contentRepository: ContentRepository by lazy { ContentRepositoryImpl() }
 
-    val monetizationRepository by lazy { MonetizationRepository(contentRepository, monetizationStorage) }
+    val monetizationRepository by lazy { MonetizationRepository(contentRepository, monetizationStorage, monetizationClock, premiumProvider) }
 
     val questionAccessResolver by lazy { QuestionAccessResolver(contentRepository, monetizationRepository) }
 

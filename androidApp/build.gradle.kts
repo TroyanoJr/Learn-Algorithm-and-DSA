@@ -18,6 +18,12 @@ dependencies {
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
+    debugImplementation(libs.compose.material3)
+    debugImplementation(libs.compose.foundation)
+    debugImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.junit)
+    testImplementation(libs.multiplatformSettingsTest)
+    testImplementation(libs.multiplatform.settings)
 }
 
 val requestedTasks = gradle.startParameter.taskNames

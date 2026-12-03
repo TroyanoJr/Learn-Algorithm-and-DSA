@@ -273,7 +273,8 @@ fun AppNavigation(
     playbackPreferences: PlaybackPreferencesRepository,
     quizAvailability: QuizAvailability,
     lessonAccessService: LessonAccessService,
-    monetizationRepository: MonetizationRepository
+    monetizationRepository: MonetizationRepository,
+    settingsExtraContent: (@Composable () -> Unit)? = null
 ) {
     var currentDestinationName by rememberSaveable { mutableStateOf(AppDestination.HOME.name) }
     val currentDestination = appDestinationFromSavedName(currentDestinationName, AppDestination.HOME)
@@ -526,7 +527,7 @@ fun AppNavigation(
                         isPremiumOpen = route.premiumOpen
                         isSettingsOpen = route.settingsOpen
                         premiumOriginName = route.premiumOrigin
-                    }, onReset = { homeViewModel.loadHomeData() })
+                    }, onReset = { homeViewModel.loadHomeData() }, extraContent = settingsExtraContent)
                 activeLessonId != null && lessonAccessService.isActive(lessonSession, activeLessonId) -> {
                     val authorizedSession = requireNotNull(lessonSession)
                     val lessonCaptureLayer = rememberGraphicsLayer()

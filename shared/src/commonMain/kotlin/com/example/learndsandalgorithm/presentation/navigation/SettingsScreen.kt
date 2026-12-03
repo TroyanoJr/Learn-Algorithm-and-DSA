@@ -37,7 +37,8 @@ internal fun formatPlaybackSpeed(speed: Float): String =
 
 @Composable
 internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferencesRepository, progressRepository: ProgressRepository,
-    monetizationRepository: MonetizationRepository, onOpenPremium: () -> Unit, onReset: () -> Unit, onOpenMyPasses: () -> Unit = {}) {
+    monetizationRepository: MonetizationRepository, onOpenPremium: () -> Unit, onReset: () -> Unit, onOpenMyPasses: () -> Unit = {},
+    extraContent: (@Composable () -> Unit)? = null) {
     val (premiumState, _) = rememberPremiumEntitlement(monetizationRepository)
     val version = applicationVersion()
     var speed by remember { mutableStateOf(preferences.getDefaultSpeed()) }
@@ -69,6 +70,7 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
             SettingsSection("Support") { listOf("Contact Support", "Report an Issue", "Suggest a Feature", "Rate the App", "Share the App").forEach { SettingsRow(it, "Unavailable") } }
             SettingsSection("Legal") { SettingsRow("Privacy Policy", "Unavailable"); SettingsRow("Terms of Use", "Unavailable"); SettingsRow("Privacy Choices", "Coming soon") }
             SettingsSection("About") { SettingsRow("About the App", "") { aboutDialog = true }; SettingsRow("Open Source Licenses", "Unavailable"); SettingsRow("App Version", version ?: "Unavailable") }
+            extraContent?.invoke()
             Text("Learn DS and Algorithms · TroyaDev", color = Secondary, style = AppTypography.caption)
         }
     }
