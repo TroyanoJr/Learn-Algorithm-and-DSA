@@ -1,6 +1,7 @@
 package com.example.learndsandalgorithm.core
 
 import com.example.learndsandalgorithm.data.repository.LessonAccessService
+import com.example.learndsandalgorithm.core.advertising.AdvertisingFoundation
 import com.example.learndsandalgorithm.presentation.practice.QuizAvailability
 import com.example.learndsandalgorithm.data.repository.QuestionAccessResolver
 import com.example.learndsandalgorithm.data.repository.MonetizationRepository
@@ -29,6 +30,7 @@ class AppContainer(private val monetizationStorage: MonetizationStorage, private
     private val premiumProvider: PremiumEntitlementProvider = PremiumEntitlementProvider { false },
     private val progressOverride: ProgressRepository? = null,
     private val playbackOverride: PlaybackPreferencesRepository? = null) {
+    val advertising = AdvertisingFoundation()
     // Repositories
     val topicRepository by lazy { MockTopicRepository() }
     val lessonRepository by lazy { MockLessonRepository() }
