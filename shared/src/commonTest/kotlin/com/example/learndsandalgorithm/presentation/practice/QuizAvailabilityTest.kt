@@ -106,14 +106,14 @@ class QuizAvailabilityTest {
         }, f.unrestricted.quickQuestions(f.topics)))
     }
 
-    @Test fun topicPassOverridesCrossTopicRequirementAndDefaultIsUnrestricted() = runBlocking {
+    @Test fun lessonPassRespectsCrossTopicRequirementAndDefaultIsUnrestricted() = runBlocking {
         val f = Fixture()
         assertEquals(2, f.unrestricted.generalQuestions(f.topics)["arrays"]?.size)
         assertEquals(1, f.unrestricted.generalQuestions(f.topics)["trees"]?.size)
         assertEquals(f.general.size + f.specific.size, f.unrestricted.quickQuestions(f.topics).size)
         assertTrue(f.enforced.generalQuestions(f.topics)["trees"].isNullOrEmpty())
-        f.activate(PassKind.TOPIC, "trees")
-        assertEquals(listOf("q_trees_3"), f.enforced.generalQuestions(f.topics)["trees"]?.map { it.id })
+        f.activate(PassKind.LESSON, "lesson_trees_4")
+        assertTrue(f.enforced.generalQuestions(f.topics)["trees"].isNullOrEmpty())
         assertTrue(f.enforced.quickQuestions(f.topics).any { it.id == "locked-tree" })
         assertFalse(f.enforced.quickQuestions(f.topics).any { it.id == "locked-array" })
     }

@@ -38,7 +38,7 @@ internal data class UnlockOption(val target: PassTarget, val preview: PendingTar
 internal data class UnlockData(val lesson: Lesson, val topic: Topic, val premium: Boolean,
     val options: Map<PassKind, UnlockOption>, val passes: List<AccessPassInfo>, val evaluatedAt: Long,
     val presentation: LessonAccessPresentation)
-internal enum class UnlockChoice { LESSON, TOPIC, PREMIUM }
+internal enum class UnlockChoice { LESSON, PREMIUM }
 internal fun disabledReason(status: PassStatus): String? = when (status.eligibility) {
     AcquisitionEligibility.ELIGIBLE, AcquisitionEligibility.READY_TO_ACTIVATE -> null
     AcquisitionEligibility.EXHAUSTED -> "No activations remaining."
@@ -57,17 +57,9 @@ internal fun chooseUnlock(data: UnlockData, previous: UnlockChoice?): UnlockChoi
     fun available(choice: UnlockChoice): Boolean = when (choice) {
         UnlockChoice.PREMIUM -> !data.premium
         UnlockChoice.LESSON -> !data.premium && disabledReason(data.options.getValue(PassKind.LESSON).preview.status) == null
-        UnlockChoice.TOPIC -> !data.premium && disabledReason(data.options.getValue(PassKind.TOPIC).preview.status) == null
     }
     if (previous != null && available(previous)) return previous
-    val choices = listOf(UnlockChoice.LESSON, UnlockChoice.TOPIC)
-    fun option(choice: UnlockChoice) = data.options.getValue(
-        if (choice == UnlockChoice.LESSON) PassKind.LESSON else PassKind.TOPIC)
-    return choices.firstOrNull { available(it) && option(it).preview.matchesPendingTarget }
-        ?: choices.firstOrNull { choice ->
-        val kind = if (choice == UnlockChoice.LESSON) PassKind.LESSON else PassKind.TOPIC
-        available(choice) && data.options.getValue(kind).preview.status.earned > 0
-    } ?: choices.firstOrNull(::available) ?: UnlockChoice.PREMIUM.takeIf(::available)
+    return UnlockChoice.LESSON.takeIf(::available) ?: UnlockChoice.PREMIUM.takeIf(::available)
 }
 
 internal suspend fun loadUnlockData(id: String, content: ContentRepository, repository: MonetizationRepository,
@@ -77,9 +69,7 @@ internal suspend fun loadUnlockData(id: String, content: ContentRepository, repo
     val topic = topics.singleOrNull { it.id == lesson.topicId } ?: error("Topic unavailable")
     require(lesson.id == id && content.getLessonsByTopic(topic.id).any { it == lesson })
     require(lesson.id !in FreeLessonCatalog.lessonIds) { "This lesson is permanently free" }
-    val targets = PassKind.entries.map { kind ->
-        PassTarget(kind, if (kind == PassKind.LESSON) lesson.id else topic.id)
-    }
+    val targets = listOf(PassTarget(PassKind.LESSON, lesson.id))
     val snapshot = repository.unlockSnapshot(targets)
     val lessons = topics.flatMap { content.getLessonsByTopic(it.id).filter { lesson -> lesson.topicId == it.id } }
     val view = buildAccessPresentation(topics, lessons, snapshot.entitlement, access.enforcementEnabled)
@@ -88,17 +78,14 @@ internal suspend fun loadUnlockData(id: String, content: ContentRepository, repo
 
 }
 
-internal enum class ContinuationOutcome { PREMIUM, UNAVAILABLE, OVERLAP, CONFLICT, DEFERRED }
+internal enum class ContinuationOutcome { PREMIUM, UNAVAILABLE, CONFLICT, DEFERRED }
 
-internal fun continuationOutcome(data: UnlockData, choice: UnlockChoice,
-    overlap: AccessPassInfo?, confirmedPass: AccessPassInfo?): ContinuationOutcome {
+internal fun continuationOutcome(data: UnlockData, choice: UnlockChoice): ContinuationOutcome {
     if (choice == UnlockChoice.PREMIUM)
         return if (data.premium) ContinuationOutcome.UNAVAILABLE else ContinuationOutcome.PREMIUM
-    val kind = if (choice == UnlockChoice.LESSON) PassKind.LESSON else PassKind.TOPIC
-    val option = data.options.getValue(kind)
+    val option = data.options.getValue(PassKind.LESSON)
     return when {
         data.premium || disabledReason(option.preview.status) != null -> ContinuationOutcome.UNAVAILABLE
-        overlap != null && overlap != confirmedPass -> ContinuationOutcome.OVERLAP
         option.preview.conflictingProgress.isNotEmpty() -> ContinuationOutcome.CONFLICT
         else -> ContinuationOutcome.DEFERRED
     }
@@ -127,7 +114,6 @@ internal class UnlockRequests(private val scope: CoroutineScope) {
 internal class UnlockModalState(
     scope: CoroutineScope,
     private val load: suspend () -> UnlockData,
-    private val findOverlap: suspend (UnlockData, UnlockChoice, AccessPassInfo?) -> AccessPassInfo?,
     private val resolveTitles: suspend (UnlockOption) -> Map<String, String>,
     private val now: () -> Long,
     private val onPremium: () -> Unit
@@ -142,7 +128,6 @@ internal class UnlockModalState(
     var refreshRevision by mutableIntStateOf(0); private set
     var conflict by mutableStateOf<UnlockOption?>(null); private set
     var conflictTitles by mutableStateOf<Map<String, String>>(emptyMap()); private set
-    var overlap by mutableStateOf<Pair<UnlockOption, AccessPassInfo>?>(null); private set
     var notice by mutableStateOf<String?>(null); private set
 
     private fun applyData(fresh: UnlockData) {
@@ -155,7 +140,6 @@ internal class UnlockModalState(
 
     private fun verificationFailed() {
         error = "Unable to verify availability. Please try again."
-        overlap = null
         conflict = null
         refreshRevision++
     }
@@ -196,7 +180,6 @@ internal class UnlockModalState(
                 val fresh = load()
                 if (requests.isCurrent(this)) {
                     applyData(fresh)
-                    overlap = null
                     conflict = null
                 }
             } catch (e: CancellationException) { throw e }
@@ -204,7 +187,7 @@ internal class UnlockModalState(
         }
     }
 
-    fun continueChoice(choice: UnlockChoice, confirmedPass: AccessPassInfo? = null): Job? {
+    fun continueChoice(choice: UnlockChoice): Job? {
         if (busy || error != null || data == null) return null
         busy = true
         return requests.start {
@@ -213,18 +196,14 @@ internal class UnlockModalState(
                 if (!requests.isCurrent(this)) return@start
                 applyData(fresh)
                 if (choice == UnlockChoice.PREMIUM) {
-                    if (continuationOutcome(fresh, choice, null, null) == ContinuationOutcome.PREMIUM) onPremium()
+                    if (continuationOutcome(fresh, choice) == ContinuationOutcome.PREMIUM) onPremium()
                     else notice = "Already included in Premium."
                 } else {
-                    val kind = if (choice == UnlockChoice.LESSON) PassKind.LESSON else PassKind.TOPIC
-                    val current = fresh.options.getValue(kind)
-                    if (continuationOutcome(fresh, choice, null, null) == ContinuationOutcome.UNAVAILABLE) {
+                    val current = fresh.options.getValue(PassKind.LESSON)
+                    if (continuationOutcome(fresh, choice) == ContinuationOutcome.UNAVAILABLE) {
                         notice = disabledReason(current.preview.status) ?: "Already included in Premium."
                     } else {
-                        val existing = findOverlap(fresh, choice, confirmedPass)
-                        if (!requests.isCurrent(this)) return@start
-                        when (continuationOutcome(fresh, choice, existing, confirmedPass)) {
-                            ContinuationOutcome.OVERLAP -> overlap = current to requireNotNull(existing)
+                        when (continuationOutcome(fresh, choice)) {
                             ContinuationOutcome.CONFLICT -> {
                                 val titles = resolveTitles(current)
                                 if (!requests.isCurrent(this)) return@start
@@ -247,7 +226,6 @@ internal class UnlockModalState(
         }.also { if (it == null) busy = false }
     }
 
-    fun clearOverlap() { overlap = null }
     fun clearConflict() { conflict = null }
     fun clearNotice() { notice = null }
     fun close() { requests.close() }
@@ -267,19 +245,9 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
     val state = remember(lessonId, content, repository, access) {
         UnlockModalState(scope,
             load = { loadUnlockData(lessonId, content, repository, access) },
-            findOverlap = { fresh, choice, confirmed ->
-                val overlapping = fresh.passes.filter { pass ->
-                    pass.expiresAtMillis > access.currentTimeMillis() &&
-                        ((choice == UnlockChoice.LESSON && pass.kind == PassKind.TOPIC && pass.targetId == fresh.topic.id) ||
-                         (choice == UnlockChoice.TOPIC && pass.kind == PassKind.LESSON &&
-                            content.getLessonById(pass.targetId)?.topicId == fresh.topic.id))
-                }
-                overlapping.firstOrNull { it != confirmed } ?: overlapping.firstOrNull()
-            },
             resolveTitles = { option ->
                 option.preview.conflictingProgress.keys.associateWith { id ->
-                    if (option.target.kind == PassKind.LESSON) content.getLessonById(id)?.title ?: id
-                    else content.getTopics().firstOrNull { it.id == id }?.title ?: id
+                    content.getLessonById(id)?.title ?: id
                 }
             },
             now = access::currentTimeMillis,
@@ -308,21 +276,21 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
                 if (current != null) {
                     if (state.error != null) Text("Showing last verified information; availability may have changed.", color = Color.Gray)
                     Text(current.lesson.title, color = Color.White, style = AppTypography.bodyPrimary)
-                    for (kind in PassKind.entries) {
+                    run {
+                        val kind = PassKind.LESSON
                         val option = current.options.getValue(kind)
-                        val selected = state.selection == if (kind == PassKind.LESSON) UnlockChoice.LESSON else UnlockChoice.TOPIC
+                        val selected = state.selection == UnlockChoice.LESSON
                         val reason = disabledReason(option.preview.status)
-                        UnlockOptionCard(if (kind == PassKind.LESSON) "Lesson Pass" else "Topic Pass",
-                            if (kind == PassKind.LESSON) "Unlock this lesson for 24 hours" else "Unlock all ${current.topic.title} lessons for 24 hours",
+                        UnlockOptionCard("Lesson Pass", "Unlock this lesson for ${kind.durationMillis / 3_600_000L} hours",
                             "${option.preview.status.earned} / ${kind.rewardsRequired} rewards · ${option.preview.status.remainingOpportunities} activations remaining" +
                                 (reason?.let { "\n$it" } ?: ""), selected, state.error == null && !state.busy && reason == null && !current.premium) {
-                            state.select(if (kind == PassKind.LESSON) UnlockChoice.LESSON else UnlockChoice.TOPIC)
+                            state.select(UnlockChoice.LESSON)
                         }
                     }
                     UnlockOptionCard("Premium Lifetime", "All lessons. All visualizers. No ads.",
                         if (current.premium) "Already included in Premium." else "One-time purchase",
                         state.selection == UnlockChoice.PREMIUM, state.error == null && !state.busy && !current.premium) { state.select(UnlockChoice.PREMIUM) }
-                    val option = when (state.selection) { UnlockChoice.LESSON -> current.options[PassKind.LESSON]; UnlockChoice.TOPIC -> current.options[PassKind.TOPIC]; else -> null }
+                    val option = if (state.selection == UnlockChoice.LESSON) current.options[PassKind.LESSON] else null
                     Button(onClick = { state.selection?.let { state.continueChoice(it) } },
                         enabled = state.error == null && !state.busy && !current.premium && (state.selection == UnlockChoice.PREMIUM || option?.let { disabledReason(it.preview.status) == null } == true),
                         modifier = Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum),
@@ -334,17 +302,11 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
             }
         }
     }
-    state.overlap?.let { (option, pass) ->
-        AlertDialog(onDismissRequest = { state.clearOverlap() }, title = { Text("You already have access") },
-            text = { Text("${if (pass.kind == PassKind.LESSON) "Lesson Pass" else "Topic Pass"} · ${formatRemainingTime(pass.expiresAtMillis, access.currentTimeMillis())} remaining. The new ${if (option.target.kind == PassKind.LESSON) "Lesson" else "Topic"} Pass requires its own rewards. Both passes expire independently.") },
-            confirmButton = { TextButton(onClick = { state.clearOverlap(); state.continueChoice(if (option.target.kind == PassKind.LESSON) UnlockChoice.LESSON else UnlockChoice.TOPIC, pass) }) { Text("Continue with ${if (option.target.kind == PassKind.LESSON) "Lesson" else "Topic"} Pass") } },
-            dismissButton = { TextButton(onClick = { state.clearOverlap() }) { Text("Cancel") } })
-    }
     state.conflict?.let { option ->
         AlertDialog(onDismissRequest = { state.clearConflict() }, title = { Text("Switch pending unlock?") },
             text = { Column { option.preview.conflictingProgress.forEach { (id, earned) ->
                 Text("${state.conflictTitles[id] ?: id}: $earned / ${option.target.kind.rewardsRequired} rewards")
-            }; Text("New target: ${if (option.target.kind == PassKind.LESSON) state.data?.lesson?.title else state.data?.topic?.title} · ${option.preview.status.earned} / ${option.target.kind.rewardsRequired} rewards")
+            }; Text("New target: ${state.data?.lesson?.title} · ${option.preview.status.earned} / ${option.target.kind.rewardsRequired} rewards")
                 Text("Switching pending unlocks is not available yet. Your progress remains unchanged.")
                 if (option.preview.protectedTargets.isNotEmpty()) Text("Fully earned rewards are protected.") } },
             confirmButton = { TextButton(onClick = { state.clearConflict() }) { Text("Keep current progress") } })

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.learndsandalgorithm.data.repository.ContentRepositoryImpl
 import com.example.learndsandalgorithm.domain.model.PassTarget
+import com.example.learndsandalgorithm.domain.model.PassKind
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
@@ -66,14 +67,11 @@ private fun DebugControls(environment: MonetizationDebugEnvironment, enabled: Bo
             val snapshot = environment.repository.entitlementSnapshot()
             val lessonStatus = try { environment.repository.status(environment.lesson) }
                 catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-            val topicStatus = try { environment.repository.status(environment.topic) }
-                catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             "Premium: ${if (!snapshot.premiumVerificationAvailable) "unavailable" else snapshot.premium}\n" +
                 "Storage: ${if (snapshot.temporaryPassesAvailable) "available" else "unavailable"}\n" +
                 "Time: ${snapshot.evaluatedAtMillis} ms UTC\n" +
                 "Lesson ${environment.lesson.id}: $lessonStatus\n" +
-                "Topic ${environment.topic.id}: $topicStatus\n" +
-                "Active lesson passes: ${snapshot.activeLessonPasses}\nActive topic passes: ${snapshot.activeTopicPasses}"
+                "Active lesson passes: ${snapshot.activeLessonPasses}"
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { "Status unavailable: ${e.message}" }
     }
@@ -97,12 +95,12 @@ private fun DebugControls(environment: MonetizationDebugEnvironment, enabled: Bo
         Button(enabled = !busy, onClick = { onEnabled(false); onClose() }) { Text("Disable validation") }
         Text("Simulated clock", color = Color.White)
         listOf("Advance 1 minute" to 60_000L, "Advance 1 hour" to 3_600_000L,
-            "Advance 24 hours" to 86_400_000L).forEach { (label, millis) ->
+            "Advance ${PassKind.LESSON.durationMillis / 3_600_000L} hours" to PassKind.LESSON.durationMillis).forEach { (label, millis) ->
             OutlinedButton(enabled = !busy, onClick = { runAction { environment.clock.advance(millis); null } }) { Text(label) }
         }
         OutlinedButton(enabled = !busy, onClick = { runAction {
             val snapshot = environment.repository.entitlementSnapshot()
-            val expiry = (snapshot.activeLessonPasses.values + snapshot.activeTopicPasses.values).maxOrNull()
+            val expiry = snapshot.activeLessonPasses.values.maxOrNull()
                 ?: error("No active pass to expire")
             environment.clock.advance((expiry - environment.clock.time + 1).coerceAtLeast(0))
             null
@@ -110,7 +108,7 @@ private fun DebugControls(environment: MonetizationDebugEnvironment, enabled: Bo
         OutlinedButton(enabled = !busy, onClick = { runAction { environment.premium.enabled = !environment.premium.enabled; null } }) { Text("Toggle simulated Premium") }
         OutlinedButton(enabled = !busy, onClick = { runAction { environment.premium.unavailable = !environment.premium.unavailable; null } }) { Text("Toggle Premium verification failure") }
         OutlinedButton(enabled = !busy, onClick = { runAction { environment.storage.unavailable = !environment.storage.unavailable; null } }) { Text("Toggle storage failure") }
-        listOf("Simulate lesson reward" to environment.lesson, "Simulate topic reward" to environment.topic).forEach { (label, target: PassTarget) ->
+        listOf("Simulate lesson 4 reward" to environment.lesson, "Simulate lesson 5 reward" to environment.otherLesson).forEach { (label, target: PassTarget) ->
             OutlinedButton(enabled = !busy, onClick = { runAction {
                 val id = UUID.randomUUID().toString()
                 when (val result = environment.simulatedReward(target, "simulation-$id", "simulation-event-$id")) {

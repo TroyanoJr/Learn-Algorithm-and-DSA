@@ -514,8 +514,6 @@ fun AppNavigation(
                 isMyPassesOpen -> MyPassesScreen(contentRepository, monetizationRepository, lessonAccessService,
                     onBack = { closeMyPasses() }, onPremium = { if (isMyPassesOpen) openPremiumFromPasses() },
                     onLesson = { id -> if (isMyPassesOpen && pendingLessonId == null) requestLesson(id) },
-                    onTopic = { id, title -> if (isMyPassesOpen) { isMyPassesOpen = false; isSettingsOpen = false; cancelLessonRequest();
-                        selectedTopicId = id; selectedTopicTitle = title; currentDestinationName = AppDestination.LEARN.name } },
                     lessonRequestPending = pendingLessonId != null)
                 isSettingsOpen -> SettingsScreen(onBack = { closeSettings() }, preferences = playbackPreferences,
                     progressRepository = progressRepository, monetizationRepository = monetizationRepository,

@@ -18,11 +18,10 @@ internal sealed interface SimulatedRewardOutcome {
 internal enum class DebugScenario(val label: String) {
     FREE("Free user"), PREMIUM("Lifetime Premium"), LESSON_PARTIAL("Lesson Pass — Partial"),
     LESSON_READY("Lesson Pass — Ready"), LESSON_ACTIVE("Lesson Pass — Active"),
-    TOPIC_PARTIAL("Topic Pass — Partial"), TOPIC_READY("Topic Pass — Ready"),
-    TOPIC_ACTIVE("Topic Pass — Active"), EXPIRED("Expired Pass"),
+    EXPIRED("Expired Pass"),
     EXHAUSTED("Acquisition Limits Exhausted"), STORAGE_FAILURE("Monetization Storage Unavailable"),
     PREMIUM_FAILURE("Premium Verification Unavailable"), CONFLICT("Pending Target Conflict"),
-    PROTECTED("Protected Pending Target"), OVERLAP("Overlapping Passes")
+    PROTECTED("Protected Pending Target")
 }
 
 internal class DebugMonetizationStorage : MonetizationStorage {
@@ -56,54 +55,38 @@ internal class MonetizationDebugEnvironment(private val content: ContentReposito
         private set
     val lesson = PassTarget(PassKind.LESSON, "lesson_arrays_4")
     val otherLesson = PassTarget(PassKind.LESSON, "lesson_arrays_5")
-    val topic = PassTarget(PassKind.TOPIC, "arrays")
 
     suspend fun apply(value: DebugScenario) {
-        require(content.getLessonById(lesson.id)?.topicId == topic.id && lesson.id !in FreeLessonCatalog.lessonIds)
-        require(content.getLessonById(otherLesson.id)?.topicId == topic.id && otherLesson.id !in FreeLessonCatalog.lessonIds)
-        require(content.getTopics().any { it.id == topic.id })
+        require(content.getLessonById(lesson.id)?.topicId == "arrays" && lesson.id !in FreeLessonCatalog.lessonIds)
+        require(content.getLessonById(otherLesson.id)?.topicId == "arrays" && otherLesson.id !in FreeLessonCatalog.lessonIds)
+        require(content.getTopics().any { it.id == "arrays" })
         val now = DebugClock.BASE_TIME
         val lessonFuture = now + PassKind.LESSON.durationMillis
-        val topicFuture = now + PassKind.TOPIC.durationMillis
         val expired = now - 1
         val lessonCount = when (value) {
             DebugScenario.LESSON_PARTIAL, DebugScenario.CONFLICT -> 1
             DebugScenario.LESSON_READY, DebugScenario.PROTECTED -> 2
             else -> 0
         }
-        val topicCount = when (value) {
-            DebugScenario.TOPIC_PARTIAL -> 2
-            DebugScenario.TOPIC_READY -> 4
-            else -> 0
-        }
         val lessonPasses = when (value) {
-            DebugScenario.LESSON_ACTIVE, DebugScenario.OVERLAP -> mapOf(lesson.id to lessonFuture)
+            DebugScenario.LESSON_ACTIVE -> mapOf(lesson.id to lessonFuture)
             DebugScenario.EXPIRED -> mapOf(lesson.id to expired)
-            // Lesson passes cannot overlap, so the earlier activation expired at least a day first.
+            // Lesson passes cannot overlap, so the earlier activation expired at least 12 hours first.
             DebugScenario.EXHAUSTED -> mapOf(lesson.id to expired - PassKind.LESSON.durationMillis, otherLesson.id to expired)
             else -> emptyMap()
         }
-        val topicPasses = when (value) {
-            DebugScenario.TOPIC_ACTIVE, DebugScenario.OVERLAP -> mapOf(topic.id to topicFuture)
-            DebugScenario.EXHAUSTED -> mapOf(topic.id to expired)
-            else -> emptyMap()
-        }
-        val historyCount = lessonCount + topicCount + lessonPasses.size * 2 + topicPasses.size * 4
+        val historyCount = lessonCount + lessonPasses.size * 2
         val record = buildJsonObject {
-            put("version", 3)
+            put("version", 4)
             putJsonObject("lessonPasses") { lessonPasses.forEach { (id, end) -> put(id, end) } }
-            putJsonObject("topicPasses") { topicPasses.forEach { (id, end) -> put(id, end) } }
             putJsonObject("lessonProgress") { if (lessonCount > 0) put(lesson.id, lessonCount) }
-            putJsonObject("topicProgress") { if (topicCount > 0) put(topic.id, topicCount) }
             putJsonArray("rewardEvents") { repeat(historyCount) { add("debug-event-$it") } }
             put("lessonActivations", lessonPasses.size)
-            put("topicActivations", topicPasses.size)
             val pendingLesson = if (lessonCount > 0) lesson.id else lessonPasses.keys.lastOrNull()
-            val pendingTopic = if (topicCount > 0 || topicPasses.isNotEmpty()) topic.id else null
             put("pendingLesson", pendingLesson?.let(::JsonPrimitive) ?: JsonNull)
-            put("pendingTopic", pendingTopic?.let(::JsonPrimitive) ?: JsonNull)
-            put("lessonInFlight", JsonNull); put("topicInFlight", JsonNull)
+            put("lessonInFlight", JsonNull)
             putJsonArray("usedSessionIds") { repeat(historyCount) { add("debug-session-$it") } }
+            put("legacyConflicts", false)
         }.toString()
         storage.reset(record)
         clock.time = now
@@ -112,7 +95,7 @@ internal class MonetizationDebugEnvironment(private val content: ContentReposito
         storage.unavailable = value == DebugScenario.STORAGE_FAILURE
         scenario = value
         if (!storage.unavailable && !premium.unavailable) {
-            repository.status(lesson); repository.status(topic)
+            repository.status(lesson)
         }
     }
 

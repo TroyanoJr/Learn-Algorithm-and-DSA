@@ -341,12 +341,9 @@ class LessonAccessServiceTest {
         assertEquals(LessonAccess.LESSON_PASS, opened.session.access)
         assertTrue(f.access.isActive(opened.session, "lesson_arrays_4"))
         assertFalse(f.access.isActive(opened.session, "lesson_trees_4"))
-        f.time += 1_000
-        f.pass(PassKind.TOPIC, "arrays")
-        assertEquals(LessonAccess.TOPIC_PASS, f.access.decisions().getValue("lesson_arrays_4").access)
-        f.time += PassKind.LESSON.durationMillis - 1_000
+        f.time += PassKind.LESSON.durationMillis
         assertTrue(f.access.isActive(opened.session, "lesson_arrays_4"))
-        assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_4"))
+        assertIs<LessonRouteResult.Denied>(f.routes.request("lesson_arrays_4"))
         f.time += 1_000
         f.routes.close()
         assertIs<LessonRouteResult.Denied>(f.routes.request("lesson_arrays_4"))

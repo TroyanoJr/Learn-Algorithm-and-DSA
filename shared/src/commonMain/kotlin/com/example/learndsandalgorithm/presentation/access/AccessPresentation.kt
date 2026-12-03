@@ -3,19 +3,16 @@ package com.example.learndsandalgorithm.presentation.access
 import com.example.learndsandalgorithm.data.repository.AccessPassInfo
 import com.example.learndsandalgorithm.data.repository.LessonAccessDecision
 import com.example.learndsandalgorithm.data.repository.LessonAccessPresentation
-import com.example.learndsandalgorithm.domain.model.PassKind
 import com.example.learndsandalgorithm.domain.model.LessonAccess
 
-internal enum class LessonIndicator { NORMAL, LOCKED, LESSON_PASS, TOPIC_PASS, UNAVAILABLE }
+internal enum class LessonIndicator { NORMAL, LOCKED, LESSON_PASS, UNAVAILABLE }
 
 internal fun lessonIndicator(decision: LessonAccessDecision?, presentation: LessonAccessPresentation?,
     nowMillis: Long = presentation?.evaluatedAtMillis ?: 0L): LessonIndicator {
     if (presentation == null || decision == null) return LessonIndicator.UNAVAILABLE
     if (decision.access == LessonAccess.FREE) return LessonIndicator.NORMAL
-    if (presentation.passes.any { it.kind == PassKind.LESSON && it.targetId == decision.lesson.id && it.expiresAtMillis > nowMillis })
+    if (presentation.passes.any { it.targetId == decision.lesson.id && it.expiresAtMillis > nowMillis })
         return LessonIndicator.LESSON_PASS
-    if (presentation.passes.any { it.kind == PassKind.TOPIC && it.targetId == decision.lesson.topicId && it.expiresAtMillis > nowMillis })
-        return LessonIndicator.TOPIC_PASS
     if (!presentation.enforcementEnabled || decision.access == LessonAccess.PREMIUM) return LessonIndicator.NORMAL
     return if (presentation.storageAvailable && presentation.premiumVerificationAvailable) LessonIndicator.LOCKED else LessonIndicator.UNAVAILABLE
 }

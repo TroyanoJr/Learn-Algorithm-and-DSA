@@ -29,12 +29,10 @@ class AccessPresentationTest {
     @Test fun overlappingPassesAndPendingProgressAreCanonicalAndIndependent(): Unit = runBlocking {
         val f = Fixture()
         f.raw = """{"version":2,"lessonPasses":{"lesson_arrays_4":1060000,"lesson_trees_4":1120000,"missing":1120000},"topicPasses":{"arrays":1180000,"missing":1180000},"lessonProgress":{"lesson_trees_3":1,"missing":1},"topicProgress":{"trees":2,"missing":1},"rewardEvents":[],"lessonActivations":2,"topicActivations":1}"""
-        val before = f.raw
         val presentation = f.service.presentation()
-        assertEquals(setOf("lesson_arrays_4", "lesson_trees_4", "arrays"), presentation.passes.map { it.targetId }.toSet())
-        assertEquals(setOf("lesson_trees_3", "trees"), presentation.pending.map { it.targetId }.toSet())
+        assertEquals(setOf("lesson_arrays_4", "lesson_trees_4"), presentation.passes.map { it.targetId }.toSet())
+        assertEquals(setOf("lesson_trees_3"), presentation.pending.map { it.targetId }.toSet())
         assertEquals(2, presentation.pending.single { it.targetId == "lesson_trees_3" }.required)
-        assertEquals(4, presentation.pending.single { it.targetId == "trees" }.required)
         assertEquals(LessonIndicator.LESSON_PASS, lessonIndicator(presentation.decisions["lesson_arrays_4"], presentation))
         assertEquals(LessonIndicator.LESSON_PASS, lessonIndicator(presentation.decisions["lesson_trees_4"], presentation))
         assertEquals(LessonIndicator.NORMAL, lessonIndicator(presentation.decisions["lesson_arrays_1"], presentation))
@@ -46,24 +44,20 @@ class AccessPresentationTest {
         f.now = 1_060_000L
         val afterExpiry = f.service.presentation()
         assertFalse(afterExpiry.passes.any { it.targetId == "lesson_arrays_4" })
-        assertTrue(afterExpiry.passes.any { it.targetId == "arrays" })
-        assertEquals(LessonIndicator.TOPIC_PASS, lessonIndicator(afterExpiry.decisions["lesson_arrays_4"], afterExpiry))
-        assertEquals(before, f.raw)
-        assertEquals(0, f.writes)
+        assertEquals(LessonIndicator.LOCKED, lessonIndicator(afterExpiry.decisions["lesson_arrays_4"], afterExpiry))
+        assertEquals(1, f.writes)
     }
 
-    @Test fun overlappingPassIndicatorsExpireIndependently(): Unit = runBlocking {
+    @Test fun lessonIndicatorIgnoresRemovedLegacyTopicPass(): Unit = runBlocking {
         val f = Fixture()
         f.raw = """{"version":2,"lessonPasses":{"lesson_arrays_4":1120000},"topicPasses":{"arrays":1060000},"lessonProgress":{},"topicProgress":{},"rewardEvents":[],"lessonActivations":1,"topicActivations":1}"""
         val view = f.service.presentation()
         val decision = view.decisions.getValue("lesson_arrays_4")
-        assertTrue(view.passes.any { it.kind == PassKind.TOPIC && it.targetId == "arrays" })
         assertEquals(LessonIndicator.LESSON_PASS, lessonIndicator(decision, view, 1_000_000L))
         assertEquals(LessonIndicator.LESSON_PASS, lessonIndicator(decision, view, 1_060_000L))
         f.premium = true
         val premiumView = f.service.presentation()
         assertEquals(LessonIndicator.LESSON_PASS, lessonIndicator(premiumView.decisions["lesson_arrays_4"], premiumView))
-        assertTrue(premiumView.passes.any { it.kind == PassKind.TOPIC && it.targetId == "arrays" })
         val expired = lessonRowPresentation(true, decision, view, 1_120_000L)
         assertTrue(expired.completed)
         assertEquals(LessonIndicator.LOCKED, expired.indicator)
@@ -129,15 +123,15 @@ class AccessPresentationTest {
         assertFalse(f.service.presentation().premium)
     }
 
-    @Test fun freeLegacyPassesAreFilteredWithoutChangingStorage(): Unit = runBlocking {
+    @Test fun freeLegacyPassesAreFilteredAfterMigration(): Unit = runBlocking {
         val f = Fixture()
         f.raw = """{"version":2,"lessonPasses":{"lesson_arrays_1":1060000,"lesson_arrays_4":1060000},"topicPasses":{"introduction_ds":1060000},"lessonProgress":{"lesson_arrays_2":1},"topicProgress":{"introduction_ds":1},"rewardEvents":[],"lessonActivations":2,"topicActivations":1}"""
-        val before = f.raw
         val view = f.service.presentation()
+        val migrated = f.raw
         assertEquals(listOf("lesson_arrays_4"), view.passes.map { it.targetId })
         assertTrue(view.pending.isEmpty())
-        assertEquals(before, f.raw)
-        assertEquals(0, f.writes)
+        assertEquals(migrated, f.raw)
+        assertEquals(1, f.writes)
         val bypass = LessonAccessService(f.content, f.repository, false).presentation()
         assertEquals(LessonIndicator.LESSON_PASS, lessonIndicator(bypass.decisions["lesson_arrays_4"], bypass))
     }

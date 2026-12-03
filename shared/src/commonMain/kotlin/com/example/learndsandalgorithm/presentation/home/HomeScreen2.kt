@@ -250,11 +250,11 @@ private fun AccessContextCards(state: HomeUiState, accessTimeMillis: Long?, onOp
     }
     val time = accessTimeMillis ?: return
     state.activePasses.filter { it.expiresAtMillis > time }.forEach { pass ->
-        AccessInfoCard("${if (pass.kind == PassKind.LESSON) "Lesson" else "Topic"} Pass · ${pass.title}",
+        AccessInfoCard("Lesson Pass · ${pass.title}",
             "${formatRemainingTime(pass.expiresAtMillis, time)} remaining", onOpenMyPasses)
     }
     state.pendingUnlocks.forEach { pending ->
-        AccessInfoCard("${if (pending.kind == PassKind.LESSON) "Lesson" else "Topic"} unlock · ${pending.title}",
+        AccessInfoCard("Lesson unlock · ${pending.title}",
             "${pending.earned} / ${pending.required} rewards earned", onOpenMyPasses)
     }
 }

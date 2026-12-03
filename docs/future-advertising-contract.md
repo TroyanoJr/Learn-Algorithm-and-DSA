@@ -1,9 +1,35 @@
 # Future advertising transition contract
 
-This document records the approved future Batch 4.3 behavior. Advertising is not implemented here.
+This records the approved future Batch 4.3 policy. Advertising is not implemented here. Production advertising remains disabled until Billing integration and entitlement verification have been validated. AdMob is the initial provider; integration should remain provider-neutral where appropriate, and development must use test advertisements and simulations.
 
-Lesson completion must follow: Finish Lesson → validate → persist completion and XP → show the Lesson Completed celebration → user chooses a continuation → evaluate future advertising eligibility → continue through the existing navigation and access flow. Advertising must not interrupt persistence or the celebration.
+The approved products are a Lesson Pass requiring two rewarded ads for 12 hours of access to its lesson and Lifetime Premium providing permanent access without advertising. There is no Topic Pass. Rewarded advertisements do not award educational XP.
 
-Future interstitials may occur only at a natural transition after the celebration, initially every three first-time lesson completions and at least five minutes apart. Do not show one during the first lesson, while reviewing a lesson, immediately before an Unlock Modal, or consecutively with a different ad format. If an interstitial is unavailable or fails, continue normally. Lifetime Premium users never receive advertising.
+## Entitlement and transitions
 
-Rewarded advertising is separate from educational progress: a Lesson Pass requires two rewarded ads and a Topic Pass requires four. Rewarded ads do not award educational XP. Existing pass durations and activation limits remain unchanged.
+Advertising is permitted only for verified non-Premium users. Verified Lifetime Premium suppresses all advertising; unknown or unavailable Premium verification also suppresses it.
+
+An interstitial may be considered only at these transitions:
+
+- After a newly completed lesson, once completion and XP have been persisted, the celebration has finished, and the user chooses Continue.
+- After a fully completed eligible Practice attempt reaches its results and correction screen and the user chooses Back to Practice.
+- After topic completion through its final newly completed lesson; the topic and final lesson count as one qualifying activity.
+
+Never interrupt educational activities, animations, visualizers, quizzes, celebrations, or answer review. Never show an interstitial during launch, resume, exit, tab changes, Settings navigation, lesson opening, visualizer closing, abandoned attempts, ordinary back navigation, unlock flows, or Premium flows. Preserve the existing completion, navigation, and authorization transition contract.
+
+## Eligibility and frequency
+
+Every applicable condition must be satisfied:
+
+- Verified non-Premium entitlement, required consent and advertising eligibility, a valid foreground Activity, an interstitial ready for immediate presentation, and no other fullscreen advertisement or conflicting presentation.
+- The entire first session has ended. A new session begins after at least 30 minutes in the background.
+- A variable interval of 20–30 minutes of accumulated active app usage has elapsed. Eligible active usage accumulates across sessions.
+- At least two new qualifying educational activities have occurred; repeating a completed lesson does not qualify, and topic completion and its final lesson are not double-counted.
+- At least 20 minutes of real elapsed time have passed after dismissal of a rewarded advertisement.
+- No more than three interstitials per session and five per UTC day. Use conservative clock handling and UTC daily accounting.
+- Repeated identical Practice question sets observe a 30-minute cooldown.
+
+The future Practice model requires exactly eight questions per questionnaire. A qualifying attempt has all eight answered, reaches the completed results and correction flow, and has at least 60 seconds of active attempt time. There is no minimum score. Abandoned or incomplete attempts do not qualify. Practice standardization belongs to a later implementation phase.
+
+If an advertisement is unavailable, fails, lacks consent, or cannot be presented safely, continue navigation immediately. Do not block navigation, wait for loading, or queue an advertisement for an unrelated transition.
+
+Do not introduce banners, native advertisements, App Open ads, rewarded interstitials, offerwalls, subscriptions, additional advertising SDKs, backend services, or analytics without separate approval.

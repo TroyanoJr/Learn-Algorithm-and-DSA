@@ -39,16 +39,11 @@ internal fun buildAccessPresentation(
         LessonAccessDecision(lesson, access, !enforcementEnabled || access != LessonAccess.LOCKED)
     }
     val restrictedLessons = lessonMap.filterValues { it.id !in FreeLessonCatalog.lessonIds }
-    val restrictedTopics = restrictedLessons.values.map { it.topicId }.toSet()
     val passes = snapshot.activeLessonPasses.mapNotNull { (id, expires) ->
         restrictedLessons[id]?.let { AccessPassInfo(PassKind.LESSON, id, it.title, expires) }
-    } + snapshot.activeTopicPasses.mapNotNull { (id, expires) ->
-        topicMap[id]?.takeIf { id in restrictedTopics }?.let { AccessPassInfo(PassKind.TOPIC, id, it.title, expires) }
     }
     val pending = snapshot.pendingLessonProgress.mapNotNull { (id, earned) ->
         restrictedLessons[id]?.let { PendingUnlockInfo(PassKind.LESSON, id, it.title, earned, PassKind.LESSON.rewardsRequired) }
-    } + snapshot.pendingTopicProgress.mapNotNull { (id, earned) ->
-        topicMap[id]?.takeIf { id in restrictedTopics }?.let { PendingUnlockInfo(PassKind.TOPIC, id, it.title, earned, PassKind.TOPIC.rewardsRequired) }
     }
     return LessonAccessPresentation(snapshot.premium, snapshot.temporaryPassesAvailable, enforcementEnabled,
         snapshot.evaluatedAtMillis, decisions, passes, pending, snapshot.premiumVerificationAvailable)

@@ -15,9 +15,8 @@ class UnlockModalTest {
     private val lesson = Lesson("locked", "topic", "Lesson", 1, 0, "")
     private val topic = Topic("topic", "Topic", TopicCategory.DATA_STRUCTURES, TopicLevel.FOUNDATION, 0)
     private fun data(lessonEligibility: AcquisitionEligibility = AcquisitionEligibility.ELIGIBLE,
-        topicEligibility: AcquisitionEligibility = AcquisitionEligibility.ELIGIBLE,
-        lessonPending: Boolean = false, topicPending: Boolean = false,
-        lessonEarned: Int = 0, topicEarned: Int = 0, premium: Boolean = false): UnlockData {
+        lessonPending: Boolean = false,
+        lessonEarned: Int = 0, premium: Boolean = false): UnlockData {
         fun option(kind: PassKind, eligibility: AcquisitionEligibility, pending: Boolean, earned: Int): UnlockOption {
             val target = PassTarget(kind, if (kind == PassKind.LESSON) lesson.id else topic.id)
             return UnlockOption(target, PendingTargetPreview(PassStatus(PassLifecycle.NOT_STARTED,
@@ -25,46 +24,35 @@ class UnlockModalTest {
         }
         val view = LessonAccessPresentation(premium, true, false, 1_000L, emptyMap(), emptyList(), emptyList())
         return UnlockData(lesson, topic, premium, mapOf(
-            PassKind.LESSON to option(PassKind.LESSON, lessonEligibility, lessonPending, lessonEarned),
-            PassKind.TOPIC to option(PassKind.TOPIC, topicEligibility, topicPending, topicEarned)),
+            PassKind.LESSON to option(PassKind.LESSON, lessonEligibility, lessonPending, lessonEarned)),
             emptyList(), 1_000L, view)
     }
 
     @Test fun selectionPriorityAndExplicitIntent() {
         val exhausted = AcquisitionEligibility.EXHAUSTED
         assertEquals(UnlockChoice.LESSON, chooseUnlock(data(), null))
-        assertEquals(UnlockChoice.TOPIC, chooseUnlock(data(lessonEligibility = exhausted), null))
-        assertEquals(UnlockChoice.PREMIUM, chooseUnlock(data(exhausted, exhausted), null))
+        assertEquals(UnlockChoice.PREMIUM, chooseUnlock(data(lessonEligibility = exhausted), null))
         assertNull(chooseUnlock(data(premium = true), null))
         assertEquals(UnlockChoice.LESSON, chooseUnlock(data(lessonPending = true), null))
-        assertEquals(UnlockChoice.TOPIC, chooseUnlock(data(topicPending = true), null))
-        assertEquals(UnlockChoice.TOPIC, chooseUnlock(data(topicPending = true, topicEarned = 1), null))
-        assertEquals(UnlockChoice.TOPIC, chooseUnlock(data(topicEarned = 1), null))
-        assertEquals(UnlockChoice.LESSON, chooseUnlock(data(lessonPending = true, topicPending = true), null))
-        assertEquals(UnlockChoice.TOPIC, chooseUnlock(data(lessonPending = true), UnlockChoice.TOPIC))
-        assertEquals(UnlockChoice.LESSON, chooseUnlock(data(topicEligibility = exhausted), UnlockChoice.TOPIC))
-        assertEquals(UnlockChoice.TOPIC, chooseUnlock(data(topicPending = true), null))
-        assertEquals("Resume unlock", unlockAction(data(topicPending = true).options.getValue(PassKind.TOPIC)))
+        assertEquals(UnlockChoice.PREMIUM, chooseUnlock(data(lessonPending = true), UnlockChoice.PREMIUM))
+        assertEquals("Resume unlock", unlockAction(data(lessonPending = true).options.getValue(PassKind.LESSON)))
     }
 
     @Test fun continuationRequiresFreshPremiumAndExactOverlap() {
         val free = data()
-        assertEquals(ContinuationOutcome.PREMIUM, continuationOutcome(free, UnlockChoice.PREMIUM, null, null))
-        assertEquals(ContinuationOutcome.UNAVAILABLE, continuationOutcome(data(premium = true), UnlockChoice.PREMIUM, null, null))
-        val old = AccessPassInfo(PassKind.TOPIC, topic.id, topic.title, 2_000L)
-        val replacement = old.copy(expiresAtMillis = 3_000L)
-        assertEquals(ContinuationOutcome.OVERLAP, continuationOutcome(free, UnlockChoice.LESSON, replacement, old))
-        assertEquals(ContinuationOutcome.DEFERRED, continuationOutcome(free, UnlockChoice.LESSON, old, old))
+        assertEquals(ContinuationOutcome.PREMIUM, continuationOutcome(free, UnlockChoice.PREMIUM))
+        assertEquals(ContinuationOutcome.UNAVAILABLE, continuationOutcome(data(premium = true), UnlockChoice.PREMIUM))
+        assertEquals(ContinuationOutcome.DEFERRED, continuationOutcome(free, UnlockChoice.LESSON))
         val option = free.options.getValue(PassKind.LESSON)
         val protected = option.copy(preview = option.preview.copy(conflictingProgress = mapOf("other" to 2),
             protectedTargets = setOf("other")))
         val conflict = free.copy(options = free.options + (PassKind.LESSON to protected))
-        assertEquals(ContinuationOutcome.CONFLICT, continuationOutcome(conflict, UnlockChoice.LESSON, null, null))
+        assertEquals(ContinuationOutcome.CONFLICT, continuationOutcome(conflict, UnlockChoice.LESSON))
     }
 
     @Test fun refreshDelayTracksExpirationAndFailureRecovery() {
         val base = data()
-        val pass = AccessPassInfo(PassKind.TOPIC, topic.id, topic.title, 11_000L)
+        val pass = AccessPassInfo(PassKind.LESSON, lesson.id, lesson.title, 11_000L)
         val withPass = base.copy(passes = listOf(pass), presentation = base.presentation.copy(passes = listOf(pass)))
         assertEquals(10_000L, unlockRefreshDelay(withPass, false, 1_000L))
         assertEquals(1L, unlockRefreshDelay(withPass, false, 11_000L))
@@ -78,29 +66,29 @@ class UnlockModalTest {
         var reads = 0
         var fail = false
         var current = data()
-        val pass = AccessPassInfo(PassKind.TOPIC, topic.id, topic.title, 11_000L)
+        val pass = AccessPassInfo(PassKind.LESSON, lesson.id, lesson.title, 11_000L)
         current = current.copy(passes = listOf(pass), presentation = current.presentation.copy(passes = listOf(pass)))
         val owner = UnlockModalState(this, load = {
             reads++
             if (fail) error("verification unavailable")
             current
-        }, findOverlap = { _, _, _ -> null }, resolveTitles = { emptyMap() }, now = { clock }, onPremium = {})
+        }, resolveTitles = { emptyMap() }, now = { clock }, onPremium = {})
         owner.onForeground()!!.join()
         assertEquals(1, reads)
         assertEquals(UnlockChoice.LESSON, owner.selection)
-        owner.select(UnlockChoice.TOPIC)
+        owner.select(UnlockChoice.PREMIUM)
         fail = true
         owner.onForeground()!!.join()
         assertNotNull(owner.error)
-        assertEquals(UnlockChoice.TOPIC, owner.selection)
-        assertNull(owner.continueChoice(UnlockChoice.TOPIC))
+        assertEquals(UnlockChoice.PREMIUM, owner.selection)
+        assertNull(owner.continueChoice(UnlockChoice.PREMIUM))
         assertEquals(60_000L, owner.nextRefreshDelay())
         fail = false
         var scheduled = 0L
         scheduleUnlockRefresh(owner) { scheduled = it }!!.join()
         assertEquals(60_000L, scheduled)
         assertNull(owner.error)
-        assertEquals(UnlockChoice.TOPIC, owner.selection)
+        assertEquals(UnlockChoice.PREMIUM, owner.selection)
         fail = true
         owner.refresh()!!.join()
         assertNotNull(owner.error)
@@ -115,7 +103,7 @@ class UnlockModalTest {
         }!!.join()
         assertEquals(10_000L, scheduled)
         assertEquals(11_000L, clock)
-        assertEquals(UnlockChoice.TOPIC, owner.selection)
+        assertEquals(UnlockChoice.PREMIUM, owner.selection)
         assertEquals(60_000L, owner.nextRefreshDelay())
         scheduleUnlockRefresh(owner) { scheduled = it }!!.join()
         assertEquals(60_000L, scheduled)
@@ -124,10 +112,10 @@ class UnlockModalTest {
     }
 
     @Test fun staleExpiredSnapshotRetriesOnceThenUsesPolicyDelay(): Unit = runBlocking {
-        val pass = AccessPassInfo(PassKind.TOPIC, topic.id, topic.title, 1_000L)
+        val pass = AccessPassInfo(PassKind.LESSON, lesson.id, lesson.title, 1_000L)
         val base = data()
         val stale = base.copy(passes = listOf(pass), presentation = base.presentation.copy(passes = listOf(pass)))
-        val owner = UnlockModalState(this, load = { stale }, findOverlap = { _, _, _ -> null },
+        val owner = UnlockModalState(this, load = { stale },
             resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = {})
         owner.refresh()!!.join()
         assertEquals(1L, owner.nextRefreshDelay())
@@ -138,19 +126,19 @@ class UnlockModalTest {
 
     @Test fun modalOwnerReevaluatesAutomaticAndUnavailableSelections(): Unit = runBlocking {
         var current = data()
-        val owner = UnlockModalState(this, load = { current }, findOverlap = { _, _, _ -> null },
+        val owner = UnlockModalState(this, load = { current },
             resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = {})
         owner.refresh()!!.join()
         assertEquals(UnlockChoice.LESSON, owner.selection)
-        current = data(topicPending = true)
+        current = data(lessonPending = true)
         owner.refresh()!!.join()
-        assertEquals(UnlockChoice.TOPIC, owner.selection)
+        assertEquals(UnlockChoice.LESSON, owner.selection)
         owner.select(UnlockChoice.LESSON)
         owner.refresh()!!.join()
         assertEquals(UnlockChoice.LESSON, owner.selection)
-        current = data(lessonEligibility = AcquisitionEligibility.EXHAUSTED, topicPending = true)
+        current = data(lessonEligibility = AcquisitionEligibility.EXHAUSTED)
         owner.refresh()!!.join()
-        assertEquals(UnlockChoice.TOPIC, owner.selection)
+        assertEquals(UnlockChoice.PREMIUM, owner.selection)
         current = data(lessonPending = true)
         owner.refresh()!!.join()
         assertEquals(UnlockChoice.LESSON, owner.selection)
@@ -162,7 +150,7 @@ class UnlockModalTest {
         val owner = UnlockModalState(this, load = {
             if (cancel) throw CancellationException("cancelled")
             data()
-        }, findOverlap = { _, _, _ -> null }, resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = {})
+        }, resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = {})
         owner.refresh()!!.join()
         val saved = owner.data
         cancel = true
@@ -178,7 +166,7 @@ class UnlockModalTest {
         var calls = 0
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        val slowData = data(topicPending = true)
+        val slowData = data(lessonPending = true)
         val owner = UnlockModalState(this, load = {
             calls++
             when (calls) {
@@ -186,13 +174,13 @@ class UnlockModalTest {
                 2 -> { entered.complete(Unit); withContext(NonCancellable) { release.await() }; slowData }
                 else -> data()
             }
-        }, findOverlap = { _, _, _ -> null }, resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = {})
+        }, resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = {})
         owner.onForeground()!!.join()
         val obsolete = owner.refresh()!!
         entered.await()
         val continuation = owner.continueChoice(UnlockChoice.LESSON)!!
-        assertNull(owner.continueChoice(UnlockChoice.TOPIC))
-        owner.select(UnlockChoice.TOPIC)
+        assertNull(owner.continueChoice(UnlockChoice.PREMIUM))
+        owner.select(UnlockChoice.PREMIUM)
         assertEquals(UnlockChoice.LESSON, owner.selection)
         assertNull(owner.onTimer())
         continuation.join()
@@ -218,7 +206,7 @@ class UnlockModalTest {
                 error("obsolete failure")
             }
             data()
-        }, findOverlap = { _, _, _ -> null }, resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = { navigations++ })
+        }, resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = { navigations++ })
         owner.refresh()!!.join()
         val old = owner.refresh()!!
         entered.await()
@@ -236,17 +224,17 @@ class UnlockModalTest {
                 withContext(NonCancellable) { finish.await() }
             }
             data()
-        }, findOverlap = { _, _, _ -> null }, resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = { navigations++ })
+        }, resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = { navigations++ })
         dismissed.onForeground()!!.join()
         val pending = dismissed.continueChoice(UnlockChoice.PREMIUM)!!
         ready.await()
         dismissed.close()
-        val newContext = UnlockModalState(this, load = { data(topicPending = true) },
-            findOverlap = { _, _, _ -> null }, resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = { navigations++ })
+        val newContext = UnlockModalState(this, load = { data(lessonPending = true) },
+            resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = { navigations++ })
         newContext.onForeground()!!.join()
         finish.complete(Unit)
         pending.join()
-        assertEquals(UnlockChoice.TOPIC, newContext.selection)
+        assertEquals(UnlockChoice.LESSON, newContext.selection)
         assertNull(dismissed.continueChoice(UnlockChoice.PREMIUM))
         assertEquals(0, navigations)
         newContext.close()
@@ -256,8 +244,7 @@ class UnlockModalTest {
     @Test fun modalOwnerRevalidatesPremiumAndOverlapAndProtectsConflict(): Unit = runBlocking {
         var current = data()
         var navigations = 0
-        var existing: AccessPassInfo? = null
-        val owner = UnlockModalState(this, load = { current }, findOverlap = { _, _, _ -> existing },
+        val owner = UnlockModalState(this, load = { current },
             resolveTitles = { option -> option.preview.conflictingProgress.keys.associateWith { it } },
             now = { 1_000L }, onPremium = { navigations++ })
         owner.refresh()!!.join()
@@ -272,16 +259,6 @@ class UnlockModalTest {
         owner.select(UnlockChoice.PREMIUM)
         owner.continueChoice(UnlockChoice.PREMIUM)!!.join()
         assertEquals(1, navigations)
-        val old = AccessPassInfo(PassKind.TOPIC, topic.id, topic.title, 2_000L)
-        existing = old
-        owner.continueChoice(UnlockChoice.LESSON)!!.join()
-        assertEquals(old, owner.overlap?.second)
-        owner.clearOverlap()
-        existing = old.copy(expiresAtMillis = 3_000L)
-        owner.continueChoice(UnlockChoice.LESSON, old)!!.join()
-        assertEquals(existing, owner.overlap?.second)
-        owner.clearOverlap()
-        existing = null
         val option = current.options.getValue(PassKind.LESSON)
         val protected = option.copy(preview = option.preview.copy(conflictingProgress = mapOf("other" to 2),
             protectedTargets = setOf("other")))

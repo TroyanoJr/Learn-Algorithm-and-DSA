@@ -45,7 +45,26 @@ class MonetizationRepositoryTest {
         override fun nowMillis() = value
     }
     private val lesson = PassTarget(PassKind.LESSON, "locked1")
-    private val topic = PassTarget(PassKind.TOPIC, "arrays")
+
+    @Test fun lessonPassExpiresAtTwelveHourBoundary(): Unit = runBlocking {
+        val clock = FakeClock()
+        val repository = MonetizationRepository(content, MemoryStorage(), clock)
+        val activatedAt = clock.value
+        assertEquals(PendingSelectionResult.SELECTED, repository.selectPendingTarget(lesson))
+        assertEquals(RewardSessionResult.STARTED, repository.beginRewardSession(lesson, "boundary-session-1"))
+        assertEquals(RewardResult.PROGRESS, repository.recordEarnedReward(lesson, "boundary-event-1", "boundary-session-1"))
+        assertEquals(LessonAccess.LOCKED, repository.access(lesson.id))
+        assertEquals(RewardSessionResult.STARTED, repository.beginRewardSession(lesson, "boundary-session-2"))
+        assertEquals(RewardResult.ACTIVATED, repository.recordEarnedReward(lesson, "boundary-event-2", "boundary-session-2"))
+        assertEquals(activatedAt + 43_200_000L, repository.progress(lesson).expiresAtMillis)
+        clock.value = activatedAt + 43_200_000L - 1
+        assertEquals(LessonAccess.LESSON_PASS, repository.access(lesson.id))
+        assertEquals(LessonAccess.LOCKED, repository.access("locked2"))
+        clock.value++
+        assertEquals(LessonAccess.LOCKED, repository.access(lesson.id))
+        clock.value++
+        assertEquals(LessonAccess.LOCKED, repository.access(lesson.id))
+    }
 
     @Test fun unlockSnapshotReadsPendingIdentityAndEligibilityTogether(): Unit = runBlocking {
         val storage = MemoryStorage()
@@ -56,13 +75,12 @@ class MonetizationRepositoryTest {
             false
         })
         assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
-        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(topic))
         val record = storage.value
         val before = premiumReads
-        val snapshot = repo.unlockSnapshot(listOf(lesson, topic))
+        val snapshot = repo.unlockSnapshot(listOf(lesson))
         assertEquals(before + 1, premiumReads)
         assertEquals(clock.value, snapshot.entitlement.evaluatedAtMillis)
-        for (target in listOf(lesson, topic)) {
+        for (target in listOf(lesson)) {
             val preview = snapshot.previews.getValue(target)
             assertTrue(preview.matchesPendingTarget)
             assertEquals(0, preview.status.earned)
@@ -87,14 +105,14 @@ class MonetizationRepositoryTest {
             repo.recordEarnedReward(lesson, "unlock-snapshot-event-$i", session)
         }
         val record = storage.value
-        val active = repo.unlockSnapshot(listOf(lesson, topic))
+        val active = repo.unlockSnapshot(listOf(lesson))
         assertEquals(AcquisitionEligibility.ACTIVE, active.previews.getValue(lesson).status.eligibility)
         assertTrue(lesson.id in active.entitlement.activeLessonPasses)
         clock.value += PassKind.LESSON.durationMillis
         unavailable = true
-        assertFailsWith<IllegalStateException> { repo.unlockSnapshot(listOf(lesson, topic)) }
+        assertFailsWith<IllegalStateException> { repo.unlockSnapshot(listOf(lesson)) }
         unavailable = false
-        val expired = repo.unlockSnapshot(listOf(lesson, topic))
+        val expired = repo.unlockSnapshot(listOf(lesson))
         assertFalse(lesson.id in expired.entitlement.activeLessonPasses)
         assertEquals(PassLifecycle.EXPIRED, expired.previews.getValue(lesson).status.lifecycle)
         assertEquals(AcquisitionEligibility.ELIGIBLE, expired.previews.getValue(lesson).status.eligibility)
@@ -112,7 +130,7 @@ class MonetizationRepositoryTest {
         val writesBefore = storage.writes
         var navigations = 0
         val state = UnlockModalState(this, load = { loadUnlockData("locked1", content, repository, access) },
-            findOverlap = { _, _, _ -> null }, resolveTitles = { emptyMap() }, now = { clock.value },
+            resolveTitles = { emptyMap() }, now = { clock.value },
             onPremium = { navigations++ })
         state.onForeground()!!.join()
         storage.value = "invalid"
@@ -138,23 +156,20 @@ class MonetizationRepositoryTest {
     @Test fun myPassesReadsRetainedHistoryCountersAndLegacyProgressWithoutMutation(): Unit = runBlocking {
         val storage = MemoryStorage()
         storage.value = """{"version":2,"lessonPasses":{"locked1":1000001,"lesson_arrays_1":1000002,"missing":1000002},"topicPasses":{"arrays":1000001},"lessonProgress":{"locked1":2,"locked2":1,"missing":1},"topicProgress":{"arrays":4},"rewardEvents":["old"],"lessonActivations":2,"topicActivations":1}"""
-        val before = storage.value
         val clock = FakeClock()
         var premium = true
         val repository = MonetizationRepository(content, storage, clock, PremiumEntitlementProvider { premium })
         val current = loadMyPasses(content, repository)
         assertEquals(true, current.premium)
         assertEquals(0, current.lessonRemaining)
-        assertEquals(0, current.topicRemaining)
-        assertEquals(setOf("locked1", "arrays"), current.passes.map { it.targetId }.toSet())
-        assertEquals(setOf("locked1", "locked2", "arrays"), current.pending.map { it.target.id }.toSet())
+        assertEquals(setOf("locked1"), current.passes.map { it.targetId }.toSet())
+        assertEquals(setOf("locked1", "locked2"), current.pending.map { it.target.id }.toSet())
         assertEquals(2, current.pending.first { it.target.id == "locked1" }.preview.status.earned)
         clock.value = 1_000_001L
         val expired = loadMyPasses(content, repository)
         assertTrue(expired.passes.all { it.expiresAtMillis <= clock.value })
         assertEquals(current.passes, expired.passes)
-        assertEquals(before, storage.value)
-        assertEquals(0, storage.writes)
+        assertEquals(1, storage.writes)
         premium = false
     }
 
@@ -171,23 +186,22 @@ class MonetizationRepositoryTest {
         assertTrue(empty.pending.isEmpty())
         assertEquals(2, empty.lessonRemaining)
         assertEquals(PendingSelectionResult.SELECTED, repository.selectPendingTarget(lesson))
-        assertEquals(PendingSelectionResult.SELECTED, repository.selectPendingTarget(topic))
         val pending = loadMyPasses(content, repository).pending
-        assertEquals(setOf(lesson, topic), pending.map { it.target }.toSet())
+        assertEquals(setOf(lesson), pending.map { it.target }.toSet())
         assertTrue(pending.all { it.preview.matchesPendingTarget && it.preview.status.earned == 0 })
         val before = storage.value
         verify = false
         val verificationFailure = loadMyPasses(content, repository)
         assertNull(verificationFailure.premium)
         assertTrue(verificationFailure.storageAvailable)
-        assertEquals(2, verificationFailure.pending.size)
+        assertEquals(1, verificationFailure.pending.size)
         verify = true
         storage.value = "invalid"
         val storageFailure = loadMyPasses(content, repository)
         assertFalse(storageFailure.storageAvailable)
         assertNull(storageFailure.lessonRemaining)
         storage.value = before
-        assertEquals(2, loadMyPasses(content, repository).pending.size)
+        assertEquals(1, loadMyPasses(content, repository).pending.size)
     }
 
     @Test fun entitlementSnapshotIsReadOnlyFreshAndUsesLessonPrecedence(): Unit = runBlocking {
@@ -207,30 +221,19 @@ class MonetizationRepositoryTest {
         }
         val lessonOnly = repo.entitlementSnapshot()
         assertEquals(LessonAccess.LESSON_PASS, lessonOnly.access(lessons[1]))
-        assertFalse(lessonOnly.hasTopicPass("arrays"))
-        clock.value += 1_000
-        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(topic))
-        repeat(4) { i ->
-            val session = "snapshot-topic-$i"
-            assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(topic, session))
-            repo.recordEarnedReward(topic, "snapshot-topic-event-$i", session)
-        }
         val record = storage.value
         val priorPremiumReads = premiumReads
         val snapshot = repo.entitlementSnapshot()
         assertEquals(priorPremiumReads + 1, premiumReads)
         assertEquals(LessonAccess.FREE, snapshot.access(lessons[0]))
-        assertEquals(LessonAccess.TOPIC_PASS, snapshot.access(lessons[1]))
-        assertTrue(snapshot.hasTopicPass("arrays"))
-        assertFalse(snapshot.hasTopicPass("other"))
+        assertEquals(LessonAccess.LESSON_PASS, snapshot.access(lessons[1]))
         assertEquals(record, storage.value)
-        clock.value += PassKind.LESSON.durationMillis - 1_000
+        clock.value += PassKind.LESSON.durationMillis
         val afterLessonExpiry = repo.entitlementSnapshot()
-        assertEquals(LessonAccess.TOPIC_PASS, afterLessonExpiry.access(lessons[1]))
-        clock.value += 1_000
+        assertEquals(LessonAccess.LOCKED, afterLessonExpiry.access(lessons[1]))
         val expired = repo.entitlementSnapshot()
         assertEquals(LessonAccess.LOCKED, expired.access(lessons[1]))
-        assertEquals(LessonAccess.TOPIC_PASS, snapshot.access(lessons[1]))
+        assertEquals(LessonAccess.LESSON_PASS, snapshot.access(lessons[1]))
         isPremium = true
         val premiumSnapshot = repo.entitlementSnapshot()
         assertEquals(LessonAccess.PREMIUM, premiumSnapshot.access(lessons[1]))
@@ -326,27 +329,14 @@ class MonetizationRepositoryTest {
         assertEquals(LessonAccess.LOCKED, repo.access("locked1"))
         assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "ls2"))
         assertEquals(RewardResult.ACTIVATED, repo.recordEarnedReward(lesson, "l2", "ls2"))
-        val expiry = clock.value + 24L * 60 * 60 * 1000
+        val expiry = clock.value + 43_200_000L
         assertEquals(expiry, repo.progress(lesson).expiresAtMillis)
         assertEquals(LessonAccess.LESSON_PASS, repo.access("locked1"))
         assertEquals(LessonAccess.LOCKED, repo.access("locked2"))
-        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(topic))
-        repeat(3) {
-            assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(topic, "ts$it"))
-            assertEquals(RewardResult.PROGRESS, repo.recordEarnedReward(topic, "t$it", "ts$it"))
-        }
-        assertEquals(LessonAccess.LOCKED, repo.access("locked2"))
-        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(topic, "ts3"))
-        assertEquals(RewardResult.ACTIVATED, repo.recordEarnedReward(topic, "t3", "ts3"))
-        assertEquals(clock.value + 24L * 60 * 60 * 1000, repo.progress(topic).expiresAtMillis)
-        assertEquals(LessonAccess.TOPIC_PASS, repo.access("locked1"))
-        assertEquals(LessonAccess.TOPIC_PASS, repo.access("locked2"))
         assertEquals(LessonAccess.LOCKED, repo.access("other"))
-        clock.value += 24L * 60 * 60 * 1000
-        assertEquals(LessonAccess.LOCKED, repo.access("locked1"))
-        assertEquals(LessonAccess.LOCKED, repo.access("locked2"))
         clock.value = expiry
         assertEquals(LessonAccess.LOCKED, repo.access("locked1"))
+        assertEquals(LessonAccess.LOCKED, repo.access("locked2"))
     }
 
     @Test fun persistenceDeduplicationRenewalAndIndependentTargets(): Unit = runBlocking {
@@ -355,14 +345,10 @@ class MonetizationRepositoryTest {
         fun repo() = MonetizationRepository(content, storage, clock)
         val other = PassTarget(PassKind.LESSON, "locked2")
         assertEquals(PendingSelectionResult.SELECTED, repo().selectPendingTarget(lesson))
-        assertEquals(PendingSelectionResult.SELECTED, repo().selectPendingTarget(topic))
         assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(lesson, "sa"))
         assertEquals(RewardResult.PROGRESS, repo().recordEarnedReward(lesson, "a", "sa"))
         assertEquals(RewardResult.DUPLICATE, repo().recordEarnedReward(lesson, "a", "sa"))
-        assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(topic, "sb"))
-        assertEquals(RewardResult.PROGRESS, repo().recordEarnedReward(topic, "b", "sb"))
         assertEquals(1, repo().progress(lesson).earned)
-        assertEquals(1, repo().progress(topic).earned)
         assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(lesson, "sc"))
         assertEquals(RewardResult.ACTIVATED, repo().recordEarnedReward(lesson, "c", "sc"))
         val expiry = repo().progress(lesson).expiresAtMillis!!
@@ -374,7 +360,7 @@ class MonetizationRepositoryTest {
         assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(lesson, "se"))
         assertEquals(RewardResult.ACTIVATED, repo().recordEarnedReward(lesson, "e", "se"))
         assertEquals(expiry + PassKind.LESSON.durationMillis, repo().progress(lesson).expiresAtMillis)
-        assertEquals(RewardResult.INVALID_TARGET, repo().recordEarnedReward(PassTarget(PassKind.TOPIC, "missing"), "g", "sg"))
+        assertEquals(RewardResult.INVALID_TARGET, repo().recordEarnedReward(PassTarget(PassKind.LESSON, "missing"), "g", "sg"))
         assertEquals(AcquisitionEligibility.FREE, repo().status(PassTarget(PassKind.LESSON, "lesson_arrays_1")).eligibility)
         val premium = MonetizationRepository(content, storage, clock, PremiumEntitlementProvider { true })
         assertEquals(AcquisitionEligibility.PREMIUM, premium.status(other).eligibility)
@@ -426,31 +412,6 @@ class MonetizationRepositoryTest {
         Unit
     }
 
-    @Test fun topicPassPersistsAndCannotBeRenewed(): Unit = runBlocking {
-        val storage = MemoryStorage()
-        val clock = FakeClock()
-        fun repo() = MonetizationRepository(content, storage, clock)
-        assertEquals(PendingSelectionResult.SELECTED, repo().selectPendingTarget(topic))
-        repeat(3) { index ->
-            assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(topic, "topic-session-$index"))
-            assertEquals(RewardResult.PROGRESS, repo().recordEarnedReward(topic, "topic-$index", "topic-session-$index"))
-        }
-        assertEquals(3, repo().progress(topic).earned)
-        assertEquals(LessonAccess.LOCKED, repo().access("locked2"))
-        assertEquals(RewardResult.DUPLICATE, repo().recordEarnedReward(topic, "topic-1", "topic-session-1"))
-        assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(topic, "topic-session-final"))
-        assertEquals(RewardResult.ACTIVATED, repo().recordEarnedReward(topic, "topic-final", "topic-session-final"))
-        val expiry = repo().progress(topic).expiresAtMillis!!
-        assertEquals(clock.value + PassKind.TOPIC.durationMillis, expiry)
-        assertEquals(RewardResult.DUPLICATE, repo().recordEarnedReward(topic, "topic-final", "topic-session-final"))
-        assertEquals(LessonAccess.TOPIC_PASS, repo().access("locked2"))
-        clock.value = expiry
-        assertEquals(LessonAccess.LOCKED, repo().access("locked2"))
-        assertEquals(AcquisitionEligibility.EXHAUSTED, repo().status(topic).eligibility)
-        assertEquals(RewardSessionResult.INELIGIBLE, repo().beginRewardSession(topic, "renew"))
-        assertEquals(expiry, repo().progress(topic).expiresAtMillis)
-    }
-
     @Test fun twoLessonsUseTwoOpportunitiesSequentially(): Unit = runBlocking {
         val storage = MemoryStorage()
         val clock = FakeClock()
@@ -484,26 +445,26 @@ class MonetizationRepositoryTest {
         storage.value = """{"version":1,"lessonPasses":{},"topicPasses":{},"lessonProgress":{"locked2":1,"locked1":1},"topicProgress":{"arrays":1},"rewardEvents":["old"]}"""
         val repo = MonetizationRepository(content, storage, FakeClock())
         assertEquals(listOf("locked1", "locked2"), repo.pendingProgress(PassKind.LESSON).keys.toList())
-        assertEquals(mapOf("arrays" to 1), repo.pendingProgress(PassKind.TOPIC))
         assertEquals(RewardResult.DUPLICATE, repo.recordEarnedReward(lesson, "old", "legacy-session"))
     }
 
     @Test fun targetPreviewDoesNotAlterLegacyProgress(): Unit = runBlocking {
         val storage = MemoryStorage()
         storage.value = """{"version":2,"lessonPasses":{},"topicPasses":{},"lessonProgress":{"locked1":2},"topicProgress":{"arrays":1},"rewardEvents":["old"],"lessonActivations":0,"topicActivations":0}"""
-        val original = storage.value
         val repo = MonetizationRepository(content, storage, FakeClock())
+        repo.pendingProgress(PassKind.LESSON)
+        val original = storage.value
         val preview = repo.previewPendingTarget(PassTarget(PassKind.LESSON, "locked2"))
         assertEquals(mapOf("locked1" to 2), preview.conflictingProgress)
         assertEquals(setOf("locked1"), preview.protectedTargets)
         assertEquals(original, storage.value)
-        assertEquals(mapOf("arrays" to 1), repo.pendingProgress(PassKind.TOPIC))
     }
 
     @Test fun legacyConflictsCanBeResolvedWithoutRestoringOpportunities(): Unit = runBlocking {
         val storage = MemoryStorage()
         storage.value = """{"version":1,"lessonPasses":{},"topicPasses":{},"lessonProgress":{"locked1":1,"locked2":1},"topicProgress":{"arrays":1},"rewardEvents":["old"]}"""
         val repo = MonetizationRepository(content, storage, FakeClock())
+        repo.pendingProgress(PassKind.LESSON)
         val original = storage.value
         assertEquals(PendingSelectionResult.CONFLICT, repo.resolveLegacyProgress(lesson, emptyMap(), 0))
         assertEquals(original, storage.value)
@@ -511,7 +472,6 @@ class MonetizationRepositoryTest {
         assertEquals(original, storage.value)
         assertEquals(PendingSelectionResult.SELECTED, repo.prioritizeLegacyEarned(lesson))
         assertEquals(mapOf("locked1" to 1, "locked2" to 1), repo.pendingProgress(PassKind.LESSON))
-        assertEquals(mapOf("arrays" to 1), repo.pendingProgress(PassKind.TOPIC))
         assertEquals(0, repo.status(lesson).remainingOpportunities)
         assertEquals(RewardResult.DUPLICATE, repo.recordEarnedReward(lesson, "old", "legacy-session"))
     }
@@ -521,7 +481,6 @@ class MonetizationRepositoryTest {
         storage.value = """{"version":1,"lessonPasses":{},"topicPasses":{},"lessonProgress":{},"topicProgress":{},"rewardEvents":[]}"""
         val repo = MonetizationRepository(content, storage, FakeClock())
         assertEquals(2, repo.status(lesson).remainingOpportunities)
-        assertEquals(1, repo.status(topic).remainingOpportunities)
     }
 
     @Test fun legacyRecordWithUnexpectedHistoryIsNotTreatedAsEmpty(): Unit = runBlocking {
@@ -529,7 +488,6 @@ class MonetizationRepositoryTest {
         storage.value = """{"version":1,"lessonPasses":{},"topicPasses":{},"lessonProgress":{},"topicProgress":{},"rewardEvents":[],"usedSessionIds":["old-session"]}"""
         val repo = MonetizationRepository(content, storage, FakeClock())
         assertEquals(0, repo.status(lesson).remainingOpportunities)
-        assertEquals(0, repo.status(topic).remainingOpportunities)
     }
 
     @Test fun legacyMigrationKeepsPassAndConservativelyExhaustsOpportunities(): Unit = runBlocking {
@@ -560,7 +518,7 @@ class MonetizationRepositoryTest {
             assertEquals(RewardResult.PROGRESS, repo().recordEarnedReward(lesson, "start-$n", "start-session-$n"))
             assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(lesson, "finish-session-$n"))
             assertEquals(RewardResult.ACTIVATED, repo().recordEarnedReward(lesson, "finish-$n", "finish-session-$n"))
-            assertEquals(clock.value + 24L * 60 * 60 * 1000, repo().progress(lesson).expiresAtMillis)
+            assertEquals(clock.value + 43_200_000L, repo().progress(lesson).expiresAtMillis)
             clock.value = repo().progress(lesson).expiresAtMillis!!
         }
         assertEquals(AcquisitionEligibility.EXHAUSTED, repo().status(lesson).eligibility)
@@ -570,7 +528,7 @@ class MonetizationRepositoryTest {
         assertEquals(LessonAccess.LOCKED, repo().access("locked1"))
     }
 
-    @Test fun lessonAndTopicPassesExpireIndependentlyAcrossTopics(): Unit = runBlocking {
+    @Test fun lessonPassExpiresWithoutUnlockingOtherTopics(): Unit = runBlocking {
         val clock = FakeClock()
         val repo = MonetizationRepository(content, MemoryStorage(), clock)
         suspend fun earn(target: PassTarget, event: String): RewardResult {
@@ -581,17 +539,10 @@ class MonetizationRepositoryTest {
         assertEquals(RewardResult.PROGRESS, earn(lesson, "l1"))
         assertEquals(RewardResult.ACTIVATED, earn(lesson, "l2"))
         val lessonExpiry = repo.progress(lesson).expiresAtMillis!!
-        clock.value += 1000
-        val otherTopic = PassTarget(PassKind.TOPIC, "other")
-        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(otherTopic))
-        repeat(3) { assertEquals(RewardResult.PROGRESS, earn(otherTopic, "ot$it")) }
-        assertEquals(RewardResult.ACTIVATED, earn(otherTopic, "ot3"))
         assertEquals(LessonAccess.LESSON_PASS, repo.access("locked1"))
-        assertEquals(LessonAccess.TOPIC_PASS, repo.access("other"))
+        assertEquals(LessonAccess.LOCKED, repo.access("other"))
         clock.value = lessonExpiry
         assertEquals(LessonAccess.LOCKED, repo.access("locked1"))
-        assertEquals(LessonAccess.TOPIC_PASS, repo.access("other"))
-        clock.value += 1000
         assertEquals(LessonAccess.LOCKED, repo.access("other"))
     }
 
@@ -681,70 +632,34 @@ class MonetizationRepositoryTest {
         Unit
     }
 
-    @Test fun lessonCanBeAcquiredUnderAnActiveTopicPass(): Unit = runBlocking {
+    @Test fun lessonPassCanBeAcquiredAndExpires(): Unit = runBlocking {
         val clock = FakeClock()
         val repo = MonetizationRepository(content, MemoryStorage(), clock)
         suspend fun earn(target: PassTarget, event: String): RewardResult {
             assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(target, "session-$event"))
             return repo.recordEarnedReward(target, event, "session-$event")
         }
-        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(topic))
-        repeat(3) { assertEquals(RewardResult.PROGRESS, earn(topic, "topic-$it")) }
-        assertEquals(RewardResult.ACTIVATED, earn(topic, "topic-3"))
-        val topicExpiry = repo.progress(topic).expiresAtMillis!!
-        assertEquals(LessonAccess.TOPIC_PASS, repo.access("locked1"))
+        assertEquals(LessonAccess.LOCKED, repo.access("locked1"))
         assertEquals(AcquisitionEligibility.ELIGIBLE, repo.status(lesson).eligibility)
         clock.value += 1000
         assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
         assertEquals(RewardResult.PROGRESS, earn(lesson, "lesson-1"))
         assertEquals(RewardResult.ACTIVATED, earn(lesson, "lesson-2"))
-        assertEquals(topicExpiry, repo.progress(topic).expiresAtMillis)
-        assertEquals(topicExpiry + 1000, repo.progress(lesson).expiresAtMillis)
-        clock.value = topicExpiry
-        assertEquals(LessonAccess.LESSON_PASS, repo.access("locked1"))
-        clock.value += 1000
+        val lessonExpiry = clock.value + 43_200_000L
+        assertEquals(lessonExpiry, repo.progress(lesson).expiresAtMillis)
+        clock.value = lessonExpiry
         assertEquals(LessonAccess.LOCKED, repo.access("locked1"))
     }
 
-    @Test fun concurrentTopicSessionsCannotBothStart(): Unit = runBlocking {
-        val repo = MonetizationRepository(content, MemoryStorage(), FakeClock())
-        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(topic))
-        val results = listOf(
-            async(Dispatchers.Default) { repo.beginRewardSession(topic, "session-a") },
-            async(Dispatchers.Default) { repo.beginRewardSession(topic, "session-b") }
-        ).awaitAll()
-        assertEquals(1, results.count { it == RewardSessionResult.STARTED })
-        assertEquals(1, results.count { it == RewardSessionResult.IN_FLIGHT })
-        assertEquals(1, repo.status(topic).remainingOpportunities)
-        assertEquals(0, repo.progress(topic).earned)
-    }
-
-    @Test fun fullyFreeTopicIsNotEligibleForPass(): Unit = runBlocking {
-        val freeContent = object : ContentRepository by content {
-            override suspend fun getLessonsByTopic(topicId: String) =
-                listOf(Lesson("lesson_arrays_1", topicId, "Free", 1, 0, ""))
-        }
-        val repo = MonetizationRepository(freeContent, MemoryStorage(), FakeClock())
-        assertEquals(AcquisitionEligibility.FREE, repo.status(topic).eligibility)
-        assertEquals(PendingSelectionResult.INELIGIBLE, repo.selectPendingTarget(topic))
-        assertEquals(RewardSessionResult.INELIGIBLE, repo.beginRewardSession(topic, "free-topic-session"))
-        assertEquals(RewardResult.UNNECESSARY, repo.activateEarned(topic))
-        assertEquals(1, repo.status(topic).remainingOpportunities)
-        assertEquals(0, repo.progress(topic).earned)
-    }
-
-    @Test fun confirmedSwitchPreservesOtherKindAndRejectsLateCallbacks(): Unit = runBlocking {
+    @Test fun confirmedLessonSwitchRejectsLateCallbacksAndReusedSessions(): Unit = runBlocking {
         val storage = MemoryStorage()
         val clock = FakeClock()
         fun repo() = MonetizationRepository(content, storage, clock)
         val second = PassTarget(PassKind.LESSON, "locked2")
         assertEquals(PendingSelectionResult.SELECTED, repo().selectPendingTarget(lesson))
-        assertEquals(PendingSelectionResult.SELECTED, repo().selectPendingTarget(topic))
         assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(lesson, "lesson-session"))
         assertEquals(PendingSelectionResult.IN_FLIGHT, repo().selectPendingTarget(second, mapOf("locked1" to 1)))
         assertEquals(RewardResult.PROGRESS, repo().recordEarnedReward(lesson, "lesson-event", "lesson-session"))
-        assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(topic, "topic-session"))
-        assertEquals(RewardResult.PROGRESS, repo().recordEarnedReward(topic, "topic-event", "topic-session"))
         val before = storage.value
         assertEquals(PendingSelectionResult.CONFLICT, repo().selectPendingTarget(second))
         assertEquals(before, storage.value)
@@ -752,7 +667,6 @@ class MonetizationRepositoryTest {
         assertEquals(before, storage.value)
         assertEquals(PendingSelectionResult.SELECTED, repo().selectPendingTarget(second, mapOf("locked1" to 1), repo().previewPendingTarget(second).rewardEventCount))
         assertEquals(0, repo().progress(lesson).earned)
-        assertEquals(1, repo().progress(topic).earned)
         assertEquals(2, repo().status(second).remainingOpportunities)
         assertEquals(RewardResult.DUPLICATE, repo().recordEarnedReward(lesson, "lesson-event", "lesson-session"))
         assertEquals(RewardResult.STALE_TARGET, repo().recordEarnedReward(lesson, "late", "lesson-session"))
@@ -803,7 +717,7 @@ class MonetizationRepositoryTest {
         storage.value = """{"version":3,"lessonPasses":{"locked1":10,"locked2":20},"topicPasses":{},"lessonProgress":{},"topicProgress":{},"rewardEvents":[],"lessonActivations":1,"topicActivations":0,"pendingLesson":null,"pendingTopic":null,"lessonInFlight":null,"topicInFlight":null,"usedSessionIds":[]}"""
         assertFailsWith<MonetizationStorageException> { repo.status(lesson) }
         storage.value = """{"version":3,"lessonPasses":{},"topicPasses":{"arrays":10,"other":20},"lessonProgress":{},"topicProgress":{},"rewardEvents":[],"lessonActivations":0,"topicActivations":1,"pendingLesson":null,"pendingTopic":null,"lessonInFlight":null,"topicInFlight":null,"usedSessionIds":[]}"""
-        assertFailsWith<MonetizationStorageException> { repo.status(topic) }
+        assertFailsWith<MonetizationStorageException> { repo.status(lesson) }
         storage.value = """{"version":3,"lessonPasses":{"locked1":10},"topicPasses":{},"lessonProgress":{},"topicProgress":{},"rewardEvents":[],"lessonActivations":2,"topicActivations":0,"pendingLesson":null,"pendingTopic":null,"lessonInFlight":null,"topicInFlight":null,"usedSessionIds":[]}"""
         assertEquals(0, repo.status(lesson).remainingOpportunities)
         Unit
@@ -813,6 +727,7 @@ class MonetizationRepositoryTest {
         val storage = MemoryStorage()
         storage.value = """{"version":2,"lessonPasses":{},"topicPasses":{},"lessonProgress":{"locked1":1},"topicProgress":{},"rewardEvents":[],"lessonActivations":0,"topicActivations":0}"""
         val repo = MonetizationRepository(content, storage, FakeClock())
+        repo.pendingProgress(PassKind.LESSON)
         val original = storage.value
         assertEquals(RewardResult.STALE_TARGET, repo.recordEarnedReward(lesson, "unbound", ""))
         assertEquals(original, storage.value)
@@ -872,45 +787,17 @@ class MonetizationRepositoryTest {
         assertEquals(RewardSessionResult.REUSED_ID, repo().beginRewardSession(lesson, "session"))
     }
 
-    @Test fun switchingLessonTargetDoesNotChangeActiveTopicPass(): Unit = runBlocking {
+    @Test fun switchingLessonTargetKeepsRemainingOpportunities(): Unit = runBlocking {
         val storage = MemoryStorage()
         val clock = FakeClock()
         val repo = MonetizationRepository(content, storage, clock)
         val otherLesson = PassTarget(PassKind.LESSON, "locked2")
-        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(topic))
-        repeat(4) { index ->
-            val id = "topic-$index"
-            assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(topic, id))
-            assertEquals(if (index == 3) RewardResult.ACTIVATED else RewardResult.PROGRESS,
-                repo.recordEarnedReward(topic, "reward-$id", id))
-        }
-        val expiry = repo.progress(topic).expiresAtMillis
         assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
         assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "lesson-session"))
         assertEquals(RewardResult.PROGRESS, repo.recordEarnedReward(lesson, "lesson-event", "lesson-session"))
         assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(otherLesson, mapOf("locked1" to 1), repo.previewPendingTarget(otherLesson).rewardEventCount))
-        assertEquals(expiry, repo.progress(topic).expiresAtMillis)
-        assertEquals(LessonAccess.TOPIC_PASS, repo.access("locked1"))
+        assertEquals(LessonAccess.LOCKED, repo.access("locked1"))
         assertEquals(2, repo.status(otherLesson).remainingOpportunities)
-    }
-
-    @Test fun freeTopicCannotReplacePartialTopicProgress(): Unit = runBlocking {
-        val custom = object : ContentRepository by content {
-            override suspend fun getLessonsByTopic(topicId: String) = if (topicId == "other")
-                listOf(Lesson("lesson_arrays_1", "other", "Free", 1, 0, ""))
-            else lessons.filter { it.topicId == topicId }
-        }
-        val storage = MemoryStorage()
-        val repo = MonetizationRepository(custom, storage, FakeClock())
-        val freeTopic = PassTarget(PassKind.TOPIC, "other")
-        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(topic))
-        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(topic, "topic-session"))
-        assertEquals(RewardResult.PROGRESS, repo.recordEarnedReward(topic, "topic-reward", "topic-session"))
-        val before = storage.value
-        assertEquals(PendingSelectionResult.INELIGIBLE, repo.selectPendingTarget(freeTopic, mapOf("arrays" to 1)))
-        assertEquals(before, storage.value)
-        assertEquals(1, repo.progress(topic).earned)
-        assertEquals(1, repo.status(topic).remainingOpportunities)
     }
 
     @Test fun multipleFullyEarnedLegacyTargetsArePreservedAndPrioritized(): Unit = runBlocking {
@@ -934,16 +821,14 @@ class MonetizationRepositoryTest {
         assertEquals(0, repo.status(other).remainingOpportunities)
     }
 
-    @Test fun legacyUpgradeWaitsUntilOtherKindIsConsistent(): Unit = runBlocking {
+    @Test fun legacyLessonResolutionRestoresStrictValidationAfterTopicRemoval(): Unit = runBlocking {
         val storage = MemoryStorage()
         storage.value = """{"version":2,"lessonPasses":{},"topicPasses":{},"lessonProgress":{"locked1":1},"topicProgress":{"arrays":1},"rewardEvents":[],"lessonActivations":0,"topicActivations":0,"pendingTopic":"other"}"""
         val repo = MonetizationRepository(content, storage, FakeClock())
         assertEquals(PendingSelectionResult.SELECTED, repo.resolveLegacyProgress(lesson, emptyMap(), 0))
-        assertTrue(storage.value.orEmpty().contains("\"version\":2"))
-        assertEquals(1, repo.progress(topic).earned)
-        assertEquals(PendingSelectionResult.SELECTED, repo.resolveLegacyProgress(topic, mapOf("other" to 0), 0))
-        assertTrue(storage.value.orEmpty().contains("\"version\":3"))
-        assertEquals(1, repo.progress(topic).earned)
+        assertTrue(storage.value.orEmpty().contains("\"version\":4"))
+        assertTrue(storage.value.orEmpty().contains("\"legacyConflicts\":false"))
+        assertEquals(1, repo.progress(lesson).earned)
     }
 
     @Test fun oldConfirmationCannotDiscardReplacementRewardWithSameCount(): Unit = runBlocking {
@@ -968,26 +853,6 @@ class MonetizationRepositoryTest {
         storage.value = """{"version":3,"lessonPasses":{},"topicPasses":{},"lessonProgress":{},"topicProgress":{},"rewardEvents":[],"lessonActivations":0,"topicActivations":0,"pendingLesson":null,"pendingTopic":null,"lessonInFlight":null,"topicInFlight":null}"""
         val repo = MonetizationRepository(content, storage, FakeClock())
         assertFailsWith<MonetizationStorageException> { repo.status(lesson) }
-        Unit
-    }
-
-    @Test fun freeLegacyTopicCannotBeSelectedDuringResolution(): Unit = runBlocking {
-        val freeContent = object : ContentRepository by content {
-            override suspend fun getLessonsByTopic(topicId: String) =
-                listOf(Lesson("lesson_arrays_1", topicId, "Free", 1, 0, ""))
-        }
-        val storage = MemoryStorage()
-        storage.value = """{"version":2,"lessonPasses":{},"topicPasses":{},"lessonProgress":{},"topicProgress":{"arrays":4},"rewardEvents":[],"lessonActivations":0,"topicActivations":0}"""
-        val original = storage.value
-        val repo = MonetizationRepository(freeContent, storage, FakeClock())
-        assertEquals(PendingSelectionResult.INELIGIBLE, repo.resolveLegacyProgress(topic, emptyMap(), 0))
-        assertEquals(PendingSelectionResult.INELIGIBLE, repo.prioritizeLegacyEarned(topic))
-        assertEquals(RewardResult.UNNECESSARY, repo.activateEarned(topic))
-        assertEquals(original, storage.value)
-        assertEquals(4, repo.progress(topic).earned)
-        storage.value = "malformed"
-        assertFailsWith<MonetizationStorageException> { repo.resolveLegacyProgress(topic, emptyMap(), 0) }
-        assertFailsWith<MonetizationStorageException> { repo.prioritizeLegacyEarned(topic) }
         Unit
     }
 
@@ -1021,9 +886,6 @@ class MonetizationRepositoryTest {
         assertEquals(RewardResult.PROGRESS, repo.recordEarnedReward(lesson, "one", "session-one"))
         assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "session-two"))
         assertEquals(RewardResult.ACTIVATED, repo.recordEarnedReward(lesson, "two", "session-two"))
-        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(topic))
-        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(topic, "session-three"))
-        assertEquals(RewardResult.PROGRESS, repo.recordEarnedReward(topic, "three", "session-three"))
         assertEquals(50, progress.getTotalXp())
         assertEquals(setOf("locked1"), progress.getCompletedLessonIds())
         assertEquals(mapOf("q" to 2), progress.getQuestionAnswers("locked1"))
@@ -1035,7 +897,6 @@ class MonetizationRepositoryTest {
         assertEquals(1.5f, playback.getDefaultSpeed())
         assertEquals("keep", settings.getString("unrelated", ""))
         assertEquals(LessonAccess.LESSON_PASS, repo.access("locked1"))
-        assertEquals(1, repo.progress(topic).earned)
-        assertEquals(RewardResult.DUPLICATE, repo.recordEarnedReward(topic, "three", "session-three"))
+        assertEquals(RewardResult.DUPLICATE, repo.recordEarnedReward(lesson, "two", "session-two"))
     }
 }

@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.learndsandalgorithm.data.repository.LessonAccessService
 import com.example.learndsandalgorithm.data.repository.LessonAccessPresentation
-import com.example.learndsandalgorithm.domain.model.PassKind
 import com.example.learndsandalgorithm.presentation.access.LessonIndicator
 import com.example.learndsandalgorithm.presentation.access.accessRefreshDelay
 import com.example.learndsandalgorithm.presentation.access.formatRemainingTime
@@ -249,24 +248,14 @@ fun TopicLessonsScreen(
                     color = if (completedCount > 0) GreenAccent else TextSecondary
                 )
 
-                val currentAccess = access
                 val accessTime = lessonAccessService.currentTimeMillis()
-                if (currentAccess != null) {
-                    currentAccess.passes.firstOrNull { it.kind == PassKind.TOPIC && it.targetId == topicId && it.expiresAtMillis > accessTime }?.let { pass ->
-                        Surface(color = Color(0xFF29243C), shape = RoundedCornerShape(AppCornerRadius.card),
-                            border = BorderStroke(1.dp, Color(0xFF4B3C6C)), modifier = Modifier.fillMaxWidth()) {
-                            Text("Topic Pass · ${formatRemainingTime(pass.expiresAtMillis, accessTime)} remaining",
-                                modifier = Modifier.padding(AppCardPadding.standard), color = Color(0xFFA78BFA), style = AppTypography.bodySecondary)
-                        }
-                    }
-                }
                 lessons.forEach { lesson ->
                     val row = lessonRowPresentation(lesson.id in completedLessonIds, access?.decisions?.get(lesson.id), access, accessTime)
                     LessonCardRow(
                         lesson = lesson,
                         isCompleted = row.completed,
                         indicator = if (access == null && !lessonAccessService.enforcementEnabled) LessonIndicator.NORMAL else row.indicator,
-                        remaining = access?.passes?.firstOrNull { it.kind == PassKind.LESSON && it.targetId == lesson.id && it.expiresAtMillis > accessTime }
+                        remaining = access?.passes?.firstOrNull { it.targetId == lesson.id && it.expiresAtMillis > accessTime }
                             ?.let { formatRemainingTime(it.expiresAtMillis, accessTime) },
                         onClick = { onLessonClick(lesson) }
                     )
@@ -387,7 +376,6 @@ private fun LessonCardRow(
                     contentDescription = when (indicator) {
                         LessonIndicator.LOCKED -> "Restricted lesson"
                         LessonIndicator.LESSON_PASS -> "Lesson pass active"
-                        LessonIndicator.TOPIC_PASS -> "Topic pass active"
                         LessonIndicator.UNAVAILABLE -> "Access information unavailable"
                         LessonIndicator.NORMAL -> if (isCompleted) "Completed" else "Open lesson"
                     },

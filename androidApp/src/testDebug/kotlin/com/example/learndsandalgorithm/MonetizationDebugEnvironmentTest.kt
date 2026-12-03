@@ -55,6 +55,9 @@ class MonetizationDebugEnvironmentTest {
 
     @Test fun allScenariosAreIndependentAndRespectRepositoryValidation() = runBlocking {
         val env = MonetizationDebugEnvironment(content)
+        assertEquals(setOf("FREE", "PREMIUM", "LESSON_PARTIAL", "LESSON_READY", "LESSON_ACTIVE",
+            "EXPIRED", "EXHAUSTED", "STORAGE_FAILURE", "PREMIUM_FAILURE", "CONFLICT", "PROTECTED"),
+            DebugScenario.entries.map { it.name }.toSet())
         for (scenario in DebugScenario.entries) {
             env.apply(scenario)
             val snapshot = env.repository.entitlementSnapshot()
@@ -62,7 +65,6 @@ class MonetizationDebugEnvironmentTest {
             assertEquals(scenario != DebugScenario.PREMIUM_FAILURE, snapshot.premiumVerificationAvailable)
             if (scenario != DebugScenario.STORAGE_FAILURE && scenario != DebugScenario.PREMIUM_FAILURE) {
                 val lesson = env.repository.status(env.lesson)
-                val topicStatus = env.repository.status(env.topic)
                 when (scenario) {
                     DebugScenario.LESSON_PARTIAL, DebugScenario.CONFLICT -> assertEquals(1, lesson.earned)
                     DebugScenario.LESSON_READY, DebugScenario.PROTECTED -> assertEquals(PassLifecycle.READY, lesson.lifecycle)
@@ -70,15 +72,14 @@ class MonetizationDebugEnvironmentTest {
                         assertEquals(PassLifecycle.ACTIVE, lesson.lifecycle)
                         assertTrue(env.repository.previewPendingTarget(env.lesson).matchesPendingTarget)
                     }
-                    DebugScenario.TOPIC_PARTIAL -> assertEquals(2, topicStatus.earned)
-                    DebugScenario.TOPIC_READY -> assertEquals(PassLifecycle.READY, topicStatus.lifecycle)
-                    DebugScenario.TOPIC_ACTIVE -> {
-                        assertEquals(PassLifecycle.ACTIVE, topicStatus.lifecycle)
-                        assertTrue(env.repository.previewPendingTarget(env.topic).matchesPendingTarget)
-                    }
                     DebugScenario.EXPIRED -> assertEquals(PassLifecycle.EXPIRED, lesson.lifecycle)
-                    DebugScenario.EXHAUSTED -> { assertEquals(0, lesson.remainingOpportunities); assertEquals(0, topicStatus.remainingOpportunities) }
-                    DebugScenario.OVERLAP -> assertEquals(LessonAccess.TOPIC_PASS, env.repository.access(env.lesson.id))
+                    DebugScenario.EXHAUSTED -> {
+                        assertEquals(0, lesson.remainingOpportunities)
+                        val ends = listOf(env.repository.progress(env.lesson).expiresAtMillis!!,
+                            env.repository.progress(env.otherLesson).expiresAtMillis!!).sorted()
+                        assertEquals(43_200_000L, ends[1] - ends[0])
+                        assertTrue(ends.all { it < env.clock.time })
+                    }
                     DebugScenario.PREMIUM -> assertEquals(LessonAccess.PREMIUM, env.repository.access(env.lesson.id))
                     else -> Unit
                 }
@@ -194,18 +195,11 @@ class MonetizationDebugEnvironmentTest {
         assertEquals(2, env.repository.progress(env.lesson).earned)
     }
 
-    @Test fun activePassExpirationsUseTheirOwnKindDurations() = runBlocking {
+    @Test fun activeLessonPassUsesTwelveHourDuration() = runBlocking {
         val env = MonetizationDebugEnvironment(content)
-        for (scenario in listOf(DebugScenario.LESSON_ACTIVE, DebugScenario.TOPIC_ACTIVE, DebugScenario.OVERLAP)) {
-            env.apply(scenario)
-            val snapshot = env.repository.entitlementSnapshot()
-            if (scenario != DebugScenario.TOPIC_ACTIVE)
-                assertEquals(DebugClock.BASE_TIME + PassKind.LESSON.durationMillis,
-                    snapshot.activeLessonPasses[env.lesson.id])
-            if (scenario != DebugScenario.LESSON_ACTIVE)
-                assertEquals(DebugClock.BASE_TIME + PassKind.TOPIC.durationMillis,
-                    snapshot.activeTopicPasses[env.topic.id])
-        }
+        env.apply(DebugScenario.LESSON_ACTIVE)
+        val snapshot = env.repository.entitlementSnapshot()
+        assertEquals(DebugClock.BASE_TIME + 43_200_000L, snapshot.activeLessonPasses[env.lesson.id])
     }
 
     @Test fun failuresAreIndependentAndReturningToNormalDoesNotLeakEntitlements() = runBlocking {

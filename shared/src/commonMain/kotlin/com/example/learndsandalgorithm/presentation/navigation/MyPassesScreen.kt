@@ -34,12 +34,12 @@ private val PassBackground = Color(0xFF111115)
 internal data class MyPending(val target: PassTarget, val title: String, val preview: PendingTargetPreview)
 internal data class MyPassesData(val premium: Boolean?, val evaluatedAt: Long,
     val storageAvailable: Boolean, val passes: List<AccessPassInfo>, val pending: List<MyPending>,
-    val lessonRemaining: Int?, val topicRemaining: Int?)
+    val lessonRemaining: Int?)
 
 /** Resolves stored IDs through the canonical catalog without changing the underlying record. */
 internal suspend fun loadMyPasses(content: ContentRepository, repository: MonetizationRepository): MyPassesData {
     val raw = repository.myPassesSnapshot()
-    val stored = raw.stored ?: return MyPassesData(raw.premium, raw.evaluatedAtMillis, false, emptyList(), emptyList(), null, null)
+    val stored = raw.stored ?: return MyPassesData(raw.premium, raw.evaluatedAtMillis, false, emptyList(), emptyList(), null)
     val topics = content.getTopics().groupBy { it.id }.filterValues { it.size == 1 }.mapValues { it.value.single() }
     val lessons = topics.values.flatMap { topic ->
         content.getLessonsByTopic(topic.id).filter { it.topicId == topic.id }
@@ -48,19 +48,14 @@ internal suspend fun loadMyPasses(content: ContentRepository, repository: Moneti
     for ((id, lesson) in lessons) {
         if (id !in FreeLessonCatalog.lessonIds && content.getLessonById(id) == lesson) validLessons[id] = lesson
     }
-    val validTopics = validLessons.values.map { it.topicId }.toSet()
     val passes = stored.lessonPasses.mapNotNull { (id, end) ->
         validLessons[id]?.let { AccessPassInfo(PassKind.LESSON, id, it.title, end) }
-    } + stored.topicPasses.mapNotNull { (id, end) ->
-        topics[id]?.takeIf { id in validTopics }?.let { AccessPassInfo(PassKind.TOPIC, id, it.title, end) }
     }
     val pending = stored.lessonPending.mapNotNull { (id, preview) ->
         validLessons[id]?.let { MyPending(PassTarget(PassKind.LESSON, id), it.title, preview) }
-    } + stored.topicPending.mapNotNull { (id, preview) ->
-        topics[id]?.takeIf { id in validTopics }?.let { MyPending(PassTarget(PassKind.TOPIC, id), it.title, preview) }
     }
     return MyPassesData(raw.premium, raw.evaluatedAtMillis, true, passes, pending,
-        stored.lessonRemaining, stored.topicRemaining)
+        stored.lessonRemaining)
 }
 
 internal fun pendingDescription(pending: MyPending, verificationAvailable: Boolean = true): String {
@@ -79,31 +74,16 @@ internal fun pendingDescription(pending: MyPending, verificationAvailable: Boole
     return "$progress · $availability"
 }
 
-internal data class PendingTopicDetail(val title: String, val message: String)
-internal fun pendingTopicDetail(target: PassTarget, data: MyPassesData?, unavailable: Boolean, now: Long): PendingTopicDetail {
-    if (target.kind != PassKind.TOPIC || unavailable || data == null || !data.storageAvailable || data.premium == null)
-        return PendingTopicDetail("Topic unlock", "Unlock information is unavailable. Your saved progress has not changed.")
-    if (data.passes.any { it.expiresAtMillis > data.evaluatedAt && it.expiresAtMillis <= now })
-        return PendingTopicDetail("Topic unlock", "Unlock information is unavailable while access is refreshed. Your saved progress has not changed.")
-    val pending = data.pending.singleOrNull { it.target == target }
-        ?: return PendingTopicDetail("Topic unlock", "This pending unlock is no longer available. Your saved progress has not been changed here.")
-    return PendingTopicDetail(pending.title,
-        "${pending.preview.status.earned} / ${target.kind.rewardsRequired} rewards · ${pendingDescription(pending)}. Reward Progress is not available yet; your saved progress remains unchanged.")
-}
-
-internal enum class MyPassAction { OPEN_LESSON, OPEN_TOPIC, VIEW_LESSON_UNLOCK, VIEW_TOPIC_UNLOCK, PREMIUM }
+internal enum class MyPassAction { OPEN_LESSON, VIEW_LESSON_UNLOCK, PREMIUM }
 internal fun validMyPassAction(data: MyPassesData, action: MyPassAction, target: PassTarget?, now: Long): Boolean {
     if (action == MyPassAction.PREMIUM) return data.premium == false
     if (data.premium == null || !data.storageAvailable || target == null) return false
     return when (action) {
-        MyPassAction.OPEN_LESSON, MyPassAction.OPEN_TOPIC -> data.passes.any {
-            it.kind == target.kind && it.targetId == target.id && it.expiresAtMillis > now &&
-                ((action == MyPassAction.OPEN_LESSON && it.kind == PassKind.LESSON) ||
-                 (action == MyPassAction.OPEN_TOPIC && it.kind == PassKind.TOPIC))
+        MyPassAction.OPEN_LESSON -> data.passes.any {
+            it.kind == target.kind && it.targetId == target.id && it.expiresAtMillis > now
         }
-        MyPassAction.VIEW_LESSON_UNLOCK, MyPassAction.VIEW_TOPIC_UNLOCK -> data.pending.any {
-            it.target == target && ((action == MyPassAction.VIEW_LESSON_UNLOCK && target.kind == PassKind.LESSON) ||
-                (action == MyPassAction.VIEW_TOPIC_UNLOCK && target.kind == PassKind.TOPIC))
+        MyPassAction.VIEW_LESSON_UNLOCK -> data.pending.any {
+            it.target == target
         }
         MyPassAction.PREMIUM -> false
     }
@@ -141,7 +121,7 @@ internal class MyPassesState(private val scope: CoroutineScope, private val load
                 val previous = data
                 data = if (!fresh.storageAvailable && previous?.lessonRemaining != null)
                     fresh.copy(passes = previous.passes, pending = previous.pending,
-                        lessonRemaining = previous.lessonRemaining, topicRemaining = previous.topicRemaining)
+                        lessonRemaining = previous.lessonRemaining)
                     else fresh
                 error = false
                 revision++
@@ -182,14 +162,13 @@ internal class MyPassesState(private val scope: CoroutineScope, private val load
 
 @Composable
 internal fun MyPassesScreen(content: ContentRepository, repository: MonetizationRepository, access: LessonAccessService,
-    onBack: () -> Unit, onLesson: (String) -> Unit, onTopic: (String, String) -> Unit, onPremium: () -> Unit,
+    onBack: () -> Unit, onLesson: (String) -> Unit, onPremium: () -> Unit,
     lessonRequestPending: Boolean = false) {
     val scope = rememberCoroutineScope()
     val state = remember(content, repository) { MyPassesState(scope, { loadMyPasses(content, repository) }, repository::currentTimeMillis) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
     var lessonUnlock by remember { mutableStateOf<String?>(null) }
-    var topicDetail by remember { mutableStateOf<PassTarget?>(null) }
     DisposableEffect(state) { onDispose { state.close() } }
     LaunchedEffect(state, lifecycleState) { if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) state.refresh() }
     LaunchedEffect(state, lifecycleState, state.revision) {
@@ -216,7 +195,6 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
             if (data.lessonRemaining != null) {
                 PassSection("Pass availability") {
                     Text("Lesson Pass: ${data.lessonRemaining} / 2 activations remaining${if (data.lessonRemaining == 0) " · Exhausted" else ""}", color = Color.White)
-                    Text("Topic Pass: ${data.topicRemaining} / 1 activations remaining${if (data.topicRemaining == 0) " · Exhausted" else ""}", color = Color.White)
                     Text("Expiration does not restore an activation opportunity.", color = Color.LightGray, style = AppTypography.caption)
                 }
                 val now = repository.currentTimeMillis()
@@ -227,25 +205,23 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
                     active.forEach { pass ->
                         val target = PassTarget(pass.kind, pass.targetId)
                         val remaining = (pass.expiresAtMillis - now).coerceAtLeast(0L)
-                        Text("${passKindName(pass.kind)} · ${pass.title}", color = PassPurple)
+                        Text("Lesson Pass · ${pass.title}", color = PassPurple)
                         Text("Active · ${formatRemainingTime(pass.expiresAtMillis, now)} remaining", color = Color.White)
                         LinearProgressIndicator(progress = { (remaining.toFloat() / pass.kind.durationMillis).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "${pass.title}, ${formatRemainingTime(pass.expiresAtMillis, now)} remaining" },
                             color = PassPurple, trackColor = Color(0xFF38343D))
                         TextButton(enabled = available, onClick = {
-                            val action = if (pass.kind == PassKind.LESSON) MyPassAction.OPEN_LESSON else MyPassAction.OPEN_TOPIC
-                            state.act(action, target) { fresh ->
-                                val verified = fresh.passes.first { it.kind == target.kind && it.targetId == target.id }
-                                if (target.kind == PassKind.LESSON) onLesson(target.id) else onTopic(target.id, verified.title)
+                            state.act(MyPassAction.OPEN_LESSON, target) {
+                                onLesson(target.id)
                             }
-                        }) { Text(if (pass.kind == PassKind.LESSON) "Open lesson" else "Open topic") }
+                        }) { Text("Open lesson") }
                     }
                 }
                 PassSection("Pending unlocks") {
                     if (data.pending.isEmpty()) Text("No pending unlocks.", color = Color.LightGray)
                     data.pending.forEach { pending ->
                         val earned = pending.preview.status.earned
-                        Text("${passKindName(pending.target.kind)} · ${pending.title}", color = PassPurple)
+                        Text("Lesson Pass · ${pending.title}", color = PassPurple)
                         val description = pendingDescription(pending,
                             !state.error && data.storageAvailable && data.premium != null && !state.refreshing)
                         Text("$earned / ${pending.target.kind.rewardsRequired} rewards · $description", color = Color.White)
@@ -253,17 +229,16 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "${pending.title}, $earned of ${pending.target.kind.rewardsRequired} rewards" },
                             color = PassPurple, trackColor = Color(0xFF38343D))
                         TextButton(enabled = available, onClick = {
-                            val action = if (pending.target.kind == PassKind.LESSON) MyPassAction.VIEW_LESSON_UNLOCK else MyPassAction.VIEW_TOPIC_UNLOCK
-                            state.act(action, pending.target) { fresh ->
+                            state.act(MyPassAction.VIEW_LESSON_UNLOCK, pending.target) { fresh ->
                                 val latest = fresh.pending.first { it.target == pending.target }
-                                if (latest.target.kind == PassKind.LESSON) lessonUnlock = latest.target.id else topicDetail = latest.target
+                                lessonUnlock = latest.target.id
                             }
                         }) { Text("View unlock") }
                     }
                 }
                 PassSection("Expired passes") {
                     if (expired.isEmpty()) Text("No retained expired passes.", color = Color.LightGray)
-                    expired.forEach { Text("${passKindName(it.kind)} · ${it.title} · Expired", color = Color.LightGray) }
+                    expired.forEach { Text("Lesson Pass · ${it.title} · Expired", color = Color.LightGray) }
                 }
             }
             PassSection("Premium") {
@@ -281,15 +256,7 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
         confirmButton = { TextButton(onClick = { state.clearMessage() }) { Text("Close") } }) }
     lessonUnlock?.let { id -> UnlockModal(id, content, repository, access, onDismiss = { lessonUnlock = null },
         onPremium = { lessonUnlock = null; onPremium() }) }
-    topicDetail?.let { target ->
-        val detail = pendingTopicDetail(target, state.data, state.error || state.refreshing || !lifecycleState.isAtLeast(Lifecycle.State.RESUMED), repository.currentTimeMillis())
-        AlertDialog(onDismissRequest = { topicDetail = null }, title = { Text(detail.title) },
-            text = { Text(detail.message) },
-            confirmButton = { TextButton(onClick = { topicDetail = null }) { Text("Close") } })
-    }
 }
-
-private fun passKindName(kind: PassKind) = if (kind == PassKind.LESSON) "Lesson Pass" else "Topic Pass"
 
 @Composable private fun PassSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(title, color = Color.White, style = AppTypography.sectionTitle)

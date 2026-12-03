@@ -128,61 +128,20 @@ class QuestionAccessResolverTest {
         assertFalse(f.allowed("missing_mapping"))
     }
 
-    @Test fun topicPassCoversItsOwnQuestionsAndCrossTopicRequirements() = runBlocking {
-        val trees = Fixture()
-        trees.activate(PassKind.TOPIC, "trees")
-        assertTrue(trees.allowed("specific_tree"))
-        assertTrue(trees.allowed("specific_tree_other"))
-        assertTrue(trees.allowed("q_trees_3")) // arrays_4 remains locked
-        assertTrue(trees.allowed("missing_mapping"))
-        assertFalse(trees.allowed("specific_array"))
-        assertFalse(trees.allowed("specific_graph"))
-        assertFalse(trees.allowed("invalid_lesson"))
-        assertTrue(trees.resolver.filterAccessible(trees.questions.filter {
-            it.topicId == "trees" && it.id != "invalid_lesson" && it.id != "wrong_topic"
-        }).size == trees.questions.count {
-            it.topicId == "trees" && it.id != "invalid_lesson" && it.id != "wrong_topic"
-        })
-        val arrays = Fixture()
-        arrays.activate(PassKind.TOPIC, "arrays")
-        assertFalse(arrays.allowed("q_trees_3"))
-        arrays.activate(PassKind.LESSON, "lesson_trees_4")
-        assertTrue(arrays.allowed("q_trees_3")) // cross-topic AND across passes
-    }
-
     @Test fun combinedPassesExpireIndependentlyAndDoNotDuplicate() = runBlocking {
         val f = Fixture()
         f.activate(PassKind.LESSON, "lesson_trees_4")
         assertFalse(f.allowed("q_trees_3"))
-        f.clock += 1_000
-        f.activate(PassKind.TOPIC, "arrays")
-        assertTrue(f.allowed("q_trees_3"))
-        val q = f.question("specific_array")
+        val q = f.question("specific_tree")
         assertEquals(listOf(q), f.resolver.filterAccessible(listOf(q, q)))
-        f.clock += PassKind.LESSON.durationMillis - 1_000
+        f.clock += PassKind.LESSON.durationMillis
         assertFalse(f.allowed("specific_tree"))
         assertFalse(f.allowed("q_trees_3"))
-        assertTrue(f.allowed("specific_array"))
+        assertFalse(f.allowed("specific_array"))
         assertTrue(f.allowed("specific_free"))
         f.clock += 1_000
         assertFalse(f.allowed("specific_array"))
         assertTrue(f.allowed("specific_free"))
-        val reverse = Fixture()
-        reverse.activate(PassKind.TOPIC, "arrays")
-        reverse.clock += 1_000
-        reverse.activate(PassKind.LESSON, "lesson_trees_4")
-        reverse.clock += PassKind.TOPIC.durationMillis - 1_000
-        assertFalse(reverse.allowed("specific_array"))
-        assertTrue(reverse.allowed("specific_tree"))
-        assertFalse(reverse.allowed("q_trees_3"))
-        val overlap = Fixture()
-        overlap.activate(PassKind.LESSON, "lesson_arrays_4")
-        overlap.clock += 1_000
-        overlap.activate(PassKind.TOPIC, "arrays")
-        overlap.clock += PassKind.LESSON.durationMillis - 1_000
-        assertTrue(overlap.allowed("specific_array"))
-        assertEquals(listOf(overlap.question("specific_array")), overlap.resolver.filterAccessible(
-            listOf(overlap.question("specific_array"), overlap.question("specific_array"))))
     }
 
     @Test fun premiumIntegrityOrderAndReadOnlyFiltering() = runBlocking {
@@ -216,7 +175,7 @@ class QuestionAccessResolverTest {
         assertFalse(f.allowed("specific_tree"))
     }
 
-    @Test fun storageFailureKeepsFreeAndPremiumButNeverPassAccess() = runBlocking {
+    @Test fun storageFailureKeepsFreeAndPremiumButNeverPassAccess(): Unit = runBlocking {
         val f = Fixture()
         f.activate(PassKind.LESSON, "lesson_arrays_4")
         val record = f.stored
@@ -232,12 +191,6 @@ class QuestionAccessResolverTest {
         assertEquals(record, f.stored)
         f.readFailure = CancellationException("cancelled")
         assertFailsWith<CancellationException> { f.resolver.isAccessible(f.question("specific_free")) }
-        val topicPass = Fixture()
-        topicPass.activate(PassKind.TOPIC, "trees")
-        assertTrue(topicPass.allowed("q_trees_3"))
-        topicPass.readFailure = IllegalStateException("unavailable")
-        assertFalse(topicPass.allowed("q_trees_3"))
-        assertFalse(topicPass.allowed("specific_tree"))
     }
 
     @Test fun canonicalOutputDiscardsAllCallerSuppliedContent() = runBlocking {

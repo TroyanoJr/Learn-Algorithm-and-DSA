@@ -1,11 +1,10 @@
 package com.example.learndsandalgorithm.domain.model
 
 /** The source selected for a new session. Unknown lessons always resolve to Locked. */
-enum class LessonAccess { FREE, PREMIUM, TOPIC_PASS, LESSON_PASS, LOCKED }
+enum class LessonAccess { FREE, PREMIUM, LESSON_PASS, LOCKED }
 
 enum class PassKind(val rewardsRequired: Int, val durationMillis: Long) {
-    LESSON(2, 24L * 60 * 60 * 1000),
-    TOPIC(4, 24L * 60 * 60 * 1000)
+    LESSON(2, 43_200_000L)
 }
 
 data class PassTarget(val kind: PassKind, val id: String)

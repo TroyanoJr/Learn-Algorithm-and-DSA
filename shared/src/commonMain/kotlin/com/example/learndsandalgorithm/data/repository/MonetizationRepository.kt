@@ -32,8 +32,9 @@ interface MonetizationStorage {
     fun write(record: String)
 }
 
+/** Versions 1–3 are decoded only for validation and migration; their topic fields are discarded. */
 @Serializable
-private data class StoredState(
+private data class LegacyStoredState(
     val version: Int,
     val lessonPasses: Map<String, Long>,
     val topicPasses: Map<String, Long>,
@@ -47,6 +48,20 @@ private data class StoredState(
     val lessonInFlight: String? = null,
     val topicInFlight: String? = null,
     val usedSessionIds: Set<String> = emptySet()
+)
+
+/** V4 keeps only lesson state. Legacy conflicts remain explicit until resolved by the user. */
+@Serializable
+private data class StoredState(
+    val version: Int = 4,
+    val lessonPasses: Map<String, Long> = emptyMap(),
+    val lessonProgress: Map<String, Int> = emptyMap(),
+    val rewardEvents: Set<String> = emptySet(),
+    val lessonActivations: Int = 0,
+    val pendingLesson: String? = null,
+    val lessonInFlight: String? = null,
+    val usedSessionIds: Set<String> = emptySet(),
+    val legacyConflicts: Boolean = false
 )
 
 /**
@@ -78,10 +93,30 @@ class MonetizationRepository(
     }
 
     private fun load(validationTime: Long? = null): StoredState {
-        val raw = storageRead() ?: return StoredState(3, emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptySet(), 0, 0)
+        val raw = storageRead() ?: return StoredState()
         val state = try {
             val parsed = json.parseToJsonElement(raw)
-            val decoded = json.decodeFromString<StoredState>(raw)
+            val version = parsed.jsonObject["version"]?.toString()?.toIntOrNull()
+                ?: error("Missing version")
+            if (version == 4) {
+                val required = setOf("version", "lessonPasses", "lessonProgress", "rewardEvents", "lessonActivations", "pendingLesson", "lessonInFlight", "usedSessionIds", "legacyConflicts")
+                require(parsed.jsonObject.keys.containsAll(required)) { "Incomplete V4 state" }
+                val current = json.decodeFromString<StoredState>(raw)
+                require(current.lessonPasses.all { it.key.isNotBlank() && it.value > 0 } &&
+                    current.lessonProgress.all { it.key.isNotBlank() && it.value > 0 } &&
+                    current.rewardEvents.none { it.isBlank() } && current.usedSessionIds.none { it.isBlank() } &&
+                    current.lessonActivations in 0..2 &&
+                    (current.lessonPasses.isEmpty() || current.lessonActivations > 0) &&
+                    (current.pendingLesson == null || current.pendingLesson.isNotBlank()) &&
+                    (current.lessonInFlight == null || (current.pendingLesson != null && current.lessonInFlight in current.usedSessionIds)) &&
+                    (current.legacyConflicts || (current.lessonPasses.size <= current.lessonActivations &&
+                        current.lessonProgress.size <= 1 &&
+                        (current.lessonProgress.isEmpty() || current.pendingLesson != null) &&
+                        (current.pendingLesson == null || current.lessonProgress.keys.all { it == current.pendingLesson }) &&
+                        current.lessonPasses.values.count { it > (validationTime ?: now()) } <= 1))) { "Invalid V4 state" }
+                return current
+            }
+            val decoded = json.decodeFromString<LegacyStoredState>(raw)
             if (decoded.version == 3) {
                 val required = setOf("pendingLesson", "pendingTopic", "lessonInFlight", "topicInFlight", "usedSessionIds")
                 require(parsed.jsonObject.keys.containsAll(required)) { "Incomplete V3 session state" }
@@ -95,7 +130,7 @@ class MonetizationRepository(
             state.lessonProgress.all { it.key.isNotBlank() && it.value > 0 &&
                 (state.version != 1 || it.value < PassKind.LESSON.rewardsRequired) } &&
             state.topicProgress.all { it.key.isNotBlank() && it.value > 0 &&
-                (state.version != 1 || it.value < PassKind.TOPIC.rewardsRequired) } &&
+                (state.version != 1 || it.value < 4) } &&
             state.rewardEvents.none { it.isBlank() } &&
             state.usedSessionIds.none { it.isBlank() } &&
             (state.pendingLesson == null || state.pendingLesson.isNotBlank()) &&
@@ -116,38 +151,47 @@ class MonetizationRepository(
                 (state.topicProgress.isEmpty() || state.pendingTopic != null) &&
                 state.lessonPasses.values.count { it > (validationTime ?: now()) } <= 1)))) throw MonetizationStorageException("Unsupported or invalid monetization state")
         // A truly empty V1 record has no history. Otherwise renewals may have overwritten
-        // earlier expirations, so retain all data and conservatively exhaust both pools.
-        if (state.version != 1) return state
-        val emptyHistory = state.lessonPasses.isEmpty() && state.topicPasses.isEmpty() &&
-            state.lessonProgress.isEmpty() && state.topicProgress.isEmpty() && state.rewardEvents.isEmpty() &&
-            state.pendingLesson == null && state.pendingTopic == null &&
-            state.lessonInFlight == null && state.topicInFlight == null && state.usedSessionIds.isEmpty() &&
-            state.lessonActivations == null && state.topicActivations == null
-        return state.copy(version = 2, lessonActivations = if (emptyHistory) 0 else 2,
-            topicActivations = if (emptyHistory) 0 else 1)
+        // earlier expirations, so conservatively exhaust the lesson pool when any history exists.
+        val migratedLegacy = if (state.version != 1) state else {
+            val emptyHistory = state.lessonPasses.isEmpty() && state.topicPasses.isEmpty() &&
+                state.lessonProgress.isEmpty() && state.topicProgress.isEmpty() && state.rewardEvents.isEmpty() &&
+                state.pendingLesson == null && state.pendingTopic == null &&
+                state.lessonInFlight == null && state.topicInFlight == null && state.usedSessionIds.isEmpty() &&
+                state.lessonActivations == null && state.topicActivations == null
+            state.copy(version = 2, lessonActivations = if (emptyHistory) 0 else 2,
+                topicActivations = if (emptyHistory) 0 else 1)
+        }
+        val migrated = StoredState(
+            lessonPasses = migratedLegacy.lessonPasses,
+            lessonProgress = migratedLegacy.lessonProgress,
+            rewardEvents = migratedLegacy.rewardEvents,
+            lessonActivations = migratedLegacy.lessonActivations!!,
+            pendingLesson = migratedLegacy.pendingLesson,
+            lessonInFlight = migratedLegacy.lessonInFlight,
+            usedSessionIds = migratedLegacy.usedSessionIds,
+            legacyConflicts = migratedLegacy.version != 3
+        )
+        storageWrite(json.encodeToString(migrated))
+        return migrated
     }
 
     private fun now(): Long = clock.nowMillis().also { require(it >= 0) { "Invalid wall clock" } }
 
     fun currentTimeMillis(): Long = now()
 
-    /** Legacy conflicts remain in V2 until the user resolves each kind explicitly. Legacy pass
-     * histories that exceed V3 limits stay readable in V2; they are never silently truncated. */
+    /** Preserve legacy lesson conflicts and histories until they satisfy current constraints. */
     private fun upgradeIfConsistent(state: StoredState, time: Long): StoredState {
-        if (state.version == 3) return state
-        val consistent = state.lessonPasses.size <= state.lessonActivations!! &&
-            state.topicPasses.size <= state.topicActivations!! &&
-            state.lessonProgress.size <= 1 && state.topicProgress.size <= 1 &&
+        if (!state.legacyConflicts) return state
+        val consistent = state.lessonPasses.size <= state.lessonActivations &&
+            state.lessonProgress.size <= 1 &&
             (state.lessonProgress.isEmpty() || (state.pendingLesson != null && state.lessonProgress.keys.all { it == state.pendingLesson })) &&
-            (state.topicProgress.isEmpty() || (state.pendingTopic != null && state.topicProgress.keys.all { it == state.pendingTopic })) &&
             state.lessonPasses.values.count { it > time } <= 1
-        return if (consistent) state.copy(version = 3) else state
+        return if (consistent) state.copy(legacyConflicts = false) else state
     }
 
-    private fun lessonAccess(lesson: Lesson, hasPremium: Boolean, topicPass: Boolean, lessonPass: Boolean): LessonAccess = when {
+    private fun lessonAccess(lesson: Lesson, hasPremium: Boolean, lessonPass: Boolean): LessonAccess = when {
         lesson.id in FreeLessonCatalog.lessonIds -> LessonAccess.FREE
         hasPremium -> LessonAccess.PREMIUM
-        topicPass -> LessonAccess.TOPIC_PASS
         lessonPass -> LessonAccess.LESSON_PASS
         else -> LessonAccess.LOCKED
     }
@@ -159,16 +203,13 @@ class MonetizationRepository(
         val temporaryPassesAvailable: Boolean,
         val evaluatedAtMillis: Long,
         val activeLessonPasses: Map<String, Long>,
-        val activeTopicPasses: Map<String, Long>,
-        val pendingLessonProgress: Map<String, Int>,
-        val pendingTopicProgress: Map<String, Int>
+        val pendingLessonProgress: Map<String, Int>
     ) {
-        fun hasTopicPass(topicId: String): Boolean = topicId in activeTopicPasses
         fun access(lesson: Lesson): LessonAccess = lessonAccess(lesson, premium,
-            lesson.topicId in activeTopicPasses, lesson.id in activeLessonPasses)
+            lesson.id in activeLessonPasses)
     }
 
-    /** Read once per eligibility operation; no persisted state is changed. */
+    /** Read once per eligibility operation; the first read may persist a legacy migration. */
     suspend fun entitlementSnapshot(): EntitlementSnapshot = withContext(Dispatchers.Default) {
         val verified = try { premium.hasVerifiedLifetimePremium() }
             catch (e: CancellationException) { throw e }
@@ -179,9 +220,9 @@ class MonetizationRepository(
                 val state = load()
                 val time = now()
                 EntitlementSnapshot(hasPremium, verified != null, true, time, state.lessonPasses.filterValues { it > time }.toMap(),
-                    state.topicPasses.filterValues { it > time }.toMap(), state.lessonProgress.toMap(), state.topicProgress.toMap())
+                    state.lessonProgress.toMap())
             } catch (e: MonetizationStorageException) {
-                EntitlementSnapshot(hasPremium, verified != null, false, now(), emptyMap(), emptyMap(), emptyMap(), emptyMap())
+                EntitlementSnapshot(hasPremium, verified != null, false, now(), emptyMap(), emptyMap())
             }
         }
     }
@@ -199,8 +240,8 @@ class MonetizationRepository(
 
     suspend fun progress(target: PassTarget): RewardProgress = withContext(Dispatchers.Default) { lock.withLock {
         val state = load()
-        val progress = if (target.kind == PassKind.LESSON) state.lessonProgress else state.topicProgress
-        val passes = if (target.kind == PassKind.LESSON) state.lessonPasses else state.topicPasses
+        val progress = state.lessonProgress
+        val passes = state.lessonPasses
         RewardProgress(progress[target.id] ?: 0, target.kind.rewardsRequired, passes[target.id])
     } }
 
@@ -211,29 +252,22 @@ class MonetizationRepository(
     suspend fun pendingProgress(kind: PassKind): Map<String, Int> = withContext(Dispatchers.Default) {
         lock.withLock {
             val state = load()
-            val progress = if (kind == PassKind.LESSON) state.lessonProgress else state.topicProgress
+            val progress = state.lessonProgress
             progress.entries.sortedBy { it.key }.associate { it.key to it.value }
         }
     }
 
-    private suspend fun validTarget(target: PassTarget): Boolean = when (target.kind) {
-        PassKind.LESSON -> content.getLessonById(target.id) != null
-        PassKind.TOPIC -> content.getTopics().any { it.id == target.id }
-    }
+    private suspend fun validTarget(target: PassTarget): Boolean = content.getLessonById(target.id) != null
 
-    private suspend fun isPermanentlyFree(target: PassTarget): Boolean = when (target.kind) {
-        PassKind.LESSON -> target.id in FreeLessonCatalog.lessonIds
-        PassKind.TOPIC -> content.getLessonsByTopic(target.id).all { it.id in FreeLessonCatalog.lessonIds }
-    }
+    private fun isPermanentlyFree(target: PassTarget): Boolean = target.id in FreeLessonCatalog.lessonIds
 
     private fun statusFromState(target: PassTarget, state: StoredState, time: Long,
         hasPremium: Boolean, isFree: Boolean): PassStatus {
-        val lessons = target.kind == PassKind.LESSON
-        val passes = if (lessons) state.lessonPasses else state.topicPasses
-        val progress = if (lessons) state.lessonProgress else state.topicProgress
+        val passes = state.lessonPasses
+        val progress = state.lessonProgress
         val earned = progress[target.id] ?: 0
         val expires = passes[target.id]
-        val remaining = if (lessons) 2 - state.lessonActivations!! else 1 - state.topicActivations!!
+        val remaining = 2 - state.lessonActivations
         val active = expires != null && expires > time
         val lifecycle = when {
             active -> PassLifecycle.ACTIVE
@@ -247,7 +281,7 @@ class MonetizationRepository(
             hasPremium -> AcquisitionEligibility.PREMIUM
             active -> AcquisitionEligibility.ACTIVE
             remaining == 0 -> AcquisitionEligibility.EXHAUSTED
-            lessons && state.lessonPasses.values.any { it > time } -> AcquisitionEligibility.ANOTHER_LESSON_ACTIVE
+            state.lessonPasses.values.any { it > time } -> AcquisitionEligibility.ANOTHER_LESSON_ACTIVE
             earned >= target.kind.rewardsRequired -> AcquisitionEligibility.READY_TO_ACTIVATE
             else -> AcquisitionEligibility.ELIGIBLE
         }
@@ -256,9 +290,8 @@ class MonetizationRepository(
 
     private fun previewFromState(target: PassTarget, state: StoredState, time: Long,
         hasPremium: Boolean, isFree: Boolean): PendingTargetPreview {
-        val lesson = target.kind == PassKind.LESSON
-        val progress = if (lesson) state.lessonProgress else state.topicProgress
-        val selected = if (lesson) state.pendingLesson else state.pendingTopic
+        val progress = state.lessonProgress
+        val selected = state.pendingLesson
         val conflicts = (progress.keys + listOfNotNull(selected)).filter { it != target.id }
             .sorted().associateWith { progress[it] ?: 0 }
         return PendingTargetPreview(statusFromState(target, state, time, hasPremium, isFree), conflicts,
@@ -268,9 +301,9 @@ class MonetizationRepository(
 
     /** Retained records and counters from one storage read; null storage means unavailable. */
     internal data class MyPassesStored(
-        val lessonPasses: Map<String, Long>, val topicPasses: Map<String, Long>,
-        val lessonPending: Map<String, PendingTargetPreview>, val topicPending: Map<String, PendingTargetPreview>,
-        val lessonRemaining: Int, val topicRemaining: Int
+        val lessonPasses: Map<String, Long>,
+        val lessonPending: Map<String, PendingTargetPreview>,
+        val lessonRemaining: Int
     )
     internal data class MyPassesSnapshot(val premium: Boolean?, val evaluatedAtMillis: Long,
         val stored: MyPassesStored?)
@@ -287,10 +320,9 @@ class MonetizationRepository(
                     (progress.keys + listOfNotNull(selected)).sorted().associateWith { id ->
                         previewFromState(PassTarget(kind, id), record, time, verified == true, false)
                     }
-                MyPassesStored(record.lessonPasses.toMap(), record.topicPasses.toMap(),
+                MyPassesStored(record.lessonPasses.toMap(),
                     pending(PassKind.LESSON, record.lessonProgress, record.pendingLesson),
-                    pending(PassKind.TOPIC, record.topicProgress, record.pendingTopic),
-                    2 - record.lessonActivations!!, 1 - record.topicActivations!!)
+                    2 - record.lessonActivations)
             }
             MyPassesSnapshot(verified, time, stored)
         } }
@@ -310,9 +342,7 @@ class MonetizationRepository(
             val time = now()
             val state = load(time)
             val entitlement = EntitlementSnapshot(verified, true, true, time,
-                state.lessonPasses.filterValues { it > time }.toMap(),
-                state.topicPasses.filterValues { it > time }.toMap(),
-                state.lessonProgress.toMap(), state.topicProgress.toMap())
+                state.lessonPasses.filterValues { it > time }.toMap(), state.lessonProgress.toMap())
             UnlockSnapshot(entitlement, targets.associateWith {
                 previewFromState(it, state, time, verified, free.getValue(it))
             })
@@ -344,15 +374,14 @@ class MonetizationRepository(
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
             val unnecessary = isFree || premium.hasVerifiedLifetimePremium()
-            val lesson = target.kind == PassKind.LESSON
-            val current = if (lesson) state.pendingLesson else state.pendingTopic
-            val flight = if (lesson) state.lessonInFlight else state.topicInFlight
-            val progress = if (lesson) state.lessonProgress else state.topicProgress
+            val current = state.pendingLesson
+            val flight = state.lessonInFlight
+            val progress = state.lessonProgress
             val time = now()
-            val passes = if (lesson) state.lessonPasses else state.topicPasses
-            val remaining = if (lesson) 2 - state.lessonActivations!! else 1 - state.topicActivations!!
+            val passes = state.lessonPasses
+            val remaining = 2 - state.lessonActivations
             if (unnecessary || remaining == 0 || (passes[target.id] ?: 0L) > time ||
-                (lesson && state.lessonPasses.values.any { it > time })) return@withLock PendingSelectionResult.INELIGIBLE
+                state.lessonPasses.values.any { it > time }) return@withLock PendingSelectionResult.INELIGIBLE
             val conflicts = (progress.keys + listOfNotNull(current)).filter { it != target.id }.toSet()
             if (flight != null && (current != target.id || conflicts.isNotEmpty()))
                 return@withLock PendingSelectionResult.IN_FLIGHT
@@ -360,8 +389,7 @@ class MonetizationRepository(
             if (conflicts.isNotEmpty() && (confirmedDiscard != conflicts.associateWith { progress[it] ?: 0 } ||
                 confirmedEventCount != state.rewardEvents.size)) return@withLock PendingSelectionResult.CONFLICT
             val retained = progress.filterKeys { it !in conflicts }
-            val selected = if (lesson) state.copy(pendingLesson = target.id, lessonProgress = retained)
-                else state.copy(pendingTopic = target.id, topicProgress = retained)
+            val selected = state.copy(pendingLesson = target.id, lessonProgress = retained)
             val updated = upgradeIfConsistent(selected, time)
             if (updated != state) storageWrite(json.encodeToString(updated))
             PendingSelectionResult.SELECTED
@@ -380,25 +408,23 @@ class MonetizationRepository(
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
-            if (isFree || state.version == 3) return@withLock PendingSelectionResult.INELIGIBLE
-            val lesson = target.kind == PassKind.LESSON
-            val progress = if (lesson) state.lessonProgress else state.topicProgress
-            val flight = if (lesson) state.lessonInFlight else state.topicInFlight
+            if (isFree || !state.legacyConflicts) return@withLock PendingSelectionResult.INELIGIBLE
+            val progress = state.lessonProgress
+            val flight = state.lessonInFlight
             if (flight != null) return@withLock PendingSelectionResult.IN_FLIGHT
             if (target.id !in progress) return@withLock PendingSelectionResult.INELIGIBLE
-            val current = if (lesson) state.pendingLesson else state.pendingTopic
+            val current = state.pendingLesson
             val conflicts = (progress.keys + listOfNotNull(current)).filter { it != target.id }.toSet()
             if (conflicts.associateWith { progress[it] ?: 0 } != confirmedDiscard || confirmedEventCount != state.rewardEvents.size) return@withLock PendingSelectionResult.CONFLICT
             if (conflicts.any { (progress[it] ?: 0) >= target.kind.rewardsRequired }) return@withLock PendingSelectionResult.PROTECTED
             val time = now()
-            val passes = if (lesson) state.lessonPasses else state.topicPasses
-            val remaining = if (lesson) 2 - state.lessonActivations!! else 1 - state.topicActivations!!
+            val passes = state.lessonPasses
+            val remaining = 2 - state.lessonActivations
             if (conflicts.isNotEmpty() && (premium.hasVerifiedLifetimePremium() || remaining == 0 ||
-                (passes[target.id] ?: 0L) > time || (lesson && state.lessonPasses.values.any { it > time })))
+                (passes[target.id] ?: 0L) > time || state.lessonPasses.values.any { it > time }))
                 return@withLock PendingSelectionResult.INELIGIBLE
             val kept = progress.filterKeys { it == target.id }
-            val selected = if (lesson) state.copy(pendingLesson = target.id, lessonProgress = kept)
-                else state.copy(pendingTopic = target.id, topicProgress = kept)
+            val selected = state.copy(pendingLesson = target.id, lessonProgress = kept)
             val updated = upgradeIfConsistent(selected, time)
             if (updated != state) storageWrite(json.encodeToString(updated))
             PendingSelectionResult.SELECTED
@@ -414,16 +440,15 @@ class MonetizationRepository(
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
-            if (isFree || state.version == 3) return@withLock PendingSelectionResult.INELIGIBLE
-            val lesson = target.kind == PassKind.LESSON
-            val progress = if (lesson) state.lessonProgress else state.topicProgress
-            val flight = if (lesson) state.lessonInFlight else state.topicInFlight
-            val current = if (lesson) state.pendingLesson else state.pendingTopic
+            if (isFree || !state.legacyConflicts) return@withLock PendingSelectionResult.INELIGIBLE
+            val progress = state.lessonProgress
+            val flight = state.lessonInFlight
+            val current = state.pendingLesson
             if (flight != null) return@withLock PendingSelectionResult.IN_FLIGHT
             if ((progress[target.id] ?: 0) <= 0) return@withLock PendingSelectionResult.INELIGIBLE
             if (current != null && current != target.id &&
                 (confirmedCurrent != current || confirmedEventCount != state.rewardEvents.size)) return@withLock PendingSelectionResult.CONFLICT
-            val updated = if (lesson) state.copy(pendingLesson = target.id) else state.copy(pendingTopic = target.id)
+            val updated = state.copy(pendingLesson = target.id)
             if (updated != state) storageWrite(json.encodeToString(updated))
             PendingSelectionResult.SELECTED
         } }
@@ -441,21 +466,19 @@ class MonetizationRepository(
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
             val unnecessary = isFree || premium.hasVerifiedLifetimePremium()
-            val lesson = target.kind == PassKind.LESSON
-            val pending = if (lesson) state.pendingLesson else state.pendingTopic
-            val flight = if (lesson) state.lessonInFlight else state.topicInFlight
-            val progress = if (lesson) state.lessonProgress else state.topicProgress
-            val passes = if (lesson) state.lessonPasses else state.topicPasses
-            val remaining = if (lesson) 2 - state.lessonActivations!! else 1 - state.topicActivations!!
+            val pending = state.pendingLesson
+            val flight = state.lessonInFlight
+            val progress = state.lessonProgress
+            val passes = state.lessonPasses
+            val remaining = 2 - state.lessonActivations
             val time = now()
             if (sessionId in state.usedSessionIds) return@withLock RewardSessionResult.REUSED_ID
             if (flight != null) return@withLock RewardSessionResult.IN_FLIGHT
             if (pending != target.id || unnecessary || remaining == 0 ||
                 progress.keys.any { it != target.id } ||
                 (progress[target.id] ?: 0) >= target.kind.rewardsRequired || (passes[target.id] ?: 0) > time ||
-                (lesson && state.lessonPasses.values.any { it > time })) return@withLock RewardSessionResult.INELIGIBLE
-            val updated = if (lesson) state.copy(lessonInFlight = sessionId, usedSessionIds = state.usedSessionIds + sessionId)
-                else state.copy(topicInFlight = sessionId, usedSessionIds = state.usedSessionIds + sessionId)
+                state.lessonPasses.values.any { it > time }) return@withLock RewardSessionResult.INELIGIBLE
+            val updated = state.copy(lessonInFlight = sessionId, usedSessionIds = state.usedSessionIds + sessionId)
             storageWrite(json.encodeToString(updated))
             RewardSessionResult.STARTED
         } }
@@ -466,11 +489,10 @@ class MonetizationRepository(
     suspend fun cancelRewardSession(target: PassTarget, sessionId: String): RewardSessionResult =
         withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
-            val lesson = target.kind == PassKind.LESSON
-            val pending = if (lesson) state.pendingLesson else state.pendingTopic
-            val flight = if (lesson) state.lessonInFlight else state.topicInFlight
+            val pending = state.pendingLesson
+            val flight = state.lessonInFlight
             if (sessionId.isBlank() || pending != target.id || flight != sessionId) return@withLock RewardSessionResult.STALE_SESSION
-            val updated = if (lesson) state.copy(lessonInFlight = null) else state.copy(topicInFlight = null)
+            val updated = state.copy(lessonInFlight = null)
             storageWrite(json.encodeToString(updated))
             RewardSessionResult.CANCELLED
         } }
@@ -481,26 +503,23 @@ class MonetizationRepository(
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
-            val lessons = target.kind == PassKind.LESSON
-            val progress = if (lessons) state.lessonProgress else state.topicProgress
-            val passes = if (lessons) state.lessonPasses else state.topicPasses
-            val pending = if (lessons) state.pendingLesson else state.pendingTopic
-            val flight = if (lessons) state.lessonInFlight else state.topicInFlight
+            val progress = state.lessonProgress
+            val passes = state.lessonPasses
+            val pending = state.pendingLesson
+            val flight = state.lessonInFlight
             val time = now()
-            val remaining = if (lessons) 2 - state.lessonActivations!! else 1 - state.topicActivations!!
+            val remaining = 2 - state.lessonActivations
             if (premium.hasVerifiedLifetimePremium() || isFree) return@withLock RewardResult.UNNECESSARY
             if (pending != target.id || flight != null) return@withLock RewardResult.DEFERRED
             if ((progress[target.id] ?: 0) < target.kind.rewardsRequired || remaining == 0 ||
-                (passes[target.id] ?: 0) > time || (lessons && state.lessonPasses.values.any { it > time }))
+                (passes[target.id] ?: 0) > time || state.lessonPasses.values.any { it > time })
                 return@withLock RewardResult.DEFERRED
             require(time <= Long.MAX_VALUE - target.kind.durationMillis) { "Expiration overflow" }
             val nextPasses = passes + (target.id to time + target.kind.durationMillis)
             val left = progress.getValue(target.id) - target.kind.rewardsRequired
             val nextProgress = if (left == 0) progress - target.id else progress + (target.id to left)
-            val updated = if (lessons) state.copy(lessonPasses = nextPasses, lessonProgress = nextProgress,
-                lessonActivations = state.lessonActivations!! + 1)
-            else state.copy(topicPasses = nextPasses, topicProgress = nextProgress,
-                topicActivations = state.topicActivations!! + 1)
+            val updated = state.copy(lessonPasses = nextPasses, lessonProgress = nextProgress,
+                lessonActivations = state.lessonActivations + 1)
             storageWrite(json.encodeToString(updated))
             RewardResult.ACTIVATED
         } }
@@ -514,28 +533,25 @@ class MonetizationRepository(
      */
     suspend fun recordEarnedReward(target: PassTarget, eventId: String, sessionId: String): RewardResult {
         if (target.id.isBlank() || eventId.isBlank()) return RewardResult.INVALID_TARGET
-        val valid = when (target.kind) {
-            PassKind.LESSON -> content.getLessonById(target.id) != null
-            PassKind.TOPIC -> content.getTopics().any { it.id == target.id }
-        }
+        val valid = validTarget(target)
         if (!valid) return RewardResult.INVALID_TARGET
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
             if (eventId in state.rewardEvents) return@withLock RewardResult.DUPLICATE
-            val pending = if (target.kind == PassKind.LESSON) state.pendingLesson else state.pendingTopic
-            val flight = if (target.kind == PassKind.LESSON) state.lessonInFlight else state.topicInFlight
+            val pending = state.pendingLesson
+            val flight = state.lessonInFlight
             if (pending != null && (pending != target.id || sessionId.isBlank() || flight != sessionId))
                 return@withLock RewardResult.STALE_TARGET
             if (pending == null) return@withLock RewardResult.STALE_TARGET
             val time = now()
-            val passes = if (target.kind == PassKind.LESSON) state.lessonPasses else state.topicPasses
-            val progress = if (target.kind == PassKind.LESSON) state.lessonProgress else state.topicProgress
+            val passes = state.lessonPasses
+            val progress = state.lessonProgress
             val previous = progress[target.id] ?: 0
             require(previous < Int.MAX_VALUE) { "Reward progress overflow" }
             val count = previous + 1
-            val remaining = if (target.kind == PassKind.LESSON) 2 - state.lessonActivations!! else 1 - state.topicActivations!!
-            val anotherActive = target.kind == PassKind.LESSON && state.lessonPasses.values.any { it > time }
+            val remaining = 2 - state.lessonActivations
+            val anotherActive = state.lessonPasses.values.any { it > time }
             val active = (passes[target.id] ?: 0) > time
             // Earned events remain recorded even if another activation or premium intervenes.
             val unnecessary = premium.hasVerifiedLifetimePremium() || isFree
@@ -546,13 +562,8 @@ class MonetizationRepository(
                 require(time <= Long.MAX_VALUE - target.kind.durationMillis) { "Expiration overflow" }
                 passes + (target.id to time + target.kind.durationMillis)
             } else passes
-            val updated = if (target.kind == PassKind.LESSON) {
-                state.copy(lessonPasses = updatedPasses, lessonProgress = updatedProgress, rewardEvents = state.rewardEvents + eventId,
-                    lessonActivations = state.lessonActivations!! + if (activated) 1 else 0, lessonInFlight = null)
-            } else {
-                state.copy(topicPasses = updatedPasses, topicProgress = updatedProgress, rewardEvents = state.rewardEvents + eventId,
-                    topicActivations = state.topicActivations!! + if (activated) 1 else 0, topicInFlight = null)
-            }
+            val updated = state.copy(lessonPasses = updatedPasses, lessonProgress = updatedProgress, rewardEvents = state.rewardEvents + eventId,
+                lessonActivations = state.lessonActivations + if (activated) 1 else 0, lessonInFlight = null)
             storageWrite(json.encodeToString(updated))
             if (activated) RewardResult.ACTIVATED else if (count >= target.kind.rewardsRequired) RewardResult.DEFERRED else RewardResult.PROGRESS
         } }

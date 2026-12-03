@@ -14,9 +14,9 @@ learning and playback interactions in the app still use the real progress and
 preference repositories while debug monetization is enabled.** Activity or
 process recreation resets the debug environment and disables validation.
 
-The canonical targets are `lesson_arrays_4`, `lesson_arrays_5`, and topic
-`arrays`; the environment checks the catalog before applying a fixture.
-All fixtures use the repository's V3 persisted format:
+The canonical targets are `lesson_arrays_4` and `lesson_arrays_5`; the
+environment checks the catalog before applying a fixture. All fixtures use
+the repository's lesson-only V4 persisted format:
 
 | Scenario | Constructed state |
 | --- | --- |
@@ -25,18 +25,14 @@ All fixtures use the repository's V3 persisted format:
 | Lesson Pass — Partial | One earned lesson reward. |
 | Lesson Pass — Ready | Two earned lesson rewards pending activation. |
 | Lesson Pass — Active | One active lesson pass and one activation. |
-| Topic Pass — Partial | Two earned topic rewards. |
-| Topic Pass — Ready | Four earned topic rewards pending activation. |
-| Topic Pass — Active | One active topic pass and one activation. |
 | Expired Pass | Expired lesson pass with activation history retained. |
-| Acquisition Limits Exhausted | Two sequential expired lesson passes and one expired topic pass; both counters exhausted. |
+| Acquisition Limits Exhausted | Two sequential expired lesson passes; the lesson counter is exhausted. |
 | Monetization Storage Unavailable | Empty record with simulated storage failure. |
 | Premium Verification Unavailable | Empty record with simulated verification failure. |
 | Pending Target Conflict | One lesson reward pending for lesson 4; lesson 5 is an alternative. |
 | Protected Pending Target | Two earned rewards pending for lesson 4; switching is protected. |
-| Overlapping Passes | Active lesson and topic passes covering lesson 4. |
 
-Active expirations use their respective `PassKind` durations. Fully earned
+Active expirations use the 12-hour Lesson Pass duration. Fully earned
 pending fixtures represent a deferred reward after an entitlement changed; they
 are not preactivated. Clock controls advance simulated time only. The reward
 buttons call `selectPendingTarget`, `beginRewardSession`, and

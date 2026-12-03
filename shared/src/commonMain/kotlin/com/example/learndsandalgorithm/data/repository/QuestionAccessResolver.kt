@@ -34,8 +34,7 @@ class QuestionAccessResolver(
                 val valid = question.topicId in topicIds &&
                     (lessonId == null || lessons[lessonId]?.topicId == question.topicId)
                 val allowed = valid && (snapshot.premium || if (lessonId != null) lessonAccessible(lessonId)
-                else snapshot.hasTopicPass(question.topicId) ||
-                    GeneralQuestionAccessCatalog.requirements[question.id]?.any { group ->
+                else GeneralQuestionAccessCatalog.requirements[question.id]?.any { group ->
                         group.isNotEmpty() && group.all { lessonAccessible(it) }
                     } == true)
                 question.takeIf { allowed }
