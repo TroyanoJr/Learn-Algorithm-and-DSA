@@ -1,6 +1,17 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
 import com.example.learndsandalgorithm.data.repository.LessonRouteResult
+import com.example.learndsandalgorithm.core.advertising.LearnInterstitialResult
+import com.example.learndsandalgorithm.core.advertising.LearnRouteLease
+import com.example.learndsandalgorithm.core.advertising.FullscreenGate
+import com.example.learndsandalgorithm.core.advertising.FullscreenOperation
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -9,6 +20,68 @@ import kotlin.test.assertNull
 import kotlin.test.assertIs
 
 class AppNavigationStateTest {
+    @Test fun onlyValidPracticeOriginResultsHaveAPresentationTarget() {
+        assertEquals("attempt", practiceResultsTarget(AppDestination.PRACTICE.name, "attempt"))
+        assertNull(practiceResultsTarget(AppDestination.HOME.name, "attempt"))
+        assertNull(practiceResultsTarget(AppDestination.LEARN.name, "attempt"))
+        assertNull(practiceResultsTarget(null, "attempt"))
+        assertNull(practiceResultsTarget("invalid-saved-origin", "attempt"))
+        assertNull(practiceResultsTarget(AppDestination.PRACTICE.name, null))
+        assertNull(practiceResultsTarget(AppDestination.PRACTICE.name, "  "))
+        assertNull(practiceResultsTarget(AppDestination.PRACTICE.name, " attempt "))
+    }
+    @Test fun practiceNavigationWithoutOwnerCommitsOnlyWhileSharedGateIsFree() = runBlocking {
+        val gate = FullscreenGate()
+        val token = requireNotNull(gate.tryAcquire(FullscreenOperation.REWARDED))
+        var navigations = 0
+        assertFalse(commitPracticeNavigation(null, gate) { navigations++ })
+        assertEquals(0, navigations)
+        assertTrue(gate.release(token))
+        assertTrue(commitPracticeNavigation(null, gate) { navigations++ })
+        assertEquals(1, navigations)
+    }
+    @Test fun practiceRouteMutationExcludesConcurrentFullscreenAcquisition() = runBlocking {
+        val gate = FullscreenGate()
+        val attempted = CompletableDeferred<FullscreenGate.Token?>()
+        assertTrue(commitPracticeNavigation(null, gate) {
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                attempted.complete(gate.tryAcquire(FullscreenOperation.CONSENT))
+            }
+            assertFalse(attempted.isCompleted)
+        })
+        val token = requireNotNull(attempted.await())
+        assertTrue(gate.release(token))
+    }
+    @Test fun failedCelebrationContinuationClearsOnlyItsOwnLeaseAndAllowsRetry() = runBlocking {
+        val first = LearnRouteLease()
+        var current: LearnRouteLease? = first
+        val failed = CompletableDeferred<LearnInterstitialResult>().also { it.completeExceptionally(IllegalStateException("failed")) }
+        assertFalse(finishCelebrationLease(first, failed, { current }, { true }, clear = { current = null }))
+        assertNull(current); assertFalse(first.isCurrent)
+        val retry = LearnRouteLease(); current = retry
+        assertTrue(finishCelebrationLease(retry, CompletableDeferred(LearnInterstitialResult.SKIPPED), { current }, { true }, clear = { current = null }))
+        assertNull(current); assertFalse(retry.isCurrent)
+        val occupied = LearnRouteLease(); current = occupied
+        assertFalse(finishCelebrationLease(occupied, CompletableDeferred(LearnInterstitialResult.SKIPPED), { current }, { true },
+            clear = { current = null }, fullscreenAvailable = { false }))
+        assertNull(current)
+    }
+
+    @Test fun oldOrCancelledContinuationCannotClearANewerLease() = runBlocking {
+        val old = LearnRouteLease(); val newer = LearnRouteLease()
+        var current: LearnRouteLease? = old
+        val pending = CompletableDeferred<LearnInterstitialResult>()
+        val waiter = async { finishCelebrationLease(old, pending, { current }, { true }, clear = { current = null }) }
+        yield(); current = newer
+        waiter.cancelAndJoin()
+        assertTrue(waiter.isCancelled)
+        assertFalse(old.isCurrent)
+        assertTrue(current === newer); assertTrue(newer.isCurrent)
+        val busy = CompletableDeferred(LearnInterstitialResult.BUSY)
+        assertFalse(finishCelebrationLease(newer, busy, { current }, { true }, clear = { current = null }))
+        assertNull(current); assertFalse(newer.isCurrent)
+    }
+
     @Test fun coordinatedLessonSlideKeepsBothPresentationsAdjacent() {
         assertEquals(320, LESSON_TRANSITION_DURATION_MILLIS)
         for (fraction in listOf(0f, .25f, .5f, .75f, 1f)) {

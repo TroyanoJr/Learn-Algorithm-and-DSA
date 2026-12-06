@@ -21,7 +21,10 @@ dependencies {
     debugImplementation(libs.compose.material3)
     debugImplementation(libs.compose.foundation)
     debugImplementation(libs.kotlinx.serialization.json)
+    debugImplementation(libs.google.mobile.ads.nextgen)
+    debugImplementation(libs.google.ump)
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
     testImplementation(libs.multiplatformSettingsTest)
     testImplementation(libs.multiplatform.settings)
 }

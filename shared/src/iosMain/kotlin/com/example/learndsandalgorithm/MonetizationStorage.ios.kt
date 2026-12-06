@@ -11,6 +11,7 @@ actual fun rememberMonetizationStorage(): MonetizationStorage = remember { IOSMo
 /** Separate defaults domain. A reported synchronization failure is surfaced before acknowledgement.
  * This does not guarantee durable iOS persistence; device validation is still required. */
 private class IOSMonetizationStorage : MonetizationStorage {
+    override val coordinationKey: Any get() = recordKey
     private val defaults = NSUserDefaults(suiteName = "com.example.learndsandalgorithm.monetization.v1")
 
     override fun read(): String? {
@@ -32,6 +33,7 @@ private class IOSMonetizationStorage : MonetizationStorage {
     }
 
     companion object {
+        private val recordKey = Any()
         private const val KEY = "monetization.v1.state"
         private var failed = false
     }

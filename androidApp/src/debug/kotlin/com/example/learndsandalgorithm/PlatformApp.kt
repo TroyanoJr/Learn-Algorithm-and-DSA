@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.learndsandalgorithm.data.repository.ContentRepositoryImpl
 import com.example.learndsandalgorithm.domain.model.PassTarget
@@ -19,6 +20,15 @@ import java.util.UUID
 
 @Composable
 internal fun PlatformApp() {
+    BindDebugConsentHost()
+    val context = LocalContext.current
+    val activity = context.findActivity()
+    val advertisingProcess = remember { DebugApplicationAdvertisingOwner.get(context.applicationContext) }
+    val advertisingReady by advertisingProcess.ready.collectAsState()
+    DisposableEffect(activity, advertisingReady) {
+        if (activity != null && advertisingReady) advertisingProcess.attach(activity)
+        onDispose { }
+    }
     val environment = remember { MonetizationDebugEnvironment(ContentRepositoryImpl()) }
     var enabled by remember { mutableStateOf(false) }
     var showControls by remember { mutableStateOf(false) }
@@ -32,10 +42,19 @@ internal fun PlatformApp() {
         val config = remember(enabled, revision) {
             if (enabled) AppMonetizationConfiguration(environment.storage, environment.clock, environment.premium, true) else null
         }
-        App(configuration = config, instanceKey = if (enabled) "debug-$revision" else "normal",
+        App(configuration = config, instanceKey = if (enabled) "debug-$revision" else "normal", advertising = DebugConsentProcess.foundation,
+            processContainer = if (enabled) null else advertisingProcess.container,
+            confirmedLessonSink = if (!enabled && advertisingReady) advertisingProcess.lessons else null,
+            interstitialProcess = if (!enabled && advertisingReady) advertisingProcess.interstitial else null,
+            rewardedAcquisition = if (!enabled && advertisingReady) advertisingProcess.rewarded else null,
+            practiceCompletionBridge = if (!enabled && advertisingReady) advertisingProcess.practiceBridge else null,
+            practiceAttemptEvents = if (!enabled && advertisingReady) advertisingProcess.practiceDispatcher else null,
+            practiceAttemptIdentitySource = if (!enabled && advertisingReady) advertisingProcess.practiceIdentity else null,
             settingsExtraContent = {
                 Text("Monetization Debug", color = Color(0xFFFA6E13),
                     modifier = Modifier.fillMaxWidth().clickable { showControls = true }.padding(16.dp))
+                DebugConsentSettings()
+                DebugAdvertisingSettings(advertisingProcess)
             })
     }
 }

@@ -57,6 +57,15 @@ import androidx.compose.ui.unit.sp
 import com.example.learndsandalgorithm.data.repository.MonetizationRepository
 import com.example.learndsandalgorithm.data.repository.LessonAccessService
 import com.example.learndsandalgorithm.data.repository.LessonRouteAuthorizer
+import com.example.learndsandalgorithm.core.advertising.ConfirmedLessonSink
+import com.example.learndsandalgorithm.core.advertising.LearnRewardedAcquisition
+import com.example.learndsandalgorithm.core.advertising.LearnInterstitialProcess
+import com.example.learndsandalgorithm.core.advertising.PracticeCompletionBridge
+import com.example.learndsandalgorithm.core.advertising.PracticeAttemptEvents
+import com.example.learndsandalgorithm.core.advertising.PracticeAttemptIdentitySource
+import com.example.learndsandalgorithm.core.advertising.FullscreenGate
+import com.example.learndsandalgorithm.core.advertising.LearnRouteLease
+import com.example.learndsandalgorithm.core.advertising.LearnInterstitialResult
 import com.example.learndsandalgorithm.data.repository.LessonRouteResult
 import com.example.learndsandalgorithm.data.repository.LessonSession
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
@@ -79,6 +88,9 @@ import com.example.learndsandalgorithm.presentation.theme.AppSpacing
 import com.example.learndsandalgorithm.presentation.theme.AppTouchTarget
 import com.example.learndsandalgorithm.presentation.theme.AppTypography
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -90,6 +102,41 @@ private val SubtleBorderColor = Color(0xFF262632)
 
 internal fun appDestinationFromSavedName(name: String?, fallback: AppDestination): AppDestination =
     AppDestination.entries.firstOrNull { it.name == name } ?: fallback
+
+/** The callback's visible label does not override the route that opened the quiz. */
+internal fun practiceResultsTarget(originName: String?, attemptId: String?): String? =
+    attemptId?.takeIf { originName == AppDestination.PRACTICE.name && it.isNotBlank() && it == it.trim() }
+
+/** The action is the route mutation itself and must remain short and non-suspending. */
+internal suspend fun commitPracticeNavigation(owner: LearnInterstitialProcess?, gate: FullscreenGate?, action: () -> Unit): Boolean {
+    if (owner != null) {
+        if (gate != null && !owner.sharesFullscreenGate(gate)) return false
+        return owner.continueNavigationIfIdle(action)
+    }
+    if (gate != null) return gate.runIfAvailable(action)
+    action()
+    return true
+}
+
+/** Runs only in the screen's coroutine; the process owner never receives these UI callbacks. */
+internal suspend fun finishCelebrationLease(lease: LearnRouteLease, pending: Deferred<LearnInterstitialResult>,
+    owner: () -> LearnRouteLease?, current: () -> Boolean, clear: () -> Unit,
+    fullscreenAvailable: suspend () -> Boolean = { true }): Boolean {
+    var completed = false
+    var navigate = false
+    try { completed = pending.await() != LearnInterstitialResult.BUSY && fullscreenAvailable() }
+    catch (e: CancellationException) { throw e }
+    catch (_: Exception) { /* Unknown outcome is not permission to navigate. */ }
+    finally {
+        if (owner() === lease) {
+            try { navigate = completed && lease.isCurrent && current() }
+            finally { clear(); lease.invalidate() }
+        } else {
+            lease.invalidate()
+        }
+    }
+    return navigate
+}
 
 private fun buildVectorIcon(name: String, block: PathBuilder.() -> Unit): ImageVector {
     return ImageVector.Builder(
@@ -274,7 +321,14 @@ fun AppNavigation(
     quizAvailability: QuizAvailability,
     lessonAccessService: LessonAccessService,
     monetizationRepository: MonetizationRepository,
-    settingsExtraContent: (@Composable () -> Unit)? = null
+    settingsExtraContent: (@Composable () -> Unit)? = null,
+    confirmedLessonSink: ConfirmedLessonSink? = null,
+    rewardedAcquisition: LearnRewardedAcquisition? = null,
+    interstitialProcess: LearnInterstitialProcess? = null,
+    practiceCompletionBridge: PracticeCompletionBridge? = null,
+    practiceAttemptEvents: PracticeAttemptEvents? = null,
+    practiceAttemptIdentitySource: PracticeAttemptIdentitySource? = null,
+    fullscreenGate: FullscreenGate? = null
 ) {
     var currentDestinationName by rememberSaveable { mutableStateOf(AppDestination.HOME.name) }
     val currentDestination = appDestinationFromSavedName(currentDestinationName, AppDestination.HOME)
@@ -306,11 +360,43 @@ fun AppNavigation(
     var accessNotice by remember { mutableStateOf<AccessNotice?>(null) }
     var authorizationJob by remember { mutableStateOf<Job?>(null) }
     var requestGeneration by remember { mutableStateOf(0L) }
+    var celebrationLease by remember { mutableStateOf<LearnRouteLease?>(null) }
+    var celebrationLeaseSession by remember { mutableStateOf<LessonSession?>(null) }
+    var celebrationEpoch by remember { mutableStateOf<Any>(Any()) }
+    var celebrationEpochSession by remember { mutableStateOf<LessonSession?>(null) }
+    var practiceLease by remember { mutableStateOf<LearnRouteLease?>(null) }
+    var practiceEpoch by remember { mutableStateOf<Any>(Any()) }
+    var practiceJob by remember { mutableStateOf<Job?>(null) }
+
+    fun invalidatePracticeResults() {
+        practiceEpoch = Any()
+        practiceLease?.invalidate()
+        practiceLease = null
+        practiceJob?.cancel()
+        practiceJob = null
+    }
+
+    fun continuePracticeWithoutOwner(action: () -> Unit) {
+        if (fullscreenGate == null) { action(); return }
+        val epoch = Any()
+        practiceEpoch = epoch
+        val origin = quizOriginName
+        scope.launch {
+            commitPracticeNavigation(null, fullscreenGate) {
+                if (practiceEpoch === epoch && isTopicQuizActive && quizOriginName == origin) action()
+            }
+        }
+    }
 
     fun navigationContext() = LessonNavigationContext(currentDestinationName, selectedTopicId, selectedLessonId,
         isTopicQuizActive, isSettingsOpen, isPremiumOpen, isMyPassesOpen)
 
     fun cancelLessonRequest() {
+        celebrationEpoch = Any()
+        celebrationEpochSession = null
+        celebrationLease?.invalidate()
+        celebrationLease = null
+        celebrationLeaseSession = null
         requestGeneration++
         authorizationJob?.cancel()
         authorizationJob = null
@@ -339,7 +425,7 @@ fun AppNavigation(
                 var outgoing: ImageBitmap? = null
                 val result = lessonAuthorizer.request(id, prepare = { candidate ->
                     if (origin.lessonId != null) {
-                        val model = LessonViewModel(contentRepository, progressRepository, lessonAccessService = lessonAccessService)
+                        val model = LessonViewModel(contentRepository, progressRepository, lessonAccessService = lessonAccessService, confirmedLessonSink = confirmedLessonSink)
                         prepared = model.prepareCandidate(candidate)
                         candidateModel = model
                         // Capture the complete visible viewport while the source session still owns it.
@@ -535,10 +621,18 @@ fun AppNavigation(
                     }
                     val lessonViewModel = remember(authorizedSession) {
                         preparedModel?.takeIf { it.first === authorizedSession }?.second
-                            ?: LessonViewModel(contentRepository, progressRepository, lessonAccessService = lessonAccessService)
+                            ?: LessonViewModel(contentRepository, progressRepository, lessonAccessService = lessonAccessService, confirmedLessonSink = confirmedLessonSink)
                     }
                     DisposableEffect(lessonViewModel) {
-                        onDispose { lessonViewModel.cancelLoading() }
+                        onDispose {
+                            if (celebrationEpochSession === authorizedSession) {
+                                celebrationEpoch = Any(); celebrationEpochSession = null
+                            }
+                            if (celebrationLeaseSession === authorizedSession) {
+                                celebrationLease?.invalidate(); celebrationLease = null; celebrationLeaseSession = null
+                            }
+                            lessonViewModel.cancelLoading()
+                        }
                     }
                     val transition = lessonTransition.current
                     val progress = remember(transition?.id) { Animatable(if (transition == null) 1f else 0f) }
@@ -568,8 +662,65 @@ fun AppNavigation(
                                 navigationPending = pendingLessonId != null,
                                 onBack = { leaveLesson(); if (selectedTopicId == null) currentDestinationName = AppDestination.HOME.name },
                                 onBackHandlerChanged = registerLessonBack,
-                                onCancelPendingNavigation = { if (pendingLessonId != null) cancelLessonRequest() },
+                                onCancelPendingNavigation = { if (pendingLessonId != null || celebrationLease != null) cancelLessonRequest() },
                                 onNavigateToLesson = { nextLessonId -> requestLesson(nextLessonId) },
+                                onCelebrationContinue = { event, nextLessonId ->
+                                    val staleLease = celebrationLease
+                                    if (staleLease != null && !staleLease.isCurrent && celebrationLease === staleLease) {
+                                        celebrationLease = null; celebrationLeaseSession = null
+                                    }
+                                    if (selectedLessonId == activeLessonId && lessonSession === authorizedSession && celebrationLease == null &&
+                                        pendingLessonId == null && !isSettingsOpen && !isPremiumOpen && !isMyPassesOpen && !isTopicQuizActive &&
+                                        lessonAccessService.isActive(authorizedSession, activeLessonId) &&
+                                        lessonViewModel.isCurrentCelebration(event, nextLessonId)) {
+                                        if (interstitialProcess == null) {
+                                            if (nextLessonId != null) requestLesson(nextLessonId)
+                                            else if (lessonViewModel.dismissCompletion(event.lessonId)) {
+                                                leaveLesson()
+                                                if (selectedTopicId == null) currentDestinationName = AppDestination.HOME.name
+                                            }
+                                        } else {
+                                            val lease = LearnRouteLease()
+                                            celebrationEpoch = lease
+                                            celebrationEpochSession = authorizedSession
+                                            celebrationLease = lease; celebrationLeaseSession = authorizedSession
+                                            val pending = try { interstitialProcess.continueFrom(event.lessonId, nextLessonId, lease) }
+                                            catch (e: Exception) {
+                                                if (celebrationLease === lease) {
+                                                    celebrationLease = null; celebrationLeaseSession = null; lease.invalidate()
+                                                }
+                                                if (e is CancellationException) throw e
+                                                null
+                                            }
+                                            if (pending != null) scope.launch {
+                                                val navigate = finishCelebrationLease(lease, pending,
+                                                    owner = { celebrationLease }, current = {
+                                                        selectedLessonId == activeLessonId &&
+                                                        lessonSession === authorizedSession && pendingLessonId == null &&
+                                                        !isSettingsOpen && !isPremiumOpen && !isMyPassesOpen && !isTopicQuizActive &&
+                                                        lessonAccessService.isActive(authorizedSession, activeLessonId) &&
+                                                        lessonViewModel.isCurrentCelebration(event, nextLessonId)
+                                                    }, clear = { celebrationLease = null; celebrationLeaseSession = null },
+                                                    fullscreenAvailable = { interstitialProcess.canContinueNavigation() })
+                                                if (navigate) {
+                                                    interstitialProcess.continueNavigationIfIdle {
+                                                        if (celebrationEpoch === lease && selectedLessonId == activeLessonId &&
+                                                            lessonSession === authorizedSession && pendingLessonId == null &&
+                                                            !isSettingsOpen && !isPremiumOpen && !isMyPassesOpen && !isTopicQuizActive &&
+                                                            lessonAccessService.isActive(authorizedSession, activeLessonId) &&
+                                                            lessonViewModel.isCurrentCelebration(event, nextLessonId)) {
+                                                            if (nextLessonId != null) requestLesson(nextLessonId)
+                                                            else if (lessonViewModel.dismissCompletion(event.lessonId)) {
+                                                                leaveLesson()
+                                                                if (selectedTopicId == null) currentDestinationName = AppDestination.HOME.name
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }.invokeOnCompletion { lease.invalidate() }
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.graphicsLayer {
                                     translationX = lessonSlideOffsets(size.width, progress.value).second
                                 }
@@ -601,7 +752,60 @@ fun AppNavigation(
                         quizAvailability = quizAvailability,
                         initialTopicId = selectedQuizTopicId,
                         quickQuiz = isQuickQuiz,
+                        practiceAttemptEvents = practiceAttemptEvents,
+                        practiceAttemptIdentitySource = practiceAttemptIdentitySource,
                         onBackHandlerChanged = registerQuizBack,
+                        onResultsInvalidated = { invalidatePracticeResults() },
+                        isResultsNavigationPending = { practiceLease != null },
+                        onResultsGenericBack = { navigate ->
+                            val owner = interstitialProcess
+                            if (owner != null && fullscreenGate != null && !owner.sharesFullscreenGate(fullscreenGate)) Unit
+                            else if (owner == null) continuePracticeWithoutOwner(navigate) else {
+                                val epoch = Any()
+                                practiceEpoch = epoch
+                                val origin = quizOriginName
+                                scope.launch {
+                                    commitPracticeNavigation(owner, fullscreenGate) {
+                                        if (practiceEpoch === epoch && isTopicQuizActive && quizOriginName == origin) navigate()
+                                    }
+                                }
+                            }
+                        },
+                        onResultsBackToPractice = { attemptId, navigate ->
+                            val owner = interstitialProcess
+                            val bridge = practiceCompletionBridge
+                            if (owner != null && fullscreenGate != null && !owner.sharesFullscreenGate(fullscreenGate)) Unit
+                            else if (owner == null) {
+                                continuePracticeWithoutOwner(navigate)
+                            } else if (practiceLease == null) {
+                                val lease = LearnRouteLease()
+                                practiceEpoch = lease
+                                practiceLease = lease
+                                val target = practiceResultsTarget(quizOriginName, attemptId)
+                                val pending = if (bridge != null && target != null)
+                                    owner.continueFromPractice(target, lease, bridge)
+                                else CompletableDeferred(LearnInterstitialResult.SKIPPED)
+                                val origin = quizOriginName
+                                val job = scope.launch(start = CoroutineStart.LAZY) {
+                                    try {
+                                        val allowed = finishCelebrationLease(lease, pending,
+                                            owner = { practiceLease },
+                                            current = { isTopicQuizActive && quizOriginName == origin },
+                                            clear = { practiceLease = null },
+                                            fullscreenAvailable = { owner.canContinueNavigation() })
+                                        if (allowed) commitPracticeNavigation(owner, fullscreenGate) {
+                                            if (practiceEpoch === lease && isTopicQuizActive && quizOriginName == origin) navigate()
+                                        }
+                                    } finally {
+                                        if (practiceLease === lease) practiceLease = null
+                                        if (practiceEpoch === lease) practiceJob = null
+                                        lease.invalidate()
+                                    }
+                                }
+                                practiceJob = job
+                                job.start()
+                            }
+                        },
                         onBackToPractice = {
                             isTopicQuizActive = false
                             selectedQuizTopicId = null
@@ -670,7 +874,7 @@ fun AppNavigation(
                 premiumOriginName = premiumOriginForUnlock(notice.origin).name
                 if (notice.origin.myPassesOpen) isMyPassesOpen = false
                 isPremiumOpen = true
-            })
+            }, rewarded = rewardedAcquisition)
         null -> Unit
     }
 }

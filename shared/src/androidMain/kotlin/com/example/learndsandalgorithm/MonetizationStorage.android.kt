@@ -9,11 +9,15 @@ import com.example.learndsandalgorithm.data.repository.MonetizationStorage
 @Composable
 actual fun rememberMonetizationStorage(): MonetizationStorage {
     val context = LocalContext.current.applicationContext
-    return remember(context) { AndroidMonetizationStorage(context) }
+    return remember(context) { createAndroidMonetizationStorage(context) }
 }
+
+/** Uses the same record and coordination key as the composable factory. */
+fun createAndroidMonetizationStorage(context: Context): MonetizationStorage = AndroidMonetizationStorage(context.applicationContext)
 
 /** One private preferences record, committed synchronously, without touching learning settings. */
 private class AndroidMonetizationStorage(context: Context) : MonetizationStorage {
+    override val coordinationKey: Any get() = recordKey
     private val preferences = context.getSharedPreferences("monetization_v1", Context.MODE_PRIVATE)
 
     override fun read(): String? {
@@ -33,6 +37,7 @@ private class AndroidMonetizationStorage(context: Context) : MonetizationStorage
     }
 
     companion object {
+        private val recordKey = Any()
         private const val KEY = "monetization.v1.state"
         private var failed = false
     }

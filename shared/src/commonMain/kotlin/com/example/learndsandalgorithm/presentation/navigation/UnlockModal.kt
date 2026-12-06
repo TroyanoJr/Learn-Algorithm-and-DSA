@@ -23,6 +23,8 @@ import com.example.learndsandalgorithm.domain.repository.ContentRepository
 import com.example.learndsandalgorithm.presentation.access.formatRemainingTime
 import com.example.learndsandalgorithm.presentation.access.accessRefreshDelay
 import com.example.learndsandalgorithm.presentation.theme.*
+import com.example.learndsandalgorithm.core.advertising.LearnRewardedAcquisition
+import com.example.learndsandalgorithm.core.advertising.RewardedPhase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -116,7 +118,11 @@ internal class UnlockModalState(
     private val load: suspend () -> UnlockData,
     private val resolveTitles: suspend (UnlockOption) -> Map<String, String>,
     private val now: () -> Long,
-    private val onPremium: () -> Unit
+    private val onPremium: () -> Unit,
+    private val rewardAvailable: suspend (String) -> Boolean = { false },
+    private val selectTarget: suspend (PassTarget) -> PendingSelectionResult = { PendingSelectionResult.INELIGIBLE },
+    private val requestReward: (String) -> Boolean = { false },
+    private val activateEarned: suspend (PassTarget) -> RewardResult = { RewardResult.DEFERRED }
 ) {
     private val requests = UnlockRequests(scope)
     var data by mutableStateOf<UnlockData?>(null); private set
@@ -210,7 +216,28 @@ internal class UnlockModalState(
                                 conflictTitles = titles
                                 conflict = current
                             }
-                            else -> notice = "Reward Progress is not available yet. Your progress has not changed."
+                            else -> {
+                                if (current.preview.status.eligibility == AcquisitionEligibility.READY_TO_ACTIVATE) {
+                                    val result = activateEarned(current.target)
+                                    if (!requests.isCurrent(this)) return@start
+                                    applyData(load())
+                                    if (result != RewardResult.ACTIVATED && result != RewardResult.ALREADY_ACTIVE)
+                                        notice = "Unable to activate the earned pass yet. Your progress remains protected."
+                                } else {
+                                    val available = rewardAvailable(current.target.id)
+                                    if (!requests.isCurrent(this)) return@start
+                                    if (!available) {
+                                        notice = "Reward Progress is not available yet. Your progress has not changed."
+                                        return@start
+                                    }
+                                    val selected = selectTarget(current.target)
+                                    if (!requests.isCurrent(this)) return@start
+                                    if (selected != PendingSelectionResult.SELECTED)
+                                        notice = "Unable to start this unlock. Your progress remains unchanged."
+                                    else if (!requestReward(current.target.id))
+                                        notice = "Reward Progress is not available yet. Your progress has not changed."
+                                }
+                            }
                         }
                     }
                 }
@@ -239,9 +266,11 @@ internal suspend fun scheduleUnlockRefresh(state: UnlockModalState,
 
 @Composable
 internal fun UnlockModal(lessonId: String, content: ContentRepository, repository: MonetizationRepository,
-    access: LessonAccessService, onDismiss: () -> Unit, onPremium: () -> Unit) {
+    access: LessonAccessService, onDismiss: () -> Unit, onPremium: () -> Unit,
+    rewarded: LearnRewardedAcquisition? = null) {
     val scope = rememberCoroutineScope()
     val latestPremium by rememberUpdatedState(onPremium)
+    val latestRewarded by rememberUpdatedState(rewarded)
     val state = remember(lessonId, content, repository, access) {
         UnlockModalState(scope,
             load = { loadUnlockData(lessonId, content, repository, access) },
@@ -251,7 +280,18 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
                 }
             },
             now = access::currentTimeMillis,
-            onPremium = { latestPremium() })
+            onPremium = { latestPremium() },
+            rewardAvailable = { target -> latestRewarded?.verifyAvailability(target) == true },
+            selectTarget = { target -> repository.selectPendingTarget(target) },
+            requestReward = { target -> latestRewarded?.request(target) == true },
+            activateEarned = { target -> repository.activateEarned(target) })
+    }
+    val rewardState = rewarded?.state?.collectAsState()?.value
+    val rewardTarget = rewarded?.targetLessonId?.collectAsState()?.value
+    val rewardBusy = rewardState?.let { it.phase !in setOf(RewardedPhase.IDLE, RewardedPhase.BLOCKED, RewardedPhase.COMPLETED) ||
+        it.presentationActive || it.sessionUnresolved || it.progressPending } == true
+    LaunchedEffect(state, rewardState?.phase, rewardState?.settlementConfirmed, rewardState?.progressPending, rewardTarget, state.busy) {
+        if (!state.busy && rewardTarget == lessonId && rewardState?.settlementConfirmed == true) state.refresh()
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
@@ -291,11 +331,23 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
                         if (current.premium) "Already included in Premium." else "One-time purchase",
                         state.selection == UnlockChoice.PREMIUM, state.error == null && !state.busy && !current.premium) { state.select(UnlockChoice.PREMIUM) }
                     val option = if (state.selection == UnlockChoice.LESSON) current.options[PassKind.LESSON] else null
+                    if (rewardTarget == lessonId && rewardState?.phase == RewardedPhase.RECOVERY_REQUIRED) {
+                        Text("Reward recovery is pending. Your progress remains protected.", color = Color.LightGray)
+                        TextButton(onClick = { rewarded?.recover() }) { Text("Retry recovery") }
+                    }
                     Button(onClick = { state.selection?.let { state.continueChoice(it) } },
-                        enabled = state.error == null && !state.busy && !current.premium && (state.selection == UnlockChoice.PREMIUM || option?.let { disabledReason(it.preview.status) == null } == true),
+                        enabled = state.error == null && !state.busy && !current.premium &&
+                            (state.selection == UnlockChoice.PREMIUM || (!rewardBusy && option?.let { disabledReason(it.preview.status) == null } == true)),
                         modifier = Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum),
                         colors = ButtonDefaults.buttonColors(containerColor = UnlockOrange, contentColor = UnlockBackground)) {
-                        Text(if (state.selection == UnlockChoice.PREMIUM) "Explore Premium" else option?.let(::unlockAction) ?: "Unavailable")
+                        Text(when {
+                            state.selection == UnlockChoice.PREMIUM -> "Explore Premium"
+                            option == null -> "Unavailable"
+                            option.preview.conflictingProgress.isNotEmpty() -> unlockAction(option)
+                            option.preview.status.eligibility == AcquisitionEligibility.READY_TO_ACTIVATE -> "Activate pass"
+                            rewarded != null -> "Watch Rewarded ad"
+                            else -> unlockAction(option)
+                        })
                     }
                 }
                 TextButton(onClick = ::dismiss, modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = AppTouchTarget.minimum)) { Text("Not now", color = Color.White) }

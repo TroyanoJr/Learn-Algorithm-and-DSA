@@ -46,11 +46,15 @@ internal object AuthorizedQuizAttempt {
     private var quick = false
     private var enforced = false
     private var snapshots: List<String> = emptyList()
+    private var ownerAttempt: String? = null
+    private var lastOwner: Any? = null
+    fun bindOwner(attemptId: String, owner: Any) { ownerAttempt = attemptId; lastOwner = owner }
+    fun lastOwner(attemptId: String): Any? = lastOwner.takeIf { ownerAttempt == attemptId }
     fun record(topicId: String, isQuick: Boolean, questions: List<String>, enforcementEnabled: Boolean) {
         topic = topicId; quick = isQuick; enforced = enforcementEnabled; snapshots = questions.toList()
     }
     fun matches(topicId: String, isQuick: Boolean, questions: List<String>, enforcementEnabled: Boolean): Boolean =
         topic == topicId && quick == isQuick && enforced == enforcementEnabled &&
             snapshots.isNotEmpty() && snapshots == questions
-    fun clear() { topic = null; snapshots = emptyList() }
+    fun clear() { topic = null; snapshots = emptyList(); ownerAttempt = null; lastOwner = null }
 }

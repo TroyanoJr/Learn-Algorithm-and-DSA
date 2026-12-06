@@ -78,6 +78,24 @@ class QuizAvailabilityTest {
         assertEquals(counts["arrays"], requireTopicQuestions(counts, "arrays"))
     }
 
+    @Test fun genuineRetryPreservesQuestionAndOptionOrderAndRechecksAccess(): Unit = runBlocking {
+        val f = Fixture()
+        f.activate(PassKind.LESSON, "lesson_arrays_4")
+        val accessible = f.enforced.quickQuestions(f.topics)
+        val original = prepareQuizQuestions(accessible.filter { it.id.startsWith("free-") }.take(7) + accessible.single { it.id == "locked-array" })
+        val snapshots = original.map { it.toSnapshot() }
+        assertEquals(original, prepareRetriedQuestions(snapshots, true, accessible))
+        val firstId = newPracticeAttemptId(null, Random(7))
+        val retryId = newPracticeAttemptId(firstId, Random(8))
+        assertNotEquals(firstId, retryId)
+        val topicQuestions = f.enforced.generalQuestions(f.topics)["arrays"].orEmpty()
+        val topicOriginal = prepareQuizQuestions(topicQuestions).reversed()
+        assertEquals(topicOriginal, prepareRetriedQuestions(topicOriginal.map { it.toSnapshot() }, false, topicQuestions))
+        f.time += PassKind.LESSON.durationMillis
+        assertFailsWith<IllegalArgumentException> { prepareRetriedQuestions(snapshots, true, f.enforced.quickQuestions(f.topics)) }
+        assertFailsWith<IllegalArgumentException> { prepareRetriedQuestions(topicOriginal.map { it.toSnapshot() }, false, f.enforced.generalQuestions(f.topics)["arrays"].orEmpty()) }
+    }
+
     @Test fun startsAndRetriesReevaluatePassesWhilePreparedAttemptRemainsStable() = runBlocking {
         val f = Fixture()
         f.activate(PassKind.LESSON, "lesson_arrays_4")

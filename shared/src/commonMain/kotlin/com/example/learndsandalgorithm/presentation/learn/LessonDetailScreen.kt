@@ -127,6 +127,7 @@ fun LessonDetailScreen(
     onBackHandlerChanged: ((() -> Unit)?) -> Unit = {},
     onNavigateToLesson: (String) -> Unit = {},
     onCancelPendingNavigation: () -> Unit = {},
+    onCelebrationContinue: ((LessonCompletionEvent, String?) -> Unit)? = null,
     defaultPlaybackSpeed: Float = 1f,
     navigationPending: Boolean = false,
     modifier: Modifier = Modifier
@@ -141,7 +142,10 @@ fun LessonDetailScreen(
     val latestOnBack by rememberUpdatedState(onBack)
     val latestBackAction by rememberUpdatedState<() -> Unit> {
         when {
-            (uiState as? LessonUiState.Success)?.completionEvent?.lessonId == lessonId -> viewModel.dismissCompletion(lessonId)
+            (uiState as? LessonUiState.Success)?.completionEvent?.lessonId == lessonId -> {
+                onCancelPendingNavigation()
+                viewModel.dismissCompletion(lessonId)
+            }
             showQuestionsModal -> showQuestionsModal = false
             showVisualizerModal -> showVisualizerModal = false
             else -> latestOnBack()
@@ -662,7 +666,8 @@ fun LessonDetailScreen(
             .clickable(indication = null, interactionSource = null) { }) {
             LessonCompletionCelebrationOverlay(state.lesson.title, event.xpAwarded, state.nextLessonId,
                 onContinue = {
-                    if (state.nextLessonId != null) onNavigateToLesson(state.nextLessonId)
+                    if (onCelebrationContinue != null) onCelebrationContinue(event, state.nextLessonId)
+                    else if (state.nextLessonId != null) onNavigateToLesson(state.nextLessonId)
                     else if (viewModel.dismissCompletion(lessonId)) latestOnBack()
                 }, onReview = {
                     onCancelPendingNavigation()

@@ -50,6 +50,41 @@ class UnlockModalTest {
         assertEquals(ContinuationOutcome.CONFLICT, continuationOutcome(conflict, UnlockChoice.LESSON))
     }
 
+    @Test fun explicitRewardRequestUsesExactTargetAndRejectsConcurrentClicks() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val requested = mutableListOf<String>()
+        val owner = UnlockModalState(this, load = { data() }, resolveTitles = { emptyMap() }, now = { 1_000L },
+            onPremium = {}, rewardAvailable = { true }, selectTarget = { target ->
+                assertEquals(PassTarget(PassKind.LESSON, "locked"), target)
+                entered.complete(Unit); release.await(); PendingSelectionResult.SELECTED
+            }, requestReward = { id -> requested += id; true })
+        owner.refresh()!!.join()
+        val first = requireNotNull(owner.continueChoice(UnlockChoice.LESSON))
+        entered.await()
+        assertNull(owner.continueChoice(UnlockChoice.LESSON))
+        assertTrue(requested.isEmpty())
+        release.complete(Unit); first.join()
+        assertEquals(listOf("locked"), requested)
+        owner.close()
+    }
+
+    @Test fun readyEarnedPassActivatesWithoutRequestingAnotherAd() = runBlocking {
+        var requested = 0
+        var activated = 0
+        val owner = UnlockModalState(this, load = { data(lessonEligibility = AcquisitionEligibility.READY_TO_ACTIVATE, lessonEarned = 2) },
+            resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = {}, rewardAvailable = { true },
+            requestReward = { requested++; true }, activateEarned = { target ->
+                assertEquals(PassTarget(PassKind.LESSON, "locked"), target)
+                activated++; RewardResult.ACTIVATED
+            })
+        owner.refresh()!!.join()
+        owner.continueChoice(UnlockChoice.LESSON)!!.join()
+        assertEquals(1, activated)
+        assertEquals(0, requested)
+        owner.close()
+    }
+
     @Test fun refreshDelayTracksExpirationAndFailureRecovery() {
         val base = data()
         val pass = AccessPassInfo(PassKind.LESSON, lesson.id, lesson.title, 11_000L)

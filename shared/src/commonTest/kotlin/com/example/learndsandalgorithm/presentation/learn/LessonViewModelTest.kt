@@ -7,6 +7,7 @@ import com.example.learndsandalgorithm.data.repository.MonetizationRepository
 import com.example.learndsandalgorithm.data.repository.MonetizationStorage
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
 import com.example.learndsandalgorithm.data.repository.SettingsProgressRepository
+import com.example.learndsandalgorithm.core.advertising.ConfirmedLessonSink
 import com.example.learndsandalgorithm.domain.model.Lesson
 import com.example.learndsandalgorithm.domain.model.Question
 import com.example.learndsandalgorithm.domain.model.QuestionDifficulty
@@ -39,14 +40,15 @@ class FakeContentRepository(
     override suspend fun getQuestionsByLessonId(lessonId: String) = lessonQuestionsMap[lessonId] ?: emptyList()
 }
 
-private class TestLessonViewModel(content: ContentRepository, progress: ProgressRepository, mainDispatcher: CoroutineDispatcher) {
+private class TestLessonViewModel(content: ContentRepository, progress: ProgressRepository, mainDispatcher: CoroutineDispatcher,
+    sink: ConfirmedLessonSink? = null) {
     private val storage = object : MonetizationStorage {
         override fun read(): String? = null
         override fun write(record: String) = Unit
     }
     private val access = LessonAccessService(content, MonetizationRepository(content, storage))
     private val authorizer = LessonRouteAuthorizer(access)
-    private val model = LessonViewModel(content, progress, mainDispatcher, access)
+    private val model = LessonViewModel(content, progress, mainDispatcher, access, sink)
     val uiState get() = model.uiState
     suspend fun loadLesson(id: String) {
         val result = authorizer.request(id) as LessonRouteResult.Opened
@@ -55,6 +57,8 @@ private class TestLessonViewModel(content: ContentRepository, progress: Progress
     fun selectQuestionAnswer(id: String, option: Int) = model.selectQuestionAnswer(id, option)
     fun markLessonCompleted() = model.markLessonCompleted()
     fun dismissCompletion(id: String) = model.dismissCompletion(id)
+    fun isCurrentCelebration(event: LessonCompletionEvent, next: String?) = model.isCurrentCelebration(event, next)
+    fun closeSession() = authorizer.close()
 }
 
 class LessonViewModelTest {
@@ -98,11 +102,15 @@ class LessonViewModelTest {
         model.loadLesson(testLesson.id)
         assertEquals(null, (model.uiState.value as LessonUiState.Success).completionEvent)
         model.markLessonCompleted()
-        val event = (model.uiState.value as LessonUiState.Success).completionEvent
+        val event = requireNotNull((model.uiState.value as LessonUiState.Success).completionEvent)
         assertEquals(LessonCompletionEvent(testLesson.id, testLesson.xp), event)
+        assertTrue(model.isCurrentCelebration(event, null))
+        assertFalse(model.isCurrentCelebration(event, "unexpected-next"))
+        assertFalse(model.isCurrentCelebration(event.copy(lessonId = "wrong"), null))
         model.markLessonCompleted()
         assertEquals(event, (model.uiState.value as LessonUiState.Success).completionEvent)
         assertTrue(model.dismissCompletion(testLesson.id))
+        assertFalse(model.isCurrentCelebration(event, null))
         assertFalse(model.dismissCompletion(testLesson.id))
         model.markLessonCompleted()
         assertEquals(null, (model.uiState.value as LessonUiState.Success).completionEvent)
@@ -110,6 +118,38 @@ class LessonViewModelTest {
         val reopened = TestLessonViewModel(content, progress, Dispatchers.Unconfined)
         reopened.loadLesson(testLesson.id)
         assertEquals(null, (reopened.uiState.value as LessonUiState.Success).completionEvent)
+    }
+
+    @Test
+    fun confirmedCompletionIsSubmittedOnceAndAccountingFailureDoesNotUndoXp() = runBlocking {
+        val progress = SettingsProgressRepository(MapSettings())
+        val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson))
+        val received = mutableListOf<String>()
+        val sink = ConfirmedLessonSink { session, completion ->
+            assertEquals(session.lesson.id, completion.lessonId)
+            received.add(completion.lessonId)
+            error("advertising accounting unavailable")
+        }
+        val model = TestLessonViewModel(content, progress, Dispatchers.Unconfined, sink)
+        model.loadLesson(testLesson.id)
+        model.markLessonCompleted(); model.markLessonCompleted()
+        assertEquals(listOf(testLesson.id), received)
+        assertEquals(testLesson.xp, progress.getTotalXp())
+        assertTrue((model.uiState.value as LessonUiState.Success).isCompleted)
+        assertEquals(LessonCompletionEvent(testLesson.id, testLesson.xp), (model.uiState.value as LessonUiState.Success).completionEvent)
+    }
+
+    @Test
+    fun celebrationContinueCannotUseAClosedLessonSession() = runBlocking {
+        val progress = SettingsProgressRepository(MapSettings())
+        val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson))
+        val model = TestLessonViewModel(content, progress, Dispatchers.Unconfined)
+        model.loadLesson(testLesson.id)
+        model.markLessonCompleted()
+        val event = requireNotNull((model.uiState.value as LessonUiState.Success).completionEvent)
+        assertTrue(model.isCurrentCelebration(event, null))
+        model.closeSession()
+        assertFalse(model.isCurrentCelebration(event, null))
     }
 
     @Test

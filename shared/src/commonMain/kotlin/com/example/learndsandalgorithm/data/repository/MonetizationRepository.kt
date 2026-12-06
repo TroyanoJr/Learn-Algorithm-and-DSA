@@ -1,9 +1,13 @@
 package com.example.learndsandalgorithm.data.repository
 
 import com.example.learndsandalgorithm.domain.model.*
+import com.example.learndsandalgorithm.core.advertising.RewardEvidence
+import com.example.learndsandalgorithm.core.advertising.RewardProvenance
+import com.example.learndsandalgorithm.core.advertising.RewardedIds
 import com.example.learndsandalgorithm.domain.repository.ContentRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,12 +26,14 @@ object SystemMonetizationClock : MonetizationClock {
     override fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 }
 
-/** One complete record is replaced atomically. A failed write must throw and subsequent reads
- * must not return an uncommitted value. Production adapters use a synchronous platform commit.
- */
+/** Replaces one complete record. A failed write must throw; outcomes can be ambiguous.
+ * Production adapters stop reads and writes after a reported commit failure. Platform commit
+ * confirmation is not a guarantee against every power-loss or OS persistence failure. */
 class MonetizationStorageException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
 
 interface MonetizationStorage {
+    /** Instances backed by the same record must share this process-local key. */
+    val coordinationKey: Any get() = this
     fun read(): String?
     fun write(record: String)
 }
@@ -61,8 +67,20 @@ private data class StoredState(
     val pendingLesson: String? = null,
     val lessonInFlight: String? = null,
     val usedSessionIds: Set<String> = emptySet(),
-    val legacyConflicts: Boolean = false
+    val legacyConflicts: Boolean = false,
+    val authorizedPresentationId: String? = null,
+    val authorizedEventId: String? = null,
+    val pendingEvidence: RewardEvidence? = null,
+    val appliedEvidence: Map<String, RewardEvidence> = emptyMap()
 )
+
+enum class EvidenceResult { APPLIED, ALREADY_APPLIED, NOTHING_TO_RECONCILE, PERSISTED_AWAITING_RECONCILIATION, INVALID, INCONSISTENT }
+enum class RewardBindingResult { BOUND, ALREADY_BOUND, INVALID, INCONSISTENT }
+
+/** Read-only recovery view; a repository instance is not evidence of a new process. */
+data class RewardRecoverySnapshot(val lessonId: String?, val sessionId: String?,
+    val presentationId: String?, val eventId: String?, val pendingEvidence: RewardEvidence?,
+    val hasUnconfirmedEvidence: Boolean)
 
 /**
  * All instances in this process share a lock. Storage is read on every operation so recreated
@@ -79,8 +97,38 @@ class MonetizationRepository(
     private val clock: MonetizationClock = SystemMonetizationClock,
     private val premium: PremiumEntitlementProvider = PremiumEntitlementProvider { false }
 ) {
-    companion object { private val lock = Mutex() }
+    companion object {
+        private val lock = Mutex()
+        // Kept until a confirmed write or explicit invalid-association result; never survives process death.
+        private data class RetainedEvidence(val evidence: RewardEvidence, val associated: Boolean)
+        private val unconfirmedEvidence = mutableMapOf<Any, RetainedEvidence>()
+        private fun validEvidenceShape(e: RewardEvidence) = e.presentationId.isNotBlank() &&
+            e.sessionId.isNotBlank() && e.eventId.isNotBlank() && !e.lessonId.isNullOrBlank() &&
+            e.earnedAtMillis >= 0 && e.provenance == RewardProvenance.GOOGLE_REWARDED_SDK
+    }
     private val json = Json { encodeDefaults = true }
+
+    suspend fun rewardRecoverySnapshot(): RewardRecoverySnapshot = withContext(Dispatchers.Default) { lock.withLock {
+        val state = load()
+        RewardRecoverySnapshot(state.pendingLesson, state.lessonInFlight, state.authorizedPresentationId,
+            state.authorizedEventId, state.pendingEvidence, unconfirmedEvidence.containsKey(storage.coordinationKey))
+    } }
+
+    /** Recovery-only boundary: a new reservation cannot race the non-suspending action. */
+    internal suspend fun ifNoRewardReservation(action: () -> Boolean): Boolean = withContext(Dispatchers.Default) { lock.withLock {
+        val state = load()
+        if (state.lessonInFlight != null || state.pendingEvidence != null || unconfirmedEvidence.containsKey(storage.coordinationKey))
+            false else action()
+    } }
+
+    /** Holds the existing repository lock only for the short non-suspending SDK invocation. */
+    internal suspend fun ifExactRewardBinding(target: PassTarget, ids: RewardedIds, action: () -> Unit): Boolean = lock.withLock {
+        val state = load()
+        if (state.pendingLesson != target.id || state.lessonInFlight != ids.sessionId ||
+            state.authorizedPresentationId != ids.presentationId || state.authorizedEventId != ids.eventId ||
+            state.pendingEvidence != null || unconfirmedEvidence.containsKey(storage.coordinationKey)) false
+        else { action(); true }
+    }
 
     private fun storageRead(): String? = try { storage.read() }
     catch (e: CancellationException) { throw e }
@@ -109,6 +157,10 @@ class MonetizationRepository(
                     (current.lessonPasses.isEmpty() || current.lessonActivations > 0) &&
                     (current.pendingLesson == null || current.pendingLesson.isNotBlank()) &&
                     (current.lessonInFlight == null || (current.pendingLesson != null && current.lessonInFlight in current.usedSessionIds)) &&
+                    current.appliedEvidence.all { (id, evidence) -> id == evidence.eventId && id in current.rewardEvents && validEvidenceShape(evidence) } &&
+                    ((current.authorizedPresentationId == null && current.authorizedEventId == null) ||
+                        (!current.authorizedPresentationId.isNullOrBlank() && !current.authorizedEventId.isNullOrBlank() && current.lessonInFlight != null)) &&
+                    (current.pendingEvidence == null || validEvidenceShape(current.pendingEvidence)) &&
                     (current.legacyConflicts || (current.lessonPasses.size <= current.lessonActivations &&
                         current.lessonProgress.size <= 1 &&
                         (current.lessonProgress.isEmpty() || current.pendingLesson != null) &&
@@ -373,6 +425,7 @@ class MonetizationRepository(
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
+            if (state.pendingEvidence != null || unconfirmedEvidence.containsKey(storage.coordinationKey)) return@withLock PendingSelectionResult.IN_FLIGHT
             val unnecessary = isFree || premium.hasVerifiedLifetimePremium()
             val current = state.pendingLesson
             val flight = state.lessonInFlight
@@ -408,6 +461,7 @@ class MonetizationRepository(
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
+            if (state.pendingEvidence != null || unconfirmedEvidence.containsKey(storage.coordinationKey)) return@withLock PendingSelectionResult.IN_FLIGHT
             if (isFree || !state.legacyConflicts) return@withLock PendingSelectionResult.INELIGIBLE
             val progress = state.lessonProgress
             val flight = state.lessonInFlight
@@ -440,6 +494,7 @@ class MonetizationRepository(
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
+            if (state.pendingEvidence != null || unconfirmedEvidence.containsKey(storage.coordinationKey)) return@withLock PendingSelectionResult.IN_FLIGHT
             if (isFree || !state.legacyConflicts) return@withLock PendingSelectionResult.INELIGIBLE
             val progress = state.lessonProgress
             val flight = state.lessonInFlight
@@ -465,6 +520,7 @@ class MonetizationRepository(
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
+            if (state.pendingEvidence != null || unconfirmedEvidence.containsKey(storage.coordinationKey)) return@withLock RewardSessionResult.IN_FLIGHT
             val unnecessary = isFree || premium.hasVerifiedLifetimePremium()
             val pending = state.pendingLesson
             val flight = state.lessonInFlight
@@ -489,10 +545,11 @@ class MonetizationRepository(
     suspend fun cancelRewardSession(target: PassTarget, sessionId: String): RewardSessionResult =
         withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
+            if (state.pendingEvidence != null || unconfirmedEvidence.containsKey(storage.coordinationKey)) return@withLock RewardSessionResult.IN_FLIGHT
             val pending = state.pendingLesson
             val flight = state.lessonInFlight
             if (sessionId.isBlank() || pending != target.id || flight != sessionId) return@withLock RewardSessionResult.STALE_SESSION
-            val updated = state.copy(lessonInFlight = null)
+            val updated = state.copy(lessonInFlight = null, authorizedPresentationId = null, authorizedEventId = null)
             storageWrite(json.encodeToString(updated))
             RewardSessionResult.CANCELLED
         } }
@@ -503,6 +560,7 @@ class MonetizationRepository(
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
+            if (state.pendingEvidence != null || unconfirmedEvidence.containsKey(storage.coordinationKey)) return@withLock RewardResult.DEFERRED
             val progress = state.lessonProgress
             val passes = state.lessonPasses
             val pending = state.pendingLesson
@@ -538,6 +596,7 @@ class MonetizationRepository(
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
             val state = load()
+            if (state.authorizedPresentationId != null || state.pendingEvidence != null || unconfirmedEvidence.containsKey(storage.coordinationKey)) return@withLock RewardResult.DEFERRED
             if (eventId in state.rewardEvents) return@withLock RewardResult.DUPLICATE
             val pending = state.pendingLesson
             val flight = state.lessonInFlight
@@ -563,9 +622,138 @@ class MonetizationRepository(
                 passes + (target.id to time + target.kind.durationMillis)
             } else passes
             val updated = state.copy(lessonPasses = updatedPasses, lessonProgress = updatedProgress, rewardEvents = state.rewardEvents + eventId,
-                lessonActivations = state.lessonActivations + if (activated) 1 else 0, lessonInFlight = null)
+                lessonActivations = state.lessonActivations + if (activated) 1 else 0, lessonInFlight = null,
+                authorizedPresentationId = null, authorizedEventId = null)
             storageWrite(json.encodeToString(updated))
             if (activated) RewardResult.ACTIVATED else if (count >= target.kind.rewardsRequired) RewardResult.DEFERRED else RewardResult.PROGRESS
         } }
     }
+
+    /** Bind unique identities after session authorization and before invoking the SDK. */
+    suspend fun bindRewardPresentation(target: PassTarget, sessionId: String, presentationId: String, eventId: String): RewardBindingResult {
+        if (target.id.isBlank() || sessionId.isBlank() || presentationId.isBlank() || eventId.isBlank() ||
+            content.getLessonById(target.id)?.id != target.id) return RewardBindingResult.INVALID
+        return withContext(Dispatchers.Default) { lock.withLock {
+            val state = load()
+            if (state.pendingEvidence != null || unconfirmedEvidence.containsKey(storage.coordinationKey) ||
+                state.pendingLesson != target.id || state.lessonInFlight != sessionId || eventId in state.rewardEvents ||
+                state.appliedEvidence.values.any { it.presentationId == presentationId || it.sessionId == sessionId })
+                return@withLock RewardBindingResult.INCONSISTENT
+            if (state.authorizedPresentationId != null || state.authorizedEventId != null) {
+                return@withLock if (state.authorizedPresentationId == presentationId && state.authorizedEventId == eventId)
+                    RewardBindingResult.ALREADY_BOUND else RewardBindingResult.INCONSISTENT
+            }
+            storageWrite(json.encodeToString(state.copy(authorizedPresentationId = presentationId, authorizedEventId = eventId)))
+            RewardBindingResult.BOUND
+        } }
+    }
+
+    /** Caller must have authorized this exact session before showing a commercial ad. Test ads
+     * are rejected. Evidence remains in memory across read/write failures in this process. */
+    private fun matchesBinding(state: StoredState, evidence: RewardEvidence): Boolean =
+        state.pendingLesson == evidence.lessonId && state.lessonInFlight == evidence.sessionId &&
+            state.authorizedPresentationId == evidence.presentationId && state.authorizedEventId == evidence.eventId &&
+            evidence.eventId !in state.rewardEvents && state.appliedEvidence.values.none {
+                it.sessionId == evidence.sessionId || it.presentationId == evidence.presentationId
+            }
+
+    suspend fun persistEarnedEvidence(evidence: RewardEvidence): EvidenceResult {
+        if (!validEvidenceShape(evidence)) return EvidenceResult.INVALID
+        return withContext(Dispatchers.Default + NonCancellable) { lock.withLock {
+            val key = storage.coordinationKey
+            val state = try { load() } catch (e: Exception) {
+                // An unreadable record cannot establish association. Never replace an existing slot.
+                if (unconfirmedEvidence[key] == null) unconfirmedEvidence[key] = RetainedEvidence(evidence, false)
+                throw e
+            }
+            val prior = state.appliedEvidence[evidence.eventId]
+            if (prior != null) {
+                if (prior != evidence) {
+                    val retained = unconfirmedEvidence[key]
+                    if (retained?.evidence == evidence && !retained.associated && state.pendingEvidence != evidence)
+                        unconfirmedEvidence.remove(key)
+                    return@withLock EvidenceResult.INCONSISTENT
+                }
+                if (unconfirmedEvidence[key]?.evidence == evidence) unconfirmedEvidence.remove(key)
+                return@withLock EvidenceResult.ALREADY_APPLIED
+            }
+            val retained = unconfirmedEvidence[key]
+            if (retained != null && retained.evidence != evidence) {
+                // A slot populated only during a failed read can be rejected after a reliable read.
+                if (!retained.associated && !matchesBinding(state, retained.evidence) &&
+                    state.pendingEvidence != retained.evidence && state.appliedEvidence[retained.evidence.eventId] != retained.evidence)
+                    unconfirmedEvidence.remove(key)
+                else return@withLock EvidenceResult.INCONSISTENT
+            }
+            if (!matchesBinding(state, evidence) || (state.pendingEvidence != null && state.pendingEvidence != evidence)) {
+                val current = unconfirmedEvidence[key]
+                if (current?.evidence == evidence && !current.associated && !matchesBinding(state, evidence) &&
+                    state.pendingEvidence != evidence) unconfirmedEvidence.remove(key)
+                return@withLock EvidenceResult.INCONSISTENT
+            }
+            // Mark association before a potentially ambiguous write; do not depend on the catalog here.
+            unconfirmedEvidence[key] = RetainedEvidence(evidence, true)
+            if (state.pendingEvidence == null) storageWrite(json.encodeToString(state.copy(pendingEvidence = evidence)))
+            unconfirmedEvidence.remove(key)
+            EvidenceResult.PERSISTED_AWAITING_RECONCILIATION
+        } }
+    }
+
+    /** No SDK operations are started. A pending entry is applied and removed in one record write. */
+    suspend fun reconcileEarnedEvidence(): EvidenceResult = withContext(Dispatchers.Default) { lock.withLock {
+        val key = storage.coordinationKey
+        var state = load()
+        val retained = unconfirmedEvidence[key]
+        if (retained != null) {
+            val memory = retained.evidence
+            val prior = state.appliedEvidence[memory.eventId]
+            if (prior != null) {
+                if (prior != memory) {
+                    if (!retained.associated && state.pendingEvidence != memory) unconfirmedEvidence.remove(key)
+                    return@withLock EvidenceResult.INCONSISTENT
+                }
+                unconfirmedEvidence.remove(key)
+                return@withLock EvidenceResult.ALREADY_APPLIED
+            }
+            if (!matchesBinding(state, memory) || (state.pendingEvidence != null && state.pendingEvidence != memory)) {
+                if (!retained.associated && !matchesBinding(state, memory) && state.pendingEvidence != memory)
+                    unconfirmedEvidence.remove(key)
+                return@withLock EvidenceResult.INCONSISTENT
+            }
+            unconfirmedEvidence[key] = RetainedEvidence(memory, true)
+            if (state.pendingEvidence == null) {
+                state = state.copy(pendingEvidence = memory)
+                storageWrite(json.encodeToString(state))
+            }
+            unconfirmedEvidence.remove(key)
+        }
+        val evidence = state.pendingEvidence ?: return@withLock EvidenceResult.NOTHING_TO_RECONCILE
+        val lesson = content.getLessonById(evidence.lessonId!!)
+        if (lesson == null || lesson.id != evidence.lessonId || state.pendingLesson != evidence.lessonId ||
+            state.lessonInFlight != evidence.sessionId || state.authorizedPresentationId != evidence.presentationId ||
+            state.authorizedEventId != evidence.eventId || evidence.eventId in state.rewardEvents ||
+            evidence.eventId in state.appliedEvidence || state.appliedEvidence.values.any {
+                it.sessionId == evidence.sessionId || it.presentationId == evidence.presentationId }) return@withLock EvidenceResult.INCONSISTENT
+        val time = now()
+        val previous = state.lessonProgress[evidence.lessonId] ?: 0
+        require(previous < Int.MAX_VALUE) { "Reward progress overflow" }
+        val count = previous + 1
+        // Failure leaves the durable evidence in place for a later retry.
+        val unnecessary = premium.hasVerifiedLifetimePremium() || isPermanentlyFree(PassTarget(PassKind.LESSON, evidence.lessonId))
+        val activated = count >= PassKind.LESSON.rewardsRequired && state.lessonActivations < 2 &&
+            state.lessonPasses.values.none { it > time } && !unnecessary
+        val left = if (activated) count - PassKind.LESSON.rewardsRequired else count
+        val progress = if (left == 0) state.lessonProgress - evidence.lessonId else state.lessonProgress + (evidence.lessonId to left)
+        val passes = if (activated) {
+            require(time <= Long.MAX_VALUE - PassKind.LESSON.durationMillis) { "Expiration overflow" }
+            state.lessonPasses + (evidence.lessonId to time + PassKind.LESSON.durationMillis)
+        } else state.lessonPasses
+        val updated = state.copy(lessonPasses = passes, lessonProgress = progress,
+            lessonActivations = state.lessonActivations + if (activated) 1 else 0,
+            rewardEvents = state.rewardEvents + evidence.eventId, lessonInFlight = null,
+            pendingEvidence = null, authorizedPresentationId = null, authorizedEventId = null,
+            appliedEvidence = state.appliedEvidence + (evidence.eventId to evidence))
+        storageWrite(json.encodeToString(updated))
+        EvidenceResult.APPLIED
+    } }
 }

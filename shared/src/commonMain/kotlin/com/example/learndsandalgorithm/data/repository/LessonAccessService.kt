@@ -55,6 +55,7 @@ class LessonAccessService(
     val enforcementEnabled: Boolean = false
 ) {
     private var active: LessonSession? = null
+    private val activeLock = Any()
     fun currentTimeMillis(): Long = monetization.currentTimeMillis()
 
     /** Reads one synchronized entitlement snapshot and validates all display targets against the catalog. */
@@ -91,12 +92,16 @@ class LessonAccessService(
 
     internal fun activate(session: LessonSession) {
         require(session.issuer === this)
-        active = session
+        synchronized(activeLock) { active = session }
     }
     fun isActive(session: LessonSession?, lessonId: String): Boolean =
-        session != null && session.issuer === this && active === session && session.lesson.id == lessonId
-    fun activeSessionFor(lessonId: String?): LessonSession? = active?.takeIf { it.lesson.id == lessonId }
-    fun close() { active = null }
+        synchronized(activeLock) { session != null && session.issuer === this && active === session && session.lesson.id == lessonId }
+    fun activeSessionFor(lessonId: String?): LessonSession? = synchronized(activeLock) { active?.takeIf { it.lesson.id == lessonId } }
+    /** The action is non-suspending and must not wait for another session operation. */
+    internal fun runIfActive(lessonId: String, action: () -> Unit): Boolean = synchronized(activeLock) {
+        if (active?.lesson?.id != lessonId) false else { action(); true }
+    }
+    fun close() { synchronized(activeLock) { active = null } }
 }
 
 internal sealed interface LessonAuthorization {

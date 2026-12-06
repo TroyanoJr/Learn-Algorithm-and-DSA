@@ -8,6 +8,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.learndsandalgorithm.core.AppContainer
+import com.example.learndsandalgorithm.core.advertising.AdvertisingFoundation
+import com.example.learndsandalgorithm.core.advertising.ConfirmedLessonSink
+import com.example.learndsandalgorithm.core.advertising.LearnRewardedAcquisition
+import com.example.learndsandalgorithm.core.advertising.LearnInterstitialProcess
+import com.example.learndsandalgorithm.core.advertising.PracticeCompletionBridge
+import com.example.learndsandalgorithm.core.advertising.PracticeAttemptEvents
+import com.example.learndsandalgorithm.core.advertising.PracticeAttemptIdentitySource
 import com.example.learndsandalgorithm.core.platform.rememberMonetizationStorage
 import com.example.learndsandalgorithm.data.repository.MonetizationStorage
 import com.example.learndsandalgorithm.data.repository.MonetizationClock
@@ -18,9 +25,10 @@ import com.example.learndsandalgorithm.presentation.home.HomeViewModel
 data class AppMonetizationConfiguration(val storage: MonetizationStorage, val clock: MonetizationClock,
     val premium: PremiumEntitlementProvider, val enforceAccess: Boolean)
 
-private class AppDependencies(storage: MonetizationStorage, configuration: AppMonetizationConfiguration?) : ViewModel() {
-    val container = if (configuration == null) AppContainer(storage) else AppContainer(configuration.storage,
-        configuration.enforceAccess, configuration.clock, configuration.premium)
+private class AppDependencies(storage: MonetizationStorage, configuration: AppMonetizationConfiguration?, advertising: AdvertisingFoundation?,
+    private val processContainer: AppContainer?) : ViewModel() {
+    val container = processContainer ?: if (configuration == null) AppContainer(storage, advertisingOverride = advertising) else AppContainer(configuration.storage,
+        configuration.enforceAccess, configuration.clock, configuration.premium, advertisingOverride = advertising)
     val homeViewModel = HomeViewModel(
         contentRepository = container.contentRepository,
         progressRepository = container.progressRepository,
@@ -29,20 +37,25 @@ private class AppDependencies(storage: MonetizationStorage, configuration: AppMo
     )
     fun close() {
         homeViewModel.dispose()
-        container.lessonAccessService.close()
+        if (processContainer == null) container.lessonAccessService.close()
     }
     override fun onCleared() { close(); super.onCleared() }
 }
 
 @Composable
 @Preview
-fun App(configuration: AppMonetizationConfiguration? = null, instanceKey: String = "normal",
-    settingsExtraContent: (@Composable () -> Unit)? = null) {
+fun App(configuration: AppMonetizationConfiguration? = null, instanceKey: String = "normal", advertising: AdvertisingFoundation? = null,
+    settingsExtraContent: (@Composable () -> Unit)? = null, confirmedLessonSink: ConfirmedLessonSink? = null,
+    rewardedAcquisition: LearnRewardedAcquisition? = null, interstitialProcess: LearnInterstitialProcess? = null,
+    practiceCompletionBridge: PracticeCompletionBridge? = null, practiceAttemptEvents: PracticeAttemptEvents? = null,
+    practiceAttemptIdentitySource: PracticeAttemptIdentitySource? = null,
+    processContainer: AppContainer? = null) {
+    require(configuration == null || processContainer == null) { "A simulation cannot replace the process container" }
     MaterialTheme {
         val monetizationStorage = rememberMonetizationStorage()
         val dependencies: AppDependencies = if (configuration == null) viewModel(key = instanceKey) {
-            AppDependencies(monetizationStorage, null)
-        } else remember(instanceKey) { AppDependencies(monetizationStorage, configuration) }
+            AppDependencies(monetizationStorage, null, advertising, processContainer)
+        } else remember(instanceKey) { AppDependencies(monetizationStorage, configuration, advertising, null) }
         if (configuration != null) DisposableEffect(dependencies) { onDispose { dependencies.close() } }
         val container = dependencies.container
         AppNavigation(
@@ -53,7 +66,14 @@ fun App(configuration: AppMonetizationConfiguration? = null, instanceKey: String
             lessonAccessService = container.lessonAccessService,
             monetizationRepository = container.monetizationRepository,
             playbackPreferences = container.playbackPreferences,
-            settingsExtraContent = settingsExtraContent
+            settingsExtraContent = settingsExtraContent,
+            confirmedLessonSink = confirmedLessonSink,
+            rewardedAcquisition = rewardedAcquisition,
+            interstitialProcess = interstitialProcess,
+            practiceCompletionBridge = practiceCompletionBridge,
+            practiceAttemptEvents = practiceAttemptEvents,
+            practiceAttemptIdentitySource = practiceAttemptIdentitySource,
+            fullscreenGate = container.advertising.fullscreen
         )
     }
 }

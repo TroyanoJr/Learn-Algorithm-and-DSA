@@ -6,6 +6,7 @@ import com.example.learndsandalgorithm.data.repository.LessonAccessService
 import com.example.learndsandalgorithm.data.repository.LessonSession
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
 import com.example.learndsandalgorithm.data.repository.CompletionResult
+import com.example.learndsandalgorithm.core.advertising.ConfirmedLessonSink
 import com.example.learndsandalgorithm.domain.model.Lesson
 import com.example.learndsandalgorithm.domain.model.Question
 import com.example.learndsandalgorithm.domain.model.QuestionType
@@ -46,7 +47,8 @@ class LessonViewModel(
     private val contentRepository: ContentRepository,
     private val progressRepository: ProgressRepository,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
-    private val lessonAccessService: LessonAccessService? = null
+    private val lessonAccessService: LessonAccessService? = null,
+    private val confirmedLessonSink: ConfirmedLessonSink? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<LessonUiState>(LessonUiState.Loading)
@@ -220,6 +222,13 @@ class LessonViewModel(
         return true
     }
 
+    /** Checks the exact live celebration before its explicit Continue action is handled. */
+    fun isCurrentCelebration(event: LessonCompletionEvent, nextLessonId: String?): Boolean {
+        val state = _uiState.value as? LessonUiState.Success ?: return false
+        return state.loadingLessonId == null && state.completionEvent == event && state.lesson.id == event.lessonId &&
+            state.nextLessonId == nextLessonId && lessonAccessService?.isActive(currentSession, event.lessonId) == true
+    }
+
     fun markLessonCompleted() {
         val state = _uiState.value
         if (state is LessonUiState.Success && state.loadingLessonId == null &&
@@ -239,6 +248,8 @@ class LessonViewModel(
                         if (result.lessonId != state.lesson.id) throw IllegalStateException("Unexpected completion result")
                         _uiState.value = state.copy(isCompleted = true, completionBlocked = false, completionError = false,
                             completionEvent = LessonCompletionEvent(result.lessonId, result.xpAwarded))
+                        // Completion has already been persisted; advertising accounting cannot undo it.
+                        try { currentSession?.let { confirmedLessonSink?.submit(it, result) } } catch (_: Exception) { }
                     }
                     CompletionResult.AlreadyCompleted -> _uiState.value = state.copy(isCompleted = true,
                         completionBlocked = false, completionError = false, completionEvent = null)

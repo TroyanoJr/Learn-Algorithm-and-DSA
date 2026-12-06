@@ -29,8 +29,9 @@ class AppContainer(private val monetizationStorage: MonetizationStorage, private
     private val monetizationClock: MonetizationClock = SystemMonetizationClock,
     private val premiumProvider: PremiumEntitlementProvider = PremiumEntitlementProvider { false },
     private val progressOverride: ProgressRepository? = null,
-    private val playbackOverride: PlaybackPreferencesRepository? = null) {
-    val advertising = AdvertisingFoundation()
+    private val playbackOverride: PlaybackPreferencesRepository? = null,
+    advertisingOverride: AdvertisingFoundation? = null) {
+    val advertising = advertisingOverride ?: AdvertisingFoundation()
     // Repositories
     val topicRepository by lazy { MockTopicRepository() }
     val lessonRepository by lazy { MockLessonRepository() }
