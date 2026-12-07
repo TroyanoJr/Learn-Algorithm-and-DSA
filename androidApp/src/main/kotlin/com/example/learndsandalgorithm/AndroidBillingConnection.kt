@@ -8,7 +8,10 @@ import android.os.Looper
 import android.os.Bundle
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
+import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.PendingPurchasesParams
+import com.android.billingclient.api.ProductDetails
+import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.example.learndsandalgorithm.core.billing.BillingAvailability
 import com.example.learndsandalgorithm.core.billing.BillingConnectionFailure
@@ -18,6 +21,14 @@ import com.example.learndsandalgorithm.core.billing.BillingConnectionResult
 import com.example.learndsandalgorithm.core.billing.BillingConnectionSnapshot
 import com.example.learndsandalgorithm.core.billing.BillingConnectionState
 import com.example.learndsandalgorithm.core.billing.ReactiveBillingEntitlementSource
+import com.example.learndsandalgorithm.core.billing.LIFETIME_PREMIUM_PRODUCT_ID
+import com.example.learndsandalgorithm.core.billing.LifetimePurchaseFailure
+import com.example.learndsandalgorithm.core.billing.LifetimePurchaseLaunchResult
+import com.example.learndsandalgorithm.core.billing.LifetimePurchaseRecord
+import com.example.learndsandalgorithm.core.billing.LifetimePurchaseUpdate
+import com.example.learndsandalgorithm.core.billing.LifetimePurchaseUpdateResult
+import com.example.learndsandalgorithm.core.billing.UnverifiedPurchaseStatus
+import com.example.learndsandalgorithm.core.advertising.FullscreenGate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -31,19 +42,129 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.util.ArrayDeque
+import java.util.UUID
 
 internal interface BillingSdkListener {
     fun setupFinished(failure: BillingConnectionFailure?)
     fun serviceDisconnected()
 }
 
+internal data class BillingSdkProductOffer(
+    val handle: String,
+    val formattedPrice: String,
+    val currencyCode: String,
+    val priceAmountMicros: Long
+)
+
+internal const val BILLING_PRODUCT_QUERY_TIMEOUT_MILLIS = 10_000L
+
+/** One current query owns the only retained ProductDetails offer; obsolete callbacks are ignored. */
+internal class BillingProductOfferHandleStore<T> {
+    private var generation = 0L
+    private val offers = mutableMapOf<String, T>()
+
+    @Synchronized
+    fun beginQuery(): Long {
+        generation = if (generation == Long.MAX_VALUE) 1L else generation + 1L
+        offers.clear()
+        return generation
+    }
+
+    @Synchronized
+    fun invalidate() {
+        generation = if (generation == Long.MAX_VALUE) 1L else generation + 1L
+        offers.clear()
+    }
+
+    @Synchronized
+    fun isCurrent(queryGeneration: Long): Boolean = generation == queryGeneration
+
+    @Synchronized
+    fun putIfCurrent(queryGeneration: Long, handle: String, value: T): Boolean {
+        if (generation != queryGeneration) return false
+        offers.clear()
+        offers[handle] = value
+        return true
+    }
+
+    @Synchronized
+    fun get(handle: String): T? = offers[handle]
+
+    @Synchronized
+    fun size(): Int = offers.size
+}
+
+internal sealed interface BillingSdkProductQueryResult {
+    data class Available(val offer: BillingSdkProductOffer) : BillingSdkProductQueryResult
+    data object Unavailable : BillingSdkProductQueryResult
+    data object BillingUnavailable : BillingSdkProductQueryResult
+    data class Failed(val failure: LifetimePurchaseFailure) : BillingSdkProductQueryResult
+}
+
+internal data class BillingOfferCandidate(
+    val token: String,
+    val formattedPrice: String,
+    val currencyCode: String,
+    val amountMicros: Long,
+    val isRental: Boolean,
+    val isPreorder: Boolean
+)
+
+internal data class BillingProductCandidate(
+    val productId: String,
+    val productType: String,
+    val offers: List<BillingOfferCandidate>
+)
+
+internal sealed interface BillingLifetimeProductSelection {
+    data class Selected(val product: BillingProductCandidate, val offer: BillingOfferCandidate) : BillingLifetimeProductSelection
+    data object Unavailable : BillingLifetimeProductSelection
+    data class Failed(val failure: LifetimePurchaseFailure) : BillingLifetimeProductSelection
+}
+
+/** Require exactly one eligible non-rental, non-preorder offer; ambiguity fails closed. */
+internal fun selectLifetimePurchaseOffer(products: List<BillingProductCandidate>): BillingLifetimeProductSelection {
+    val exact = products.filter {
+        it.productId == LIFETIME_PREMIUM_PRODUCT_ID && it.productType == BillingClient.ProductType.INAPP
+    }
+    if (exact.isEmpty()) return BillingLifetimeProductSelection.Unavailable
+    if (exact.size != 1) return BillingLifetimeProductSelection.Failed(LifetimePurchaseFailure("product_details_ambiguous", false))
+    val eligible = exact.single().offers.filter { offer ->
+        !offer.isRental && !offer.isPreorder && offer.token.isNotBlank() &&
+            offer.formattedPrice.isNotBlank() && offer.currencyCode.length == 3 &&
+            offer.currencyCode.all { it in 'A'..'Z' } && offer.amountMicros >= 0L
+    }
+    return when (eligible.size) {
+        0 -> BillingLifetimeProductSelection.Unavailable
+        1 -> BillingLifetimeProductSelection.Selected(exact.single(), eligible.single())
+        else -> BillingLifetimeProductSelection.Failed(LifetimePurchaseFailure("eligible_offer_ambiguous", false))
+    }
+}
+
+internal data class BillingSdkPurchaseRecord(
+    val token: String,
+    val products: List<String>,
+    val purchaseTimeMillis: Long,
+    val state: UnverifiedPurchaseStatus?
+)
+
+internal data class BillingSdkPurchaseUpdate(
+    val result: LifetimePurchaseUpdateResult,
+    val records: List<BillingSdkPurchaseRecord>,
+    val failure: LifetimePurchaseFailure? = null
+)
+
 internal interface BillingSdkClient {
+    val sdkIdentity: Any
     fun startConnection(listener: BillingSdkListener)
+    fun queryLifetimeProduct(callback: (BillingSdkProductQueryResult) -> Unit)
+    fun invalidateLifetimeProductOffer()
+    fun launchLifetimePurchase(activity: Activity, offerHandle: String): LifetimePurchaseLaunchResult
     fun endConnection()
 }
 
 internal fun interface BillingSdkClientFactory {
-    fun create(): BillingSdkClient
+    fun create(onPurchaseUpdate: (sdkIdentity: Any, update: BillingSdkPurchaseUpdate) -> Unit): BillingSdkClient
 }
 
 internal fun interface BillingTimeoutCancellation {
@@ -58,10 +179,34 @@ internal fun interface BillingTimeoutScheduler {
 internal class AndroidBillingSdkClientFactory(context: Context) : BillingSdkClientFactory {
     private val applicationContext = context.applicationContext
 
-    override fun create(): BillingSdkClient {
+    override fun create(onPurchaseUpdate: (sdkIdentity: Any, update: BillingSdkPurchaseUpdate) -> Unit): BillingSdkClient {
+        val sdkIdentity = Any()
+        val offerHandles = BillingProductOfferHandleStore<Pair<ProductDetails, String>>()
         val client = BillingClient.newBuilder(applicationContext)
-            .setListener(PurchasesUpdatedListener { _, _ ->
-                // Purchase processing is intentionally deferred to a later batch.
+            .setListener(PurchasesUpdatedListener { result, purchases ->
+                val records = purchases.orEmpty().map { purchase ->
+                    BillingSdkPurchaseRecord(
+                        token = purchase.purchaseToken,
+                        products = purchase.products.toList(),
+                        purchaseTimeMillis = purchase.purchaseTime,
+                        state = when (purchase.purchaseState) {
+                            com.android.billingclient.api.Purchase.PurchaseState.PENDING -> UnverifiedPurchaseStatus.PENDING
+                            com.android.billingclient.api.Purchase.PurchaseState.PURCHASED -> UnverifiedPurchaseStatus.PURCHASED
+                            else -> null
+                        }
+                    )
+                }
+                onPurchaseUpdate(sdkIdentity, BillingSdkPurchaseUpdate(
+                    result = result.toLifetimePurchaseResult(),
+                    records = records,
+                    failure = if (result.responseCode == BillingClient.BillingResponseCode.OK ||
+                        result.responseCode == BillingClient.BillingResponseCode.USER_CANCELED ||
+                        result.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED
+                    ) null else LifetimePurchaseFailure(
+                        "billing_response_${result.responseCode}",
+                        result.responseCode != BillingClient.BillingResponseCode.DEVELOPER_ERROR
+                    )
+                ))
             })
             .enablePendingPurchases(
                 PendingPurchasesParams.newBuilder()
@@ -71,7 +216,10 @@ internal class AndroidBillingSdkClientFactory(context: Context) : BillingSdkClie
             .build()
 
         return object : BillingSdkClient {
+            override val sdkIdentity: Any = sdkIdentity
+
             override fun startConnection(listener: BillingSdkListener) {
+                offerHandles.invalidate()
                 client.startConnection(object : BillingClientStateListener {
                     override fun onBillingSetupFinished(billingResult: com.android.billingclient.api.BillingResult) {
                         val failure = if (
@@ -86,8 +234,122 @@ internal class AndroidBillingSdkClientFactory(context: Context) : BillingSdkClie
                 })
             }
 
-            override fun endConnection() = client.endConnection()
+            override fun queryLifetimeProduct(callback: (BillingSdkProductQueryResult) -> Unit) {
+                val queryGeneration = offerHandles.beginQuery()
+                val product = QueryProductDetailsParams.Product.newBuilder()
+                    .setProductId(LIFETIME_PREMIUM_PRODUCT_ID)
+                    .setProductType(BillingClient.ProductType.INAPP)
+                    .build()
+                val params = QueryProductDetailsParams.newBuilder()
+                    .setProductList(listOf(product))
+                    .build()
+                client.queryProductDetailsAsync(params) { result, detailsResult ->
+                    if (!offerHandles.isCurrent(queryGeneration)) return@queryProductDetailsAsync
+                    if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                        callback(if (result.responseCode == BillingClient.BillingResponseCode.SERVICE_DISCONNECTED ||
+                            result.responseCode == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE
+                        ) BillingSdkProductQueryResult.BillingUnavailable else BillingSdkProductQueryResult.Failed(
+                            LifetimePurchaseFailure(
+                                "product_query_${result.responseCode}",
+                                result.responseCode != BillingClient.BillingResponseCode.DEVELOPER_ERROR
+                            )
+                        ))
+                        return@queryProductDetailsAsync
+                    }
+                    val candidates = detailsResult.productDetailsList.map { details ->
+                        val offers = details.oneTimePurchaseOfferDetailsList
+                            ?: listOfNotNull(details.oneTimePurchaseOfferDetails)
+                        BillingProductCandidate(
+                            productId = details.productId,
+                            productType = details.productType,
+                            offers = offers.mapNotNull { offer ->
+                                val token = offer.offerToken?.takeIf { it.isNotBlank() }
+                                    ?: return@mapNotNull null
+                                BillingOfferCandidate(
+                                    token = token,
+                                    formattedPrice = offer.formattedPrice,
+                                    currencyCode = offer.priceCurrencyCode,
+                                    amountMicros = offer.priceAmountMicros,
+                                    isRental = offer.rentalDetails != null,
+                                    isPreorder = offer.preorderDetails != null
+                                )
+                            }
+                        )
+                    }
+                    val selected = when (val selection = selectLifetimePurchaseOffer(candidates)) {
+                        BillingLifetimeProductSelection.Unavailable -> {
+                            callback(BillingSdkProductQueryResult.Unavailable)
+                            return@queryProductDetailsAsync
+                        }
+                        is BillingLifetimeProductSelection.Failed -> {
+                            callback(BillingSdkProductQueryResult.Failed(selection.failure))
+                            return@queryProductDetailsAsync
+                        }
+                        is BillingLifetimeProductSelection.Selected -> selection
+                    }
+                    val details = detailsResult.productDetailsList.single {
+                        it.productId == selected.product.productId && it.productType == selected.product.productType
+                    }
+                    val offer = selected.offer
+                    val handle = UUID.randomUUID().toString()
+                    if (!offerHandles.putIfCurrent(queryGeneration, handle, details to offer.token)) {
+                        return@queryProductDetailsAsync
+                    }
+                    callback(BillingSdkProductQueryResult.Available(BillingSdkProductOffer(
+                        handle = handle,
+                        formattedPrice = offer.formattedPrice,
+                        currencyCode = offer.currencyCode,
+                        priceAmountMicros = offer.amountMicros
+                    )))
+                }
+            }
+
+            override fun launchLifetimePurchase(activity: Activity, offerHandle: String): LifetimePurchaseLaunchResult {
+                val (details, offerToken) = offerHandles.get(offerHandle)
+                    ?: return LifetimePurchaseLaunchResult.REJECTED
+                val productDetails = BillingFlowParams.ProductDetailsParams.newBuilder()
+                    .setProductDetails(details)
+                    .setOfferToken(offerToken)
+                    .build()
+                val params = BillingFlowParams.newBuilder()
+                    .setProductDetailsParamsList(listOf(productDetails))
+                    .build()
+                return client.launchBillingFlow(activity, params).toLifetimePurchaseLaunchResult()
+            }
+
+            override fun invalidateLifetimeProductOffer() {
+                offerHandles.invalidate()
+            }
+
+            override fun endConnection() {
+                offerHandles.invalidate()
+                client.endConnection()
+            }
         }
+    }
+
+    private fun com.android.billingclient.api.BillingResult.toLifetimePurchaseResult(): LifetimePurchaseUpdateResult = when (responseCode) {
+        BillingClient.BillingResponseCode.OK -> LifetimePurchaseUpdateResult.OK
+        BillingClient.BillingResponseCode.USER_CANCELED -> LifetimePurchaseUpdateResult.USER_CANCELLED
+        BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> LifetimePurchaseUpdateResult.ITEM_ALREADY_OWNED
+        BillingClient.BillingResponseCode.BILLING_UNAVAILABLE,
+        BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> LifetimePurchaseUpdateResult.BILLING_UNAVAILABLE
+        BillingClient.BillingResponseCode.ERROR,
+        BillingClient.BillingResponseCode.NETWORK_ERROR,
+        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE -> LifetimePurchaseUpdateResult.ERROR
+        else -> LifetimePurchaseUpdateResult.UNKNOWN
+    }
+
+    private fun com.android.billingclient.api.BillingResult.toLifetimePurchaseLaunchResult(): LifetimePurchaseLaunchResult = when (responseCode) {
+        BillingClient.BillingResponseCode.OK -> LifetimePurchaseLaunchResult.FLOW_STARTED
+        BillingClient.BillingResponseCode.USER_CANCELED -> LifetimePurchaseLaunchResult.USER_CANCELLED
+        BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> LifetimePurchaseLaunchResult.ITEM_ALREADY_OWNED
+        BillingClient.BillingResponseCode.BILLING_UNAVAILABLE,
+        BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> LifetimePurchaseLaunchResult.BILLING_UNAVAILABLE
+        BillingClient.BillingResponseCode.ERROR,
+        BillingClient.BillingResponseCode.NETWORK_ERROR,
+        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE -> LifetimePurchaseLaunchResult.UNKNOWN
+        else -> LifetimePurchaseLaunchResult.REJECTED
     }
 
     private fun failureForResponse(responseCode: Int): BillingConnectionFailure = when (responseCode) {
@@ -135,7 +397,8 @@ internal class AndroidBillingConnectionManager(
     private val clientFactory: BillingSdkClientFactory,
     private val dispatcher: CoroutineDispatcher,
     private val timeoutScheduler: BillingTimeoutScheduler,
-    private val setupTimeoutMillis: Long = 15_000L
+    private val setupTimeoutMillis: Long = 15_000L,
+    private val productQueryTimeoutMillis: Long = BILLING_PRODUCT_QUERY_TIMEOUT_MILLIS
 ) : BillingConnectionManager {
     private data class Attempt(
         val generation: Long,
@@ -144,28 +407,54 @@ internal class AndroidBillingConnectionManager(
         var timeout: BillingTimeoutCancellation? = null
     )
 
-    private val processScope = CoroutineScope(SupervisorJob() + dispatcher)
+    private data class ProductQuery(
+        val generation: Long,
+        val client: BillingSdkClient,
+        val result: CompletableDeferred<BillingSdkProductQueryResult>,
+        var timeout: BillingTimeoutCancellation? = null
+    )
+
+    private data class CachedLifetimeOffer(
+        val generation: Long,
+        val client: BillingSdkClient,
+        val offer: BillingSdkProductOffer
+    )
+
+    private data class QueuedEvent(
+        val action: () -> Unit,
+        val rejected: (Throwable) -> Unit
+    )
+
+    private val processJob = SupervisorJob()
+    private val processScope = CoroutineScope(processJob + dispatcher)
     private val mutableSnapshot = MutableStateFlow(
         BillingConnectionSnapshot(BillingConnectionState.DISCONNECTED, BillingAvailability.UNKNOWN, null)
     )
     override val snapshot: StateFlow<BillingConnectionSnapshot> = mutableSnapshot.asStateFlow()
 
     private val eventLock = Any()
-    private val events = ArrayDeque<() -> Unit>()
+    private val events = ArrayDeque<QueuedEvent>()
     private var drainingEvents = false
 
     private var generation = 0L
     private var client: BillingSdkClient? = null
     private var uncertainTeardownClient: BillingSdkClient? = null
     private var activeAttempt: Attempt? = null
+    private var pendingProductQuery: ProductQuery? = null
+    private var cachedLifetimeOffer: CachedLifetimeOffer? = null
+    @Volatile private var purchaseUpdateListener: ((BillingSdkPurchaseUpdate) -> Unit)? = null
 
     init {
         require(setupTimeoutMillis > 0L)
+        require(productQueryTimeoutMillis > 0L)
+        processJob.invokeOnCompletion { cause ->
+            if (cause != null) rejectQueuedEvents(cause)
+        }
     }
 
     override suspend fun connect(): BillingConnectionResult {
         val request = CompletableDeferred<CompletableDeferred<BillingConnectionResult>>()
-        enqueue {
+        enqueue({
             try {
                 request.complete(beginOrJoinAttempt())
             } catch (cancelled: CancellationException) {
@@ -189,7 +478,7 @@ internal class AndroidBillingConnectionManager(
                     request.complete(completed(BillingConnectionResult.FAILED))
                 }
             }
-        }
+        }, onRejected = { cause -> request.completeExceptionally(cause) })
         // The request and attempt are owned by processScope, never by this caller's Job.
         return request.await().await()
     }
@@ -205,7 +494,7 @@ internal class AndroidBillingConnectionManager(
         activeAttempt?.let { return it.result }
 
         val currentClient = client ?: try {
-            clientFactory.create().also { client = it }
+            clientFactory.create(::receivePurchaseUpdate).also { client = it }
         } catch (cancelled: CancellationException) {
             publishDisconnected()
             return completedExceptionally(cancelled)
@@ -215,12 +504,13 @@ internal class AndroidBillingConnectionManager(
         }
 
         val attempt = Attempt(nextGeneration(), currentClient, CompletableDeferred())
+        invalidatePurchaseOperations()
         activeAttempt = attempt
         publishConnecting()
 
         try {
             attempt.timeout = timeoutScheduler.schedule(setupTimeoutMillis) {
-                enqueue { finishTimedOutAttempt(attempt) }
+                enqueue(action = { finishTimedOutAttempt(attempt) })
             }
         } catch (cancelled: CancellationException) {
             terminateAttempt(attempt, cancelled, unknownRecoverableFailure())
@@ -233,11 +523,11 @@ internal class AndroidBillingConnectionManager(
         try {
             currentClient.startConnection(object : BillingSdkListener {
                 override fun setupFinished(failure: BillingConnectionFailure?) {
-                    enqueue { finishSetup(attempt, failure) }
+                    enqueue(action = { finishSetup(attempt, failure) })
                 }
 
                 override fun serviceDisconnected() {
-                    enqueue { finishServiceDisconnection(attempt) }
+                    enqueue(action = { finishServiceDisconnection(attempt) })
                 }
             })
         } catch (cancelled: CancellationException) {
@@ -289,6 +579,7 @@ internal class AndroidBillingConnectionManager(
         if (pending != null && pending !== attempt) return
         activeAttempt = null
         nextGeneration()
+        invalidatePurchaseOperations()
         val timeoutFailure = pending?.let(::cancelTimeout)
         mutableSnapshot.value = BillingConnectionSnapshot(
             BillingConnectionState.DISCONNECTED,
@@ -310,7 +601,7 @@ internal class AndroidBillingConnectionManager(
 
     override suspend fun disconnect() {
         val finished = CompletableDeferred<Unit>()
-        enqueue {
+        enqueue({
             nextGeneration()
             if (uncertainTeardownClient != null) {
                 publishFailure(uncertainTeardownFailure())
@@ -321,6 +612,7 @@ internal class AndroidBillingConnectionManager(
             }
             val attempt = activeAttempt
             activeAttempt = null
+            invalidatePurchaseOperations()
             val timeoutFailure = attempt?.let(::cancelTimeout)
             val oldClient = client
             client = null
@@ -338,7 +630,7 @@ internal class AndroidBillingConnectionManager(
                 is Exception -> finished.completeExceptionally(failure)
                 else -> finished.complete(Unit)
             }
-        }
+        }, onRejected = { cause -> finished.completeExceptionally(cause) })
         withContext(NonCancellable) { finished.await() }
     }
 
@@ -353,6 +645,7 @@ internal class AndroidBillingConnectionManager(
         }
         activeAttempt = null
         nextGeneration()
+        invalidatePurchaseOperations()
         val timeoutFailure = cancelTimeout(attempt)
         val oldClient = client
         if (oldClient === attempt.client) client = null
@@ -428,15 +721,37 @@ internal class AndroidBillingConnectionManager(
         )
     }
 
-    private fun enqueue(event: () -> Unit) {
+    private fun enqueue(
+        action: () -> Unit,
+        onRejected: (Throwable) -> Unit = {}
+    ) {
         val shouldDrain = synchronized(eventLock) {
-            events.addLast(event)
+            events.addLast(QueuedEvent(action, onRejected))
             if (drainingEvents) false else {
                 drainingEvents = true
                 true
             }
         }
-        if (shouldDrain) processScope.launch { drainEvents() }
+        if (shouldDrain) {
+            try {
+                if (!processJob.isActive) {
+                    rejectQueuedEvents(CancellationException("Billing event scope is cancelled"))
+                    return
+                }
+                val context = processScope.coroutineContext
+                val drain = Runnable {
+                    if (processJob.isActive) {
+                        drainEvents()
+                    } else {
+                        rejectQueuedEvents(CancellationException("Billing event scope is cancelled"))
+                    }
+                }
+                if (dispatcher.isDispatchNeeded(context)) dispatcher.dispatch(context, drain)
+                else drain.run()
+            } catch (cause: Throwable) {
+                rejectQueuedEvents(cause)
+            }
+        }
     }
 
     private fun drainEvents() {
@@ -448,12 +763,26 @@ internal class AndroidBillingConnectionManager(
                 } else events.removeFirst()
             } ?: return
             try {
-                event()
+                event.action()
             } catch (cancelled: CancellationException) {
+                try { event.rejected(cancelled) } catch (_: Exception) { }
                 recoverUnexpectedEventFailure(cancelled)
             } catch (failure: Exception) {
+                try { event.rejected(failure) } catch (_: Exception) { }
                 recoverUnexpectedEventFailure(failure)
             }
+        }
+    }
+
+    private fun rejectQueuedEvents(cause: Throwable) {
+        val rejected = synchronized(eventLock) {
+            drainingEvents = false
+            buildList {
+                while (events.isNotEmpty()) add(events.removeFirst())
+            }
+        }
+        rejected.forEach { event ->
+            try { event.rejected(cause) } catch (_: Exception) { }
         }
     }
 
@@ -477,6 +806,183 @@ internal class AndroidBillingConnectionManager(
         recoverable = true
     )
 
+    internal fun setPurchaseUpdateListener(listener: ((BillingSdkPurchaseUpdate) -> Unit)?) {
+        purchaseUpdateListener = listener
+    }
+
+    private fun receivePurchaseUpdate(sdkIdentity: Any, update: BillingSdkPurchaseUpdate) {
+        enqueue(action = {
+            if (client?.sdkIdentity === sdkIdentity) purchaseUpdateListener?.invoke(update)
+        })
+    }
+
+    private fun invalidatePurchaseOperations() {
+        cachedLifetimeOffer = null
+        val pending = pendingProductQuery
+        if (pending == null) client?.invalidateLifetimeProductOffer()
+        else settleProductQuery(pending, BillingSdkProductQueryResult.BillingUnavailable)
+    }
+
+    /** Called only on the serialized manager queue. Exact identity prevents stale callbacks settling newer queries. */
+    private fun settleProductQuery(
+        query: ProductQuery,
+        result: BillingSdkProductQueryResult,
+        invalidateSdkOffer: Boolean = false
+    ) {
+        if (pendingProductQuery !== query) return
+        pendingProductQuery = null
+        query.timeout?.let { timeout ->
+            query.timeout = null
+            try {
+                timeout.cancel()
+            } catch (_: Exception) {
+                // A fired stale timeout is harmless after the exact query identity is cleared.
+            }
+        }
+        val isCurrent = generation == query.generation &&
+            client === query.client &&
+            mutableSnapshot.value.state == BillingConnectionState.CONNECTED
+        if (!isCurrent) {
+            query.client.invalidateLifetimeProductOffer()
+            cachedLifetimeOffer = null
+            query.result.complete(BillingSdkProductQueryResult.BillingUnavailable)
+            return
+        }
+        if (invalidateSdkOffer || result !is BillingSdkProductQueryResult.Available) {
+            query.client.invalidateLifetimeProductOffer()
+        }
+        cachedLifetimeOffer = (result as? BillingSdkProductQueryResult.Available)
+            ?.let { CachedLifetimeOffer(query.generation, query.client, it.offer) }
+        query.result.complete(result)
+    }
+
+    private fun failUnprocessedProductQuery(query: ProductQuery, cause: Throwable, code: String) {
+        query.client.invalidateLifetimeProductOffer()
+        query.timeout?.let { timeout ->
+            query.timeout = null
+            try { timeout.cancel() } catch (_: Exception) { }
+        }
+        if (cause is CancellationException) query.result.completeExceptionally(cause)
+        else query.result.complete(
+            BillingSdkProductQueryResult.Failed(LifetimePurchaseFailure(code, true))
+        )
+    }
+
+    internal suspend fun queryLifetimeProduct(): BillingSdkProductQueryResult {
+        val request = CompletableDeferred<CompletableDeferred<BillingSdkProductQueryResult>>()
+        var createdQuery: ProductQuery? = null
+        enqueue({
+            val current = client
+            if (current == null || mutableSnapshot.value.state != BillingConnectionState.CONNECTED || uncertainTeardownClient != null) {
+                request.complete(CompletableDeferred(BillingSdkProductQueryResult.BillingUnavailable))
+                return@enqueue
+            }
+            pendingProductQuery?.takeIf { it.result.isCompleted }?.let {
+                pendingProductQuery = null
+            }
+            pendingProductQuery?.let {
+                request.complete(it.result)
+                return@enqueue
+            }
+            cachedLifetimeOffer = null
+            current.invalidateLifetimeProductOffer()
+            val query = ProductQuery(generation, current, CompletableDeferred())
+            pendingProductQuery = query
+            createdQuery = query
+            request.complete(query.result)
+            try {
+                query.timeout = timeoutScheduler.schedule(productQueryTimeoutMillis) {
+                    enqueue({
+                        settleProductQuery(
+                            query,
+                            BillingSdkProductQueryResult.Failed(
+                                LifetimePurchaseFailure("product_query_timeout", true)
+                            ),
+                            invalidateSdkOffer = true
+                        )
+                    }, onRejected = { cause ->
+                        failUnprocessedProductQuery(query, cause, "product_query_timeout_dispatch_failed")
+                    })
+                }
+            } catch (cancelled: CancellationException) {
+                pendingProductQuery = null
+                cachedLifetimeOffer = null
+                query.result.completeExceptionally(cancelled)
+                return@enqueue
+            } catch (_: Exception) {
+                settleProductQuery(
+                    query,
+                    BillingSdkProductQueryResult.Failed(
+                        LifetimePurchaseFailure("product_query_timeout_schedule_failed", true)
+                    )
+                )
+                return@enqueue
+            }
+            try {
+                current.queryLifetimeProduct { result ->
+                    enqueue({
+                        settleProductQuery(query, result)
+                    }, onRejected = { cause ->
+                        failUnprocessedProductQuery(query, cause, "product_query_callback_dispatch_failed")
+                    })
+                }
+            } catch (cancelled: CancellationException) {
+                if (pendingProductQuery === query) {
+                    pendingProductQuery = null
+                    cachedLifetimeOffer = null
+                    current.invalidateLifetimeProductOffer()
+                    query.timeout?.let { timeout ->
+                        query.timeout = null
+                        try { timeout.cancel() } catch (_: Exception) { }
+                    }
+                    query.result.completeExceptionally(cancelled)
+                }
+            } catch (_: Exception) {
+                current.invalidateLifetimeProductOffer()
+                settleProductQuery(
+                    query,
+                    BillingSdkProductQueryResult.Failed(
+                        LifetimePurchaseFailure("product_query_invocation_failed", true)
+                    )
+                )
+            }
+        }, onRejected = { cause ->
+            val query = createdQuery
+            if (query == null) request.completeExceptionally(cause)
+            else failUnprocessedProductQuery(query, cause, "product_query_operation_failed")
+        })
+        return request.await().await()
+    }
+
+    internal suspend fun launchLifetimePurchase(
+        offerHandle: String,
+        launchOnCurrentClient: (BillingSdkClient) -> LifetimePurchaseLaunchResult
+    ): LifetimePurchaseLaunchResult {
+        val request = CompletableDeferred<LifetimePurchaseLaunchResult>()
+        enqueue({
+            val current = client
+            val offer = cachedLifetimeOffer
+            if (current == null || offer == null || offer.offer.handle != offerHandle ||
+                offer.client !== current || offer.generation != generation ||
+                mutableSnapshot.value.state != BillingConnectionState.CONNECTED || uncertainTeardownClient != null
+            ) {
+                request.complete(LifetimePurchaseLaunchResult.BILLING_UNAVAILABLE)
+                return@enqueue
+            }
+            try {
+                request.complete(launchOnCurrentClient(current))
+            } catch (cancelled: CancellationException) {
+                request.completeExceptionally(cancelled)
+            } catch (_: Exception) {
+                request.complete(LifetimePurchaseLaunchResult.UNKNOWN)
+            }
+        }, onRejected = { cause ->
+            if (cause is CancellationException) request.completeExceptionally(cause)
+            else request.complete(LifetimePurchaseLaunchResult.BILLING_UNAVAILABLE)
+        })
+        return request.await()
+    }
+
     private fun completed(result: BillingConnectionResult) =
         CompletableDeferred(result)
 
@@ -491,7 +997,8 @@ internal class AndroidBillingConnectionManager(
 
 internal data class AndroidBillingGraph(
     val connectionManager: BillingConnectionManager,
-    val entitlementSource: ReactiveBillingEntitlementSource
+    val entitlementSource: ReactiveBillingEntitlementSource,
+    val purchaseOwner: AndroidBillingPurchaseOwner? = null
 )
 
 /** Lazy graph owner, separated so host recreation reuse is deterministic to verify. */
@@ -623,23 +1130,30 @@ internal class BillingForegroundConnectionLifecycle(
 internal object AndroidBillingConnectionOwner {
     @Volatile
     private var processOwner: BillingGraphOwner? = null
+    private val purchaseScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     fun get(context: Context): AndroidBillingGraph {
         val appContext = context.applicationContext
         val owner = processOwner ?: synchronized(this) {
             processOwner ?: BillingGraphOwner {
+                val manager = AndroidBillingConnectionManager(
+                    clientFactory = AndroidBillingSdkClientFactory(appContext),
+                    dispatcher = Dispatchers.Main.immediate,
+                    timeoutScheduler = HandlerBillingTimeoutScheduler()
+                )
+                val hosts = AndroidPurchaseHostRegistry()
                 AndroidBillingGraph(
-                    connectionManager = AndroidBillingConnectionManager(
-                        clientFactory = AndroidBillingSdkClientFactory(appContext),
-                        dispatcher = Dispatchers.Main.immediate,
-                        timeoutScheduler = HandlerBillingTimeoutScheduler()
-                    ),
-                    entitlementSource = ReactiveBillingEntitlementSource()
+                    connectionManager = manager,
+                    entitlementSource = ReactiveBillingEntitlementSource(),
+                    purchaseOwner = AndroidBillingPurchaseOwner(manager, hosts, purchaseScope)
                 )
             }.also { processOwner = it }
         }
         return owner.get()
     }
+
+    fun bindPurchaseGate(context: Context, gate: FullscreenGate): Boolean =
+        get(context).purchaseOwner?.bindAuthoritativeGate(gate) == true
 }
 
 /** Process integration shared by Debug and Release; billing state is not wired into education. */
@@ -667,8 +1181,14 @@ class BillingProcessApplication : Application(), Application.ActivityLifecycleCa
     override fun onActivityStarted(activity: Activity) = lifecycle.hostStarted()
     override fun onActivityStopped(activity: Activity) = lifecycle.hostStopped()
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-    override fun onActivityResumed(activity: Activity) = Unit
-    override fun onActivityPaused(activity: Activity) = Unit
+    override fun onActivityResumed(activity: Activity) {
+        AndroidBillingConnectionOwner.get(applicationContext).purchaseOwner?.hostResumed(activity)
+    }
+    override fun onActivityPaused(activity: Activity) {
+        AndroidBillingConnectionOwner.get(applicationContext).purchaseOwner?.hostPaused(activity)
+    }
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-    override fun onActivityDestroyed(activity: Activity) = Unit
+    override fun onActivityDestroyed(activity: Activity) {
+        AndroidBillingConnectionOwner.get(applicationContext).purchaseOwner?.hostDestroyed(activity)
+    }
 }

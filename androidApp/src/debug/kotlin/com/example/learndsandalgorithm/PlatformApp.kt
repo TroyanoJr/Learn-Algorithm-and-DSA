@@ -22,6 +22,12 @@ import java.util.UUID
 internal fun PlatformApp() {
     BindDebugConsentHost()
     val context = LocalContext.current
+    SideEffect {
+        AndroidBillingConnectionOwner.bindPurchaseGate(
+            context.applicationContext,
+            DebugConsentProcess.foundation.fullscreen
+        )
+    }
     val activity = context.findActivity()
     val advertisingProcess = remember { DebugApplicationAdvertisingOwner.get(context.applicationContext) }
     val advertisingReady by advertisingProcess.ready.collectAsState()

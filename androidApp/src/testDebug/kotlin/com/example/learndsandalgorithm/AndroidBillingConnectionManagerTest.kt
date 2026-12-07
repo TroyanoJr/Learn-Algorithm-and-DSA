@@ -8,7 +8,11 @@ import com.example.learndsandalgorithm.core.billing.BillingConnectionResult
 import com.example.learndsandalgorithm.core.billing.BillingConnectionSnapshot
 import com.example.learndsandalgorithm.core.billing.BillingConnectionState
 import com.example.learndsandalgorithm.core.billing.EntitlementVerificationUnavailableException
+import com.example.learndsandalgorithm.core.billing.LifetimePurchaseLaunchResult
+import com.example.learndsandalgorithm.core.billing.LifetimePurchaseFailure
+import com.example.learndsandalgorithm.core.billing.LifetimePurchaseUpdateResult
 import com.example.learndsandalgorithm.core.billing.ReactiveBillingEntitlementSource
+import com.example.learndsandalgorithm.core.billing.UnverifiedPurchaseStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -21,6 +25,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -277,6 +282,329 @@ class AndroidBillingConnectionManagerTest {
     }
 
     @Test
+    fun productQueryUsesTheExistingConnectedClient(): Unit = runBlocking {
+        val fixture = fixture()
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val client = fixture.factory.clients.single()
+        client.lastListener().setupFinished(null)
+        assertEquals(BillingConnectionResult.CONNECTED, withTimeout(1_000) { connected.await() })
+
+        val query = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        assertEquals(1, client.queryCount)
+        client.answerQuery()
+
+        assertEquals(1, fixture.factory.clients.size)
+        assertEquals(1, client.startCount)
+        assertEquals("offer-1", (withTimeout(1_000) { query.await() } as BillingSdkProductQueryResult.Available).offer.handle)
+    }
+
+    @Test
+    fun disconnectSettlesPendingProductQueryAndRejectsItsLateCallback(): Unit = runBlocking {
+        val fixture = fixture()
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val oldClient = fixture.factory.clients.single()
+        oldClient.lastListener().setupFinished(null)
+        withTimeout(1_000) { connected.await() }
+        val query = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+
+        fixture.manager.disconnect()
+        assertEquals(BillingSdkProductQueryResult.BillingUnavailable, withTimeout(1_000) { query.await() })
+        assertEquals(0, fixture.scheduler.activeCount())
+        oldClient.answerQuery()
+        assertEquals(1, fixture.factory.clients.size)
+    }
+
+    @Test
+    fun missingProductQueryCallbackTimesOutForAllWaitersWithoutDestroyingClient(): Unit = runBlocking {
+        val fixture = fixture()
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val client = fixture.factory.clients.single()
+        client.lastListener().setupFinished(null)
+        withTimeout(1_000) { connected.await() }
+
+        val first = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        val second = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        assertEquals(1, client.queryCount)
+        assertEquals(BILLING_PRODUCT_QUERY_TIMEOUT_MILLIS, fixture.scheduler.delayAt(1))
+        fixture.scheduler.fireAt(1)
+        val expected = BillingSdkProductQueryResult.Failed(LifetimePurchaseFailure("product_query_timeout", true))
+        assertEquals(expected, withTimeout(1_000) { first.await() })
+        assertEquals(expected, withTimeout(1_000) { second.await() })
+        assertEquals(BillingConnectionState.CONNECTED, fixture.manager.snapshot.value.state)
+        assertEquals(0, client.endCount)
+        assertTrue(client.invalidateOfferCount >= 2)
+        assertEquals(0, fixture.scheduler.activeCount())
+        assertEquals(LifetimePurchaseLaunchResult.BILLING_UNAVAILABLE, fixture.manager.launchLifetimePurchase("offer-1") {
+            fail("A timed-out query must not leave a cached launch offer")
+            LifetimePurchaseLaunchResult.FLOW_STARTED
+        })
+    }
+
+    @Test
+    fun cancellingOneProductQueryWaiterDoesNotCancelTheSharedProcessQuery(): Unit = runBlocking {
+        val fixture = fixture()
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val client = fixture.factory.clients.single()
+        client.lastListener().setupFinished(null)
+        withTimeout(1_000) { connected.await() }
+
+        val cancelledWaiter = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        val remainingWaiter = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        cancelledWaiter.cancelAndJoin()
+        assertEquals(1, client.queryCount)
+        fixture.scheduler.fireNext()
+
+        assertEquals(
+            BillingSdkProductQueryResult.Failed(LifetimePurchaseFailure("product_query_timeout", true)),
+            withTimeout(1_000) { remainingWaiter.await() }
+        )
+        assertEquals(BillingConnectionState.CONNECTED, fixture.manager.snapshot.value.state)
+        assertEquals(0, client.endCount)
+    }
+
+    @Test
+    fun lateCallbackAfterTimeoutCannotSettleOrReplaceTheNextQuery(): Unit = runBlocking {
+        val fixture = fixture()
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val client = fixture.factory.clients.single()
+        client.lastListener().setupFinished(null)
+        withTimeout(1_000) { connected.await() }
+
+        val old = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        fixture.scheduler.fireNext()
+        assertTrue(withTimeout(1_000) { old.await() } is BillingSdkProductQueryResult.Failed)
+        val current = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        client.answerQueryAt(0, BillingSdkProductQueryResult.Available(BillingSdkProductOffer("old", "$1", "USD", 1L)))
+        assertFalse(current.isCompleted)
+        client.answerQueryAt(1, BillingSdkProductQueryResult.Available(BillingSdkProductOffer("current", "$4.99", "USD", 4_990_000L)))
+        assertEquals("current", (withTimeout(1_000) { current.await() } as BillingSdkProductQueryResult.Available).offer.handle)
+        var launches = 0
+        assertEquals(LifetimePurchaseLaunchResult.FLOW_STARTED, fixture.manager.launchLifetimePurchase("current") {
+            launches++
+            LifetimePurchaseLaunchResult.FLOW_STARTED
+        })
+        assertEquals(1, launches)
+        assertEquals(1, fixture.factory.clients.size)
+    }
+
+    @Test
+    fun obsoleteProductQueryTimeoutAfterSuccessCannotInvalidateAcceptedOffer(): Unit = runBlocking {
+        val fixture = fixture()
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val client = fixture.factory.clients.single()
+        client.lastListener().setupFinished(null)
+        withTimeout(1_000) { connected.await() }
+        val query = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        client.answerQuery()
+        assertTrue(withTimeout(1_000) { query.await() } is BillingSdkProductQueryResult.Available)
+        assertTrue(fixture.scheduler.isCancelled(1))
+
+        fixture.scheduler.fireAt(1)
+        var launches = 0
+        assertEquals(LifetimePurchaseLaunchResult.FLOW_STARTED, fixture.manager.launchLifetimePurchase("offer-1") {
+            launches++
+            LifetimePurchaseLaunchResult.FLOW_STARTED
+        })
+        assertEquals(1, launches)
+    }
+
+    @Test
+    fun queryTimeoutSchedulingFailureAndCancellationAreTerminal(): Unit = runBlocking {
+        val fixture = fixture()
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val client = fixture.factory.clients.single()
+        client.lastListener().setupFinished(null)
+        withTimeout(1_000) { connected.await() }
+
+        fixture.scheduler.scheduleFailure = IllegalStateException("query timeout unavailable")
+        assertEquals(
+            BillingSdkProductQueryResult.Failed(LifetimePurchaseFailure("product_query_timeout_schedule_failed", true)),
+            fixture.manager.queryLifetimeProduct()
+        )
+        assertEquals(0, client.queryCount)
+        assertEquals(BillingConnectionState.CONNECTED, fixture.manager.snapshot.value.state)
+
+        fixture.scheduler.scheduleFailure = CancellationException("query scheduling cancelled")
+        try {
+            fixture.manager.queryLifetimeProduct()
+            fail("Scheduling cancellation must propagate")
+        } catch (_: CancellationException) {
+            // The query waiter receives the cancellation and the SDK invocation never starts.
+        }
+        assertEquals(0, client.queryCount)
+        fixture.scheduler.scheduleFailure = null
+        client.synchronousQuery = true
+        assertTrue(fixture.manager.queryLifetimeProduct() is BillingSdkProductQueryResult.Available)
+        assertEquals(1, client.queryCount)
+    }
+
+    @Test
+    fun productQueryDispatchFailureCompletesItsDeferredInsteadOfOrphaningIt(): Unit = runBlocking {
+        supervisorScope {
+            val dispatcher = QueuedDispatcher()
+            val fixture = fixture(dispatcher)
+            fixture.factory.synchronousSetup = true
+            val connected = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+            dispatcher.runCurrent()
+            assertEquals(BillingConnectionResult.CONNECTED, connected.await())
+            dispatcher.rejectNext = true
+
+            val query = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+            try {
+                withTimeout(1_000) { query.await() }
+                fail("Rejected process dispatch must settle the query request")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // The waiter is completed exceptionally instead of being left pending.
+                assertTrue(failure.message?.contains("dispatcher rejected") == true)
+            }
+            assertTrue(query.isCompleted)
+            assertEquals(0, fixture.factory.clients.single().queryCount)
+
+            val recoveredQuery = async(start = CoroutineStart.UNDISPATCHED) {
+                fixture.manager.queryLifetimeProduct()
+            }
+            dispatcher.runCurrent()
+            assertEquals(1, fixture.factory.clients.single().queryCount)
+            fixture.factory.clients.single().answerQuery()
+            dispatcher.runCurrent()
+            assertTrue(withTimeout(1_000) { recoveredQuery.await() } is BillingSdkProductQueryResult.Available)
+        }
+    }
+
+    @Test
+    fun synchronousQueryAndTimeoutCallbacksSettleInSerializedOrder(): Unit = runBlocking {
+        val successFixture = fixture()
+        val successConnect = async(start = CoroutineStart.UNDISPATCHED) { successFixture.manager.connect() }
+        val successClient = successFixture.factory.clients.single()
+        successClient.lastListener().setupFinished(null)
+        withTimeout(1_000) { successConnect.await() }
+        successClient.synchronousQuery = true
+        assertTrue(successFixture.manager.queryLifetimeProduct() is BillingSdkProductQueryResult.Available)
+
+        val timeoutFixture = fixture()
+        val timeoutConnect = async(start = CoroutineStart.UNDISPATCHED) { timeoutFixture.manager.connect() }
+        val timeoutClient = timeoutFixture.factory.clients.single()
+        timeoutClient.lastListener().setupFinished(null)
+        withTimeout(1_000) { timeoutConnect.await() }
+        timeoutClient.synchronousQuery = true
+        timeoutFixture.scheduler.synchronousAction = true
+        assertEquals(
+            BillingSdkProductQueryResult.Failed(LifetimePurchaseFailure("product_query_timeout", true)),
+            timeoutFixture.manager.queryLifetimeProduct()
+        )
+        assertEquals(0, timeoutFixture.scheduler.activeCount())
+        assertEquals(0, timeoutClient.endCount)
+    }
+
+    @Test
+    fun staleQueryCallbackCannotSettleANewerQueryAfterSameClientReconnect(): Unit = runBlocking {
+        val fixture = fixture()
+        val firstConnect = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val client = fixture.factory.clients.single()
+        client.lastListener().setupFinished(null)
+        withTimeout(1_000) { firstConnect.await() }
+
+        val staleQuery = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        client.lastListener().serviceDisconnected()
+        assertEquals(
+            BillingSdkProductQueryResult.BillingUnavailable,
+            withTimeout(1_000) { staleQuery.await() }
+        )
+
+        val reconnect = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        assertSame(client, fixture.factory.clients.single())
+        client.lastListener().setupFinished(null)
+        withTimeout(1_000) { reconnect.await() }
+        val currentQuery = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        assertEquals(2, client.queryCount)
+
+        client.answerQueryAt(0)
+        assertFalse(currentQuery.isCompleted)
+        client.answerQueryAt(1)
+        assertEquals(
+            "offer-1",
+            (withTimeout(1_000) { currentQuery.await() } as BillingSdkProductQueryResult.Available).offer.handle
+        )
+    }
+
+    @Test
+    fun cachedProductHandleIsInvalidatedWhenConnectionIsReplaced(): Unit = runBlocking {
+        val fixture = fixture()
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val oldClient = fixture.factory.clients.single()
+        oldClient.lastListener().setupFinished(null)
+        withTimeout(1_000) { connected.await() }
+        val query = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        oldClient.answerQuery()
+        withTimeout(1_000) { query.await() }
+        fixture.manager.disconnect()
+
+        val reconnect = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val newClient = fixture.factory.clients.last()
+        newClient.lastListener().setupFinished(null)
+        withTimeout(1_000) { reconnect.await() }
+        val launch = fixture.manager.launchLifetimePurchase("offer-1") {
+            fail("A stale offer must be rejected before SDK invocation")
+            LifetimePurchaseLaunchResult.FLOW_STARTED
+        }
+
+        assertEquals(LifetimePurchaseLaunchResult.BILLING_UNAVAILABLE, withTimeout(1_000) { launch })
+        assertEquals(0, newClient.launchCount)
+    }
+
+    @Test
+    fun purchaseUpdatesRequireTheExactCurrentClientIdentity(): Unit = runBlocking {
+        val fixture = fixture()
+        val received = mutableListOf<BillingSdkPurchaseUpdate>()
+        fixture.manager.setPurchaseUpdateListener(received::add)
+        val first = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val oldClient = fixture.factory.clients.single()
+        oldClient.lastListener().setupFinished(null)
+        withTimeout(1_000) { first.await() }
+        fixture.manager.disconnect()
+
+        val next = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val currentClient = fixture.factory.clients.last()
+        currentClient.lastListener().setupFinished(null)
+        withTimeout(1_000) { next.await() }
+        val update = BillingSdkPurchaseUpdate(LifetimePurchaseUpdateResult.OK, emptyList())
+        oldClient.purchaseUpdate(update)
+        assertTrue(received.isEmpty())
+        currentClient.purchaseUpdate(update)
+        assertEquals(listOf(update), received)
+    }
+
+    @Test
+    fun synchronousPurchaseCallbackIsSerializedWithImmediateLaunchRejection(): Unit = runBlocking {
+        val fixture = fixture()
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.connect() }
+        val client = fixture.factory.clients.single()
+        client.lastListener().setupFinished(null)
+        withTimeout(1_000) { connected.await() }
+        val query = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
+        client.answerQuery()
+        withTimeout(1_000) { query.await() }
+
+        val received = mutableListOf<BillingSdkPurchaseUpdate>()
+        fixture.manager.setPurchaseUpdateListener(received::add)
+        val update = BillingSdkPurchaseUpdate(
+            LifetimePurchaseUpdateResult.OK,
+            listOf(BillingSdkPurchaseRecord("token", listOf("premium_lifetime"), 123L, UnverifiedPurchaseStatus.PENDING))
+        )
+        val launch = fixture.manager.launchLifetimePurchase("offer-1") { current ->
+            (current as FakeClient).purchaseUpdate(update)
+            LifetimePurchaseLaunchResult.REJECTED
+        }
+
+        assertEquals(LifetimePurchaseLaunchResult.REJECTED, launch)
+        assertEquals(listOf(update), received)
+        assertEquals(1, fixture.factory.clients.size)
+        assertEquals(1, client.startCount)
+    }
+
+    @Test
     fun synchronousSetupAndObserverReentryAreSerialized(): Unit = runBlocking {
         val dispatcher = QueuedDispatcher()
         val fixture = fixture(dispatcher)
@@ -474,9 +802,9 @@ class AndroidBillingConnectionManagerTest {
         var synchronousSetup = false
         var synchronousDisconnection = false
 
-        override fun create(): BillingSdkClient {
+        override fun create(onPurchaseUpdate: (sdkIdentity: Any, update: BillingSdkPurchaseUpdate) -> Unit): BillingSdkClient {
             createFailure?.let { throw it }
-            val client = FakeClient(startFailure, synchronousSetup, synchronousDisconnection)
+            val client = FakeClient(startFailure, synchronousSetup, synchronousDisconnection, onPurchaseUpdate)
             clients.add(client)
             return client
         }
@@ -485,11 +813,22 @@ class AndroidBillingConnectionManagerTest {
     private class FakeClient(
         private val startFailure: Exception?,
         private val synchronousSetup: Boolean,
-        private val synchronousDisconnection: Boolean
+        private val synchronousDisconnection: Boolean,
+        private val onPurchaseUpdate: (Any, BillingSdkPurchaseUpdate) -> Unit
     ) : BillingSdkClient {
+        override val sdkIdentity: Any = Any()
         var startCount = 0
         var endCount = 0
         var endFailure: Exception? = null
+        var queryResult: BillingSdkProductQueryResult = BillingSdkProductQueryResult.Available(
+            BillingSdkProductOffer("offer-1", "$4.99", "USD", 4_990_000L)
+        )
+        var launchResult: LifetimePurchaseLaunchResult = LifetimePurchaseLaunchResult.FLOW_STARTED
+        var queryCount = 0
+        var launchCount = 0
+        var invalidateOfferCount = 0
+        var synchronousQuery = false
+        private val queryCallbacks = mutableListOf<(BillingSdkProductQueryResult) -> Unit>()
         private val listeners = mutableListOf<BillingSdkListener>()
 
         override fun startConnection(listener: BillingSdkListener) {
@@ -499,6 +838,35 @@ class AndroidBillingConnectionManagerTest {
             if (synchronousSetup) listener.setupFinished(null)
             if (synchronousDisconnection) listener.serviceDisconnected()
         }
+
+        override fun queryLifetimeProduct(callback: (BillingSdkProductQueryResult) -> Unit) {
+            queryCount++
+            queryCallbacks.add(callback)
+            if (synchronousQuery) callback(queryResult)
+        }
+
+        override fun invalidateLifetimeProductOffer() {
+            invalidateOfferCount++
+        }
+
+        fun answerQuery(result: BillingSdkProductQueryResult = queryResult) {
+            answerQueryAt(queryCallbacks.lastIndex, result)
+        }
+
+        fun answerQueryAt(index: Int, result: BillingSdkProductQueryResult = queryResult) {
+            queryCallbacks.getOrNull(index)?.invoke(result)
+                ?: error("No product query callback was registered")
+        }
+
+        override fun launchLifetimePurchase(
+            activity: android.app.Activity,
+            offerHandle: String
+        ): LifetimePurchaseLaunchResult {
+            launchCount++
+            return launchResult
+        }
+
+        fun purchaseUpdate(update: BillingSdkPurchaseUpdate) = onPurchaseUpdate(sdkIdentity, update)
 
         override fun endConnection() {
             endCount++
@@ -518,11 +886,13 @@ class AndroidBillingConnectionManagerTest {
 
         private val tasks = mutableListOf<Task>()
         var scheduleFailure: Exception? = null
+        var synchronousAction = false
 
         override fun schedule(delayMillis: Long, action: () -> Unit): BillingTimeoutCancellation {
             scheduleFailure?.let { throw it }
             val task = Task(delayMillis, action)
             tasks.add(task)
+            if (synchronousAction) action()
             return BillingTimeoutCancellation { task.cancelled = true }
         }
 
@@ -539,15 +909,31 @@ class AndroidBillingConnectionManagerTest {
             next.cancelled = true
         }
 
+        fun fireAt(index: Int) {
+            val task = tasks.getOrNull(index) ?: error("No timeout was scheduled at index $index")
+            task.action()
+            task.cancelled = true
+        }
+
+        fun isCancelled(index: Int): Boolean = tasks.getOrNull(index)?.cancelled ?: false
+
+        fun delayAt(index: Int): Long = tasks.getOrNull(index)?.delayMillis
+            ?: error("No timeout was scheduled at index $index")
+
         fun activeCount(): Int = tasks.count { !it.cancelled }
     }
 
     private class QueuedDispatcher : CoroutineDispatcher() {
         private val tasks = ArrayDeque<Runnable>()
+        var rejectNext = false
 
         override fun isDispatchNeeded(context: CoroutineContext): Boolean = true
 
         override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (rejectNext) {
+                rejectNext = false
+                throw IllegalStateException("dispatcher rejected process event")
+            }
             tasks.addLast(block)
         }
 
