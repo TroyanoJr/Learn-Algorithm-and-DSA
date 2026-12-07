@@ -169,6 +169,26 @@ class AdvertisingFoundationTest {
         }
     }
 
+    @Test fun purchaseExcludesEveryExistingFullscreenOperationInBothDirections(): Unit = runBlocking {
+        val competitors = FullscreenOperation.entries.filter { it != FullscreenOperation.PURCHASE }
+
+        for (operation in competitors) {
+            val purchaseGate = FullscreenGate()
+            val purchaseOwner = assertNotNull(purchaseGate.tryAcquire(FullscreenOperation.PURCHASE))
+            assertNull(purchaseGate.tryAcquire(operation))
+            assertFalse(purchaseGate.release(FullscreenGate.Token(FullscreenOperation.PURCHASE)))
+            assertFalse(purchaseGate.release(FullscreenGate.Token(operation)))
+            assertTrue(purchaseGate.release(purchaseOwner))
+
+            val operationGate = FullscreenGate()
+            val operationOwner = assertNotNull(operationGate.tryAcquire(operation))
+            assertNull(operationGate.tryAcquire(FullscreenOperation.PURCHASE))
+            assertFalse(operationGate.release(FullscreenGate.Token(FullscreenOperation.PURCHASE)))
+            assertFalse(operationGate.release(FullscreenGate.Token(operation)))
+            assertTrue(operationGate.release(operationOwner))
+        }
+    }
+
     @Test fun concurrentAcquisitionsHaveExactlyOneWinner(): Unit = runBlocking {
         val gate = FullscreenGate()
         val start = CompletableDeferred<Unit>()

@@ -14,7 +14,7 @@ enum class AdvertisingConfiguration { DISABLED, ENABLED }
 enum class AdvertisingPlatform { SUPPORTED, UNSUPPORTED }
 /** Request permission only. GRANTED does not mean consent to personalized ads. */
 enum class AdvertisingConsent { GRANTED, DENIED, UNKNOWN }
-enum class FullscreenOperation { REWARDED, INTERSTITIAL, CONSENT, PRIVACY_OPTIONS }
+enum class FullscreenOperation { REWARDED, INTERSTITIAL, CONSENT, PRIVACY_OPTIONS, PURCHASE }
 
 /** A future billing adapter must supply verified commercial entitlement independently of the
  * development Boolean premium provider, which is not proof of non-premium status. */
