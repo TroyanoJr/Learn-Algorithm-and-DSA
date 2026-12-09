@@ -1,6 +1,7 @@
 package com.example.learndsandalgorithm.core.billing
 
 import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
+import com.example.learndsandalgorithm.core.advertising.CommercialEntitlementProvider
 import com.example.learndsandalgorithm.domain.model.PremiumEntitlementProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,13 +61,15 @@ class EntitlementVerificationUnavailableException :
  * Read-only entitlement observation for consumers. Only trusted billing code in this module
  * can publish a verified result; a BillingClient connection alone never changes this state.
  */
-class ReactiveBillingEntitlementSource : PremiumEntitlementProvider {
+class ReactiveBillingEntitlementSource : PremiumEntitlementProvider, CommercialEntitlementProvider {
     private val mutableState = MutableStateFlow(CommercialEntitlement.UNKNOWN)
     val state: StateFlow<CommercialEntitlement> = mutableState.asStateFlow()
 
     internal fun publishFromTrustedBilling(state: CommercialEntitlement) {
         mutableState.value = state
     }
+
+    override suspend fun entitlement(): CommercialEntitlement = state.value
 
     override suspend fun hasVerifiedLifetimePremium(): Boolean = when (state.value) {
         CommercialEntitlement.VERIFIED_PREMIUM -> true

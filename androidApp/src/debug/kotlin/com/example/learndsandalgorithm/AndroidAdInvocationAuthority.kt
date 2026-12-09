@@ -9,32 +9,48 @@ import com.example.learndsandalgorithm.core.advertising.CommercialEntitlementPro
 import com.example.learndsandalgorithm.core.advertising.InterstitialPermit
 import com.example.learndsandalgorithm.core.advertising.InterstitialPolicy
 
-/** Process-owned final authorization. A verified entitlement source must update this state before
- * exposing any change; no such source is installed, so the initial state refuses advertising. */
+/** Process-owned final authorization. An installed Billing owner supplies both the fresh
+ * suspending decision and a final synchronous dispatcher-bound guard. The local override is
+ * retained only for isolated tests without a Billing binding. */
 internal class AndroidAdInvocationAuthority<H : Any>(
     private val foundation: AdvertisingFoundation,
     private val policy: () -> InterstitialPolicy?,
     private val actualConsent: () -> Boolean,
     private val currentHost: () -> H?,
     private val onOwnerDispatcher: () -> Boolean,
-    private val startup: AdvertisingStartupAdmission? = null
+    private val startup: AdvertisingStartupAdmission? = null,
+    verifiedProvider: CommercialEntitlementProvider? = null,
+    private val verifiedNonPremiumNow: (() -> Boolean)? = null
 ) : PolicyInvocationAuthorization {
     private val lock = Any()
     private var entitlement = CommercialEntitlement.UNKNOWN
-    val entitlementProvider = CommercialEntitlementProvider { synchronized(lock) { entitlement } }
+    init { require((verifiedProvider == null) == (verifiedNonPremiumNow == null)) }
+    val entitlementProvider = verifiedProvider ?: CommercialEntitlementProvider { synchronized(lock) { entitlement } }
 
-    /** Only an independently verified entitlement adapter may call this method. */
-    fun updateVerifiedEntitlement(value: CommercialEntitlement) { synchronized(lock) { entitlement = value } }
-    fun isVerifiedNonPremium(): Boolean = synchronized(lock) { entitlement == CommercialEntitlement.VERIFIED_NON_PREMIUM }
+    /** Isolated test state must never override a bound commercial authority. */
+    fun updateVerifiedEntitlement(value: CommercialEntitlement) {
+        synchronized(lock) { if (verifiedNonPremiumNow == null) entitlement = value }
+    }
+    fun isVerifiedNonPremium(): Boolean = synchronized(lock) {
+        if (verifiedNonPremiumNow != null) onOwnerDispatcher() && verifiedNonPremiumNow.invoke()
+        else entitlement == CommercialEntitlement.VERIFIED_NON_PREMIUM
+    }
 
     private fun runIfAllowed(ownership: () -> Boolean, action: () -> Unit): Boolean = synchronized(lock) {
-        if (!onOwnerDispatcher() || entitlement != CommercialEntitlement.VERIFIED_NON_PREMIUM ||
+        if (!onOwnerDispatcher() || !isVerifiedNonPremium() ||
             currentHost() == null || !ownership()) return@synchronized false
         var invoked = false
         foundation.requestPermission.runIfPermitted {
             if (actualConsent() && currentHost() != null && ownership()) {
-                if (startup == null) { action(); invoked = true }
-                else invoked = startup.runIfReady(action)
+                val guardedAction: () -> Unit = {
+                    if (onOwnerDispatcher() && isVerifiedNonPremium() && actualConsent() &&
+                        currentHost() != null && ownership()) {
+                        action()
+                        invoked = true
+                    }
+                }
+                if (startup == null) guardedAction()
+                else startup.runIfReady(guardedAction)
             }
         }
         invoked
@@ -52,9 +68,11 @@ internal class AndroidAdInvocationAuthority<H : Any>(
 }
 
 internal fun androidAdInvocationAuthority(context: Context, startup: AdvertisingStartupAdmission,
+    billing: AndroidBillingEntitlementOwner,
     policy: () -> InterstitialPolicy?): AndroidAdInvocationAuthority<ComponentActivity> {
     val application = context.applicationContext
     return AndroidAdInvocationAuthority(DebugConsentProcess.foundation, policy,
         { DebugConsentProcess.controller(application).canRequestNow() }, DebugConsentProcess::host,
-        { Looper.myLooper() == Looper.getMainLooper() }, startup)
+        { Looper.myLooper() == Looper.getMainLooper() }, startup,
+        verifiedProvider = billing, verifiedNonPremiumNow = billing::isVerifiedNonPremiumNow)
 }

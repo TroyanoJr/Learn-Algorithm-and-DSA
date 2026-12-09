@@ -26,13 +26,19 @@ class LessonAccessServiceTest {
     private class Fixture(val content: ContentRepository = productionTestContentRepository(), enabled: Boolean = true) {
         var time = 1_000_000L
         var premium = false
+        var premiumUnavailable = false
+        var premiumRead: suspend () -> Unit = {}
         var reads = 0
         val storage = object : MonetizationStorage {
             var record: String? = null
             override fun read(): String? { reads++; return record }
             override fun write(record: String) { this.record = record }
         }
-        val monetization = MonetizationRepository(content, storage, MonetizationClock { time }, PremiumEntitlementProvider { premium })
+        val monetization = MonetizationRepository(content, storage, MonetizationClock { time }, PremiumEntitlementProvider {
+            premiumRead()
+            if (premiumUnavailable) error("verification unavailable")
+            premium
+        })
         val access = LessonAccessService(content, monetization, enabled)
         val routes = LessonRouteAuthorizer(access)
         suspend fun pass(kind: PassKind, id: String) {
@@ -275,6 +281,102 @@ class LessonAccessServiceTest {
         assertEquals(LessonRouteResult.Stale, pending.await())
         assertTrue(f.access.isActive(source, source.lesson.id))
         assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_2"))
+    }
+
+    @Test fun passExpiringDuringPreparationCannotReplaceActiveSession(): Unit = runBlocking {
+        val f = Fixture()
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        f.pass(PassKind.LESSON, "lesson_arrays_4")
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            f.routes.request("lesson_arrays_4", prepare = {
+                assertEquals(LessonAccess.LESSON_PASS, it.access)
+                started.complete(Unit)
+                release.await()
+            })
+        }
+        started.await()
+        f.time += PassKind.LESSON.durationMillis
+        release.complete(Unit)
+        assertEquals(LessonRouteResult.Denied("lesson_arrays_4"), pending.await())
+        assertTrue(f.access.isActive(source, source.lesson.id))
+        assertNull(f.access.activeSessionFor("lesson_arrays_4"))
+    }
+
+    @Test fun premiumLossDuringPreparationCannotCommitAndUnknownIsUnavailable(): Unit = runBlocking {
+        val f = Fixture()
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        f.premium = true
+        assertEquals(LessonRouteResult.Denied("lesson_arrays_4"), f.routes.request("lesson_arrays_4", prepare = {
+            assertEquals(LessonAccess.PREMIUM, it.access)
+            f.premium = false
+        }))
+        assertTrue(f.access.isActive(source, source.lesson.id))
+        f.premium = true
+        assertEquals(LessonRouteResult.Unavailable, f.routes.request("lesson_arrays_4", prepare = {
+            f.premiumUnavailable = true
+        }))
+        assertTrue(f.access.isActive(source, source.lesson.id))
+        assertNull(f.access.activeSessionFor("lesson_arrays_4"))
+    }
+
+    @Test fun freshIndependentPassPreservesPreparedIdentityWhenPremiumBecomesUnknown(): Unit = runBlocking {
+        val f = Fixture()
+        f.pass(PassKind.LESSON, "lesson_arrays_4")
+        f.premium = true
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        val model = LessonViewModel(f.content, SettingsProgressRepository(MapSettings()), Dispatchers.Unconfined, f.access)
+        var prepared: LessonViewModel.PreparedLesson? = null
+        val opened = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_4", prepare = {
+            assertEquals(LessonAccess.PREMIUM, it.access)
+            prepared = model.prepareCandidate(it)
+            assertTrue(f.access.isActive(source, source.lesson.id))
+            f.premiumUnavailable = true
+        }))
+        assertSame(prepared!!.session, opened.session)
+        assertEquals(LessonAccess.LESSON_PASS, opened.session.access)
+        model.installPrepared(prepared!!)
+        assertEquals("lesson_arrays_4", assertIs<LessonUiState.Success>(model.uiState.value).lesson.id)
+        assertFalse(f.access.isActive(source, source.lesson.id))
+    }
+
+    @Test fun freshPremiumCanReplaceAnExpiredPassBeforeCommit(): Unit = runBlocking {
+        val f = Fixture()
+        f.pass(PassKind.LESSON, "lesson_arrays_4")
+        var candidate: LessonSession? = null
+        val opened = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_4", prepare = {
+            candidate = it
+            assertEquals(LessonAccess.LESSON_PASS, it.access)
+            f.time += PassKind.LESSON.durationMillis
+            f.premium = true
+        }))
+        assertSame(candidate, opened.session)
+        assertEquals(LessonAccess.PREMIUM, opened.session.access)
+        assertTrue(f.access.isActive(opened.session, opened.session.lesson.id))
+    }
+
+    @Test fun newerRequestDuringFinalRecheckPreventsStaleActivation(): Unit = runBlocking {
+        val f = Fixture()
+        val source = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_1")).session
+        f.premium = true
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+            f.routes.request("lesson_arrays_4", prepare = {
+                f.premiumRead = {
+                    entered.complete(Unit)
+                    release.await()
+                }
+            })
+        }
+        entered.await()
+        assertTrue(f.access.isActive(source, source.lesson.id))
+        f.premiumRead = {}
+        val newer = assertIs<LessonRouteResult.Opened>(f.routes.request("lesson_arrays_2")).session
+        release.complete(Unit)
+        assertEquals(LessonRouteResult.Stale, waiting.await())
+        assertTrue(f.access.isActive(newer, newer.lesson.id))
     }
 
     @Test fun catalogClassificationAndSharedEnforcement(): Unit = runBlocking {

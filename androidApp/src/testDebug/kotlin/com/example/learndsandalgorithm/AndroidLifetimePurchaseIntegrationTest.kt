@@ -216,6 +216,16 @@ class AndroidLifetimePurchaseIntegrationTest {
             onQuery()
             callback(BillingSdkProductQueryResult.Available(BillingSdkProductOffer("handle", "$4.99", "USD", 4_990_000L)))
         }
+        override fun queryOwnedPurchases(callback: (BillingSdkOwnedPurchaseQueryResult) -> Unit) {
+            callback(BillingSdkOwnedPurchaseQueryResult.Failed(
+                com.example.learndsandalgorithm.core.billing.LifetimePurchaseFailure("not_configured", false)
+            ))
+        }
+        override fun acknowledgePurchase(token: String, callback: (com.example.learndsandalgorithm.core.billing.LifetimeAcknowledgementResult) -> Unit) {
+            callback(com.example.learndsandalgorithm.core.billing.LifetimeAcknowledgementResult.Failed(
+                com.example.learndsandalgorithm.core.billing.LifetimePurchaseFailure("not_configured", false)
+            ))
+        }
         override fun invalidateLifetimeProductOffer() = Unit
         override fun launchLifetimePurchase(activity: Activity, offerHandle: String) = LifetimePurchaseLaunchResult.REJECTED
         override fun endConnection() = Unit

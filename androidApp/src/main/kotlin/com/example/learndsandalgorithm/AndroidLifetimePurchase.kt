@@ -8,6 +8,9 @@ import com.example.learndsandalgorithm.core.billing.LifetimeProductQueryResult
 import com.example.learndsandalgorithm.core.billing.LifetimePurchaseCoordinator
 import com.example.learndsandalgorithm.core.billing.LifetimePurchaseFailure
 import com.example.learndsandalgorithm.core.billing.LifetimePurchaseGateway
+import com.example.learndsandalgorithm.core.billing.GuardedPurchaseAcknowledgementGateway
+import com.example.learndsandalgorithm.core.billing.LifetimeOwnedPurchaseQueryResult
+import com.example.learndsandalgorithm.core.billing.PurchaseAcknowledgementOperation
 import com.example.learndsandalgorithm.core.billing.LifetimePurchaseHost
 import com.example.learndsandalgorithm.core.billing.LifetimePurchaseProduct
 import com.example.learndsandalgorithm.core.billing.LifetimePurchaseRecord
@@ -67,11 +70,41 @@ internal class AndroidPurchaseHostRegistry {
     private fun nextGeneration(value: Long): Long = if (value == Long.MAX_VALUE) 1L else value + 1L
 }
 
+internal fun BillingSdkPurchaseRecord.toLifetimeRecord() = LifetimePurchaseRecord(
+    purchaseToken = token,
+    productIds = products.toList(),
+    purchaseTimeMillis = purchaseTimeMillis,
+    status = state,
+    originalJson = originalJson,
+    signature = signature,
+    acknowledged = acknowledged
+)
+
+internal fun BillingSdkPurchaseUpdate.toLifetimeUpdate() = LifetimePurchaseUpdate(
+    result = result,
+    records = records.map { it.toLifetimeRecord() },
+    failure = failure
+)
+
 /** Adapter between shared purchase contracts and the process-owned BillingClient manager. */
 internal class AndroidLifetimePurchaseGateway(
     private val manager: AndroidBillingConnectionManager,
     private val hosts: AndroidPurchaseHostRegistry
-) : LifetimePurchaseGateway {
+) : LifetimePurchaseGateway, GuardedPurchaseAcknowledgementGateway {
+    override suspend fun queryOwnedPurchases(): LifetimeOwnedPurchaseQueryResult =
+        when (val result = manager.queryOwnedPurchases()) {
+            is BillingSdkOwnedPurchaseQueryResult.Observed -> LifetimeOwnedPurchaseQueryResult.Observed(
+                result.records.map { it.toLifetimeRecord() }
+            )
+            is BillingSdkOwnedPurchaseQueryResult.Failed -> LifetimeOwnedPurchaseQueryResult.Failed(result.failure)
+        }
+
+    override suspend fun acknowledgePurchase(operation: PurchaseAcknowledgementOperation) =
+        manager.acknowledgePurchase(operation)
+
+    override suspend fun acknowledgePurchase(operation: PurchaseAcknowledgementOperation, isCurrent: suspend () -> Boolean) =
+        manager.acknowledgePurchase(operation, isCurrent)
+
     override suspend fun queryLifetimeProduct(): LifetimeProductQueryResult = when (val result = manager.queryLifetimeProduct()) {
         is BillingSdkProductQueryResult.Available -> LifetimeProductQueryResult.Available(
             LifetimePurchaseProduct(
@@ -98,20 +131,7 @@ internal class AndroidLifetimePurchaseGateway(
 
     override fun setPurchaseUpdateListener(listener: ((LifetimePurchaseUpdate) -> Unit)?) {
         manager.setPurchaseUpdateListener(listener?.let { sink ->
-            { update ->
-                sink(LifetimePurchaseUpdate(
-                    result = update.result,
-                    records = update.records.map { record ->
-                        LifetimePurchaseRecord(
-                            purchaseToken = record.token,
-                            productIds = record.products.toList(),
-                            purchaseTimeMillis = record.purchaseTimeMillis,
-                            status = record.state
-                        )
-                    },
-                    failure = update.failure
-                ))
-            }
+            { update -> sink(update.toLifetimeUpdate()) }
         })
     }
 }

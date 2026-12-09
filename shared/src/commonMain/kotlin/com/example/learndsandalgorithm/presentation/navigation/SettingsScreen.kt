@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
+import kotlinx.coroutines.flow.StateFlow
+import com.example.learndsandalgorithm.core.billing.PremiumBillingActions
+import com.example.learndsandalgorithm.core.billing.PurchaseCheckStatus
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,8 +42,10 @@ internal fun formatPlaybackSpeed(speed: Float): String =
 @Composable
 internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferencesRepository, progressRepository: ProgressRepository,
     monetizationRepository: MonetizationRepository, onOpenPremium: () -> Unit, onReset: () -> Unit, onOpenMyPasses: () -> Unit = {},
-    extraContent: (@Composable () -> Unit)? = null) {
-    val (premiumState, _) = rememberPremiumEntitlement(monetizationRepository)
+    extraContent: (@Composable () -> Unit)? = null,
+    entitlementObservation: StateFlow<CommercialEntitlement>? = null, billing: PremiumBillingActions? = null) {
+    val (premiumState, _) = rememberPremiumEntitlement(monetizationRepository, entitlementObservation)
+    val purchaseCheck = billing?.recovery?.collectAsState()?.value
     val version = applicationVersion()
     var speed by remember { mutableStateOf(preferences.getDefaultSpeed()) }
     var speedDialog by remember { mutableStateOf(false) }
@@ -55,7 +61,17 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
             Text("Settings", Modifier.padding(12.dp), color = Color.White, style = AppTypography.sectionTitle)
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-            SettingsSection("Premium") { PremiumSettingsCard(premiumState, onOpenPremium) }
+            SettingsSection("Premium") {
+                PremiumSettingsCard(premiumState, onOpenPremium)
+                if (billing != null) {
+                    SettingsRow("Restore Purchases", if (purchaseCheck == PurchaseCheckStatus.CHECKING) "Checking…" else "",
+                        onClick = if (purchaseCheck == PurchaseCheckStatus.CHECKING) null else {
+                            { if (!billing.requestRestoration()) error = "Could not request a purchase check." }
+                        })
+                    Text(purchaseCheckMessage(purchaseCheck ?: PurchaseCheckStatus.IDLE), color = Secondary,
+                        style = AppTypography.caption, modifier = Modifier.padding(AppCardPadding.standard))
+                }
+            }
             SettingsSection("Passes") { SettingsRow("My Passes", "") { onOpenMyPasses() } }
             SettingsSection("Preferences") {
                 SettingsRow("Appearance", "Coming soon"); SettingsRow("Language", "English")

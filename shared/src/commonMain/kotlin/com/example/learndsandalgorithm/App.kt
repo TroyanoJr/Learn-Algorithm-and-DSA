@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm
 
+import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
+import kotlinx.coroutines.flow.StateFlow
+import com.example.learndsandalgorithm.core.billing.PremiumBillingActions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -26,8 +29,9 @@ data class AppMonetizationConfiguration(val storage: MonetizationStorage, val cl
     val premium: PremiumEntitlementProvider, val enforceAccess: Boolean)
 
 private class AppDependencies(storage: MonetizationStorage, configuration: AppMonetizationConfiguration?, advertising: AdvertisingFoundation?,
-    private val processContainer: AppContainer?) : ViewModel() {
-    val container = processContainer ?: if (configuration == null) AppContainer(storage, advertisingOverride = advertising) else AppContainer(configuration.storage,
+    private val processContainer: AppContainer?, premiumProvider: PremiumEntitlementProvider?) : ViewModel() {
+    val container = processContainer ?: if (configuration == null) AppContainer(storage,
+        premiumProvider = premiumProvider ?: PremiumEntitlementProvider { false }, advertisingOverride = advertising) else AppContainer(configuration.storage,
         configuration.enforceAccess, configuration.clock, configuration.premium, advertisingOverride = advertising)
     val homeViewModel = HomeViewModel(
         contentRepository = container.contentRepository,
@@ -49,13 +53,20 @@ fun App(configuration: AppMonetizationConfiguration? = null, instanceKey: String
     rewardedAcquisition: LearnRewardedAcquisition? = null, interstitialProcess: LearnInterstitialProcess? = null,
     practiceCompletionBridge: PracticeCompletionBridge? = null, practiceAttemptEvents: PracticeAttemptEvents? = null,
     practiceAttemptIdentitySource: PracticeAttemptIdentitySource? = null,
-    processContainer: AppContainer? = null) {
+    processContainer: AppContainer? = null, premiumProvider: PremiumEntitlementProvider? = null,
+    entitlementObservation: StateFlow<CommercialEntitlement>? = null,
+    premiumBilling: PremiumBillingActions? = null) {
     require(configuration == null || processContainer == null) { "A simulation cannot replace the process container" }
+    require(premiumProvider == null || (configuration == null && processContainer == null)) {
+        "The platform provider belongs only to the normal app-owned container"
+    }
+    require(configuration == null || entitlementObservation == null) { "Simulation must not observe commercial Billing" }
+    require(configuration == null || premiumBilling == null) { "Simulation must not use commercial Billing actions" }
     MaterialTheme {
         val monetizationStorage = rememberMonetizationStorage()
         val dependencies: AppDependencies = if (configuration == null) viewModel(key = instanceKey) {
-            AppDependencies(monetizationStorage, null, advertising, processContainer)
-        } else remember(instanceKey) { AppDependencies(monetizationStorage, configuration, advertising, null) }
+            AppDependencies(monetizationStorage, null, advertising, processContainer, premiumProvider)
+        } else remember(instanceKey) { AppDependencies(monetizationStorage, configuration, advertising, null, null) }
         if (configuration != null) DisposableEffect(dependencies) { onDispose { dependencies.close() } }
         val container = dependencies.container
         AppNavigation(
@@ -73,7 +84,9 @@ fun App(configuration: AppMonetizationConfiguration? = null, instanceKey: String
             practiceCompletionBridge = practiceCompletionBridge,
             practiceAttemptEvents = practiceAttemptEvents,
             practiceAttemptIdentitySource = practiceAttemptIdentitySource,
-            fullscreenGate = container.advertising.fullscreen
+            fullscreenGate = container.advertising.fullscreen,
+            entitlementObservation = entitlementObservation,
+            premiumBilling = premiumBilling
         )
     }
 }

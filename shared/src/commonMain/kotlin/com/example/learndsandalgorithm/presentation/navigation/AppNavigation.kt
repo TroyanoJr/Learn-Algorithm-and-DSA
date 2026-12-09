@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
+import kotlinx.coroutines.flow.StateFlow
+import com.example.learndsandalgorithm.core.billing.PremiumBillingActions
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -328,7 +331,9 @@ fun AppNavigation(
     practiceCompletionBridge: PracticeCompletionBridge? = null,
     practiceAttemptEvents: PracticeAttemptEvents? = null,
     practiceAttemptIdentitySource: PracticeAttemptIdentitySource? = null,
-    fullscreenGate: FullscreenGate? = null
+    fullscreenGate: FullscreenGate? = null,
+    entitlementObservation: StateFlow<CommercialEntitlement>? = null,
+    premiumBilling: PremiumBillingActions? = null
 ) {
     var currentDestinationName by rememberSaveable { mutableStateOf(AppDestination.HOME.name) }
     val currentDestination = appDestinationFromSavedName(currentDestinationName, AppDestination.HOME)
@@ -596,11 +601,12 @@ fun AppNavigation(
             val activeTopicId = selectedTopicId
 
             when {
-                isPremiumOpen -> PremiumScreen(repository = monetizationRepository, onClose = { closePremium() })
+                isPremiumOpen -> PremiumScreen(repository = monetizationRepository, onClose = { closePremium() },
+                    entitlementObservation = entitlementObservation, billing = premiumBilling)
                 isMyPassesOpen -> MyPassesScreen(contentRepository, monetizationRepository, lessonAccessService,
                     onBack = { closeMyPasses() }, onPremium = { if (isMyPassesOpen) openPremiumFromPasses() },
                     onLesson = { id -> if (isMyPassesOpen && pendingLessonId == null) requestLesson(id) },
-                    lessonRequestPending = pendingLessonId != null)
+                    lessonRequestPending = pendingLessonId != null, entitlementObservation = entitlementObservation)
                 isSettingsOpen -> SettingsScreen(onBack = { closeSettings() }, preferences = playbackPreferences,
                     progressRepository = progressRepository, monetizationRepository = monetizationRepository,
                     onOpenMyPasses = { openMyPasses(MyPassesOrigin.SETTINGS) },
@@ -611,7 +617,7 @@ fun AppNavigation(
                         isPremiumOpen = route.premiumOpen
                         isSettingsOpen = route.settingsOpen
                         premiumOriginName = route.premiumOrigin
-                    }, onReset = { homeViewModel.loadHomeData() }, extraContent = settingsExtraContent)
+                    }, onReset = { homeViewModel.loadHomeData() }, extraContent = settingsExtraContent, entitlementObservation = entitlementObservation, billing = premiumBilling)
                 activeLessonId != null && lessonAccessService.isActive(lessonSession, activeLessonId) -> {
                     val authorizedSession = requireNotNull(lessonSession)
                     val lessonCaptureLayer = rememberGraphicsLayer()

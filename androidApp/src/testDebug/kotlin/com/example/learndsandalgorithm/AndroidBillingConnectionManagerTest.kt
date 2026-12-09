@@ -2,6 +2,10 @@ package com.example.learndsandalgorithm
 
 import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
 import com.example.learndsandalgorithm.core.billing.BillingAvailability
+import com.example.learndsandalgorithm.core.billing.LifetimeAcknowledgementResult
+import com.example.learndsandalgorithm.core.billing.PurchaseAcknowledgementOperation
+import com.example.learndsandalgorithm.core.billing.LIFETIME_PREMIUM_PRODUCT_ID
+import com.example.learndsandalgorithm.core.billing.LifetimeOwnedPurchaseQueryResult
 import com.example.learndsandalgorithm.core.billing.BillingConnectionFailure
 import com.example.learndsandalgorithm.core.billing.BillingConnectionFailureReason
 import com.example.learndsandalgorithm.core.billing.BillingConnectionResult
@@ -774,6 +778,418 @@ class AndroidBillingConnectionManagerTest {
         }
     }
 
+    private fun observedRecord(token: String = "token-1", state: UnverifiedPurchaseStatus = UnverifiedPurchaseStatus.PURCHASED) =
+        BillingSdkPurchaseRecord(token, listOf(LIFETIME_PREMIUM_PRODUCT_ID), 100L, state,
+            "exact-original-json", "exact-signature", false)
+
+    private suspend fun Fixture.connectRecoveryClient(): FakeClient {
+        factory.synchronousSetup = true
+        assertEquals(BillingConnectionResult.CONNECTED, withTimeout(1_000) { manager.connect() })
+        return factory.clients.single()
+    }
+
+    @Test
+    fun ownedQueryUsesExistingClientAndPreservesExactEvidence(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val client = f.connectRecoveryClient()
+            val adapter = AndroidLifetimePurchaseGateway(f.manager, AndroidPurchaseHostRegistry())
+            val pending = async(start = CoroutineStart.UNDISPATCHED) { adapter.queryOwnedPurchases() }
+            val record = observedRecord()
+            val pendingRecord = observedRecord("token-2", UnverifiedPurchaseStatus.PENDING)
+            client.ownedCallbacks.single()(BillingSdkOwnedPurchaseQueryResult.Observed(listOf(record, pendingRecord)))
+            val records = (pending.await() as LifetimeOwnedPurchaseQueryResult.Observed).records
+            assertEquals(2, records.size)
+            assertEquals(record.originalJson, records[0].originalJson)
+            assertEquals(record.signature, records[0].signature)
+            assertEquals(record.acknowledged, records[0].acknowledged)
+            assertEquals(record.token, records[0].purchaseToken)
+            assertEquals(record.purchaseTimeMillis, records[0].purchaseTimeMillis)
+            assertEquals(UnverifiedPurchaseStatus.PENDING, records[1].status)
+            assertEquals(1, f.factory.clients.size)
+            assertTrue(client.ackCallbacks.isEmpty())
+        }
+    }
+
+    @Test
+    fun onlySuccessfulEmptyOwnedQueryCanReturnEmptyObservation(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val client = f.connectRecoveryClient()
+            val results = listOf(
+                BillingSdkOwnedPurchaseQueryResult.Observed(emptyList()),
+                BillingSdkOwnedPurchaseQueryResult.Failed(LifetimePurchaseFailure("network", true)),
+                BillingSdkOwnedPurchaseQueryResult.Observed(listOf(observedRecord().copy(signature = null))),
+                BillingSdkOwnedPurchaseQueryResult.Observed(listOf(observedRecord().copy(products = listOf("other")))),
+                BillingSdkOwnedPurchaseQueryResult.Observed(listOf(observedRecord(), observedRecord())),
+                BillingSdkOwnedPurchaseQueryResult.Observed(listOf(observedRecord().copy(state = null))),
+                BillingSdkOwnedPurchaseQueryResult.Observed(listOf(observedRecord().copy(acknowledged = null)))
+            )
+            results.forEachIndexed { index, result ->
+                val request = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+                client.ownedCallbacks.last()(result)
+                val actual = request.await()
+                if (index == 0) assertEquals(BillingSdkOwnedPurchaseQueryResult.Observed(emptyList()), actual)
+                else assertTrue(actual is BillingSdkOwnedPurchaseQueryResult.Failed)
+            }
+        }
+    }
+
+    @Test
+    fun ownedQueryCoalescesWaitersAndCancellationDoesNotCancelProcessOperation(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val client = f.connectRecoveryClient()
+            val first = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            val second = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            assertEquals(1, client.ownedCallbacks.size)
+            first.cancelAndJoin()
+            val expected = BillingSdkOwnedPurchaseQueryResult.Observed(listOf(observedRecord()))
+            client.ownedCallbacks.single()(expected)
+            assertEquals(expected, second.await())
+        }
+    }
+
+    @Test
+    fun timedOutOwnedQueryCannotSettleItsReplacementOrInvalidateProductOffer(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val client = f.connectRecoveryClient()
+            val product = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryLifetimeProduct() }
+            client.answerQuery()
+            assertTrue(product.await() is BillingSdkProductQueryResult.Available)
+            val invalidations = client.invalidateOfferCount
+            val first = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            f.scheduler.fireNext()
+            assertTrue(first.await() is BillingSdkOwnedPurchaseQueryResult.Failed)
+            val second = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            client.ownedCallbacks[0](BillingSdkOwnedPurchaseQueryResult.Observed(emptyList()))
+            assertFalse(second.isCompleted)
+            val actual = BillingSdkOwnedPurchaseQueryResult.Observed(listOf(observedRecord()))
+            client.ownedCallbacks[1](actual)
+            assertEquals(actual, second.await())
+            assertEquals(invalidations, client.invalidateOfferCount)
+        }
+    }
+
+    @Test
+    fun disconnectionSettlesBothRecoveryOperationsAndOldCallbacksAreIgnoredAfterReconnect(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val client = f.connectRecoveryClient()
+            val operation = PurchaseAcknowledgementOperation("token-1", 1L, 1L)
+            val oldQuery = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            val oldAck = async(start = CoroutineStart.UNDISPATCHED) { f.manager.acknowledgePurchase(operation) }
+            client.lastListener().serviceDisconnected()
+            assertTrue(oldQuery.await() is BillingSdkOwnedPurchaseQueryResult.Failed)
+            assertTrue(oldAck.await() is LifetimeAcknowledgementResult.Failed)
+            assertEquals(BillingConnectionResult.CONNECTED, f.manager.connect())
+            assertEquals(1, f.factory.clients.size)
+            val nextQuery = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            val nextAck = async(start = CoroutineStart.UNDISPATCHED) {
+                f.manager.acknowledgePurchase(operation.copy(operationId = 2L))
+            }
+            client.ownedCallbacks[0](BillingSdkOwnedPurchaseQueryResult.Observed(emptyList()))
+            client.ackCallbacks[0](LifetimeAcknowledgementResult.Acknowledged)
+            assertFalse(nextQuery.isCompleted)
+            assertFalse(nextAck.isCompleted)
+            client.ownedCallbacks[1](BillingSdkOwnedPurchaseQueryResult.Observed(listOf(observedRecord())))
+            client.ackCallbacks[1](LifetimeAcknowledgementResult.Acknowledged)
+            assertTrue(nextQuery.await() is BillingSdkOwnedPurchaseQueryResult.Observed)
+            assertEquals(LifetimeAcknowledgementResult.Acknowledged, nextAck.await())
+        }
+    }
+
+    @Test
+    fun acknowledgementJoinsOnlyExactDurableOperationAndNeverStartsForBlankToken(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val client = f.connectRecoveryClient()
+            val adapter = AndroidLifetimePurchaseGateway(f.manager, AndroidPurchaseHostRegistry())
+            val operation = PurchaseAcknowledgementOperation("token-1", 1L, 1L)
+            assertTrue(adapter.acknowledgePurchase(operation.copy(purchaseToken = " ")) is LifetimeAcknowledgementResult.Failed)
+            val first = async(start = CoroutineStart.UNDISPATCHED) { adapter.acknowledgePurchase(operation) }
+            val second = async(start = CoroutineStart.UNDISPATCHED) { adapter.acknowledgePurchase(operation) }
+            assertTrue(adapter.acknowledgePurchase(operation.copy(operationId = 2L)) is LifetimeAcknowledgementResult.Failed)
+            assertTrue(adapter.acknowledgePurchase(operation.copy(purchaseToken = "other")) is LifetimeAcknowledgementResult.Failed)
+            assertEquals(listOf("token-1"), client.ackTokens)
+            client.ackCallbacks.single()(LifetimeAcknowledgementResult.Acknowledged)
+            assertEquals(LifetimeAcknowledgementResult.Acknowledged, first.await())
+            assertEquals(LifetimeAcknowledgementResult.Acknowledged, second.await())
+        }
+    }
+
+    @Test
+    fun acknowledgementTimeoutAndLateSuccessDoNotSettleNewOperation(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val client = f.connectRecoveryClient()
+            val operation = PurchaseAcknowledgementOperation("token-1", 1L, 1L)
+            val first = async(start = CoroutineStart.UNDISPATCHED) { f.manager.acknowledgePurchase(operation) }
+            f.scheduler.fireNext()
+            assertTrue(first.await() is LifetimeAcknowledgementResult.Failed)
+            val next = async(start = CoroutineStart.UNDISPATCHED) {
+                f.manager.acknowledgePurchase(operation.copy(operationId = 2L))
+            }
+            client.ackCallbacks[0](LifetimeAcknowledgementResult.Acknowledged)
+            assertFalse(next.isCompleted)
+            val failure = LifetimeAcknowledgementResult.Failed(LifetimePurchaseFailure("network", true))
+            client.ackCallbacks[1](failure)
+            assertEquals(failure, next.await())
+        }
+    }
+
+    @Test
+    fun recoveryTimeoutSchedulingFailureAndDisconnectedRequestsDoNotInvokeSdk(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val operation = PurchaseAcknowledgementOperation("token-1", 1L, 1L)
+            assertTrue(f.manager.queryOwnedPurchases() is BillingSdkOwnedPurchaseQueryResult.Failed)
+            assertTrue(f.manager.acknowledgePurchase(operation) is LifetimeAcknowledgementResult.Failed)
+            assertTrue(f.factory.clients.isEmpty())
+            val client = f.connectRecoveryClient()
+            f.scheduler.scheduleFailure = IllegalStateException("scheduler failure")
+            assertTrue(f.manager.queryOwnedPurchases() is BillingSdkOwnedPurchaseQueryResult.Failed)
+            assertTrue(f.manager.acknowledgePurchase(operation) is LifetimeAcknowledgementResult.Failed)
+            assertTrue(client.ownedCallbacks.isEmpty())
+            assertTrue(client.ackCallbacks.isEmpty())
+            f.scheduler.scheduleFailure = null
+            val retry = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            client.ownedCallbacks.single()(BillingSdkOwnedPurchaseQueryResult.Observed(emptyList()))
+            assertTrue(retry.await() is BillingSdkOwnedPurchaseQueryResult.Observed)
+        }
+    }
+
+    @Test
+    fun rejectedRecoveryCallbackDispatchDoesNotOrphanWaiterOrAffectReplacement(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val dispatcher = QueuedDispatcher()
+            val f = fixture(dispatcher)
+            f.factory.synchronousSetup = true
+            val connect = async(start = CoroutineStart.UNDISPATCHED) { f.manager.connect() }
+            dispatcher.runCurrent()
+            assertEquals(BillingConnectionResult.CONNECTED, connect.await())
+            val client = f.factory.clients.single()
+            val first = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            dispatcher.runCurrent()
+            dispatcher.rejectNext = true
+            client.ownedCallbacks[0](BillingSdkOwnedPurchaseQueryResult.Observed(emptyList()))
+            assertTrue(first.await() is BillingSdkOwnedPurchaseQueryResult.Failed)
+            val second = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            dispatcher.runCurrent()
+            dispatcher.rejectNext = true
+            client.ownedCallbacks[0](BillingSdkOwnedPurchaseQueryResult.Observed(emptyList()))
+            assertFalse(second.isCompleted)
+            val expected = BillingSdkOwnedPurchaseQueryResult.Observed(listOf(observedRecord()))
+            client.ownedCallbacks[1](expected)
+            dispatcher.runCurrent()
+            assertEquals(expected, second.await())
+            assertEquals(0, f.scheduler.activeCount())
+        }
+    }
+
+    @Test
+    fun explicitDisconnectRejectsRecoveryCallbacksFromClosedClient(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val old = f.connectRecoveryClient()
+            val operation = PurchaseAcknowledgementOperation("token-1", 1L, 1L)
+            val oldQuery = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            val oldAck = async(start = CoroutineStart.UNDISPATCHED) { f.manager.acknowledgePurchase(operation) }
+            f.manager.disconnect()
+            assertEquals(1, old.endCount)
+            assertTrue(oldQuery.await() is BillingSdkOwnedPurchaseQueryResult.Failed)
+            assertTrue(oldAck.await() is LifetimeAcknowledgementResult.Failed)
+            assertEquals(BillingConnectionResult.CONNECTED, f.manager.connect())
+            val replacement = f.factory.clients.last()
+            assertEquals(2, f.factory.clients.size)
+            val current = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            old.ownedCallbacks.single()(BillingSdkOwnedPurchaseQueryResult.Observed(emptyList()))
+            old.ackCallbacks.single()(LifetimeAcknowledgementResult.Acknowledged)
+            assertFalse(current.isCompleted)
+            val expected = BillingSdkOwnedPurchaseQueryResult.Observed(listOf(observedRecord()))
+            replacement.ownedCallbacks.single()(expected)
+            assertEquals(expected, current.await())
+        }
+    }
+
+    @Test
+    fun recoveryInvocationFailureCanBeRetriedAndDoesNotInvalidateOffer(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val client = f.connectRecoveryClient()
+            val invalidations = client.invalidateOfferCount
+            val operation = PurchaseAcknowledgementOperation("token-1", 1L, 1L)
+            client.recoveryInvocationFailure = IllegalStateException("invocation failed")
+            assertTrue(f.manager.queryOwnedPurchases() is BillingSdkOwnedPurchaseQueryResult.Failed)
+            assertTrue(f.manager.acknowledgePurchase(operation) is LifetimeAcknowledgementResult.Failed)
+            assertEquals(0, f.scheduler.activeCount())
+            client.recoveryInvocationFailure = null
+            val query = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryOwnedPurchases() }
+            client.ownedCallbacks.single()(BillingSdkOwnedPurchaseQueryResult.Observed(emptyList()))
+            assertTrue(query.await() is BillingSdkOwnedPurchaseQueryResult.Observed)
+            assertEquals(invalidations, client.invalidateOfferCount)
+        }
+    }
+
+    @Test
+    fun recoveryObserverReceivesRawCallbacksBeforePresentationAndCannotBeReplaced(): Unit = runBlocking {
+        val f = fixture()
+        val received = mutableListOf<BillingSdkPurchaseUpdate>()
+        val forwards = mutableListOf<() -> Unit>()
+        val observer = object : BillingPurchaseRecoveryObserver {
+            override fun onPurchaseUpdate(update: BillingSdkPurchaseUpdate, forwardPresentation: () -> Unit) {
+                received.add(update)
+                forwards.add(forwardPresentation)
+            }
+            override fun onAlreadyOwned() = Unit
+        }
+        assertTrue(f.manager.installRecoveryObserver(observer))
+        assertTrue(f.manager.installRecoveryObserver(observer))
+        assertFalse(f.manager.installRecoveryObserver(object : BillingPurchaseRecoveryObserver {
+            override fun onPurchaseUpdate(update: BillingSdkPurchaseUpdate, forwardPresentation: () -> Unit) = Unit
+            override fun onAlreadyOwned() = Unit
+        }))
+        val client = f.connectRecoveryClient()
+        val item = observedRecord()
+        val update = BillingSdkPurchaseUpdate(LifetimePurchaseUpdateResult.OK,
+            listOf(item, item.copy(originalJson = "other-exact-json", acknowledged = true)))
+        // Ingress exists even before the presentation gate binds its listener.
+        client.purchaseUpdate(update)
+        val presentation = mutableListOf<BillingSdkPurchaseUpdate>()
+        f.manager.setPurchaseUpdateListener(presentation::add)
+        forwards.removeAt(0).invoke()
+        assertTrue(presentation.isEmpty())
+        client.purchaseUpdate(update)
+        assertEquals(listOf(update, update), received)
+        assertTrue(presentation.isEmpty())
+        forwards.single().invoke()
+        assertEquals(listOf(update), presentation)
+        assertEquals(1, f.factory.clients.size)
+    }
+
+    @Test
+    fun obsoleteClientCallbacksNeverReachRecoveryObserver(): Unit = runBlocking {
+        val f = fixture()
+        var received = 0
+        f.manager.installRecoveryObserver(object : BillingPurchaseRecoveryObserver {
+            override fun onPurchaseUpdate(update: BillingSdkPurchaseUpdate, forwardPresentation: () -> Unit) {
+                received++
+                forwardPresentation()
+            }
+            override fun onAlreadyOwned() = Unit
+        })
+        val old = f.connectRecoveryClient()
+        f.manager.disconnect()
+        assertEquals(BillingConnectionResult.CONNECTED, f.manager.connect())
+        val replacement = f.factory.clients.last()
+        val update = BillingSdkPurchaseUpdate(LifetimePurchaseUpdateResult.OK, listOf(observedRecord()))
+        old.purchaseUpdate(update)
+        assertEquals(0, received)
+        replacement.purchaseUpdate(update)
+        assertEquals(1, received)
+    }
+
+    @Test
+    fun immediateAlreadyOwnedLaunchRequestsRecoveryWithoutAnotherClient(): Unit = runBlocking {
+        val f = fixture()
+        var requests = 0
+        f.manager.installRecoveryObserver(object : BillingPurchaseRecoveryObserver {
+            override fun onPurchaseUpdate(update: BillingSdkPurchaseUpdate, forwardPresentation: () -> Unit) = forwardPresentation()
+            override fun onAlreadyOwned() { requests++ }
+        })
+        val client = f.connectRecoveryClient()
+        val query = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryLifetimeProduct() }
+        client.answerQuery()
+        assertTrue(withTimeout(1_000) { query.await() } is BillingSdkProductQueryResult.Available)
+        assertEquals(LifetimePurchaseLaunchResult.ITEM_ALREADY_OWNED, f.manager.launchLifetimePurchase("offer-1") {
+            LifetimePurchaseLaunchResult.ITEM_ALREADY_OWNED
+        })
+        assertEquals(1, requests)
+        assertEquals(1, f.factory.clients.size)
+        assertEquals(LifetimePurchaseLaunchResult.REJECTED, f.manager.launchLifetimePurchase("offer-1") {
+            LifetimePurchaseLaunchResult.REJECTED
+        })
+        assertEquals(1, requests)
+    }
+
+    @Test
+    fun guardedAcknowledgementRejectsInvalidDurableOperation(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val sdk = f.connectRecoveryClient()
+            val op = PurchaseAcknowledgementOperation("token-1", 1L, 1L)
+            assertTrue(f.manager.acknowledgePurchase(op) { false } is LifetimeAcknowledgementResult.Failed)
+            assertTrue(sdk.ackTokens.isEmpty())
+            val valid = async(start = CoroutineStart.UNDISPATCHED) {
+                f.manager.acknowledgePurchase(op) { true }
+            }
+            assertEquals(listOf("token-1"), sdk.ackTokens)
+            sdk.ackCallbacks.single()(LifetimeAcknowledgementResult.Acknowledged)
+            assertEquals(LifetimeAcknowledgementResult.Acknowledged, valid.await())
+        }
+    }
+
+    @Test
+    fun callbackDuringSuspendedDispatchValidationInvalidatesAttempt(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val sdk = f.connectRecoveryClient()
+            val op = PurchaseAcknowledgementOperation("token-1", 1L, 1L)
+            val barrier = CompletableDeferred<Boolean>()
+            val entered = CompletableDeferred<Unit>()
+            val request = async(start = CoroutineStart.UNDISPATCHED) {
+                f.manager.acknowledgePurchase(op) { entered.complete(Unit); barrier.await() }
+            }
+            entered.await()
+            sdk.purchaseUpdate(BillingSdkPurchaseUpdate(LifetimePurchaseUpdateResult.OK, listOf(observedRecord())))
+            barrier.complete(true)
+            assertTrue(request.await() is LifetimeAcknowledgementResult.Failed)
+            assertTrue(sdk.ackTokens.isEmpty())
+        }
+    }
+
+    @Test
+    fun guardedAcknowledgementCannotDispatchAfterTimeout(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            val sdk = f.connectRecoveryClient()
+            val op = PurchaseAcknowledgementOperation("token-1", 1L, 1L)
+            val barrier = CompletableDeferred<Boolean>()
+            val entered = CompletableDeferred<Unit>()
+            val request = async(start = CoroutineStart.UNDISPATCHED) {
+                f.manager.acknowledgePurchase(op) { entered.complete(Unit); barrier.await() }
+            }
+            entered.await()
+            f.scheduler.fireNext()
+            assertTrue(request.await() is LifetimeAcknowledgementResult.Failed)
+            barrier.complete(true)
+            assertTrue(sdk.ackTokens.isEmpty())
+        }
+    }
+
+    @Test
+    fun installedRecoveryObserverRequiresGuardAndBlocksPendingIngress(): Unit = runBlocking {
+        withTimeout(2_000) {
+            val f = fixture()
+            var pending = true
+            f.manager.installRecoveryObserver(object : BillingPurchaseRecoveryObserver {
+                override fun onPurchaseUpdate(update: BillingSdkPurchaseUpdate, forwardPresentation: () -> Unit) = Unit
+                override fun onAlreadyOwned() = Unit
+                override fun hasPendingIngress() = pending
+            })
+            val sdk = f.connectRecoveryClient()
+            val op = PurchaseAcknowledgementOperation("token-1", 1L, 1L)
+            assertTrue(f.manager.acknowledgePurchase(op) is LifetimeAcknowledgementResult.Failed)
+            assertTrue(f.manager.acknowledgePurchase(op) { true } is LifetimeAcknowledgementResult.Failed)
+            assertTrue(sdk.ackTokens.isEmpty())
+            pending = false
+            val request = async(start = CoroutineStart.UNDISPATCHED) { f.manager.acknowledgePurchase(op) { true } }
+            sdk.ackCallbacks.single()(LifetimeAcknowledgementResult.Acknowledged)
+            assertEquals(LifetimeAcknowledgementResult.Acknowledged, request.await())
+        }
+    }
+
     private data class Fixture(
         val manager: AndroidBillingConnectionManager,
         val factory: FakeFactory,
@@ -828,6 +1244,19 @@ class AndroidBillingConnectionManagerTest {
         var launchCount = 0
         var invalidateOfferCount = 0
         var synchronousQuery = false
+        var recoveryInvocationFailure: Exception? = null
+        val ownedCallbacks = mutableListOf<(BillingSdkOwnedPurchaseQueryResult) -> Unit>()
+        val ackCallbacks = mutableListOf<(LifetimeAcknowledgementResult) -> Unit>()
+        val ackTokens = mutableListOf<String>()
+        override fun queryOwnedPurchases(callback: (BillingSdkOwnedPurchaseQueryResult) -> Unit) {
+            recoveryInvocationFailure?.let { throw it }
+            ownedCallbacks.add(callback)
+        }
+        override fun acknowledgePurchase(token: String, callback: (LifetimeAcknowledgementResult) -> Unit) {
+            recoveryInvocationFailure?.let { throw it }
+            ackTokens.add(token)
+            ackCallbacks.add(callback)
+        }
         private val queryCallbacks = mutableListOf<(BillingSdkProductQueryResult) -> Unit>()
         private val listeners = mutableListOf<BillingSdkListener>()
 

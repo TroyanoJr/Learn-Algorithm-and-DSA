@@ -1,5 +1,7 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -77,12 +79,12 @@ internal fun pendingDescription(pending: MyPending, verificationAvailable: Boole
 internal enum class MyPassAction { OPEN_LESSON, VIEW_LESSON_UNLOCK, PREMIUM }
 internal fun validMyPassAction(data: MyPassesData, action: MyPassAction, target: PassTarget?, now: Long): Boolean {
     if (action == MyPassAction.PREMIUM) return data.premium == false
-    if (data.premium == null || !data.storageAvailable || target == null) return false
+    if (!data.storageAvailable || target == null) return false
     return when (action) {
         MyPassAction.OPEN_LESSON -> data.passes.any {
             it.kind == target.kind && it.targetId == target.id && it.expiresAtMillis > now
         }
-        MyPassAction.VIEW_LESSON_UNLOCK -> data.pending.any {
+        MyPassAction.VIEW_LESSON_UNLOCK -> data.premium != null && data.pending.any {
             it.target == target
         }
         MyPassAction.PREMIUM -> false
@@ -163,22 +165,33 @@ internal class MyPassesState(private val scope: CoroutineScope, private val load
 @Composable
 internal fun MyPassesScreen(content: ContentRepository, repository: MonetizationRepository, access: LessonAccessService,
     onBack: () -> Unit, onLesson: (String) -> Unit, onPremium: () -> Unit,
-    lessonRequestPending: Boolean = false) {
+    lessonRequestPending: Boolean = false,
+    entitlementObservation: StateFlow<CommercialEntitlement>? = null) {
     val scope = rememberCoroutineScope()
     val state = remember(content, repository) { MyPassesState(scope, { loadMyPasses(content, repository) }, repository::currentTimeMillis) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
+    val observed = entitlementObservation?.collectAsState()?.value
     var lessonUnlock by remember { mutableStateOf<String?>(null) }
     DisposableEffect(state) { onDispose { state.close() } }
-    LaunchedEffect(state, lifecycleState) { if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) state.refresh() }
+    LaunchedEffect(state, lifecycleState, observed, state.busy) {
+        if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !state.busy) state.refresh()
+    }
     LaunchedEffect(state, lifecycleState, state.revision) {
         if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && (state.data != null || state.error)) {
             delay(state.nextDelay()); state.timer()
         }
     }
     fun back() { state.close(); onBack() }
-    val data = state.data
-    val available = data != null && !state.error && data.storageAvailable && data.premium != null && !state.busy && !lessonRequestPending
+    val data = state.data?.let { snapshot ->
+        if (observed == null) snapshot else snapshot.copy(premium = when (observed) {
+            CommercialEntitlement.VERIFIED_PREMIUM -> true
+            CommercialEntitlement.VERIFIED_NON_PREMIUM -> false
+            CommercialEntitlement.UNKNOWN -> null
+        })
+    }
+    val passAvailable = data != null && !state.error && data.storageAvailable && !state.busy && !lessonRequestPending
+    val available = passAvailable && data?.premium != null
     Column(Modifier.fillMaxSize().background(PassBackground).verticalScroll(rememberScrollState())
         .padding(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
         TextButton(onClick = ::back, modifier = Modifier.heightIn(min = AppTouchTarget.minimum)) { Text("‹ Back", color = PassOrange) }
@@ -188,7 +201,7 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
         if (state.error || data?.premium == null && data != null || data?.storageAvailable == false) {
             if (state.error || data?.premium == null) Text("Premium verification unavailable.", color = Color.White)
             if (state.error || data?.storageAvailable == false) Text("Temporary pass information unavailable.", color = Color.White)
-            if (data != null) Text("Displayed information may be unverified.", color = Color.LightGray)
+            if (data != null && (state.error || !data.storageAvailable)) Text("Displayed pass information may be unverified.", color = Color.LightGray)
             TextButton(onClick = { state.refresh() }) { Text("Retry", color = PassOrange) }
         }
         if (data != null) {
@@ -210,7 +223,7 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
                         LinearProgressIndicator(progress = { (remaining.toFloat() / pass.kind.durationMillis).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "${pass.title}, ${formatRemainingTime(pass.expiresAtMillis, now)} remaining" },
                             color = PassPurple, trackColor = Color(0xFF38343D))
-                        TextButton(enabled = available, onClick = {
+                        TextButton(enabled = passAvailable, onClick = {
                             state.act(MyPassAction.OPEN_LESSON, target) {
                                 onLesson(target.id)
                             }

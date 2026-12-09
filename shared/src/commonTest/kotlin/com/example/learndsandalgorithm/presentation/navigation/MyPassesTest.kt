@@ -41,10 +41,37 @@ class MyPassesTest {
         assertTrue(validMyPassAction(current, MyPassAction.OPEN_LESSON, lesson, 1_999L))
         assertFalse(validMyPassAction(current, MyPassAction.OPEN_LESSON, lesson, 2_000L))
         assertTrue(validMyPassAction(current, MyPassAction.VIEW_LESSON_UNLOCK, lesson, 1_000L))
-        assertFalse(validMyPassAction(current.copy(premium = null), MyPassAction.OPEN_LESSON, lesson, 1_000L))
+        // A verified, unexpired pass is independent of commercial entitlement availability.
+        val unknown = current.copy(premium = null)
+        assertTrue(validMyPassAction(unknown, MyPassAction.OPEN_LESSON, lesson, 1_000L))
+        assertFalse(validMyPassAction(unknown, MyPassAction.OPEN_LESSON, lesson, 2_000L))
+        assertFalse(validMyPassAction(unknown, MyPassAction.OPEN_LESSON, PassTarget(PassKind.LESSON, "other"), 1_000L))
+        assertFalse(validMyPassAction(unknown.copy(storageAvailable = false), MyPassAction.OPEN_LESSON, lesson, 1_000L))
+        assertFalse(validMyPassAction(unknown, MyPassAction.VIEW_LESSON_UNLOCK, lesson, 1_000L))
+        assertFalse(validMyPassAction(unknown, MyPassAction.PREMIUM, null, 1_000L))
         assertFalse(validMyPassAction(current.copy(storageAvailable = false), MyPassAction.OPEN_LESSON, lesson, 1_000L))
         assertFalse(validMyPassAction(current.copy(premium = true), MyPassAction.PREMIUM, null, 1_000L))
         assertTrue(validMyPassAction(current, MyPassAction.PREMIUM, null, 1_000L))
+    }
+
+    @Test fun validPassOpensAfterFreshUnknownEntitlementButNotAfterExpiry(): Unit = runBlocking {
+        var now = 1_000L
+        val pass = AccessPassInfo(PassKind.LESSON, lesson.id, "Lesson", 2_000L)
+        var fresh = view(passes = listOf(pass))
+        val state = MyPassesState(this, { fresh }, { now })
+        try {
+            state.refresh()!!.join()
+            fresh = fresh.copy(premium = null)
+            var opened = 0
+            state.act(MyPassAction.OPEN_LESSON, lesson) { opened++ }!!.join()
+            assertEquals(1, opened)
+            assertNull(state.data?.premium)
+            now = 2_000L
+            fresh = fresh.copy(evaluatedAt = now)
+            state.act(MyPassAction.OPEN_LESSON, lesson) { opened++ }!!.join()
+            assertEquals(1, opened)
+            assertNotNull(state.message)
+        } finally { state.close() }
     }
 
     @Test fun refreshFailureRecoveryAndExpiryAreDeterministic(): Unit = runBlocking {

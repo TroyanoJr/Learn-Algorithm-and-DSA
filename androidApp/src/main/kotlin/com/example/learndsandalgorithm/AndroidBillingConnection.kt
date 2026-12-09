@@ -7,6 +7,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
 import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.AcknowledgePurchaseParams
+import com.android.billingclient.api.QueryPurchasesParams
+import com.android.billingclient.api.Purchase
+import com.example.learndsandalgorithm.core.billing.LifetimeAcknowledgementResult
+import com.example.learndsandalgorithm.core.billing.PurchaseAcknowledgementOperation
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.PendingPurchasesParams
@@ -21,6 +26,11 @@ import com.example.learndsandalgorithm.core.billing.BillingConnectionResult
 import com.example.learndsandalgorithm.core.billing.BillingConnectionSnapshot
 import com.example.learndsandalgorithm.core.billing.BillingConnectionState
 import com.example.learndsandalgorithm.core.billing.ReactiveBillingEntitlementSource
+import com.example.learndsandalgorithm.core.billing.DurablePurchaseRepository
+import com.example.learndsandalgorithm.core.billing.PurchaseClock
+import com.example.learndsandalgorithm.core.billing.PurchaseEntitlementCoordinator
+import com.example.learndsandalgorithm.core.billing.PurchaseVerifier
+import com.example.learndsandalgorithm.core.billing.PurchaseReconciliationCoordinator
 import com.example.learndsandalgorithm.core.billing.LIFETIME_PREMIUM_PRODUCT_ID
 import com.example.learndsandalgorithm.core.billing.LifetimePurchaseFailure
 import com.example.learndsandalgorithm.core.billing.LifetimePurchaseLaunchResult
@@ -145,8 +155,13 @@ internal data class BillingSdkPurchaseRecord(
     val token: String,
     val products: List<String>,
     val purchaseTimeMillis: Long,
-    val state: UnverifiedPurchaseStatus?
-)
+    val state: UnverifiedPurchaseStatus?,
+    val originalJson: String? = null,
+    val signature: String? = null,
+    val acknowledged: Boolean? = null
+) {
+    override fun toString(): String = "BillingSdkPurchaseRecord(state=$state, acknowledged=$acknowledged)"
+}
 
 internal data class BillingSdkPurchaseUpdate(
     val result: LifetimePurchaseUpdateResult,
@@ -154,10 +169,44 @@ internal data class BillingSdkPurchaseUpdate(
     val failure: LifetimePurchaseFailure? = null
 )
 
+internal sealed interface BillingSdkOwnedPurchaseQueryResult {
+    data class Observed(val records: List<BillingSdkPurchaseRecord>) : BillingSdkOwnedPurchaseQueryResult
+    data class Failed(val failure: LifetimePurchaseFailure) : BillingSdkOwnedPurchaseQueryResult
+}
+
+/** Never filter invalid or unexpected purchases into an authoritative empty result. */
+internal fun validateOwnedPurchaseResult(result: BillingSdkOwnedPurchaseQueryResult): BillingSdkOwnedPurchaseQueryResult {
+    if (result !is BillingSdkOwnedPurchaseQueryResult.Observed) return result
+    val records = result.records.map { it.copy(products = it.products.toList()) }
+    if (records.any {
+            it.token.isBlank() || it.products != listOf(LIFETIME_PREMIUM_PRODUCT_ID) ||
+                it.purchaseTimeMillis < 0L || it.state == null || it.originalJson.isNullOrBlank() ||
+                it.signature.isNullOrBlank() || it.acknowledged == null
+        } || records.map { it.token }.toSet().size != records.size
+    ) return BillingSdkOwnedPurchaseQueryResult.Failed(LifetimePurchaseFailure("owned_query_invalid_evidence", true))
+    return BillingSdkOwnedPurchaseQueryResult.Observed(records)
+}
+
+private fun Purchase.toSdkPurchaseRecord() = BillingSdkPurchaseRecord(
+    token = purchaseToken,
+    products = products.toList(),
+    purchaseTimeMillis = purchaseTime,
+    state = when (purchaseState) {
+        Purchase.PurchaseState.PENDING -> UnverifiedPurchaseStatus.PENDING
+        Purchase.PurchaseState.PURCHASED -> UnverifiedPurchaseStatus.PURCHASED
+        else -> null
+    },
+    originalJson = originalJson,
+    signature = signature,
+    acknowledged = isAcknowledged
+)
+
 internal interface BillingSdkClient {
     val sdkIdentity: Any
     fun startConnection(listener: BillingSdkListener)
     fun queryLifetimeProduct(callback: (BillingSdkProductQueryResult) -> Unit)
+    fun queryOwnedPurchases(callback: (BillingSdkOwnedPurchaseQueryResult) -> Unit)
+    fun acknowledgePurchase(token: String, callback: (LifetimeAcknowledgementResult) -> Unit)
     fun invalidateLifetimeProductOffer()
     fun launchLifetimePurchase(activity: Activity, offerHandle: String): LifetimePurchaseLaunchResult
     fun endConnection()
@@ -184,18 +233,7 @@ internal class AndroidBillingSdkClientFactory(context: Context) : BillingSdkClie
         val offerHandles = BillingProductOfferHandleStore<Pair<ProductDetails, String>>()
         val client = BillingClient.newBuilder(applicationContext)
             .setListener(PurchasesUpdatedListener { result, purchases ->
-                val records = purchases.orEmpty().map { purchase ->
-                    BillingSdkPurchaseRecord(
-                        token = purchase.purchaseToken,
-                        products = purchase.products.toList(),
-                        purchaseTimeMillis = purchase.purchaseTime,
-                        state = when (purchase.purchaseState) {
-                            com.android.billingclient.api.Purchase.PurchaseState.PENDING -> UnverifiedPurchaseStatus.PENDING
-                            com.android.billingclient.api.Purchase.PurchaseState.PURCHASED -> UnverifiedPurchaseStatus.PURCHASED
-                            else -> null
-                        }
-                    )
-                }
+                val records = purchases.orEmpty().map { it.toSdkPurchaseRecord() }
                 onPurchaseUpdate(sdkIdentity, BillingSdkPurchaseUpdate(
                     result = result.toLifetimePurchaseResult(),
                     records = records,
@@ -232,6 +270,40 @@ internal class AndroidBillingSdkClientFactory(context: Context) : BillingSdkClie
                         listener.serviceDisconnected()
                     }
                 })
+            }
+
+            override fun queryOwnedPurchases(callback: (BillingSdkOwnedPurchaseQueryResult) -> Unit) {
+                val params = QueryPurchasesParams.newBuilder()
+                    .setProductType(BillingClient.ProductType.INAPP)
+                    .build()
+                client.queryPurchasesAsync(params) { result, purchases ->
+                    val response = if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                        try {
+                            // Preserve every record; a malformed record invalidates the whole enumeration.
+                            validateOwnedPurchaseResult(BillingSdkOwnedPurchaseQueryResult.Observed(
+                                purchases.map { it.toSdkPurchaseRecord() }
+                            ))
+                        } catch (_: Exception) {
+                            BillingSdkOwnedPurchaseQueryResult.Failed(LifetimePurchaseFailure("owned_query_invalid_evidence", true))
+                        }
+                    } else BillingSdkOwnedPurchaseQueryResult.Failed(
+                        LifetimePurchaseFailure("owned_query_${result.responseCode}",
+                            result.responseCode != BillingClient.BillingResponseCode.DEVELOPER_ERROR)
+                    )
+                    callback(response)
+                }
+            }
+
+            override fun acknowledgePurchase(token: String, callback: (LifetimeAcknowledgementResult) -> Unit) {
+                val params = AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build()
+                client.acknowledgePurchase(params) { result ->
+                    callback(if (result.responseCode == BillingClient.BillingResponseCode.OK)
+                        LifetimeAcknowledgementResult.Acknowledged
+                    else LifetimeAcknowledgementResult.Failed(
+                        LifetimePurchaseFailure("acknowledgement_${result.responseCode}",
+                            result.responseCode != BillingClient.BillingResponseCode.DEVELOPER_ERROR)
+                    ))
+                }
             }
 
             override fun queryLifetimeProduct(callback: (BillingSdkProductQueryResult) -> Unit) {
@@ -398,7 +470,8 @@ internal class AndroidBillingConnectionManager(
     private val dispatcher: CoroutineDispatcher,
     private val timeoutScheduler: BillingTimeoutScheduler,
     private val setupTimeoutMillis: Long = 15_000L,
-    private val productQueryTimeoutMillis: Long = BILLING_PRODUCT_QUERY_TIMEOUT_MILLIS
+    private val productQueryTimeoutMillis: Long = BILLING_PRODUCT_QUERY_TIMEOUT_MILLIS,
+    private val recoveryOperationTimeoutMillis: Long = 15_000L
 ) : BillingConnectionManager {
     private data class Attempt(
         val generation: Long,
@@ -413,6 +486,25 @@ internal class AndroidBillingConnectionManager(
         val result: CompletableDeferred<BillingSdkProductQueryResult>,
         var timeout: BillingTimeoutCancellation? = null
     )
+
+    private class RecoveryRequest<T>(
+        val generation: Long,
+        val client: BillingSdkClient,
+        val key: PurchaseAcknowledgementOperation?,
+        val result: CompletableDeferred<T> = CompletableDeferred(),
+        var timeout: BillingTimeoutCancellation? = null
+    )
+
+    private class RecoverySlot<T>(val failed: (String) -> T) {
+        var current: RecoveryRequest<T>? = null
+    }
+
+    private val ownedQuerySlot = RecoverySlot<BillingSdkOwnedPurchaseQueryResult> {
+        BillingSdkOwnedPurchaseQueryResult.Failed(LifetimePurchaseFailure(it, true))
+    }
+    private val acknowledgementSlot = RecoverySlot<LifetimeAcknowledgementResult> {
+        LifetimeAcknowledgementResult.Failed(LifetimePurchaseFailure(it, true))
+    }
 
     private data class CachedLifetimeOffer(
         val generation: Long,
@@ -443,10 +535,13 @@ internal class AndroidBillingConnectionManager(
     private var pendingProductQuery: ProductQuery? = null
     private var cachedLifetimeOffer: CachedLifetimeOffer? = null
     @Volatile private var purchaseUpdateListener: ((BillingSdkPurchaseUpdate) -> Unit)? = null
+    @Volatile private var recoveryObserver: BillingPurchaseRecoveryObserver? = null
+    private var recoveryIngressEpoch = 0L
 
     init {
         require(setupTimeoutMillis > 0L)
         require(productQueryTimeoutMillis > 0L)
+        require(recoveryOperationTimeoutMillis > 0L)
         processJob.invokeOnCompletion { cause ->
             if (cause != null) rejectQueuedEvents(cause)
         }
@@ -810,13 +905,34 @@ internal class AndroidBillingConnectionManager(
         purchaseUpdateListener = listener
     }
 
+    /** Install once, before connection. Presentation binding cannot replace durable ingress. */
+    @Synchronized
+    internal fun installRecoveryObserver(observer: BillingPurchaseRecoveryObserver): Boolean {
+        val current = recoveryObserver
+        if (current != null) return current === observer
+        recoveryObserver = observer
+        return true
+    }
+
     private fun receivePurchaseUpdate(sdkIdentity: Any, update: BillingSdkPurchaseUpdate) {
         enqueue(action = {
-            if (client?.sdkIdentity === sdkIdentity) purchaseUpdateListener?.invoke(update)
+            if (client?.sdkIdentity !== sdkIdentity) return@enqueue
+            recoveryIngressEpoch++
+            val exact = update.copy(records = update.records.map { it.copy(products = it.products.toList()) })
+            val presentation = purchaseUpdateListener
+            val recovery = recoveryObserver
+            if (recovery == null) presentation?.invoke(exact)
+            else recovery.onPurchaseUpdate(exact) {
+                // Already accepted on the current-client queue; deliver the original captured listener
+                // only after the independent retention attempt. Never correlate it to a later launch.
+                enqueue(action = { presentation?.invoke(exact) })
+            }
         })
     }
 
     private fun invalidatePurchaseOperations() {
+        invalidateRecoverySlot(ownedQuerySlot)
+        invalidateRecoverySlot(acknowledgementSlot)
         cachedLifetimeOffer = null
         val pending = pendingProductQuery
         if (pending == null) client?.invalidateLifetimeProductOffer()
@@ -857,7 +973,8 @@ internal class AndroidBillingConnectionManager(
     }
 
     private fun failUnprocessedProductQuery(query: ProductQuery, cause: Throwable, code: String) {
-        query.client.invalidateLifetimeProductOffer()
+        // Rejected dispatch may run outside the manager queue and belong to an older query.
+        // Never invalidate the newer SDK offer from here. A new query invalidates it on the queue.
         query.timeout?.let { timeout ->
             query.timeout = null
             try { timeout.cancel() } catch (_: Exception) { }
@@ -954,6 +1071,155 @@ internal class AndroidBillingConnectionManager(
         return request.await().await()
     }
 
+    /** Connected-client operations are owned by the process, not by any individual waiter. */
+    internal suspend fun queryOwnedPurchases(): BillingSdkOwnedPurchaseQueryResult =
+        runRecoveryOperation(ownedQuerySlot, null) { sdk, callback ->
+            sdk.queryOwnedPurchases { callback(validateOwnedPurchaseResult(it)) }
+        }
+
+    internal suspend fun acknowledgePurchase(
+        operation: PurchaseAcknowledgementOperation,
+        isCurrent: (suspend () -> Boolean)? = null
+    ): LifetimeAcknowledgementResult {
+        val token = operation.purchaseToken
+        if (token.isBlank() || operation.operationId <= 0L || operation.evidenceRevision < 0L) return LifetimeAcknowledgementResult.Failed(
+            LifetimePurchaseFailure("acknowledgement_invalid_operation", false)
+        )
+        return runRecoveryOperation(acknowledgementSlot, operation, isCurrent) { sdk, callback ->
+            sdk.acknowledgePurchase(token, callback)
+        }
+    }
+
+    /** All slot changes and SDK invocations are serialized on the existing event queue. */
+    private suspend fun <T> runRecoveryOperation(
+        slot: RecoverySlot<T>,
+        key: PurchaseAcknowledgementOperation?,
+        isCurrent: (suspend () -> Boolean)? = null,
+        invoke: (BillingSdkClient, (T) -> Unit) -> Unit
+    ): T {
+        val request = CompletableDeferred<CompletableDeferred<T>>()
+        var created: RecoveryRequest<T>? = null
+        enqueue({
+            val sdk = client
+            if (sdk == null || uncertainTeardownClient != null ||
+                mutableSnapshot.value.state != BillingConnectionState.CONNECTED
+            ) {
+                request.complete(CompletableDeferred(slot.failed("recovery_billing_unavailable")))
+                return@enqueue
+            }
+            if (key != null && recoveryObserver != null && isCurrent == null) {
+                request.complete(CompletableDeferred(slot.failed("acknowledgement_guard_required")))
+                return@enqueue
+            }
+            // A rejected callback dispatch can finish a deferred outside this queue. Retire that
+            // exact request here before starting another one; never touch a newer request.
+            slot.current?.takeIf { it.result.isCompleted }?.let {
+                retireRecoveryRequest(slot, it)
+            }
+            slot.current?.let { previous ->
+                request.complete(if (previous.key == key) previous.result
+                    else CompletableDeferred(slot.failed("recovery_operation_busy")))
+                return@enqueue
+            }
+            val operation = RecoveryRequest<T>(generation, sdk, key)
+            slot.current = operation
+            created = operation
+            request.complete(operation.result)
+            try {
+                operation.timeout = timeoutScheduler.schedule(recoveryOperationTimeoutMillis) {
+                    enqueue({ settleRecoveryRequest(slot, operation, slot.failed("recovery_timeout")) },
+                        onRejected = { rejectRecoveryRequest(slot, operation, it) })
+                }
+            } catch (cancelled: CancellationException) {
+                retireRecoveryRequest(slot, operation)
+                operation.result.completeExceptionally(cancelled)
+                return@enqueue
+            } catch (_: Exception) {
+                settleRecoveryRequest(slot, operation, slot.failed("recovery_timeout_schedule_failed"))
+                return@enqueue
+            }
+            fun dispatchToSdk() {
+                try {
+                    invoke(sdk) { value ->
+                        enqueue({ settleRecoveryRequest(slot, operation, value) },
+                            onRejected = { rejectRecoveryRequest(slot, operation, it) })
+                    }
+                } catch (cancelled: CancellationException) {
+                    retireRecoveryRequest(slot, operation)
+                    operation.result.completeExceptionally(cancelled)
+                } catch (_: Exception) {
+                    settleRecoveryRequest(slot, operation, slot.failed("recovery_invocation_failed"))
+                }
+            }
+            if (isCurrent == null) {
+                dispatchToSdk()
+            } else {
+                val epoch = recoveryIngressEpoch
+                if (recoveryObserver?.hasPendingIngress() == true) {
+                    settleRecoveryRequest(slot, operation, slot.failed("acknowledgement_ingress_pending"))
+                    return@enqueue
+                }
+                // The durable read can suspend. Never block the SDK queue or hold a repository
+                // transaction while invoking Play. Re-enter the queue and check identity and ingress.
+                val validation = processScope.launch {
+                    val valid = try { isCurrent() }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { false }
+                    enqueue(action = dispatchCheck@{
+                        if (slot.current !== operation || operation.result.isCompleted) return@dispatchCheck
+                        if (!valid || recoveryIngressEpoch != epoch || recoveryObserver?.hasPendingIngress() == true ||
+                            generation != operation.generation || client !== sdk || uncertainTeardownClient != null ||
+                            mutableSnapshot.value.state != BillingConnectionState.CONNECTED) {
+                            settleRecoveryRequest(slot, operation, slot.failed("acknowledgement_dispatch_stale"))
+                        } else dispatchToSdk()
+                    }, onRejected = { rejectRecoveryRequest(slot, operation, it) })
+                }
+                validation.invokeOnCompletion { cause ->
+                    if (cause != null) enqueue({
+                        if (slot.current === operation) {
+                            retireRecoveryRequest(slot, operation)
+                            if (cause is CancellationException) operation.result.completeExceptionally(cause)
+                            else operation.result.complete(slot.failed("acknowledgement_guard_failed"))
+                        }
+                    }, onRejected = { rejectRecoveryRequest(slot, operation, it) })
+                }
+            }
+        }, onRejected = { cause ->
+            val operation = created
+            if (operation == null) request.completeExceptionally(cause)
+            else rejectRecoveryRequest(slot, operation, cause)
+        })
+        return request.await().await()
+    }
+
+    private fun <T> rejectRecoveryRequest(slot: RecoverySlot<T>, operation: RecoveryRequest<T>, cause: Throwable) {
+        // No shared slot, timeout or SDK mutation from outside the serialized queue.
+        if (cause is CancellationException) operation.result.completeExceptionally(cause)
+        else operation.result.complete(slot.failed("recovery_dispatch_failed"))
+    }
+
+    private fun <T> retireRecoveryRequest(slot: RecoverySlot<T>, operation: RecoveryRequest<T>) {
+        if (slot.current !== operation) return
+        slot.current = null
+        val timeout = operation.timeout
+        operation.timeout = null
+        try { timeout?.cancel() } catch (_: Exception) { }
+    }
+
+    private fun <T> settleRecoveryRequest(slot: RecoverySlot<T>, operation: RecoveryRequest<T>, value: T) {
+        if (slot.current !== operation) return
+        retireRecoveryRequest(slot, operation)
+        val current = client === operation.client && generation == operation.generation &&
+            mutableSnapshot.value.state == BillingConnectionState.CONNECTED && uncertainTeardownClient == null
+        operation.result.complete(if (current) value else slot.failed("recovery_billing_unavailable"))
+    }
+
+    private fun <T> invalidateRecoverySlot(slot: RecoverySlot<T>) {
+        val operation = slot.current ?: return
+        retireRecoveryRequest(slot, operation)
+        operation.result.complete(slot.failed("recovery_billing_unavailable"))
+    }
+
     internal suspend fun launchLifetimePurchase(
         offerHandle: String,
         launchOnCurrentClient: (BillingSdkClient) -> LifetimePurchaseLaunchResult
@@ -970,7 +1236,12 @@ internal class AndroidBillingConnectionManager(
                 return@enqueue
             }
             try {
-                request.complete(launchOnCurrentClient(current))
+                val result = launchOnCurrentClient(current)
+                if (result == LifetimePurchaseLaunchResult.ITEM_ALREADY_OWNED) {
+                    recoveryIngressEpoch++
+                    recoveryObserver?.onAlreadyOwned()
+                }
+                request.complete(result)
             } catch (cancelled: CancellationException) {
                 request.completeExceptionally(cancelled)
             } catch (_: Exception) {
@@ -998,8 +1269,21 @@ internal class AndroidBillingConnectionManager(
 internal data class AndroidBillingGraph(
     val connectionManager: BillingConnectionManager,
     val entitlementSource: ReactiveBillingEntitlementSource,
-    val purchaseOwner: AndroidBillingPurchaseOwner? = null
-)
+    val purchaseOwner: AndroidBillingPurchaseOwner? = null,
+    val recoveryOwner: AndroidPurchaseRecoveryOwner? = null,
+    val entitlementOwner: AndroidBillingEntitlementOwner? = null
+) {
+    suspend fun connectForForeground(): BillingConnectionResult {
+        entitlementOwner?.onForeground()
+        val result = connectionManager.connect()
+        if (result == BillingConnectionResult.CONNECTED || result == BillingConnectionResult.ALREADY_CONNECTED) {
+            recoveryOwner?.requestReconciliation()
+        }
+        return result
+    }
+
+    fun requestRestoration() { recoveryOwner?.requestReconciliation() }
+}
 
 /** Lazy graph owner, separated so host recreation reuse is deterministic to verify. */
 internal class BillingGraphOwner(private val createGraph: () -> AndroidBillingGraph) {
@@ -1142,10 +1426,32 @@ internal object AndroidBillingConnectionOwner {
                     timeoutScheduler = HandlerBillingTimeoutScheduler()
                 )
                 val hosts = AndroidPurchaseHostRegistry()
+                val gateway = AndroidLifetimePurchaseGateway(manager, hosts)
+                // No fabricated key: until production configuration, purchased evidence remains inconclusive.
+                val verifier = AndroidPlayPurchaseVerifier(appContext.packageName, PlayLicensingPublicKeyProvider { null })
+                val clock = PurchaseClock { System.currentTimeMillis() }
+                val repository = DurablePurchaseRepository(
+                    AndroidPurchaseStorage(appContext),
+                    PurchaseVerifier { evidence -> withContext(Dispatchers.Default) { verifier.verify(evidence) } },
+                    clock
+                )
+                val entitlementSource = ReactiveBillingEntitlementSource()
+                val entitlementOwner = AndroidBillingEntitlementOwner(
+                    PurchaseEntitlementCoordinator(repository, UnconfiguredCommercialAuthority, clock, entitlementSource),
+                    clock, purchaseScope
+                )
+                val recovery = AndroidPurchaseRecoveryOwner(
+                    PurchaseReconciliationCoordinator(repository, manager, gateway), purchaseScope,
+                    recoverAcknowledgements = true,
+                    entitlementOwner = entitlementOwner
+                )
+                check(manager.installRecoveryObserver(recovery))
                 AndroidBillingGraph(
                     connectionManager = manager,
-                    entitlementSource = ReactiveBillingEntitlementSource(),
-                    purchaseOwner = AndroidBillingPurchaseOwner(manager, hosts, purchaseScope)
+                    entitlementSource = entitlementSource,
+                    purchaseOwner = AndroidBillingPurchaseOwner(manager, hosts, purchaseScope, gatewayOverride = gateway),
+                    recoveryOwner = recovery,
+                    entitlementOwner = entitlementOwner
                 )
             }.also { processOwner = it }
         }
@@ -1173,7 +1479,7 @@ class BillingProcessApplication : Application(), Application.ActivityLifecycleCa
                     "Billing foreground dispatch was rejected"
                 }
             },
-            connect = { graph.connectionManager.connect() }
+            connect = { graph.connectForForeground() }
         )
         registerActivityLifecycleCallbacks(this)
     }

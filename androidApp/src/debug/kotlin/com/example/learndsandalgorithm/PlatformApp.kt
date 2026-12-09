@@ -28,6 +28,7 @@ internal fun PlatformApp() {
             DebugConsentProcess.foundation.fullscreen
         )
     }
+    val billing = remember(context.applicationContext) { AndroidBillingConnectionOwner.get(context.applicationContext) }
     val activity = context.findActivity()
     val advertisingProcess = remember { DebugApplicationAdvertisingOwner.get(context.applicationContext) }
     val advertisingReady by advertisingProcess.ready.collectAsState()
@@ -50,6 +51,7 @@ internal fun PlatformApp() {
         }
         App(configuration = config, instanceKey = if (enabled) "debug-$revision" else "normal", advertising = DebugConsentProcess.foundation,
             processContainer = if (enabled) null else advertisingProcess.container,
+            entitlementObservation = if (enabled) null else billing.entitlementSource.state,
             confirmedLessonSink = if (!enabled && advertisingReady) advertisingProcess.lessons else null,
             interstitialProcess = if (!enabled && advertisingReady) advertisingProcess.interstitial else null,
             rewardedAcquisition = if (!enabled && advertisingReady) advertisingProcess.rewarded else null,

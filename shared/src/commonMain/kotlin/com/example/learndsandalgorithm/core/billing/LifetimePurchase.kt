@@ -81,8 +81,13 @@ data class UnverifiedLifetimePurchaseEvidence(
     val purchaseToken: String,
     val productIds: List<String>,
     val purchaseTimeMillis: Long,
-    val status: UnverifiedPurchaseStatus
+    val status: UnverifiedPurchaseStatus,
+    val originalJson: String? = null,
+    val signature: String? = null,
+    val acknowledged: Boolean? = null
 ) {
+    override fun toString(): String = "UnverifiedLifetimePurchaseEvidence(status=$status, acknowledged=$acknowledged)"
+
     init {
         require(purchaseToken.isNotBlank())
         require(purchaseTimeMillis >= 0L)
@@ -142,8 +147,13 @@ data class LifetimePurchaseRecord(
     val purchaseToken: String,
     val productIds: List<String>,
     val purchaseTimeMillis: Long,
-    val status: UnverifiedPurchaseStatus?
-)
+    val status: UnverifiedPurchaseStatus?,
+    val originalJson: String? = null,
+    val signature: String? = null,
+    val acknowledged: Boolean? = null
+) {
+    override fun toString(): String = "LifetimePurchaseRecord(status=$status, acknowledged=$acknowledged)"
+}
 
 /** Purchase callbacks have no launch request identifier and are never correlated by this contract. */
 data class LifetimePurchaseUpdate(
@@ -151,6 +161,28 @@ data class LifetimePurchaseUpdate(
     val records: List<LifetimePurchaseRecord> = emptyList(),
     val failure: LifetimePurchaseFailure? = null
 )
+
+/** Successful enumeration is an SDK observation, not proof of fresh server ownership.
+ * Only D.3 reconciliation may derive entitlement after durable verification.
+ */
+sealed interface LifetimeOwnedPurchaseQueryResult {
+    data class Observed(val records: List<LifetimePurchaseRecord>) : LifetimeOwnedPurchaseQueryResult
+    data class Failed(val failure: LifetimePurchaseFailure) : LifetimeOwnedPurchaseQueryResult
+}
+
+/** Acknowledgement reports only the SDK operation, never entitlement. */
+sealed interface LifetimeAcknowledgementResult {
+    data object Acknowledged : LifetimeAcknowledgementResult
+    data class Failed(val failure: LifetimePurchaseFailure) : LifetimeAcknowledgementResult
+}
+
+/** Separate recovery contract: the caller must first connect and obtain an eligible
+ * durable acknowledgement operation from DurablePurchaseRepository. No automatic acknowledgement.
+ */
+interface LifetimePurchaseReconciliationGateway {
+    suspend fun queryOwnedPurchases(): LifetimeOwnedPurchaseQueryResult
+    suspend fun acknowledgePurchase(operation: PurchaseAcknowledgementOperation): LifetimeAcknowledgementResult
+}
 
 interface LifetimePurchaseGateway {
     suspend fun queryLifetimeProduct(): LifetimeProductQueryResult
@@ -521,7 +553,10 @@ class LifetimePurchaseCoordinator(
             purchaseToken = record.purchaseToken,
             productIds = record.productIds.toList(),
             purchaseTimeMillis = record.purchaseTimeMillis,
-            status = status
+            status = status,
+            originalJson = record.originalJson,
+            signature = record.signature,
+            acknowledged = record.acknowledged
         )
     }
 

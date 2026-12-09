@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
+import kotlinx.coroutines.flow.StateFlow
+import com.example.learndsandalgorithm.core.billing.*
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,6 +34,8 @@ import androidx.compose.ui.unit.Dp
 import com.example.learndsandalgorithm.data.repository.MonetizationRepository
 import com.example.learndsandalgorithm.presentation.theme.*
 import kotlinx.coroutines.CancellationException
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 private val PremiumBackground = Color(0xFF111115)
 private val PremiumCard = Color(0xFF1A1A22)
@@ -71,15 +77,31 @@ internal fun premiumPlaceholderMessage(action: PremiumPlaceholderAction): String
     PremiumPlaceholderAction.PRIVACY -> "The privacy policy is not available yet."
 }
 
+/** Observation is presentation only. Access and payment boundaries must use their own fresh checks. */
+internal fun observedPremiumState(value: CommercialEntitlement): PremiumEntitlementState = when (value) {
+    CommercialEntitlement.VERIFIED_PREMIUM -> PremiumEntitlementState.ACTIVE
+    CommercialEntitlement.VERIFIED_NON_PREMIUM -> PremiumEntitlementState.FREE
+    CommercialEntitlement.UNKNOWN -> PremiumEntitlementState.FAILED
+}
+
 @Composable
-internal fun rememberPremiumEntitlement(repository: MonetizationRepository): Pair<PremiumEntitlementState, () -> Unit> {
-    var state by remember(repository) { mutableStateOf(PremiumEntitlementState.LOADING) }
-    var generation by remember(repository) { mutableStateOf(0) }
-    LaunchedEffect(repository, generation) {
-        state = PremiumEntitlementState.LOADING
-        state = loadPremiumEntitlement(repository)
+internal fun rememberPremiumEntitlement(repository: MonetizationRepository,
+    observation: StateFlow<CommercialEntitlement>? = null): Pair<PremiumEntitlementState, () -> Unit> {
+    var state by remember(repository, observation) { mutableStateOf(PremiumEntitlementState.LOADING) }
+    var generation by remember(repository, observation) { mutableStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
+    val observed = observation?.collectAsState()?.value
+    LaunchedEffect(repository, observation, generation, lifecycleState) {
+        if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
+            state = PremiumEntitlementState.LOADING
+            state = loadPremiumEntitlement(repository)
+        }
     }
-    return state to { state = PremiumEntitlementState.LOADING; generation++ }
+    // Do not retain a stale ACTIVE or FREE while recovery invalidates the process observation.
+    return (observed?.let(::observedPremiumState) ?: state) to {
+        state = PremiumEntitlementState.LOADING; generation++
+    }
 }
 
 /** Crown is shared by the Premium hero and Settings card. */
@@ -159,10 +181,33 @@ private fun PremiumBenefitsCard() {
 internal fun PremiumScreen(
     repository: MonetizationRepository,
     onClose: () -> Unit,
-    illustrativePrice: String = "$4.99"
+    illustrativePrice: String = "$4.99",
+    entitlementObservation: StateFlow<CommercialEntitlement>? = null,
+    billing: PremiumBillingActions? = null
 ) {
-    val (entitlement, retry) = rememberPremiumEntitlement(repository)
+    val (entitlement, retry) = rememberPremiumEntitlement(repository, entitlementObservation)
     var notice by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
+    val productSnapshot = billing?.snapshot?.collectAsState()?.value
+    val connection = billing?.connection?.collectAsState()?.value
+    val check = billing?.recovery?.collectAsState()?.value
+    var refreshVersion by remember(billing) { mutableIntStateOf(0) }
+    var purchasePending by remember(billing) { mutableStateOf(false) }
+    LaunchedEffect(billing, lifecycleState, refreshVersion) {
+        if (billing != null && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
+            try { billing.refreshProduct() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { notice = "Could not load the store product." }
+        }
+    }
+    val storePrice = if (connection != null && productSnapshot != null)
+        localizedLifetimePrice(connection, productSnapshot) else null
+    val canBuy = billing != null && billing.purchaseEnabled && !purchasePending &&
+        entitlement == PremiumEntitlementState.FREE && connection != null && productSnapshot != null && check != null &&
+        purchaseAvailable(connection, productSnapshot, check)
+
     BoxWithConstraints(Modifier.fillMaxSize().background(PremiumBackground).safeDrawingPadding()) {
       val heroHeight = premiumHeroHeight(maxHeight)
       Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -185,7 +230,7 @@ internal fun PremiumScreen(
                     Text("Unable to check Premium status.", color = Color.White, style = AppTypography.sectionTitle,
                         textAlign = TextAlign.Center)
                     Text("Please try again.", color = PremiumSecondary, style = AppTypography.bodySecondary)
-                    PremiumAction("Retry", primary = true, onClick = retry)
+                    PremiumAction("Retry", primary = true, onClick = { retry(); refreshVersion++ })
                 }
                 PremiumEntitlementState.FREE, PremiumEntitlementState.ACTIVE -> {
                     PremiumHero(heroHeight)
@@ -202,18 +247,28 @@ internal fun PremiumScreen(
                             Column(Modifier.padding(AppCardPadding.standard), horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)) {
                                 Text("ONE-TIME PURCHASE", color = PremiumOrange, style = AppTypography.sectionHeader)
-                                Text(illustrativePrice, color = Color.White, style = AppTypography.displayTitle)
+                                Text(if (billing == null) illustrativePrice else storePrice ?: "Price unavailable", color = Color.White, style = AppTypography.displayTitle)
                                 Text("Lifetime Access", color = Color.White, style = AppTypography.cardTitle)
                                 Text("Pay once. Learn forever.", color = PremiumSecondary, style = AppTypography.bodySecondary)
-                                Text("Illustrative price; store price will be shown when available.", color = PremiumSecondary,
+                                if (billing == null) Text("Illustrative price; store price will be shown when available.", color = PremiumSecondary,
+                                    style = AppTypography.caption, textAlign = TextAlign.Center)
+                                else if (!billing.purchaseEnabled) Text("Purchases are not available yet.", color = PremiumSecondary,
                                     style = AppTypography.caption, textAlign = TextAlign.Center)
                             }
                         }
-                        PremiumAction("Unlock Premium Forever", primary = true) {
-                            notice = premiumPlaceholderMessage(PremiumPlaceholderAction.PURCHASE)
+                        PremiumAction("Unlock Premium Forever", primary = true, enabled = billing == null || canBuy) {
+                            if (billing == null) notice = premiumPlaceholderMessage(PremiumPlaceholderAction.PURCHASE)
+                            else if (!purchasePending && canBuy) {
+                                purchasePending = true
+                                scope.launch {
+                                    try { notice = purchaseOutcomeMessage(billing.requestPurchase()) }
+                                    finally { purchasePending = false }
+                                }
+                            }
                         }
+                        if (billing != null && storePrice == null) PremiumAction("Retry store price") { refreshVersion++ }
                         PremiumAction("Continue with Free", onClick = onClose)
-                        PremiumAction("Restore Purchases") {
+                        if (billing == null) PremiumAction("Restore Purchases") {
                             notice = premiumPlaceholderMessage(PremiumPlaceholderAction.RESTORE)
                         }
                     } else {
@@ -235,23 +290,55 @@ internal fun PremiumScreen(
                     }
                 }
             }
+            if (billing != null) {
+                if (entitlement == PremiumEntitlementState.FAILED) {
+                    Text("Purchase verification is currently unavailable. No payment will be initiated.",
+                        color = PremiumSecondary, style = AppTypography.caption, textAlign = TextAlign.Center)
+                }
+                PremiumAction("Restore Purchases", enabled = check != PurchaseCheckStatus.CHECKING) {
+                    if (!billing.requestRestoration()) notice = "Could not request a purchase check. Please try again."
+                }
+                Text(purchaseCheckMessage(check ?: PurchaseCheckStatus.IDLE), color = PremiumSecondary,
+                    style = AppTypography.caption, textAlign = TextAlign.Center)
+            }
         }
     }
     }
     notice?.let { message ->
-        AlertDialog(onDismissRequest = { notice = null }, title = { Text("Unavailable") }, text = { Text(message) },
+        AlertDialog(onDismissRequest = { notice = null }, title = { Text("Purchase information") }, text = { Text(message) },
             confirmButton = { TextButton(onClick = { notice = null }) { Text("Close") } })
     }
 }
 
 @Composable
-private fun PremiumAction(label: String, primary: Boolean = false, onClick: () -> Unit) {
+private fun PremiumAction(label: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     Surface(color = if (primary) PremiumOrange else Color.Transparent,
         shape = RoundedCornerShape(AppCornerRadius.card), modifier = Modifier.fillMaxWidth()
-            .heightIn(min = AppTouchTarget.minimum).clickable(onClick = onClick)) {
+            .heightIn(min = AppTouchTarget.minimum).clickable(enabled = enabled, onClick = onClick)) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(AppCardPadding.standard)) {
-            Text(label, color = if (primary) PremiumBackground else Color.White,
+            Text(label, color = (if (primary) PremiumBackground else Color.White).copy(alpha = if (enabled) 1f else .5f),
                 style = AppTypography.bodyPrimary.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center)
         }
     }
+}
+
+internal fun purchaseCheckMessage(status: PurchaseCheckStatus): String = when (status) {
+    PurchaseCheckStatus.IDLE -> "Check existing purchases without making a payment."
+    PurchaseCheckStatus.CHECKING -> "Checking existing purchases…"
+    PurchaseCheckStatus.CHECKED -> "Purchase check complete. Premium status depends on verified entitlement."
+    PurchaseCheckStatus.INCOMPLETE -> "Purchase check incomplete. Verification may still be required."
+    PurchaseCheckStatus.RETRY_REQUIRED -> "Purchase check unavailable. Please retry."
+}
+
+internal fun purchaseOutcomeMessage(outcome: LifetimePurchaseOutcome?): String = when (outcome) {
+    null -> "Purchase is not available or could not be authorized."
+    LifetimePurchaseOutcome.FLOW_ACTIVE -> "Google Play purchase flow opened. Awaiting verification."
+    LifetimePurchaseOutcome.PENDING -> "Purchase pending. Premium is not yet verified."
+    LifetimePurchaseOutcome.PURCHASED_UNVERIFIED -> "Purchase reported. Awaiting verification."
+    LifetimePurchaseOutcome.USER_CANCELLED -> "Purchase cancelled."
+    LifetimePurchaseOutcome.ITEM_ALREADY_OWNED -> "Google Play reports an existing purchase. Checking ownership."
+    LifetimePurchaseOutcome.OUTCOME_UNKNOWN -> "Purchase outcome could not be confirmed. Check existing purchases."
+    LifetimePurchaseOutcome.FULLSCREEN_BUSY -> "Another fullscreen operation is in progress."
+    LifetimePurchaseOutcome.HOST_UNAVAILABLE -> "Purchase screen unavailable. Return to the app and retry."
+    else -> "Purchase could not be started. Please try again."
 }

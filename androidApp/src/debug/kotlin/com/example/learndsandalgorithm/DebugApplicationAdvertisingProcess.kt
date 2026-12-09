@@ -22,17 +22,38 @@ import kotlinx.coroutines.sync.withLock
 import java.lang.ref.WeakReference
 import java.util.UUID
 
-/** One Debug process graph. Commercial entitlement remains UNKNOWN and test rewards stay isolated. */
+/** The same verifier is used by the worker's durable candidate delivery and Main's final
+ * invocation. Only the latter requires the synchronous dispatcher-bound authorization. */
+internal class AndroidPracticeEvidenceVerifier<H : Any>(
+    private val authority: AndroidAdInvocationAuthority<H>,
+    private val questionValid: (String) -> Boolean
+) : AtomicPracticeEvidenceVerifier {
+    private fun canonical(candidate: PracticeCompletion): Boolean = candidate.questionIds.size == 8 &&
+        candidate.questionIds.toSet().size == 8 && candidate.questionIds.all { questionValid(it) } &&
+        candidate.answeredIds.toSet() == candidate.questionIds.toSet() && candidate.activeMillis >= 60_000L
+    override suspend fun verifiesOriginal(candidate: PracticeCompletion): Boolean =
+        candidate.completed && !candidate.confirmed && canonical(candidate) &&
+            authority.entitlementProvider.entitlement() == CommercialEntitlement.VERIFIED_NON_PREMIUM
+    override suspend fun stillAuthorized(candidate: PracticeCompletion) = canonical(candidate) &&
+        authority.entitlementProvider.entitlement() == CommercialEntitlement.VERIFIED_NON_PREMIUM
+    override fun authorizationCurrent(candidate: PracticeCompletion) = authority.isVerifiedNonPremium() && canonical(candidate)
+    override fun runIfAuthorized(candidate: PracticeCompletion, action: () -> Unit): Boolean =
+        authority.runPractice({ canonical(candidate) }, action)
+}
+
+/** One Debug process graph. Commercial decisions come from Billing; SDK rewards remain test-only. */
 internal class DebugApplicationAdvertisingProcess(context: Context) {
     private val application = context.applicationContext as Application
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val foundation = DebugConsentProcess.foundation
-    val container = AppContainer(createAndroidMonetizationStorage(application), advertisingOverride = foundation)
+    private val billing = checkNotNull(AndroidBillingConnectionOwner.get(application).entitlementOwner)
+    val container = AppContainer(createAndroidMonetizationStorage(application),
+        premiumProvider = billing, advertisingOverride = foundation)
     private val ads = debugAdvertisingProcess(application)
     private var policyReference: InterstitialPolicy? = null
     private val startupAdmission = AdvertisingStartupAdmission()
-    private val authority = androidAdInvocationAuthority(application, startupAdmission) { policyReference }
+    private val authority = androidAdInvocationAuthority(application, startupAdmission, billing) { policyReference }
     private val advertising = AdvertisingCoordinator(AdvertisingConfiguration.ENABLED, AdvertisingPlatform.SUPPORTED,
         AdvertisingConsent.UNKNOWN, authority.entitlementProvider, foundation.fullscreen, foundation.requestPermission)
     private val clock = AndroidInterstitialClock(application)
@@ -40,17 +61,7 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
     private val rewardedJournal = androidRewardedSequences(application)
     private val lessonIds = MutableStateFlow<Set<String>>(emptySet())
     private val questionIds = MutableStateFlow<Set<String>>(emptySet())
-    private val practiceVerifier = object : AtomicPracticeEvidenceVerifier {
-        private fun canonical(candidate: PracticeCompletion): Boolean = candidate.questionIds.size == 8 &&
-            candidate.questionIds.toSet().size == 8 && candidate.questionIds.all { it in questionIds.value } &&
-            candidate.answeredIds.toSet() == candidate.questionIds.toSet() && candidate.activeMillis >= 60_000L
-        override suspend fun verifiesOriginal(candidate: PracticeCompletion): Boolean =
-            authority.isVerifiedNonPremium() && candidate.completed && !candidate.confirmed && canonical(candidate)
-        override suspend fun stillAuthorized(candidate: PracticeCompletion) = authorizationCurrent(candidate)
-        override fun authorizationCurrent(candidate: PracticeCompletion) = authority.isVerifiedNonPremium() && canonical(candidate)
-        override fun runIfAuthorized(candidate: PracticeCompletion, action: () -> Unit): Boolean =
-            authority.runPractice({ canonical(candidate) }, action)
-    }
+    private val practiceVerifier = AndroidPracticeEvidenceVerifier(authority) { it in questionIds.value }
     val practiceJournal = DurablePracticeCompletions(AndroidPracticeCompletionStorage(application), practiceVerifier) {
         UUID.randomUUID().toString().replace("-", "")
     }

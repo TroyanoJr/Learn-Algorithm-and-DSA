@@ -12,7 +12,19 @@ import kotlinx.coroutines.ensureActive
 
 /** Authorization is valid only for the lesson and service that issued it. */
 class LessonSession internal constructor(internal val issuer: LessonAccessService, val lesson: Lesson,
-    val access: LessonAccess)
+    access: LessonAccess) {
+    var access: LessonAccess = access
+        private set
+    private var committed = false
+
+    /** Finalize the prepared candidate once, retaining its identity for prepared UI content. */
+    internal fun commitAuthorization(verified: LessonSession) {
+        check(!committed) { "Lesson session already committed" }
+        require(verified.issuer === issuer && verified.lesson == lesson)
+        access = verified.access
+        committed = true
+    }
+}
 
 data class LessonAccessDecision(val lesson: Lesson, val access: LessonAccess, val allowed: Boolean)
 
@@ -90,9 +102,12 @@ class LessonAccessService(
             LessonAuthorization.Restricted else LessonAuthorization.Unavailable
     }
 
-    internal fun activate(session: LessonSession) {
+    internal fun activate(session: LessonSession, verified: LessonSession = session) {
         require(session.issuer === this)
-        synchronized(activeLock) { active = session }
+        synchronized(activeLock) {
+            session.commitAuthorization(verified)
+            active = session
+        }
     }
     fun isActive(session: LessonSession?, lessonId: String): Boolean =
         synchronized(activeLock) { session != null && session.issuer === this && active === session && session.lesson.id == lessonId }
@@ -137,8 +152,27 @@ class LessonRouteAuthorizer(private val access: LessonAccessService) {
                 catch (e: Exception) { return if (generation == request && isCurrent()) LessonRouteResult.Unavailable else LessonRouteResult.Stale }
                 currentCoroutineContext().ensureActive()
                 if (generation != request || !isCurrent()) return LessonRouteResult.Stale
-                access.activate(result.session)
-                LessonRouteResult.Opened(result.session)
+                // Preparation may suspend while loading content or capturing the outgoing viewport.
+                // Recheck protected destinations before committing, without revoking the source session.
+                // Free lessons and the intentional enforcement bypass do not need a second commercial read.
+                val fresh = if (access.enforcementEnabled && result.session.access != LessonAccess.FREE) {
+                    try { access.evaluate(lessonId) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { LessonAuthorization.Unavailable }
+                } else result
+                currentCoroutineContext().ensureActive()
+                if (generation != request || !isCurrent()) return LessonRouteResult.Stale
+                when (fresh) {
+                    is LessonAuthorization.Allowed -> {
+                        // Prepared content is bound to the original catalog entry and session identity.
+                        if (fresh.session.lesson != result.session.lesson) return LessonRouteResult.Invalid
+                        access.activate(result.session, fresh.session)
+                        LessonRouteResult.Opened(result.session)
+                    }
+                    LessonAuthorization.Restricted -> LessonRouteResult.Denied(lessonId)
+                    LessonAuthorization.Invalid -> LessonRouteResult.Invalid
+                    LessonAuthorization.Unavailable -> LessonRouteResult.Unavailable
+                }
             }
             LessonAuthorization.Restricted -> LessonRouteResult.Denied(lessonId)
             LessonAuthorization.Invalid -> LessonRouteResult.Invalid

@@ -78,4 +78,15 @@ class BillingFoundationTest {
         }
     }
 
+    @Test
+    fun commercialProviderObservesSameStateAsPremiumProvider(): Unit = runBlocking {
+        val source = ReactiveBillingEntitlementSource()
+        assertEquals(CommercialEntitlement.UNKNOWN, source.entitlement())
+        source.publishFromTrustedBilling(CommercialEntitlement.VERIFIED_PREMIUM)
+        assertEquals(CommercialEntitlement.VERIFIED_PREMIUM, source.entitlement())
+        assertTrue(source.hasVerifiedLifetimePremium())
+        source.publishFromTrustedBilling(CommercialEntitlement.VERIFIED_NON_PREMIUM)
+        assertEquals(CommercialEntitlement.VERIFIED_NON_PREMIUM, source.entitlement())
+        assertFalse(source.hasVerifiedLifetimePremium())
+    }
 }
