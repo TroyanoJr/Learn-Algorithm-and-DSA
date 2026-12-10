@@ -8,9 +8,12 @@ import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAd
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAdEventCallback
 
-internal class GoogleInterstitialBackend : FullscreenAdBackend<ComponentActivity, InterstitialAd> {
+internal class GoogleInterstitialBackend(
+    private val identifiers: AdvertisingSdkIdentifiers = DebugGoogleAdvertisingIds.value
+) : FullscreenAdBackend<ComponentActivity, InterstitialAd> {
+    init { require(identifiers == DebugGoogleAdvertisingIds.value) { "Debug backend requires official test IDs" } }
     override fun load(callback: (Result<InterstitialAd>) -> Unit) {
-        InterstitialAd.load(AdRequest.Builder("ca-app-pub-3940256099942544/1033173712").build(),
+        InterstitialAd.load(AdRequest.Builder(identifiers.interstitialUnitId).build(),
             object : AdLoadCallback<InterstitialAd> {
                 override fun onAdLoaded(ad: InterstitialAd) = callback(Result.success(ad))
                 override fun onAdFailedToLoad(adError: LoadAdError) =

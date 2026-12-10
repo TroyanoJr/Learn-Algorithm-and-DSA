@@ -19,6 +19,13 @@ import com.example.learndsandalgorithm.core.billing.UnverifiedPurchaseStatus
 import kotlinx.coroutines.CoroutineScope
 import java.lang.ref.WeakReference
 
+/** Deliberately off until the merchant, verifier and commercial authority are configured.
+ * Keep both UI admission and the process SDK boundary tied to this same switch.
+ */
+internal object AndroidCommercialActivation {
+    val purchasesEnabled: Boolean = false
+}
+
 /** The Release app and its process-owned purchase coordinator share this one injected gate. */
 internal object AndroidReleaseAdvertisingProcess {
     val foundation = AdvertisingFoundation()
@@ -89,7 +96,8 @@ internal fun BillingSdkPurchaseUpdate.toLifetimeUpdate() = LifetimePurchaseUpdat
 /** Adapter between shared purchase contracts and the process-owned BillingClient manager. */
 internal class AndroidLifetimePurchaseGateway(
     private val manager: AndroidBillingConnectionManager,
-    private val hosts: AndroidPurchaseHostRegistry
+    private val hosts: AndroidPurchaseHostRegistry,
+    private val purchaseAuthorizedNow: () -> Boolean = { false }
 ) : LifetimePurchaseGateway, GuardedPurchaseAcknowledgementGateway {
     override suspend fun queryOwnedPurchases(): LifetimeOwnedPurchaseQueryResult =
         when (val result = manager.queryOwnedPurchases()) {
@@ -123,7 +131,7 @@ internal class AndroidLifetimePurchaseGateway(
     override fun isHostValid(host: LifetimePurchaseHost): Boolean = hosts.isCurrent(host)
 
     override suspend fun launch(host: LifetimePurchaseHost, offerHandle: String) =
-        manager.launchLifetimePurchase(offerHandle) { client ->
+        manager.launchLifetimePurchase(offerHandle, purchaseAuthorizedNow) { client ->
             hosts.activityIfCurrent(host)?.let { activity ->
                 client.launchLifetimePurchase(activity, offerHandle)
             } ?: com.example.learndsandalgorithm.core.billing.LifetimePurchaseLaunchResult.REJECTED

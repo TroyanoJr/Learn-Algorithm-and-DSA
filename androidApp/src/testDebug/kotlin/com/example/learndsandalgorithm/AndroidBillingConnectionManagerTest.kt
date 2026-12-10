@@ -338,7 +338,7 @@ class AndroidBillingConnectionManagerTest {
         assertEquals(0, client.endCount)
         assertTrue(client.invalidateOfferCount >= 2)
         assertEquals(0, fixture.scheduler.activeCount())
-        assertEquals(LifetimePurchaseLaunchResult.BILLING_UNAVAILABLE, fixture.manager.launchLifetimePurchase("offer-1") {
+        assertEquals(LifetimePurchaseLaunchResult.BILLING_UNAVAILABLE, fixture.manager.launchLifetimePurchase("offer-1", { true }) {
             fail("A timed-out query must not leave a cached launch offer")
             LifetimePurchaseLaunchResult.FLOW_STARTED
         })
@@ -383,7 +383,7 @@ class AndroidBillingConnectionManagerTest {
         client.answerQueryAt(1, BillingSdkProductQueryResult.Available(BillingSdkProductOffer("current", "$4.99", "USD", 4_990_000L)))
         assertEquals("current", (withTimeout(1_000) { current.await() } as BillingSdkProductQueryResult.Available).offer.handle)
         var launches = 0
-        assertEquals(LifetimePurchaseLaunchResult.FLOW_STARTED, fixture.manager.launchLifetimePurchase("current") {
+        assertEquals(LifetimePurchaseLaunchResult.FLOW_STARTED, fixture.manager.launchLifetimePurchase("current", { true }) {
             launches++
             LifetimePurchaseLaunchResult.FLOW_STARTED
         })
@@ -405,7 +405,7 @@ class AndroidBillingConnectionManagerTest {
 
         fixture.scheduler.fireAt(1)
         var launches = 0
-        assertEquals(LifetimePurchaseLaunchResult.FLOW_STARTED, fixture.manager.launchLifetimePurchase("offer-1") {
+        assertEquals(LifetimePurchaseLaunchResult.FLOW_STARTED, fixture.manager.launchLifetimePurchase("offer-1", { true }) {
             launches++
             LifetimePurchaseLaunchResult.FLOW_STARTED
         })
@@ -549,7 +549,7 @@ class AndroidBillingConnectionManagerTest {
         val newClient = fixture.factory.clients.last()
         newClient.lastListener().setupFinished(null)
         withTimeout(1_000) { reconnect.await() }
-        val launch = fixture.manager.launchLifetimePurchase("offer-1") {
+        val launch = fixture.manager.launchLifetimePurchase("offer-1", { true }) {
             fail("A stale offer must be rejected before SDK invocation")
             LifetimePurchaseLaunchResult.FLOW_STARTED
         }
@@ -597,7 +597,7 @@ class AndroidBillingConnectionManagerTest {
             LifetimePurchaseUpdateResult.OK,
             listOf(BillingSdkPurchaseRecord("token", listOf("premium_lifetime"), 123L, UnverifiedPurchaseStatus.PENDING))
         )
-        val launch = fixture.manager.launchLifetimePurchase("offer-1") { current ->
+        val launch = fixture.manager.launchLifetimePurchase("offer-1", { true }) { current ->
             (current as FakeClient).purchaseUpdate(update)
             LifetimePurchaseLaunchResult.REJECTED
         }
@@ -1102,12 +1102,12 @@ class AndroidBillingConnectionManagerTest {
         val query = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryLifetimeProduct() }
         client.answerQuery()
         assertTrue(withTimeout(1_000) { query.await() } is BillingSdkProductQueryResult.Available)
-        assertEquals(LifetimePurchaseLaunchResult.ITEM_ALREADY_OWNED, f.manager.launchLifetimePurchase("offer-1") {
+        assertEquals(LifetimePurchaseLaunchResult.ITEM_ALREADY_OWNED, f.manager.launchLifetimePurchase("offer-1", { true }) {
             LifetimePurchaseLaunchResult.ITEM_ALREADY_OWNED
         })
         assertEquals(1, requests)
         assertEquals(1, f.factory.clients.size)
-        assertEquals(LifetimePurchaseLaunchResult.REJECTED, f.manager.launchLifetimePurchase("offer-1") {
+        assertEquals(LifetimePurchaseLaunchResult.REJECTED, f.manager.launchLifetimePurchase("offer-1", { true }) {
             LifetimePurchaseLaunchResult.REJECTED
         })
         assertEquals(1, requests)
@@ -1188,6 +1188,83 @@ class AndroidBillingConnectionManagerTest {
             sdk.ackCallbacks.single()(LifetimeAcknowledgementResult.Acknowledged)
             assertEquals(LifetimeAcknowledgementResult.Acknowledged, request.await())
         }
+    }
+
+    @Test
+    fun queuedPurchaseRechecksAuthorizationAtSdkDispatch(): Unit = runBlocking {
+        val dispatcher = QueuedDispatcher()
+        val f = fixture(dispatcher)
+        f.factory.synchronousSetup = true
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { f.manager.connect() }
+        dispatcher.runCurrent()
+        assertEquals(BillingConnectionResult.CONNECTED, withTimeout(1_000) { connected.await() })
+        val client = f.factory.clients.single()
+        val query = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryLifetimeProduct() }
+        dispatcher.runCurrent()
+        client.answerQuery()
+        dispatcher.runCurrent()
+        assertTrue(withTimeout(1_000) { query.await() } is BillingSdkProductQueryResult.Available)
+
+        var authorized = true
+        var launches = 0
+        var checks = 0
+        val guard = { checks++; authorized }
+        val blocked = async(start = CoroutineStart.UNDISPATCHED) {
+            f.manager.launchLifetimePurchase("offer-1", guard) {
+                launches++
+                LifetimePurchaseLaunchResult.FLOW_STARTED
+            }
+        }
+        assertEquals(0, checks)
+        authorized = false
+        dispatcher.runCurrent()
+        assertEquals(LifetimePurchaseLaunchResult.REJECTED, withTimeout(1_000) { blocked.await() })
+        assertEquals(1, checks)
+        assertEquals(0, launches)
+
+        authorized = true
+        val allowed = async(start = CoroutineStart.UNDISPATCHED) {
+            f.manager.launchLifetimePurchase("offer-1", guard) {
+                launches++
+                LifetimePurchaseLaunchResult.FLOW_STARTED
+            }
+        }
+        dispatcher.runCurrent()
+        assertEquals(LifetimePurchaseLaunchResult.FLOW_STARTED, withTimeout(1_000) { allowed.await() })
+        assertEquals(2, checks)
+        assertEquals(1, launches)
+    }
+
+    @Test
+    fun purchaseDispatchRefusesPendingRecoveryAndGuardFailure(): Unit = runBlocking {
+        val f = fixture()
+        var pending = true
+        assertTrue(f.manager.installRecoveryObserver(object : BillingPurchaseRecoveryObserver {
+            override fun onPurchaseUpdate(update: BillingSdkPurchaseUpdate, forwardPresentation: () -> Unit) = Unit
+            override fun onAlreadyOwned() = Unit
+            override fun hasPendingIngress() = pending
+        }))
+        val connected = async(start = CoroutineStart.UNDISPATCHED) { f.manager.connect() }
+        val client = f.factory.clients.single()
+        client.lastListener().setupFinished(null)
+        assertEquals(BillingConnectionResult.CONNECTED, withTimeout(1_000) { connected.await() })
+        val query = async(start = CoroutineStart.UNDISPATCHED) { f.manager.queryLifetimeProduct() }
+        client.answerQuery()
+        assertTrue(withTimeout(1_000) { query.await() } is BillingSdkProductQueryResult.Available)
+        var launches = 0
+        val dispatch: (BillingSdkClient) -> LifetimePurchaseLaunchResult = {
+            launches++
+            LifetimePurchaseLaunchResult.FLOW_STARTED
+        }
+        assertEquals(LifetimePurchaseLaunchResult.REJECTED,
+            f.manager.launchLifetimePurchase("offer-1", { true }, dispatch))
+        pending = false
+        assertEquals(LifetimePurchaseLaunchResult.REJECTED,
+            f.manager.launchLifetimePurchase("offer-1", { error("authorization unavailable") }, dispatch))
+        assertEquals(0, launches)
+        assertEquals(LifetimePurchaseLaunchResult.FLOW_STARTED,
+            f.manager.launchLifetimePurchase("offer-1", { true }, dispatch))
+        assertEquals(1, launches)
     }
 
     private data class Fixture(

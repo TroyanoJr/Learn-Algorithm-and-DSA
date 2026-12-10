@@ -1,10 +1,7 @@
 package com.example.learndsandalgorithm
 
-import android.content.Context
 import com.example.learndsandalgorithm.core.advertising.AdvertisingCoordinator
 import com.example.learndsandalgorithm.core.advertising.AdvertisingEligibility
-import com.google.android.libraries.ads.mobile.sdk.MobileAds
-import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -64,11 +61,6 @@ internal class SdkInitializationOwner {
     }
 }
 
-/** The Google SDK owner has process lifetime, independent of Activity and composition. */
-private object ProcessGoogleSdkOwner {
-    val owner = SdkInitializationOwner()
-}
-
 /** No application startup or UI code constructs or invokes this boundary. */
 internal class AdvertisingSdkInitializer(
     private val coordinator: AdvertisingCoordinator,
@@ -87,12 +79,4 @@ internal class AdvertisingSdkInitializer(
 
     fun state(): SdkInitializationState = owner.snapshot()
     val observedState get() = owner.observedState
-}
-
-internal fun googleAdvertisingInitializer(context: Context, coordinator: AdvertisingCoordinator): AdvertisingSdkInitializer {
-    val applicationContext = context.applicationContext
-    return AdvertisingSdkInitializer(coordinator, ProcessGoogleSdkOwner.owner) { complete ->
-        MobileAds.initialize(applicationContext,
-            InitializationConfig.Builder("ca-app-pub-3940256099942544~3347511713").build()) { complete() }
-    }
 }

@@ -1222,6 +1222,7 @@ internal class AndroidBillingConnectionManager(
 
     internal suspend fun launchLifetimePurchase(
         offerHandle: String,
+        purchaseAuthorizedNow: () -> Boolean,
         launchOnCurrentClient: (BillingSdkClient) -> LifetimePurchaseLaunchResult
     ): LifetimePurchaseLaunchResult {
         val request = CompletableDeferred<LifetimePurchaseLaunchResult>()
@@ -1233,6 +1234,18 @@ internal class AndroidBillingConnectionManager(
                 mutableSnapshot.value.state != BillingConnectionState.CONNECTED || uncertainTeardownClient != null
             ) {
                 request.complete(LifetimePurchaseLaunchResult.BILLING_UNAVAILABLE)
+                return@enqueue
+            }
+            // The UI's earlier decision is not authority at this boundary. Check on the
+            // serialized SDK dispatcher, after the current client/offer checks, without suspension.
+            val authorized = try {
+                recoveryObserver?.hasPendingIngress() != true && purchaseAuthorizedNow()
+            } catch (cancelled: CancellationException) {
+                request.completeExceptionally(cancelled)
+                return@enqueue
+            } catch (_: Exception) { false }
+            if (!authorized) {
+                request.complete(LifetimePurchaseLaunchResult.REJECTED)
                 return@enqueue
             }
             try {
@@ -1426,7 +1439,6 @@ internal object AndroidBillingConnectionOwner {
                     timeoutScheduler = HandlerBillingTimeoutScheduler()
                 )
                 val hosts = AndroidPurchaseHostRegistry()
-                val gateway = AndroidLifetimePurchaseGateway(manager, hosts)
                 // No fabricated key: until production configuration, purchased evidence remains inconclusive.
                 val verifier = AndroidPlayPurchaseVerifier(appContext.packageName, PlayLicensingPublicKeyProvider { null })
                 val clock = PurchaseClock { System.currentTimeMillis() }
@@ -1440,6 +1452,9 @@ internal object AndroidBillingConnectionOwner {
                     PurchaseEntitlementCoordinator(repository, UnconfiguredCommercialAuthority, clock, entitlementSource),
                     clock, purchaseScope
                 )
+                val gateway = AndroidLifetimePurchaseGateway(manager, hosts) {
+                    AndroidCommercialActivation.purchasesEnabled && entitlementOwner.isVerifiedNonPremiumNow()
+                }
                 val recovery = AndroidPurchaseRecoveryOwner(
                     PurchaseReconciliationCoordinator(repository, manager, gateway), purchaseScope,
                     recoverAcknowledgements = true,

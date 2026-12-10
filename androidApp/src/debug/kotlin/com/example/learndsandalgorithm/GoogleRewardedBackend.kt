@@ -9,9 +9,12 @@ import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAd
 import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAdEventCallback
 import com.example.learndsandalgorithm.core.advertising.PresentationTerminal
 
-internal class GoogleRewardedBackend : FactRewardedBackend<ComponentActivity, RewardedAd> {
+internal class GoogleRewardedBackend(
+    private val identifiers: AdvertisingSdkIdentifiers = DebugGoogleAdvertisingIds.value
+) : FactRewardedBackend<ComponentActivity, RewardedAd> {
+    init { require(identifiers == DebugGoogleAdvertisingIds.value) { "Debug backend requires official test IDs" } }
     override fun load(callback: (Result<RewardedAd>) -> Unit) {
-        RewardedAd.load(AdRequest.Builder("ca-app-pub-3940256099942544/5224354917").build(),
+        RewardedAd.load(AdRequest.Builder(identifiers.rewardedUnitId).build(),
             object : AdLoadCallback<RewardedAd> {
                 override fun onAdLoaded(ad: RewardedAd) = callback(Result.success(ad))
                 override fun onAdFailedToLoad(adError: LoadAdError) =

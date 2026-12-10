@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:fullBackupContent="@xml/advertising_backup_rules"
+        android:dataExtractionRules="@xml/advertising_data_extraction_rules" />
+</manifest>

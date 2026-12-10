@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.example.learndsandalgorithm.core.billing.PremiumBillingActions
-import com.example.learndsandalgorithm.core.billing.LifetimePurchaseOutcome
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
@@ -25,7 +24,7 @@ internal fun PlatformApp() {
         val recovery = billing.recoveryOwner
         if (!gateBound || coordinator == null || recovery == null) null else PremiumBillingActions(
             // No real payment while the signing key and commercial authority are unconfigured.
-            purchaseEnabled = false,
+            purchaseEnabled = AndroidCommercialActivation.purchasesEnabled,
             connection = billing.connectionManager.snapshot,
             snapshot = coordinator.snapshot,
             recovery = recovery.checkStatus,
@@ -34,8 +33,8 @@ internal fun PlatformApp() {
                 billing.connectionManager.connect()
                 coordinator.refreshProduct()
             },
-            // Deliberately no production dispatch. Activation must wire the final SDK authorization guard.
-            launch = { LifetimePurchaseOutcome.LAUNCH_REJECTED },
+            // The process owner rechecks commercial authorization before SDK invocation.
+            launch = { coordinator.purchase() },
             restore = billing::requestRestoration
         )
     }
