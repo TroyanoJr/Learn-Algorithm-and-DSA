@@ -35,6 +35,29 @@ class MyPassesTest {
         assertFalse(pendingDescription(exhausted).contains("Eligible for activation"))
     }
 
+    @Test fun deferredRewardRetainsItsLessonAndConflictPreview() {
+        val original = pending(lesson, 0).copy(deferred = 2,
+            preview = pending(lesson, 0).preview.copy(conflictingProgress = mapOf("other" to 1)))
+        val current = view(pending = listOf(original))
+        assertEquals(2, current.pending.single().deferred)
+        assertTrue(pendingDescription(current.pending.single()).contains("awaiting settlement"))
+        assertEquals("lesson", current.pending.single().target.id)
+        assertEquals(mapOf("other" to 1), current.pending.single().preview.conflictingProgress)
+    }
+
+    @Test fun refreshShowsSettlementProgressAndNewPass(): Unit = runBlocking {
+        var current = view(pending = listOf(pending(lesson, 0).copy(deferred = 2)))
+        val state = MyPassesState(this, { current }, { 1_000L })
+        try {
+            state.refresh()!!.join()
+            assertEquals(2, state.data!!.pending.single().deferred)
+            current = view(passes = listOf(AccessPassInfo(PassKind.LESSON, lesson.id, "Lesson", 2_000L)))
+            state.refresh()!!.join()
+            assertTrue(state.data!!.pending.isEmpty())
+            assertTrue(validMyPassAction(state.data!!, MyPassAction.OPEN_LESSON, lesson, 1_000L))
+        } finally { state.close() }
+    }
+
     @Test fun actionsRequireCurrentExactTargetAndExpiry() {
         val pass = AccessPassInfo(PassKind.LESSON, lesson.id, "Lesson", 2_000L)
         val current = view(passes = listOf(pass), pending = listOf(pending(lesson, 2)))

@@ -4,8 +4,8 @@ import android.content.Context
 import com.example.learndsandalgorithm.core.advertising.PracticeCompletionStorage
 
 /** Candidate journal is separate from educational history and V5 policy state. */
-internal class AndroidPracticeCompletionStorage(context: Context) : PracticeCompletionStorage {
-    private val preferences = context.applicationContext.getSharedPreferences("practice_completion_v1", Context.MODE_PRIVATE)
+internal class AndroidPracticeCompletionStorage(context: Context, preferenceName: String = "practice_completion_v1") : PracticeCompletionStorage {
+    private val preferences = context.applicationContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
     override val coordinationKey: Any get() = recordKey
     override fun read(): String? = synchronized(recordKey) {
         check(!failed) { "Practice producer storage is unavailable after a failed commit" }

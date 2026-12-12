@@ -4,6 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.JsonNull
 import com.example.learndsandalgorithm.data.repository.MonetizationRepository
 
 /** A dedicated record. Failed writes may be ambiguous and must fail-stop the adapter. */
@@ -19,19 +21,20 @@ fun interface RewardedUnboundIdentityProof { fun verifies(ids: RewardedIds): Boo
 /** One durable unresolved presentation bounds storage and prevents gaps in the Rewarded stream.
  * This journal verifies facts recorded by its process-owned coordinator; it cannot recover an SDK
  * callback that was never recorded. It is not an entitlement or earned-reward authority. */
-class DurableRewardedSequences(private val storage: RewardedSequenceStorage, private val newNamespace: () -> String) :
+class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
+    private val processAuthority: AdvertisingProcessAuthority? = null, private val newNamespace: () -> String) :
     DurableRewardedPolicySequenceProducer, RewardedSequenceAuthority, RewardedIdSource {
     @Serializable
     private data class Entry(val number: Long, val session: String, val presentation: String,
         val event: String, val fact: RewardedSequenceFact? = null,
         val earnedObserved: Boolean = false, val earnedAtMillis: Long? = null,
-        val earnedProvenance: RewardProvenance? = null)
+        val earnedProvenance: RewardProvenance? = null, val owner: String? = null)
 
     @Serializable
-    private data class State(val version: Int = 3, val watermark: Long = 0,
+    private data class State(val version: Int = 5, val watermark: Long = 0,
         val pending: Entry? = null, val lastAcknowledged: Entry? = null,
         val namespace: String? = null, val issued: Long = 0, val issuedUnbound: Boolean = false,
-        val migrationBaseline: Long = 0)
+        val migrationBaseline: Long = 0, val history: List<Entry> = emptyList(), val issuedOwner: String? = null)
 
     data class Pending(val ids: RewardedIds, val sequence: RewardedPolicySequence, val fact: RewardedSequenceFact?)
 
@@ -44,7 +47,8 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage, pri
     private fun validId(value: String) = value.isNotBlank() && value == value.trim() && value.length <= MAX_ID_LENGTH
     private fun validEntry(entry: Entry) = entry.number > 0 && validId(entry.session) &&
         validId(entry.presentation) && validId(entry.event) && entry.fact != RewardedSequenceFact.START &&
-        entry.fact != RewardedSequenceFact.PREVIOUS_PROCESS_ENDED &&
+        (entry.owner == null || validNamespace(entry.owner)) &&
+        (entry.fact != RewardedSequenceFact.PREVIOUS_PROCESS_ENDED || entry.owner != null) &&
         !(entry.fact == RewardedSequenceFact.NEVER_INVOKED && entry.earnedObserved) &&
         (entry.earnedProvenance == null ||
             (entry.earnedObserved && entry.earnedProvenance == RewardProvenance.GOOGLE_REWARDED_SDK)) &&
@@ -60,8 +64,22 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage, pri
         val fields = json.parseToJsonElement(raw).jsonObject.keys
         require(fields.containsAll(setOf("version", "watermark", "pending", "lastAcknowledged", "namespace", "issued", "issuedUnbound"))) { "Incomplete Rewarded producer state" }
         val state = json.decodeFromString<State>(raw)
-        require(state.version in 2..3 && state.watermark >= 0 && state.issued >= 0 && state.migrationBaseline in 0..state.watermark)
-        if (state.version == 3) require("migrationBaseline" in fields)
+        require(state.version in 2..5 && state.watermark >= 0 && state.issued >= 0 && state.migrationBaseline in 0..state.watermark)
+        if (state.version >= 3) require("migrationBaseline" in fields)
+        if (state.version >= 4) {
+            require("history" in fields)
+            val objectFields = json.parseToJsonElement(raw).jsonObject
+            val entries = objectFields.getValue("history").jsonArray +
+                listOfNotNull(objectFields["pending"], objectFields["lastAcknowledged"]).filter { it !is JsonNull }
+            require(entries.all { it.jsonObject.keys.containsAll(setOf("number", "session", "presentation", "event",
+                "fact", "earnedObserved", "earnedAtMillis", "earnedProvenance")) &&
+                (state.version < 5 || "owner" in it.jsonObject.keys) })
+            if (state.version == 5) require("issuedOwner" in fields)
+        }
+        if (state.version < 4) require(state.history.isEmpty())
+        if (state.version < 5) require(state.issuedOwner == null &&
+            (state.history + listOfNotNull(state.pending, state.lastAcknowledged)).all { it.owner == null && it.fact != RewardedSequenceFact.PREVIOUS_PROCESS_ENDED })
+        require(state.issuedOwner == null || validNamespace(state.issuedOwner))
         if (state.version == 2) require(state.migrationBaseline == 0L)
         require((state.issued == 0L) == (state.namespace == null))
         require(state.namespace == null || validNamespace(state.namespace))
@@ -69,15 +87,19 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage, pri
         require((state.watermark == state.migrationBaseline) == (state.lastAcknowledged == null))
         require(state.pending == null || (validEntry(state.pending) && state.watermark < Long.MAX_VALUE &&
             state.pending.number == state.watermark + 1 && !state.issuedUnbound &&
-            state.pending.ids() == issuedIds(checkNotNull(state.namespace), state.issued)))
+            state.pending.owner == state.issuedOwner && state.pending.ids() == issuedIds(checkNotNull(state.namespace), state.issued)))
         require(state.lastAcknowledged == null || (validEntry(state.lastAcknowledged) &&
             state.lastAcknowledged.number == state.watermark &&
             state.lastAcknowledged.fact != null &&
             validAcknowledgedIdentity(state.lastAcknowledged, state)))
+        require(state.history.all { validEntry(it) && it.fact != null &&
+            it.number < state.watermark && validAcknowledgedIdentity(it, state) } &&
+            state.history.map { it.number }.distinct().size == state.history.size &&
+            state.history.map { it.ids() }.distinct().size == state.history.size)
         return state
     }
     private fun store(state: State) {
-        try { storage.write(json.encodeToString(state)) }
+        try { storage.write(json.encodeToString(state.copy(version = 5))) }
         catch (e: Exception) { failedKeys.add(storage.coordinationKey); throw e }
     }
     data class CutoverEntry(
@@ -189,10 +211,12 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage, pri
         val state = load()
         check(state.pending == null && !state.issuedUnbound) { "A Rewarded identity requires recovery" }
         check(state.issued < Long.MAX_VALUE && state.watermark < Long.MAX_VALUE) { "Rewarded identity sequence exhausted" }
+        val owner = processAuthority?.currentIdentity
+        check(processAuthority == null || (owner != null && validNamespace(owner))) { "Process ownership unavailable" }
         val namespace = state.namespace ?: newNamespace().also { require(validNamespace(it)) }
         val number = state.issued + 1
         val ids = issuedIds(namespace, number)
-        store(state.copy(namespace = namespace, issued = number, issuedUnbound = true))
+        store(state.copy(namespace = namespace, issued = number, issuedUnbound = true, issuedOwner = owner))
         ids
     }
 
@@ -226,7 +250,7 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage, pri
         }
         if (!state.issuedUnbound || state.namespace == null || ids != issuedIds(state.namespace, state.issued)) return@synchronized null
         if (state.watermark == Long.MAX_VALUE || state.lastAcknowledged?.ids() == ids) return@synchronized null
-        val entry = Entry(state.watermark + 1, ids.sessionId, ids.presentationId, ids.eventId)
+        val entry = Entry(state.watermark + 1, ids.sessionId, ids.presentationId, ids.eventId, owner = state.issuedOwner)
         store(state.copy(pending = entry, issuedUnbound = false))
         entry.sequence()
     }
@@ -251,7 +275,12 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage, pri
             it.matches(ids, sequence) && it.fact == fact
         } == true
         if (!current.matches(ids, sequence) || current.fact != fact || fact == RewardedSequenceFact.START) return@synchronized false
-        store(state.copy(watermark = current.number, pending = null, lastAcknowledged = current))
+        // Preserve every potentially presented identity. Only NEVER_INVOKED entries can be
+        // compacted without an external proof that no callback is still possible.
+        val history = state.history + listOfNotNull(state.lastAcknowledged?.takeIf {
+            it.fact != RewardedSequenceFact.NEVER_INVOKED
+        })
+        store(state.copy(watermark = current.number, pending = null, lastAcknowledged = current, history = history))
         true
     }
 
@@ -261,11 +290,47 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage, pri
 
     override fun verifies(sequence: RewardedPolicySequence, fact: RewardedSequenceFact): Boolean = synchronized(lock) {
         val entry = load().pending ?: return@synchronized false
-        entry.sequence() == sequence && if (fact == RewardedSequenceFact.START) true else entry.fact == fact
+        entry.sequence() == sequence && if (fact == RewardedSequenceFact.START) true else
+            entry.fact == fact && (fact != RewardedSequenceFact.PREVIOUS_PROCESS_ENDED ||
+                entry.owner?.let { processAuthority?.verifiesPreviousOwner(it) } == true)
     }
 
     /** A copy of the original pending identity and fact, never an invented terminal outcome. */
     fun pending(): Pending? = synchronized(lock) { load().pending?.let { Pending(it.ids(), it.sequence(), it.fact) } }
+
+    /** Record only process termination, never a guessed SDK outcome. */
+    internal fun recordPreviousProcessEnded(): Boolean = synchronized(lock) {
+        val state = load()
+        val entry = state.pending ?: return@synchronized true
+        if (entry.fact != null && entry.fact != RewardedSequenceFact.PREVIOUS_PROCESS_ENDED) return@synchronized true
+        val owner = entry.owner ?: return@synchronized false
+        if (processAuthority?.verifiesPreviousOwner(owner) != true) return@synchronized false
+        if (entry.fact == null) store(state.copy(pending = entry.copy(fact = RewardedSequenceFact.PREVIOUS_PROCESS_ENDED)))
+        true
+    }
+
+    internal fun previousUnbound(): RewardedIds? = synchronized(lock) {
+        val state = load()
+        val owner = state.issuedOwner ?: return@synchronized null
+        if (!state.issuedUnbound || processAuthority?.verifiesPreviousOwner(owner) != true) return@synchronized null
+        issuedIds(checkNotNull(state.namespace), state.issued)
+    }
+
+    /** Only persisted terminal or never-invoked evidence, never a timeout, can archive a binding. */
+    internal fun terminalWithoutEarned(ids: RewardedIds): Boolean = synchronized(lock) {
+        val state = load()
+        (state.history + listOfNotNull(state.lastAcknowledged, state.pending)).any {
+            it.ids() == ids && (it.fact == RewardedSequenceFact.NEVER_INVOKED || it.fact == RewardedSequenceFact.DISMISSED ||
+                it.fact == RewardedSequenceFact.TERMINAL_FAILURE || it.fact == RewardedSequenceFact.PREVIOUS_PROCESS_ENDED) && !it.earnedObserved
+        }
+    }
+
+    internal fun hasEarnedWithoutTimestamp(): Boolean = synchronized(lock) {
+        val state = load()
+        (state.history + listOfNotNull(state.lastAcknowledged, state.pending)).any {
+            it.earnedObserved && it.earnedAtMillis == null
+        }
+    }
 
     /** Called only by the exact SDK earned callback owned by the coordinator. */
     internal fun recordEarned(
@@ -278,6 +343,7 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage, pri
         if (earnedAtMillis != null && earnedAtMillis < 0) return@synchronized false
         val state = load()
         val entry = state.pending?.takeIf { it.ids() == ids } ?: state.lastAcknowledged?.takeIf { it.ids() == ids }
+            ?: state.history.singleOrNull { it.ids() == ids }
             ?: return@synchronized false
         if (entry.fact == RewardedSequenceFact.NEVER_INVOKED) return@synchronized false
         if (entry.earnedObserved)
@@ -288,32 +354,55 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage, pri
             earnedAtMillis = earnedAtMillis,
             earnedProvenance = provenance
         )
-        if (state.pending === entry) store(state.copy(pending = updated)) else store(state.copy(lastAcknowledged = updated))
+        when {
+            state.pending === entry -> store(state.copy(pending = updated))
+            state.lastAcknowledged === entry -> store(state.copy(lastAcknowledged = updated))
+            else -> store(state.copy(history = state.history.map { if (it.ids() == ids) updated else it }))
+        }
         true
     }
 
-    /** Only an exact repository binding can turn an already recorded callback into reward evidence. */
+    /** Replay every recorded callback against its original durable authorization. Evidence
+     * that conflicts with current lesson progress remains in the repository until eligible. */
     internal suspend fun recoverEarned(repository: MonetizationRepository): Boolean {
-        val snapshot = repository.rewardRecoverySnapshot()
-        val entry = synchronized(lock) {
+        val entries = synchronized(lock) {
             val state = load()
-            listOfNotNull(state.pending, state.lastAcknowledged).singleOrNull {
-                it.earnedObserved &&
-                    it.earnedProvenance == RewardProvenance.GOOGLE_REWARDED_SDK &&
-                    it.earnedAtMillis != null &&
-                    it.session == snapshot.sessionId &&
-                    it.presentation == snapshot.presentationId &&
-                    it.event == snapshot.eventId
+            (state.history + listOfNotNull(state.lastAcknowledged, state.pending)).filter {
+                it.earnedObserved && it.earnedProvenance == RewardProvenance.GOOGLE_REWARDED_SDK &&
+                    it.earnedAtMillis != null
             }
-        } ?: return false
-        val lesson = snapshot.lessonId ?: return false
-        val evidence = RewardEvidence(entry.presentation, entry.session, entry.event, lesson,
-            checkNotNull(entry.earnedAtMillis), checkNotNull(entry.earnedProvenance))
-        val result = repository.persistEarnedEvidence(evidence)
-        if (result == com.example.learndsandalgorithm.data.repository.EvidenceResult.ALREADY_APPLIED) return true
-        if (result != com.example.learndsandalgorithm.data.repository.EvidenceResult.PERSISTED_AWAITING_RECONCILIATION) return false
-        repository.reconcileEarnedEvidence()
-        return repository.persistEarnedEvidence(evidence) == com.example.learndsandalgorithm.data.repository.EvidenceResult.ALREADY_APPLIED
+        }
+        var recovered = false
+        for (entry in entries) {
+            val lesson = repository.rewardLessonFor(entry.ids())
+            if (lesson == null) {
+                check(repository.hasExactAppliedReward(entry.ids(), checkNotNull(entry.earnedAtMillis),
+                    checkNotNull(entry.earnedProvenance))) { "Recorded Rewarded callback has no matching authorization" }
+                continue
+            }
+            val evidence = RewardEvidence(entry.presentation, entry.session, entry.event, lesson,
+                checkNotNull(entry.earnedAtMillis), checkNotNull(entry.earnedProvenance))
+            when (repository.persistEarnedEvidence(evidence)) {
+                com.example.learndsandalgorithm.data.repository.EvidenceResult.ALREADY_APPLIED -> recovered = true
+                com.example.learndsandalgorithm.data.repository.EvidenceResult.PERSISTED_AWAITING_RECONCILIATION -> {
+                    repository.reconcileAvailableEvidence()
+                    recovered = true // Durably retained even when settlement must wait.
+                }
+                else -> error("Recorded Rewarded callback conflicts with repository authorization")
+            }
+        }
+        // Last acknowledged remains available to policy recovery. Older entries are
+        // removed only after the repository confirms the exact durable applied evidence.
+        for (entry in entries) {
+            if (!repository.compactSettledAuthorization(entry.ids(), checkNotNull(entry.earnedAtMillis),
+                    checkNotNull(entry.earnedProvenance))) continue
+            synchronized(lock) {
+                val state = load()
+                if (state.history.any { it == entry })
+                    store(state.copy(history = state.history.filterNot { it == entry }))
+            }
+        }
+        return recovered
     }
 
     /** Recovery owner serializes this with live tracking. No fact means no recoverable outcome. */

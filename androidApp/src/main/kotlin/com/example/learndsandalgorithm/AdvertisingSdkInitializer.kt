@@ -68,13 +68,19 @@ internal class AdvertisingSdkInitializer(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val invoke: (onComplete: () -> Unit) -> Unit
 ) {
-    suspend fun initializeIfAllowed(): InitializationResult = withContext(dispatcher) {
+    suspend fun initializeIfAllowed(): InitializationResult = initializeIfAllowed { action -> action(); true }
+
+    /** The guard must execute the action synchronously, or refuse it without entering SDK. */
+    suspend fun initializeIfAllowed(invocationGuard: (() -> Unit) -> Boolean): InitializationResult = withContext(dispatcher) {
         // Eligibility is point-in-time: external providers and fullscreen ownership can
         // change after this check; their state cannot be atomically locked here.
         val eligibility = coordinator.eligibility()
         if (eligibility != AdvertisingEligibility.PERMITTED) return@withContext InitializationResult.Blocked(eligibility)
         // There are no suspension points between commitment and the invocation.
-        InitializationResult.State(owner.start(currentCoroutineContext(), invoke))
+        val context = currentCoroutineContext()
+        var state = owner.snapshot()
+        invocationGuard { state = owner.start(context, invoke) }
+        InitializationResult.State(state)
     }
 
     fun state(): SdkInitializationState = owner.snapshot()

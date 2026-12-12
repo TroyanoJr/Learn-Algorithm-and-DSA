@@ -16,6 +16,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** No signing key, server, synthetic grant or negative authority in production. */
 internal object UnconfiguredCommercialAuthority : PurchaseEntitlementAuthority {
@@ -37,6 +39,8 @@ internal class AndroidBillingEntitlementOwner(
     private var recoveryPending = false
     private var evaluation: Job? = null
     private var expiry: Job? = null
+    private val mutableVerifiedObservation = MutableStateFlow(CommercialEntitlement.UNKNOWN)
+    val verifiedObservation = mutableVerifiedObservation.asStateFlow()
 
     fun onForeground() = requestEvaluation(refresh = true)
 
@@ -65,6 +69,7 @@ internal class AndroidBillingEntitlementOwner(
         coordinator.isObservationCurrent(CommercialEntitlement.VERIFIED_NON_PREMIUM)
 
     fun onRecoveryRequired() {
+        mutableVerifiedObservation.value = CommercialEntitlement.UNKNOWN
         recoveryPending = true
         generation = Any()
         coordinator.invalidateObservation()
@@ -85,14 +90,19 @@ internal class AndroidBillingEntitlementOwner(
         // An older lease's expiry worker is kept alive until an updated observation is available.
         val current = { generation === ticket && !recoveryPending }
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            coordinator.evaluateOffline(current)
+            val offline = coordinator.evaluateOffline(current)
             if (!current()) return@launch
+            mutableVerifiedObservation.value = if (coordinator.isObservationCurrent(offline)) offline else CommercialEntitlement.UNKNOWN
             scheduleExpiry()
             if (refresh) {
                 val completed = withTimeoutOrNull(15_000L) { coordinator.refresh(current) }
                 if (!current()) return@launch
                 if (completed == null) coordinator.evaluateOffline(current)
-                if (current()) scheduleExpiry()
+                if (current()) {
+                    val refreshed = coordinator.evaluateOffline(current)
+                    if (current()) mutableVerifiedObservation.value = if (coordinator.isObservationCurrent(refreshed)) refreshed else CommercialEntitlement.UNKNOWN
+                    scheduleExpiry()
+                }
             }
         }
         evaluation = job
@@ -107,6 +117,7 @@ internal class AndroidBillingEntitlementOwner(
                 val now = try { clock.nowMillis() } catch (_: Exception) { -1L }
                 if (!coordinator.observeAuthorizationClock(now) || now >= deadline) {
                     coordinator.invalidateObservation()
+                    mutableVerifiedObservation.value = CommercialEntitlement.UNKNOWN
                     requestEvaluation(refresh = false)
                     return@launch
                 }

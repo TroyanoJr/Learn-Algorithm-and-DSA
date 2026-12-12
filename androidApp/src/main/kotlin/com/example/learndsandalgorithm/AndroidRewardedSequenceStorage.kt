@@ -6,8 +6,8 @@ import com.example.learndsandalgorithm.core.advertising.DurableRewardedSequences
 import java.util.UUID
 
 /** Separate from policy and Lesson Pass records; an ambiguous commit poisons this process. */
-internal class AndroidRewardedSequenceStorage(context: Context) : RewardedSequenceStorage {
-    private val preferences = context.applicationContext.getSharedPreferences("rewarded_sequence_v1", Context.MODE_PRIVATE)
+internal class AndroidRewardedSequenceStorage(context: Context, preferenceName: String = "rewarded_sequence_v1") : RewardedSequenceStorage {
+    private val preferences = context.applicationContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
     override val coordinationKey: Any get() = recordKey
 
     override fun read(): String? = synchronized(recordKey) {

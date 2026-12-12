@@ -50,6 +50,51 @@ class UnlockModalTest {
         assertEquals(ContinuationOutcome.CONFLICT, continuationOutcome(conflict, UnlockChoice.LESSON))
     }
 
+    @Test fun confirmedSwitchRequiresSeparateRewardActionAndChecksExactSnapshot() = runBlocking {
+        var current = data()
+        val option = current.options.getValue(PassKind.LESSON)
+        val conflicting = option.copy(preview = option.preview.copy(conflictingProgress = mapOf("other" to 0), rewardEventCount = 7))
+        current = current.copy(options = current.options + (PassKind.LESSON to conflicting))
+        var requests = 0
+        val owner = UnlockModalState(this, load = { current }, resolveTitles = { mapOf("other" to "Other lesson") },
+            now = { 1_000L }, onPremium = {}, confirmTarget = { target, discard, events ->
+                assertEquals(option.target, target); assertEquals(mapOf("other" to 0), discard); assertEquals(7, events)
+                current = data(lessonPending = true)
+                PendingSelectionResult.SELECTED
+            }, requestReward = { requests++; true })
+        owner.refresh()!!.join()
+        owner.continueChoice(UnlockChoice.LESSON)!!.join()
+        assertEquals("Other lesson", owner.conflictTitles["other"])
+        owner.confirmConflict()!!.join()
+        assertEquals(0, requests)
+        assertTrue(owner.data!!.options.getValue(PassKind.LESSON).preview.matchesPendingTarget)
+        owner.close()
+    }
+
+    @Test fun staleSwitchConfirmationRefreshesWithoutRequestingReward() = runBlocking {
+        val base = data(); val option = base.options.getValue(PassKind.LESSON)
+        val conflict = option.copy(preview = option.preview.copy(conflictingProgress = mapOf("other" to 1)))
+        var reads = 0; var requests = 0
+        val owner = UnlockModalState(this, load = { reads++; base.copy(options = base.options + (PassKind.LESSON to conflict)) },
+            resolveTitles = { mapOf("other" to "Other lesson") }, now = { 1_000L }, onPremium = {},
+            confirmTarget = { _, _, _ -> PendingSelectionResult.CONFLICT }, requestReward = { requests++; true })
+        owner.refresh()!!.join(); owner.continueChoice(UnlockChoice.LESSON)!!.join()
+        val priorReads = reads
+        owner.confirmConflict()!!.join()
+        assertTrue(reads > priorReads); assertNotNull(owner.notice); assertEquals(0, requests); assertNull(owner.conflict)
+        owner.close()
+    }
+
+    @Test fun protectedConflictCannotBeConfirmed() = runBlocking {
+        val base = data(); val option = base.options.getValue(PassKind.LESSON)
+        val protected = option.copy(preview = option.preview.copy(conflictingProgress = mapOf("other" to 2), protectedTargets = setOf("other")))
+        val owner = UnlockModalState(this, load = { base.copy(options = base.options + (PassKind.LESSON to protected)) },
+            resolveTitles = { mapOf("other" to "Other lesson") }, now = { 1_000L }, onPremium = {})
+        owner.refresh()!!.join(); owner.continueChoice(UnlockChoice.LESSON)!!.join()
+        assertNull(owner.confirmConflict())
+        owner.close()
+    }
+
     @Test fun explicitRewardRequestUsesExactTargetAndRejectsConcurrentClicks() = runBlocking {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()

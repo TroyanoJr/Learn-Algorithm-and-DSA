@@ -12,9 +12,15 @@ internal fun interface PolicyInvocationAuthorization {
     fun withAuthorization(permit: InterstitialPermit, block: () -> Unit)
 }
 
+/** Policy-only surface; no manual test presentation or test evidence is exposed. */
+internal interface PolicyInterstitialController<H : Any, A : Any> {
+    fun policyReadyToken(): Any?
+    fun showPolicyOwned(expected: Any, current: () -> Boolean, terminal: () -> Unit): LearnInvocation
+}
+
 /** Adapter for the existing single-load SDK controller. It does not own the policy gate. */
 internal class PolicyInterstitialGateway<H : Any, A : Any>(
-    private val controller: FullscreenAdController<H, A>,
+    private val controller: PolicyInterstitialController<H, A>,
     private val authorization: PolicyInvocationAuthorization,
     private val onOwnerDispatcher: () -> Boolean
 ) : LearnInterstitialGateway {

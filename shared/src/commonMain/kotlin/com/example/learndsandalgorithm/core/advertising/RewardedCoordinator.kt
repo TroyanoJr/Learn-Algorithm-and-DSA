@@ -50,7 +50,9 @@ data class RewardedState(
     val progressPending: Boolean = false,
     val ids: RewardedIds? = null,
     val progress: RewardProgress? = null,
-    val reason: String? = null
+    val reason: String? = null,
+    val lessonId: String? = null,
+    val rewardRevision: Long = 0
 )
 
 /** Create exactly one owner for the application process and share it across UI/Activity lifetimes.
@@ -110,13 +112,35 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
     }
     private val lock = Mutex()
     private var operation: Operation? = null
+    // Callback delivery is process-owned. Keep the exact evidence until at least one durable
+    // repository write is confirmed; the producer is a second recovery source when available.
+    private val lateEvidenceRetries = linkedMapOf<String, RewardEvidence>()
     private val mutableState = MutableStateFlow(RewardedState())
     val state = mutableState.asStateFlow()
 
     private fun update(phase: RewardedPhase, op: Operation? = operation, reason: String? = null, progress: RewardProgress? = op?.progress) {
         mutableState.value = RewardedState(phase, op?.let { it.invoked && !it.terminal } == true,
             op?.let { (it.reservationPossible && !it.confirmed) || (it.terminal && it.trackingAttempted) } == true, op?.acknowledged == true,
-            op?.confirmed == true, op?.let { it.confirmed && it.progress == null } == true, op?.ids, progress, reason)
+            op?.confirmed == true, op?.let { it.confirmed && it.progress == null } == true, op?.ids, progress, reason, op?.target?.id, mutableState.value.rewardRevision)
+    }
+
+    private suspend fun recoverClosedBinding() {
+        val journal = ids as? DurableRewardedSequences ?: return
+        val snapshot = repository.rewardRecoverySnapshot()
+        val lesson = snapshot.lessonId ?: return
+        val session = snapshot.sessionId ?: return
+        val unbound = journal.previousUnbound()
+        if (snapshot.presentationId == null && snapshot.eventId == null && unbound?.sessionId == session &&
+            snapshot.pendingEvidence == null && !snapshot.hasUnconfirmedEvidence) {
+            check(repository.cancelRewardSession(PassTarget(PassKind.LESSON, lesson), session) == RewardSessionResult.CANCELLED)
+            return
+        }
+        val presentation = snapshot.presentationId ?: return
+        val event = snapshot.eventId ?: return
+        val original = RewardedIds(session, presentation, event)
+        if (snapshot.pendingEvidence == null && !snapshot.hasUnconfirmedEvidence &&
+            (journal.terminalWithoutEarned(original) || journal.previousUnbound() == original))
+            check(repository.closeRewardPresentation(PassTarget(PassKind.LESSON, lesson), original))
     }
 
     private suspend fun eligible(target: PassTarget, token: FullscreenGate.Token? = null): String? {
@@ -147,7 +171,14 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
         var op: Operation? = null
         try {
             update(RewardedPhase.RECONCILING)
-            val recovery = repository.reconcileEarnedEvidence()
+            if (ids is DurableRewardedSequences && ids.hasEarnedWithoutTimestamp()) {
+                update(RewardedPhase.RECOVERY_REQUIRED, reason = "Earned callback has no reliable timestamp")
+                mutableState.value = mutableState.value.copy(sessionUnresolved = true)
+                return@withLock mutableState.value
+            }
+            retryLateEvidence()
+            if (ids is DurableRewardedSequences) ids.recoverEarned(repository)
+            val recovery = repository.reconcileAvailableEvidence()
             if (recovery == EvidenceResult.INVALID || recovery == EvidenceResult.INCONSISTENT || recovery == EvidenceResult.PERSISTED_AWAITING_RECONCILIATION) {
                 update(RewardedPhase.RECOVERY_REQUIRED, reason = "Unresolved evidence: $recovery")
                 mutableState.value = mutableState.value.copy(sessionUnresolved = true)
@@ -158,6 +189,7 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
                 mutableState.value = mutableState.value.copy(sessionUnresolved = true)
                 return@withLock mutableState.value
             }
+            recoverClosedBinding()
             val snapshot = repository.rewardRecoverySnapshot()
             if (snapshot.sessionId != null || snapshot.pendingEvidence != null || snapshot.hasUnconfirmedEvidence) {
                 update(RewardedPhase.RECOVERY_REQUIRED, reason = "Unresolved reward reservation")
@@ -355,7 +387,30 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
         if (operation !== op) return@withLock
         if (!trackingResolved) { update(RewardedPhase.RECOVERY_REQUIRED, op, "Rewarded terminal tracking unresolved"); return@withLock }
         if (op.confirmed && op.progress != null) { update(RewardedPhase.COMPLETED, op, "$result", op.progress); operation = null }
-        else update(if (op.evidence == null && !op.earnedObserved) RewardedPhase.AWAITING_REWARD else RewardedPhase.RECOVERY_REQUIRED, op, "$result")
+        else if (op.evidence == null && !op.earnedObserved) {
+            archiveTerminal(op)
+        } else update(if (op.evidence == null && !op.earnedObserved) RewardedPhase.AWAITING_REWARD else RewardedPhase.RECOVERY_REQUIRED, op, "$result")
+    }
+
+    private suspend fun archiveTerminal(op: Operation) {
+        try {
+            if (!repository.closeRewardPresentation(op.target, op.ids)) {
+                update(RewardedPhase.RECOVERY_REQUIRED, op, "Dismissed authorization unresolved")
+                return
+            }
+            op.reservationPossible = false
+            retryLateEvidence()
+            val reconciled = repository.reconcileAvailableEvidence()
+            check(reconciled == EvidenceResult.APPLIED || reconciled == EvidenceResult.NOTHING_TO_RECONCILE) {
+                "Reward reconciliation unresolved: $reconciled"
+            }
+            if (operation === op) {
+                operation = null
+                update(RewardedPhase.IDLE, null, "${op.terminalResult}")
+            }
+        } catch (e: Exception) {
+            update(RewardedPhase.RECOVERY_REQUIRED, op, "Dismissed authorization unresolved: ${e.message}")
+        }
     }
 
     private suspend fun recordTrackingTerminal(op: Operation): Boolean {
@@ -373,25 +428,71 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
         // The closure belongs to this invocation even if the terminal callback already arrived.
         op.evidence = RewardEvidence(op.ids.presentationId, op.ids.sessionId, op.ids.eventId,
             op.target.id, earnedAt, op.provenance)
-        if (operation !== op) return@withLock
+        if (operation !== op) {
+            lateEvidenceRetries[op.ids.eventId] = checkNotNull(op.evidence)
+            try {
+                retryLateEvidence()
+                val result = repository.reconcileAvailableEvidence()
+                check(result == EvidenceResult.APPLIED || result == EvidenceResult.NOTHING_TO_RECONCILE) {
+                    "Late reward reconciliation unresolved: $result"
+                }
+                if (operation == null) {
+                    val exact = repository.persistEarnedEvidence(checkNotNull(op.evidence))
+                    if (exact == EvidenceResult.ALREADY_APPLIED) {
+                        op.acknowledged = true; op.confirmed = true
+                        op.progress = repository.progress(op.target)
+                        update(RewardedPhase.COMPLETED, op)
+                    } else if (exact == EvidenceResult.PERSISTED_AWAITING_RECONCILIATION) {
+                        op.acknowledged = true
+                        update(RewardedPhase.IDLE, op, "Earned reward awaiting settlement")
+                    } else error("Late reward authorization unresolved: $exact")
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                // Never overwrite a newer presentation's state; the journal retains this callback.
+                if (operation == null) {
+                    update(RewardedPhase.RECOVERY_REQUIRED, null, "Late reward settlement unresolved")
+                    mutableState.value = mutableState.value.copy(sessionUnresolved = true)
+                }
+            } finally {
+                mutableState.value = mutableState.value.copy(rewardRevision = mutableState.value.rewardRevision + 1)
+            }
+            return@withLock
+        }
         settle(op)
+    }
+
+    private suspend fun retryLateEvidence() {
+        for ((eventId, evidence) in lateEvidenceRetries.toMap()) {
+            val result = repository.persistEarnedEvidence(evidence)
+            check(result == EvidenceResult.ALREADY_APPLIED || result == EvidenceResult.PERSISTED_AWAITING_RECONCILIATION) {
+                "Late reward authorization unresolved: $result"
+            }
+            lateEvidenceRetries.remove(eventId)
+        }
     }
 
     private suspend fun onEarnedWithoutTimestamp(op: Operation) = lock.withLock {
         op.earnedObserved = true
         if (operation === op) update(RewardedPhase.RECOVERY_REQUIRED, op, "Earned callback has no reliable timestamp")
+        else if (operation == null) {
+            update(RewardedPhase.RECOVERY_REQUIRED, null, "Late earned callback has no reliable timestamp")
+            mutableState.value = mutableState.value.copy(sessionUnresolved = true)
+        }
     }
 
     private suspend fun settle(op: Operation) {
         val evidence = op.evidence ?: return
         try {
             if (!op.confirmed) {
+                retryLateEvidence()
                 update(RewardedPhase.PERSISTING, op)
                 when (val persisted = repository.persistEarnedEvidence(evidence)) {
                     EvidenceResult.ALREADY_APPLIED -> { op.acknowledged = true; op.confirmed = true }
                     EvidenceResult.PERSISTED_AWAITING_RECONCILIATION -> {
                         op.acknowledged = true
                         update(RewardedPhase.RECONCILING, op)
+                        // Confirm this presentation before draining older compatible rewards.
                         val result = repository.reconcileEarnedEvidence()
                         if (result == EvidenceResult.INVALID || result == EvidenceResult.INCONSISTENT || result == EvidenceResult.PERSISTED_AWAITING_RECONCILIATION) {
                             update(RewardedPhase.RECOVERY_REQUIRED, op, "Reconciliation: $result"); return
@@ -405,6 +506,13 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
                     else -> { update(RewardedPhase.RECOVERY_REQUIRED, op, "Evidence: $persisted"); return }
                 }
             }
+            // A callback for an older closed presentation may have arrived while this
+            // reservation was active. Reconcile it now without touching another binding.
+            retryLateEvidence()
+            val reconciled = repository.reconcileAvailableEvidence()
+            check(reconciled == EvidenceResult.APPLIED || reconciled == EvidenceResult.NOTHING_TO_RECONCILE) {
+                "Reward reconciliation unresolved: $reconciled"
+            }
             val progress = op.progress ?: repository.progress(op.target)
             op.progress = progress
             if (op.terminal && op.trackingAttempted) {
@@ -417,6 +525,17 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
             if (op.confirmed) "Progress retrieval pending: ${e.message}" else "Settlement unresolved: ${e.message}") }
     }
 
+    /** Replay only existing evidence, without consulting advertising admission or policy time. */
+    suspend fun recoverEarnedEvidence(): Boolean = lock.withLock {
+        try {
+            retryLateEvidence()
+            if (ids is DurableRewardedSequences) ids.recoverEarned(repository)
+            val result = repository.reconcileAvailableEvidence()
+            result == EvidenceResult.APPLIED || result == EvidenceResult.NOTHING_TO_RECONCILE
+        } catch (e: CancellationException) { throw e }
+          catch (_: Exception) { false }
+    }
+
     /** Controlled retry; never interprets recreation or dismissal as proof no callback can arrive. */
     suspend fun recover(): RewardedState = lock.withLock {
         val op = operation
@@ -425,6 +544,7 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
                 update(RewardedPhase.RECOVERY_REQUIRED, op, "Rewarded terminal tracking unresolved")
             else if (op.evidence != null) settle(op)
             else if (op.earnedObserved) update(RewardedPhase.RECOVERY_REQUIRED, op, "Earned callback has no reliable timestamp")
+            else if (op.terminal) archiveTerminal(op)
             else if (!op.invoked) abortBeforeShow(op, "Confirmed never presented")
             else update(RewardedPhase.RECOVERY_REQUIRED, op, "Awaiting definitive reward resolution")
         } else {
@@ -432,20 +552,28 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
             // It does not authorize or invoke a new advertisement.
             // Original persisted provenance remains authoritative.
             try {
+                if (ids is DurableRewardedSequences && ids.hasEarnedWithoutTimestamp()) {
+                    update(RewardedPhase.RECOVERY_REQUIRED, reason = "Earned callback has no reliable timestamp")
+                    mutableState.value = mutableState.value.copy(sessionUnresolved = true)
+                    return@withLock mutableState.value
+                }
+                retryLateEvidence()
                 if (ids is DurableRewardedSequences) ids.recoverEarned(repository)
-                val result = repository.reconcileEarnedEvidence()
+                val result = repository.reconcileAvailableEvidence()
                 if (tracking is PolicyRewardedTracking && !tracking.recoverDurable()) {
                     update(RewardedPhase.RECOVERY_REQUIRED, reason = "Rewarded policy sequence unresolved")
                     mutableState.value = mutableState.value.copy(sessionUnresolved = true)
                     return@withLock mutableState.value
                 }
+                recoverClosedBinding()
                 if (ids is DurableRewardedSequences && !ids.recoverUnbound(repository)) {
                     update(RewardedPhase.RECOVERY_REQUIRED, reason = "Unbound Rewarded identity unresolved")
                     mutableState.value = mutableState.value.copy(sessionUnresolved = true)
                     return@withLock mutableState.value
                 }
                 val snapshot = repository.rewardRecoverySnapshot()
-                if (snapshot.sessionId != null || snapshot.pendingEvidence != null || snapshot.hasUnconfirmedEvidence || result == EvidenceResult.INCONSISTENT) {
+                if (snapshot.sessionId != null || snapshot.pendingEvidence != null || snapshot.hasUnconfirmedEvidence ||
+                    result !in setOf(EvidenceResult.APPLIED, EvidenceResult.NOTHING_TO_RECONCILE)) {
                     update(RewardedPhase.RECOVERY_REQUIRED, reason = "Unresolved stored reservation or evidence")
                     mutableState.value = mutableState.value.copy(sessionUnresolved = true)
                 } else update(RewardedPhase.IDLE)

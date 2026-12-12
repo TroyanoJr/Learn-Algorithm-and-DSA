@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +48,7 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
     val (premiumState, _) = rememberPremiumEntitlement(monetizationRepository, entitlementObservation)
     val purchaseCheck = billing?.recovery?.collectAsState()?.value
     val version = applicationVersion()
+    val uriHandler = LocalUriHandler.current
     var speed by remember { mutableStateOf(preferences.getDefaultSpeed()) }
     var speedDialog by remember { mutableStateOf(false) }
     var resetDialog by remember { mutableStateOf(false) }
@@ -84,7 +86,14 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
                 SettingsRow("Reset Progress", "") { resetDialog = true }
             }
             SettingsSection("Support") { listOf("Contact Support", "Report an Issue", "Suggest a Feature", "Rate the App", "Share the App").forEach { SettingsRow(it, "Unavailable") } }
-            SettingsSection("Legal") { SettingsRow("Privacy Policy", "Unavailable"); SettingsRow("Terms of Use", "Unavailable"); SettingsRow("Privacy Choices", "Coming soon") }
+            SettingsSection("Legal") {
+                SettingsRow("Privacy Policy", "") {
+                    runCatching { uriHandler.openUri("https://troyanojr.github.io/learn-ds-algorithms-privacy/") }
+                        .onFailure { error = "Could not open the privacy policy." }
+                }
+                SettingsRow("Terms of Use", "Unavailable")
+                if (extraContent == null) SettingsRow("Privacy Choices", "Coming soon")
+            }
             SettingsSection("About") { SettingsRow("About the App", "") { aboutDialog = true }; SettingsRow("Open Source Licenses", "Unavailable"); SettingsRow("App Version", version ?: "Unavailable") }
             extraContent?.invoke()
             Text("Learn DS and Algorithms · TroyaDev", color = Secondary, style = AppTypography.caption)

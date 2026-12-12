@@ -826,7 +826,7 @@ class MonetizationRepositoryTest {
         storage.value = """{"version":2,"lessonPasses":{},"topicPasses":{},"lessonProgress":{"locked1":1},"topicProgress":{"arrays":1},"rewardEvents":[],"lessonActivations":0,"topicActivations":0,"pendingTopic":"other"}"""
         val repo = MonetizationRepository(content, storage, FakeClock())
         assertEquals(PendingSelectionResult.SELECTED, repo.resolveLegacyProgress(lesson, emptyMap(), 0))
-        assertTrue(storage.value.orEmpty().contains("\"version\":4"))
+        assertTrue(storage.value.orEmpty().contains("\"version\":5"))
         assertTrue(storage.value.orEmpty().contains("\"legacyConflicts\":false"))
         assertEquals(1, repo.progress(lesson).earned)
     }

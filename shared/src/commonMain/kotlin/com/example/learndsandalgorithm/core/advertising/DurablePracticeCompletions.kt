@@ -50,15 +50,16 @@ class RecoveringPracticeAttemptIdentitySource(
 
 /** One unresolved tracker candidate is retained before independent verification and allocation. */
 class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
-    private val verifier: PracticeEvidenceVerifier, private val newNamespace: () -> String) :
+    private val verifier: PracticeEvidenceVerifier, private val processAuthority: AdvertisingProcessAuthority? = null,
+    private val newNamespace: () -> String) :
     AtomicPracticeCompletionProducer, PracticeSequenceAuthority, PracticeAttemptIdentitySource {
     @Serializable private data class Entry(val attempt: String, val questions: List<String>, val answers: List<String>,
         val activeMillis: Long, val sequence: Long? = null)
     @Serializable private data class Active(val attempt: String, val questions: List<String>)
-    @Serializable private data class State(val version: Int = 4, val watermark: Long = 0,
+    @Serializable private data class State(val version: Int = 5, val watermark: Long = 0,
         val pending: Entry? = null, val lastAcknowledged: Entry? = null, val active: Active? = null,
         val namespace: String? = null, val issued: Long = 0, val issuedUnbound: Boolean = false, val legacy: Boolean = false,
-        val migrationBaseline: Long = 0)
+        val migrationBaseline: Long = 0, val issuedOwner: String? = null)
     companion object { private val lock = Any(); private val failedKeys = mutableSetOf<Any>() }
     private val json = Json { encodeDefaults = true }
     private fun validNamespace(value: String) = value.length == 32 && value.all { it in '0'..'9' || it in 'a'..'f' }
@@ -87,8 +88,11 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
             2 -> decoded.copy(version = 3, legacy = decoded.watermark != 0L || decoded.pending != null || decoded.active != null || decoded.lastAcknowledged != null)
             3 -> { require(fields.containsAll(setOf("namespace", "issued", "issuedUnbound", "legacy"))); decoded }
             4 -> { require(fields.containsAll(setOf("namespace", "issued", "issuedUnbound", "legacy", "migrationBaseline"))); decoded }
+            5 -> { require(fields.containsAll(setOf("namespace", "issued", "issuedUnbound", "legacy", "migrationBaseline", "issuedOwner"))); decoded }
             else -> error("Unsupported Practice producer version")
         }
+        require(state.issuedOwner == null || validNamespace(state.issuedOwner))
+        if (state.version < 5) require(state.issuedOwner == null)
         require(state.watermark >= 0 && state.issued >= 0 && state.migrationBaseline in 0..state.watermark)
         if (state.version < 4) require(state.migrationBaseline == 0L)
         require((state.issued == 0L) == (state.namespace == null))
@@ -114,7 +118,7 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
         return state
     }
     private fun store(state: State) {
-        try { storage.write(json.encodeToString(state)) }
+        try { storage.write(json.encodeToString(state.copy(version = 5))) }
         catch (e: Exception) { failedKeys.add(storage.coordinationKey); throw e }
     }
     data class CutoverSnapshot(
@@ -223,11 +227,25 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
             state.watermark == Long.MAX_VALUE
         )
             return@synchronized null
+        val owner = processAuthority?.currentIdentity
+        if (processAuthority != null && (owner == null || !validNamespace(owner))) return@synchronized null
         val namespace = state.namespace ?: newNamespace().also { require(validNamespace(it)) }
         val number = state.issued + 1
-        store(state.copy(namespace = namespace, issued = number, issuedUnbound = true))
+        store(state.copy(namespace = namespace, issued = number, issuedUnbound = true, issuedOwner = owner))
         issuedId(namespace, number)
     } }
+
+    /** A prior process cannot continue its unfinished attempt. A qualifying durable
+     * completion is never discarded here and is handled by the existing bridge. */
+    internal fun recoverPreviousAttempt(): Boolean = synchronized(lock) {
+        val state = load()
+        if (state.legacy) return@synchronized false
+        if (state.active == null && !state.issuedUnbound) return@synchronized true
+        val owner = state.issuedOwner ?: return@synchronized false
+        if (processAuthority?.verifiesPreviousOwner(owner) != true || state.pending != null) return@synchronized false
+        store(state.copy(active = null, issuedUnbound = false, issuedOwner = null))
+        true
+    }
 
     /** The dispatcher calls this only after its tracker accepts the corresponding event. */
     fun eventDelegate(questionValid: (String) -> Boolean): PracticeAttemptEvents = object : PracticeAttemptEvents, PracticeAttemptAdmission {

@@ -21,6 +21,54 @@ class DurableRewardedSequencesTest {
     }
     private fun journal(storage: Storage) = DurableRewardedSequences(storage) { "0123456789abcdef0123456789abcdef" }
 
+    @Test fun neverInvokedEvidenceSurvivesAcknowledgementAndRestart(): Unit = runBlocking {
+        val storage = Storage()
+        val first = journal(storage)
+        val ids = first.next()
+        val sequence = assertNotNull(first.allocate(ids))
+        assertTrue(first.recordResolution(ids, sequence, RewardedSequenceFact.NEVER_INVOKED))
+        assertTrue(first.terminalWithoutEarned(ids))
+        assertTrue(first.acknowledgeResolution(ids, sequence, RewardedSequenceFact.NEVER_INVOKED))
+        val restarted = journal(Storage(storage.box))
+        assertTrue(restarted.terminalWithoutEarned(ids))
+        assertTrue(restarted.terminalWithoutEarned(ids))
+        assertFalse(restarted.terminalWithoutEarned(ids.copy(eventId = "different")))
+        assertFalse(restarted.recordEarned(ids, 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+    }
+
+    @Test fun previousOwnerPreservesEarnedFactAndExactRewardIdentity(): Unit = runBlocking {
+        val storage = Storage(); val prior = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        var terminated = false
+        val authority = object : AdvertisingProcessAuthority {
+            override val currentIdentity = prior
+            override fun verifiesPreviousOwner(identity: String) = terminated && identity == prior
+        }
+        val first = DurableRewardedSequences(storage, authority) { "0123456789abcdef0123456789abcdef" }
+        val ids = first.next(); val sequence = assertNotNull(first.allocate(ids))
+        assertTrue(first.recordEarned(ids, 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        val restarted = DurableRewardedSequences(Storage(storage.box), authority) { error("existing namespace") }
+        assertFalse(restarted.recordPreviousProcessEnded())
+        terminated = true
+        assertTrue(restarted.recordPreviousProcessEnded())
+        assertTrue(restarted.recordPreviousProcessEnded())
+        assertEquals(ids, restarted.pending()?.ids)
+        assertTrue(restarted.verifies(sequence, RewardedSequenceFact.PREVIOUS_PROCESS_ENDED))
+        assertTrue(restarted.recordEarned(ids, 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        assertFalse(restarted.terminalWithoutEarned(ids))
+    }
+
+    @Test fun unownedRewardedOperationNeverGetsPreviousProcessProof(): Unit = runBlocking {
+        val storage = Storage(); val first = journal(storage)
+        val ids = first.next(); assertNotNull(first.allocate(ids))
+        val authority = object : AdvertisingProcessAuthority {
+            override val currentIdentity = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            override fun verifiesPreviousOwner(identity: String) = true
+        }
+        val restarted = DurableRewardedSequences(Storage(storage.box), authority) { error("existing namespace") }
+        assertFalse(restarted.recordPreviousProcessEnded())
+        assertEquals(ids, restarted.pending()?.ids)
+    }
+
     @Test fun cleanBaselinePersistsAndDoesNotReuseSequence(): Unit = runBlocking {
         val storage = Storage()
         assertTrue(journal(storage).initializeCleanBaseline(12))
@@ -94,6 +142,75 @@ class DurableRewardedSequencesTest {
         val third = journal.next()
         assertNull(journal.allocate(first))
         assertEquals(3L, assertNotNull(journal.allocate(third)).number)
+    }
+
+    @Test fun olderDismissedIdentitiesRetainLateCallbacksAcrossAcknowledgementsAndRecreation(): Unit = runBlocking {
+        val storage = Storage()
+        val first = journal(storage)
+        val identities = mutableListOf<RewardedIds>()
+        repeat(3) {
+            val ids = first.next(); identities += ids
+            val sequence = assertNotNull(first.allocate(ids))
+            assertTrue(first.recordResolution(ids, sequence, RewardedSequenceFact.DISMISSED))
+            assertTrue(first.acknowledgeResolution(ids, sequence, RewardedSequenceFact.DISMISSED))
+        }
+        val restarted = journal(Storage(storage.box))
+        assertTrue(restarted.recordEarned(identities[0], 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        assertTrue(restarted.recordEarned(identities[1], 124, RewardProvenance.GOOGLE_REWARDED_SDK))
+        assertTrue(restarted.recordEarned(identities[0], 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        assertFalse(restarted.recordEarned(identities[0], 999, RewardProvenance.GOOGLE_REWARDED_SDK))
+        val again = journal(Storage(storage.box))
+        assertTrue(again.recordEarned(identities[0], 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        assertTrue(again.recordEarned(identities[1], 124, RewardProvenance.GOOGLE_REWARDED_SDK))
+    }
+
+    @Test fun ambiguousLateCallbackWriteIsRecoverableWithExactIdentity(): Unit = runBlocking {
+        val storage = Storage(); val first = journal(storage)
+        val original = first.next(); val sequence = assertNotNull(first.allocate(original))
+        assertTrue(first.recordResolution(original, sequence, RewardedSequenceFact.DISMISSED))
+        assertTrue(first.acknowledgeResolution(original, sequence, RewardedSequenceFact.DISMISSED))
+        val next = first.next(); val second = assertNotNull(first.allocate(next))
+        assertTrue(first.recordResolution(next, second, RewardedSequenceFact.DISMISSED))
+        assertTrue(first.acknowledgeResolution(next, second, RewardedSequenceFact.DISMISSED))
+        storage.ambiguous = true
+        assertFailsWith<IllegalStateException> { first.recordEarned(original, 42, RewardProvenance.GOOGLE_REWARDED_SDK) }
+        val restarted = journal(Storage(storage.box))
+        assertTrue(restarted.recordEarned(original, 42, RewardProvenance.GOOGLE_REWARDED_SDK))
+        assertFalse(restarted.recordEarned(original, 43, RewardProvenance.GOOGLE_REWARDED_SDK))
+    }
+
+    @Test fun failedTerminalRetainsExactIdentityAndCanReceiveLateReward(): Unit = runBlocking {
+        val storage = Storage(); val first = journal(storage)
+        val ids = first.next(); val seq = assertNotNull(first.allocate(ids))
+        assertFalse(first.terminalWithoutEarned(ids))
+        assertTrue(first.recordResolution(ids, seq, RewardedSequenceFact.TERMINAL_FAILURE))
+        assertTrue(first.acknowledgeResolution(ids, seq, RewardedSequenceFact.TERMINAL_FAILURE))
+        val restarted = journal(Storage(storage.box))
+        assertTrue(restarted.terminalWithoutEarned(ids))
+        assertTrue(restarted.recordEarned(ids, 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        assertFalse(restarted.terminalWithoutEarned(ids))
+    }
+
+    @Test fun v4BaselineRemainsReadableWithoutInventingOwner(): Unit = runBlocking {
+        val storage = Storage(); assertTrue(journal(storage).initializeCleanBaseline(0))
+        val v4 = assertNotNull(storage.box.record).replace("\"version\":5", "\"version\":4").replace(",\"issuedOwner\":null", "")
+        val legacy = journal(Storage(Box(v4)))
+        val snapshot = legacy.readCutoverSnapshot()
+        assertTrue(snapshot is ProducerCutoverRead.Present)
+        assertEquals(4, snapshot.snapshot.version)
+        assertNotNull(legacy.next())
+    }
+
+    @Test fun v5JournalIsReadableByStartupCutoverSnapshot(): Unit = runBlocking {
+        val storage = Storage(); val journal = journal(storage)
+        assertTrue(journal.initializeCleanBaseline(0))
+        val ids = journal.next(); val sequence = assertNotNull(journal.allocate(ids))
+        assertTrue(journal.recordResolution(ids, sequence, RewardedSequenceFact.DISMISSED))
+        assertTrue(journal.acknowledgeResolution(ids, sequence, RewardedSequenceFact.DISMISSED))
+        val read = journal(Storage(storage.box)).readCutoverSnapshot()
+        assertTrue(read is ProducerCutoverRead.Present)
+        assertEquals(5, read.snapshot.version)
+        assertEquals(ids, read.snapshot.lastAcknowledged?.ids)
     }
 
     @Test fun ambiguousIdentityWriteRetainsTheOriginalForRecovery(): Unit {

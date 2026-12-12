@@ -150,6 +150,10 @@ private data class StoredInterstitialPolicy(
     val recoveryCooldown: Long? = null,
     val recoveryDay: Long? = null,
     val recoveryDayHoldUntil: Long? = null,
+    val monotonicFallback: Boolean = false,
+    val rollingGuard: Boolean = false,
+    val monotonicHoldUntil: Long? = null,
+    val rollingCommits: List<Long> = emptyList(),
     val presentations: Set<String> = emptySet(),
     val transitions: Set<String> = emptySet(),
     val presentationSequenceMode: Boolean = false,
@@ -245,7 +249,7 @@ class InterstitialPolicy(
     } } catch (e: CancellationException) { throw e } catch (e: PolicyFailure) { throw e } catch (_: Exception) { fail(PolicyBlock.CLOCK_UNCERTAIN) }
     private fun write(state: StoredInterstitialPolicy) {
         if (poisoned || storage.coordinationKey in failedStorageKeys) fail(PolicyBlock.STORAGE_UNAVAILABLE)
-        try { storage.write(json.encodeToString(state.copy(version = 7))) }
+        try { storage.write(json.encodeToString(state.copy(version = 8))) }
         catch (e: CancellationException) { poisoned = true; failedStorageKeys.add(storage.coordinationKey); throw e }
         catch (_: Exception) { poisoned = true; failedStorageKeys.add(storage.coordinationKey); fail(PolicyBlock.STORAGE_UNAVAILABLE) }
     }
@@ -288,9 +292,17 @@ class InterstitialPolicy(
                     fail(PolicyBlock.STORAGE_UNAVAILABLE)
                 if (it.version < 7 && it.lastResolvedPracticeSequence != null)
                     fail(PolicyBlock.STORAGE_UNAVAILABLE)
+                if (it.version >= 8 && !fields.containsAll(setOf("monotonicFallback", "rollingGuard", "monotonicHoldUntil", "rollingCommits")))
+                    fail(PolicyBlock.STORAGE_UNAVAILABLE)
+                if (it.version < 8 && (it.monotonicFallback || it.rollingGuard || it.monotonicHoldUntil != null || it.rollingCommits.isNotEmpty()))
+                    fail(PolicyBlock.STORAGE_UNAVAILABLE)
             }
         } catch (e: PolicyFailure) { throw e } catch (_: Exception) { fail(PolicyBlock.STORAGE_UNAVAILABLE) }
-        if (state.version !in 1..7 || state.practiceWatermark < 0 || state.sequencedQualifications !in 0..state.practiceWatermark || state.rewardWatermark < 0 || state.presentationWatermark < 0 ||
+        if (state.version !in 1..8 || state.practiceWatermark < 0 || state.sequencedQualifications !in 0..state.practiceWatermark || state.rewardWatermark < 0 || state.presentationWatermark < 0 ||
+            (state.monotonicFallback && !state.rollingGuard) ||
+            (state.monotonicHoldUntil != null && (!state.rollingGuard || state.monotonicHoldUntil < 0)) ||
+            state.rollingCommits.size > 10 || state.rollingCommits.zipWithNext().any { it.first > it.second } ||
+            state.rollingCommits.any { it !in 0..state.lastElapsed } ||
             (state.lastResolvedPracticeSequence != null &&
                 (state.lastResolvedPracticeSequence.number != state.practiceWatermark ||
                     state.lastResolvedPracticeSequence.number <= 0 || !validId(state.lastResolvedPracticeSequence.attemptId) ||
@@ -368,22 +380,24 @@ class InterstitialPolicy(
     }
     /** Validates wall time against one fixed boot anchor, so repeated clock adjustments cannot accumulate. */
     private fun advance(state: StoredInterstitialPolicy, now: PolicyTime, gateAvailable: Boolean): StoredInterstitialPolicy {
-        if (now.bootId != state.bootId || now.elapsedMillis < state.lastElapsed || now.elapsedMillis < state.anchorElapsed || now.wallMillis < state.lastWall)
+        if (now.bootId != state.bootId || now.elapsedMillis < state.lastElapsed || now.elapsedMillis < state.anchorElapsed || (!state.monotonicFallback && now.wallMillis < state.lastWall))
             fail(PolicyBlock.CLOCK_UNCERTAIN)
         val elapsed = now.elapsedMillis - state.anchorElapsed
         if (elapsed > Long.MAX_VALUE - state.anchorWall) fail(PolicyBlock.CLOCK_UNCERTAIN)
         val logicalWall = state.anchorWall + elapsed
-        val difference = if (now.wallMillis >= logicalWall) now.wallMillis - logicalWall else logicalWall - now.wallMillis
+        val wall = if (state.monotonicFallback) logicalWall else now.wallMillis
+        val difference = if (wall >= logicalWall) wall - logicalWall else logicalWall - wall
         if (difference > CLOCK_TOLERANCE) fail(PolicyBlock.CLOCK_UNCERTAIN)
-        val newDay = minOf(logicalWall, now.wallMillis) / DAY
+        val newDay = minOf(logicalWall, wall) / DAY
         if (newDay < state.day) fail(PolicyBlock.CLOCK_UNCERTAIN)
         val tick = lastTick
         val delta = if (tick != null && foreground && fullscreen.isEmpty() && !fullscreenUncertain && gateAvailable && state.pending == null) now.elapsedMillis - tick else 0L
         if (delta < 0 || delta > Long.MAX_VALUE - state.activeMillis) fail(PolicyBlock.CLOCK_UNCERTAIN)
         val recoveryFinished = state.recoveryDay != null && newDay > state.recoveryDay && now.elapsedMillis >= state.recoveryDayHoldUntil!!
         val resetDay = if (state.recoveryDay != null) recoveryFinished else newDay != state.day
-        return state.copy(lastElapsed = now.elapsedMillis, lastWall = now.wallMillis, day = newDay,
+        return state.copy(lastElapsed = now.elapsedMillis, lastWall = wall, day = newDay,
             dayCount = if (resetDay) 0 else state.dayCount, activeMillis = state.activeMillis + delta,
+            rollingCommits = state.rollingCommits.filter { now.elapsedMillis - it < DAY },
             recoveryDay = if (recoveryFinished) null else state.recoveryDay,
             recoveryDayHoldUntil = if (recoveryFinished) null else state.recoveryDayHoldUntil)
     }
@@ -427,16 +441,46 @@ class InterstitialPolicy(
         try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { onError(failure(e)) }
     }
 
+    /** Validate the existing anchor before recovery tries to replay any sequence. */
+    internal suspend fun recoverClockIfNeeded(): PolicyDecision {
+        val check = guarded({ PolicyDecision.Blocked(it) }) {
+            val now = sample()
+            advance(read(now, requireExisting = true), now, gate.isAvailable())
+            PolicyDecision.Eligible
+        }
+        if (check == PolicyDecision.Blocked(PolicyBlock.CLOCK_UNCERTAIN)) return recoverClock()
+        if (check == PolicyDecision.Eligible) {
+            val fallback = guarded({ false }) { read(sample(), requireExisting = true).monotonicFallback }
+            if (fallback) recoverClock() // An unavailable verifier leaves the monotonic mode intact.
+        }
+        return check
+    }
+
     /** Recovery carries counts forward and conservatively restarts cooldowns; proof is platform-owned. */
     suspend fun recoverClock(): PolicyDecision = guarded({ PolicyDecision.Blocked(it) }) {
         if (foreground || livePermit != null || fullscreen.isNotEmpty() || fullscreenUncertain || !gate.isAvailable())
             return@guarded PolicyDecision.Blocked(PolicyBlock.CLOCK_UNCERTAIN)
         val now = sample(); val state = read(now)
-        if (now.wallMillis < state.lastWall || now.elapsedMillis > Long.MAX_VALUE - DAY)
+        if (now.elapsedMillis > Long.MAX_VALUE - DAY)
             return@guarded PolicyDecision.Blocked(PolicyBlock.CLOCK_UNCERTAIN)
         val verified = try { clockRecoveryAuthority.verifies(PolicyTime(state.lastWall, state.lastElapsed, state.bootId), now) }
             catch (e: CancellationException) { throw e } catch (_: Exception) { false }
-        if (!verified) return@guarded PolicyDecision.Blocked(PolicyBlock.CLOCK_UNCERTAIN)
+        if (!verified) {
+            // Only a distinct OS boot permits a new local monotonic epoch. Same-boot wall
+            // adjustments and unavailable boot identity remain fail-closed.
+            if (now.bootId == state.bootId) return@guarded PolicyDecision.Blocked(PolicyBlock.CLOCK_UNCERTAIN)
+            write(state.copy(bootId = now.bootId, anchorWall = state.lastWall, anchorElapsed = now.elapsedMillis,
+                lastElapsed = now.elapsedMillis, backgroundSince = null,
+                lastRewardedDismissal = state.lastRewardedDismissal?.let { now.elapsedMillis },
+                recoveryCooldown = state.recoveryCooldown?.let { now.elapsedMillis },
+                questionSets = state.questionSets.mapValues { now.elapsedMillis },
+                recoveryDay = state.day, recoveryDayHoldUntil = now.elapsedMillis + DAY,
+                monotonicFallback = true, rollingGuard = true, monotonicHoldUntil = now.elapsedMillis + DAY,
+                rollingCommits = emptyList()))
+            transitionGeneration++; opportunityGeneration++; freshActivities.clear(); lastTick = null
+            return@guarded PolicyDecision.Eligible
+        }
+        if (now.wallMillis < state.lastWall) return@guarded PolicyDecision.Blocked(PolicyBlock.CLOCK_UNCERTAIN)
         val newDay = now.wallMillis / DAY
         val pending = state.pending?.let { it.copy(day = if (it.day == state.day) newDay else minOf(it.day, newDay)) }
         write(state.copy(bootId = now.bootId, anchorWall = now.wallMillis, anchorElapsed = now.elapsedMillis,
@@ -444,7 +488,11 @@ class InterstitialPolicy(
             lastRewardedDismissal = state.lastRewardedDismissal?.let { now.elapsedMillis },
             recoveryCooldown = state.recoveryCooldown?.let { now.elapsedMillis },
             questionSets = state.questionSets.mapValues { now.elapsedMillis },
-            recoveryDay = newDay, recoveryDayHoldUntil = now.elapsedMillis + DAY, pending = pending))
+            recoveryDay = newDay, recoveryDayHoldUntil = now.elapsedMillis + DAY, pending = pending,
+            monotonicFallback = false,
+            rollingGuard = state.rollingGuard,
+            monotonicHoldUntil = if (state.bootId == now.bootId) state.monotonicHoldUntil else if (state.rollingGuard) now.elapsedMillis + DAY else null,
+            rollingCommits = if (state.bootId == now.bootId) state.rollingCommits else emptyList()))
         transitionGeneration++; opportunityGeneration++; freshActivities.clear(); lastTick = null
         PolicyDecision.Eligible
     }
@@ -696,11 +744,12 @@ class InterstitialPolicy(
             sequence.presentationId == state.lastResolvedRewardSequence?.presentationId)
             return@guarded PolicyRecordResult.BLOCKED
         val pending = state.pendingRewardSequence
-        if (pending == null && fact == RewardedSequenceFact.NEVER_INVOKED && !state.rewardedUncertain && state.rewardedPending.isEmpty() &&
+        if (pending == null && fact in setOf(RewardedSequenceFact.NEVER_INVOKED, RewardedSequenceFact.PREVIOUS_PROCESS_ENDED) && !state.rewardedUncertain && state.rewardedPending.isEmpty() &&
             state.rewardWatermark != Long.MAX_VALUE && sequence.number == state.rewardWatermark + 1) {
             write(state.copy(
                 rewardSequenceMode = true,
                 rewardWatermark = sequence.number,
+                recoveryCooldown = if (fact == RewardedSequenceFact.PREVIOUS_PROCESS_ENDED) now.elapsedMillis else state.recoveryCooldown,
                 lastResolvedRewardSequence = ResolvedRewardSequence(
                     sequence.number, sequence.presentationId, fact
                 )
@@ -830,6 +879,8 @@ class InterstitialPolicy(
         if (state.lastRewardedDismissal?.let { now.elapsedMillis - it < REWARD_COOLDOWN } == true) return PolicyBlock.REWARDED_COOLDOWN
         if (state.recoveryCooldown?.let { now.elapsedMillis - it < REWARD_COOLDOWN } == true) return PolicyBlock.REWARDED_COOLDOWN
         if (state.sessionCount >= 3) return PolicyBlock.SESSION_LIMIT
+        if (state.monotonicHoldUntil?.let { now.elapsedMillis < it } == true ||
+            (state.rollingGuard && state.rollingCommits.size >= 5)) return PolicyBlock.DAILY_LIMIT
         if (state.dayCount >= 5) return PolicyBlock.DAILY_LIMIT
         return null
     }
@@ -961,6 +1012,7 @@ class InterstitialPolicy(
                 val pending = PendingPresentation(presentationId, handle.context.id, state.activeMillis,
                     state.activities, state.intervalMillis, state.session, state.day, sequence?.number)
                 write(state.copy(sessionCount = state.sessionCount + 1, dayCount = state.dayCount + 1,
+                    rollingCommits = if (state.rollingGuard) state.rollingCommits + latest.elapsedMillis else state.rollingCommits,
                     activeMillis = 0, activities = 0, intervalMillis = next,
                     presentations = if (sequence == null) state.presentations + presentationId else state.presentations,
                     transitions = if (sequence == null) state.transitions + handle.context.id else state.transitions,
@@ -1123,13 +1175,18 @@ class InterstitialPolicy(
     /** Confirms an already settled sequence after an ambiguous producer acknowledgement. */
     internal suspend fun isResolvedSequence(sequence: InterstitialPolicySequence, proof: AccountingRecoveryProof): Boolean = guarded({ false }) {
         if (livePermit != null || !gate.isAvailable() || proof !in setOf(
-                AccountingRecoveryProof.DEFINITELY_NEVER_INVOKED, AccountingRecoveryProof.CONFIRMED_TERMINAL)) return@guarded false
+                AccountingRecoveryProof.DEFINITELY_NEVER_INVOKED, AccountingRecoveryProof.CONFIRMED_TERMINAL,
+                AccountingRecoveryProof.PREVIOUS_PROCESS_ENDED)) return@guarded false
         if (!recoveryAuthority.verifies(AccountingRecoverySubject.INTERSTITIAL, sequence.presentationId, proof)) return@guarded false
         val state = checkpoint(sample())
         val resolved = state.lastResolvedInterstitialSequence
         state.presentationSequenceMode && state.presentationWatermark == sequence.number && state.pending == null &&
             resolved?.number == sequence.number && resolved.presentationId == sequence.presentationId &&
-            resolved.fact == if (proof == AccountingRecoveryProof.DEFINITELY_NEVER_INVOKED) "NEVER_INVOKED" else "TERMINAL"
+            resolved.fact == when (proof) {
+                AccountingRecoveryProof.DEFINITELY_NEVER_INVOKED -> "NEVER_INVOKED"
+                AccountingRecoveryProof.CONFIRMED_TERMINAL -> "TERMINAL"
+                else -> "PROCESS_ENDED"
+            }
     }
 
     suspend fun snapshot(): InterstitialPolicySnapshot? = guarded({ null }) {

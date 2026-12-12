@@ -12,6 +12,56 @@ class DurableInterstitialSequencesTest {
     }
     private fun journal(storage: Storage) = DurableInterstitialSequences(storage) { "0123456789abcdef0123456789abcdef" }
 
+    @Test fun preparedPresentationNeedsExactDeadOwnerAndKeepsProcessEndedFact(): Unit = runBlocking {
+        val storage = Storage(); val originalOwner = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        var ended = false
+        val authority = object : AdvertisingProcessAuthority {
+            override val currentIdentity = originalOwner
+            override fun verifiesPreviousOwner(identity: String) = ended && identity == originalOwner
+        }
+        val first = DurableInterstitialSequences(storage, authority) { "0123456789abcdef0123456789abcdef" }
+        val sequence = assertNotNull(first.allocate("lesson"))
+        assertTrue(first.prepareInvocation(sequence))
+        val snapshot = PolicyCutoverSnapshot(0, 0, null, sequence.number, sequence.presentationId, sequence.number, false, false)
+        val restarted = DurableInterstitialSequences(Storage(storage.box), authority) { error("existing namespace") }
+        assertFalse(restarted.recordPreviousProcessEnded(snapshot))
+        assertFalse(restarted.verifies(AccountingRecoverySubject.INTERSTITIAL, sequence.presentationId, AccountingRecoveryProof.PREVIOUS_PROCESS_ENDED))
+        ended = true
+        assertTrue(restarted.recordPreviousProcessEnded(snapshot))
+        assertTrue(restarted.recordPreviousProcessEnded(snapshot))
+        assertEquals("PROCESS_ENDED", restarted.pending()?.fact)
+        assertTrue(restarted.verifies(AccountingRecoverySubject.INTERSTITIAL, sequence.presentationId, AccountingRecoveryProof.PREVIOUS_PROCESS_ENDED))
+        assertFalse(restarted.verifies(AccountingRecoverySubject.INTERSTITIAL, sequence.presentationId, AccountingRecoveryProof.CONFIRMED_TERMINAL))
+    }
+
+    @Test fun priorUncommittedAllocationIsAbandonedWithoutInventedSdkOutcome(): Unit = runBlocking {
+        val storage = Storage(); val prior = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; var current = prior
+        val authority = object : AdvertisingProcessAuthority {
+            override val currentIdentity get() = current
+            override fun verifiesPreviousOwner(identity: String) = identity == prior && current != prior
+        }
+        val first = DurableInterstitialSequences(storage, authority) { "0123456789abcdef0123456789abcdef" }
+        val sequence = assertNotNull(first.allocate("lesson"))
+        current = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        val restarted = DurableInterstitialSequences(Storage(storage.box), authority) { error("existing namespace") }
+        assertTrue(restarted.recordPreviousProcessEnded(PolicyCutoverSnapshot(0, 0, null, 0, null, null, false, false)))
+        assertEquals("ABANDONED", restarted.pending()?.fact)
+        assertFalse(restarted.verifies(AccountingRecoverySubject.INTERSTITIAL, sequence.presentationId, AccountingRecoveryProof.CONFIRMED_TERMINAL))
+        assertFalse(restarted.verifies(AccountingRecoverySubject.INTERSTITIAL, sequence.presentationId, AccountingRecoveryProof.DEFINITELY_NEVER_INVOKED))
+    }
+
+    @Test fun legacyPreparedPresentationCannotAcquireAnInventedOwner(): Unit = runBlocking {
+        val storage = Storage(); val first = journal(storage)
+        val sequence = assertNotNull(first.allocate("lesson")); assertTrue(first.prepareInvocation(sequence))
+        val authority = object : AdvertisingProcessAuthority {
+            override val currentIdentity = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            override fun verifiesPreviousOwner(identity: String) = true
+        }
+        val restarted = DurableInterstitialSequences(Storage(storage.box), authority) { error("existing namespace") }
+        assertFalse(restarted.recordPreviousProcessEnded(PolicyCutoverSnapshot(0, 0, null, 1, sequence.presentationId, 1, false, false)))
+        assertEquals("PREPARED", restarted.pending()?.fact)
+    }
+
     @Test fun cleanBaselinePersistsAndDoesNotReuseSequence(): Unit = runBlocking {
         val storage = Storage()
         assertTrue(journal(storage).initializeCleanBaseline(12))

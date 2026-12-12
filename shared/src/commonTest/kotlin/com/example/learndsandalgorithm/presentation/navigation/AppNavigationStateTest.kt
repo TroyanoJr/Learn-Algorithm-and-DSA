@@ -4,6 +4,8 @@ import com.example.learndsandalgorithm.data.repository.LessonRouteResult
 import com.example.learndsandalgorithm.core.advertising.LearnInterstitialResult
 import com.example.learndsandalgorithm.core.advertising.LearnRouteLease
 import com.example.learndsandalgorithm.core.advertising.FullscreenGate
+import com.example.learndsandalgorithm.core.advertising.AdvertisingFoundation
+import com.example.learndsandalgorithm.core.advertising.AdvertisingEligibility
 import com.example.learndsandalgorithm.core.advertising.FullscreenOperation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -39,6 +41,17 @@ class AppNavigationStateTest {
         assertTrue(gate.release(token))
         assertTrue(commitPracticeNavigation(null, gate) { navigations++ })
         assertEquals(1, navigations)
+    }
+    @Test fun blockedAdvertisingWithoutAnOwnerStillAllowsPracticeNavigation() = runBlocking {
+        val foundation = AdvertisingFoundation()
+        assertEquals(AdvertisingEligibility.CONFIGURATION_DISABLED, foundation.coordinator.eligibility())
+        var navigations = 0
+        assertTrue(commitPracticeNavigation(null, foundation.fullscreen) { navigations++ })
+        assertEquals(1, navigations)
+        val token = requireNotNull(foundation.fullscreen.tryAcquire(FullscreenOperation.REWARDED))
+        assertFalse(commitPracticeNavigation(null, foundation.fullscreen) { navigations++ })
+        assertEquals(1, navigations)
+        assertTrue(foundation.fullscreen.release(token))
     }
     @Test fun practiceRouteMutationExcludesConcurrentFullscreenAcquisition() = runBlocking {
         val gate = FullscreenGate()

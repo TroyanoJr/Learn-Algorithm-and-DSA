@@ -70,7 +70,7 @@ class PolicyRewardedTracking(
         if (accounting.rewardWatermark == stored.watermark) {
             val policyPending = accounting.pendingReward
             if (policyPending == null) {
-                if (fact != RewardedSequenceFact.NEVER_INVOKED)
+                if (pending.earnedObserved || (fact != RewardedSequenceFact.NEVER_INVOKED && fact != RewardedSequenceFact.PREVIOUS_PROCESS_ENDED))
                     return false
             } else if (policyPending != pending.sequence) {
                 return false

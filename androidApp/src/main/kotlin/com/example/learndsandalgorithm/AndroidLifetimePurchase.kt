@@ -24,6 +24,8 @@ import java.lang.ref.WeakReference
  */
 internal object AndroidCommercialActivation {
     val purchasesEnabled: Boolean = false
+    // Release ad requests remain disabled pending commercial verification and acceptance.
+    val advertisingEnabled: Boolean = false
 }
 
 /** The Release app and its process-owned purchase coordinator share this one injected gate. */

@@ -21,6 +21,41 @@ class DurablePracticeCompletionsTest {
     private fun journal(storage: Storage, verifier: PracticeEvidenceVerifier) =
         DurablePracticeCompletions(storage, verifier) { "0123456789abcdef0123456789abcdef" }
 
+    @Test fun unfinishedPracticeRequiresExactPreviousOwnerAndIsIdempotent(): Unit = runBlocking {
+        val box = Box(); val verifier = Verifier()
+        val firstId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        var ended = false
+        val authority = object : AdvertisingProcessAuthority {
+            override val currentIdentity = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            override fun verifiesPreviousOwner(identity: String) = ended && identity == firstId
+        }
+        val original = DurablePracticeCompletions(Storage(box), verifier, object : AdvertisingProcessAuthority {
+            override val currentIdentity = firstId
+            override fun verifiesPreviousOwner(identity: String) = false
+        }) { "0123456789abcdef0123456789abcdef" }
+        val id = assertNotNull(original.next())
+        original.eventDelegate { true }.started(id, questions)
+        val recreated = DurablePracticeCompletions(Storage(box), verifier, authority) { error("existing namespace") }
+        assertFalse(recreated.recoverPreviousAttempt())
+        assertNull(recreated.next())
+        ended = true
+        assertTrue(recreated.recoverPreviousAttempt())
+        assertTrue(recreated.recoverPreviousAttempt())
+        assertNotEquals(id, recreated.next())
+    }
+
+    @Test fun legacyUnownedAttemptIsNotAttributedToPreviousProcess(): Unit = runBlocking {
+        val box = Box(); val first = journal(Storage(box), Verifier())
+        val id = assertNotNull(first.next())
+        first.eventDelegate { true }.started(id, questions)
+        val replacement = DurablePracticeCompletions(Storage(box), Verifier(), object : AdvertisingProcessAuthority {
+            override val currentIdentity = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            override fun verifiesPreviousOwner(identity: String) = true
+        }) { error("existing namespace") }
+        assertFalse(replacement.recoverPreviousAttempt())
+        assertNull(replacement.next())
+    }
+
     @Test fun cleanBaselinePersistsAndDoesNotReuseSequence(): Unit = runBlocking {
         val storage = Storage()
         val verifier = Verifier().also { it.verified = true }

@@ -132,6 +132,41 @@ class InterstitialPolicyTest {
         assertEquals(60_000L, candidates.single().activeMillis)
         scope.cancel()
     }
+    @Test fun pausedLifecyclePreservesObservationUntilClockRecovery() = runBlocking {
+        val f = Fixture()
+        assertEquals(PolicyDecision.Eligible, f.policy.foregroundChanged(true))
+        f.clock.boot = "lifecycle-reboot"; f.clock.elapsed = 50; f.clock.wall = 1
+        val policy = f.create()
+        val tracker = PracticeAttemptTracker({ true }, PracticeCandidateSink { })
+        val bridge = PracticeCompletionBridge(policy, object : PracticeCompletionProducer {
+            override suspend fun oldest(): PendingPracticeCompletion? = null
+            override suspend fun acknowledge(record: PendingPracticeCompletion, result: PolicyRecordResult) = false
+        })
+        val delegate = object : PracticeAttemptEvents {
+            override fun started(attemptId: String, questionIds: List<String>) = Unit
+            override fun restored(attemptId: String, questionIds: List<String>, restorationOwner: Any, previousOwner: Any?) = Unit
+            override fun answered(attemptId: String, questionId: String, screenOwner: Any) = Unit
+            override fun completed(attemptId: String, screenOwner: Any) = Unit
+            override fun abandoned(attemptId: String, screenOwner: Any) = Unit
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val dispatcher = PracticeAttemptDispatcher(scope, delegate, bridge, tracker, PracticeEventClock { 0 }, Dispatchers.Unconfined)
+            val boundaries = AdvertisingLifecycleBoundaries(policy, f.clock, dispatcher, scope, initiallyPaused = true)
+            assertEquals(LifecycleActivation.WAITING, boundaries.activate())
+            assertTrue(boundaries.attach(f.foundation.fullscreen))
+            boundaries.foregroundChanged(true)
+            f.clock.advance(30_000)
+            assertTrue(boundaries.observationIsReliable())
+            assertEquals(PolicyDecision.Eligible, policy.recoverClockIfNeeded())
+            assertEquals(LifecycleActivation.READY, boundaries.activate())
+            assertEquals(0L, assertNotNull(policy.snapshot()).activeMillis)
+            f.clock.advance(2_000)
+            assertEquals(2_000L, assertNotNull(policy.snapshot()).activeMillis)
+            boundaries.observationLost()
+            assertEquals(LifecycleActivation.LOST, boundaries.activate())
+        } finally { scope.cancel() }
+    }
     private class Store : InterstitialPolicyStorage {
         var record: String? = null
         var failRead = false
@@ -208,6 +243,116 @@ class InterstitialPolicyTest {
     private fun attempt(id: String, qs: List<String> = questions(), duration: Long = 60_000L,
         completed: Boolean = true, confirmed: Boolean = true, answered: List<String> = qs) =
         PracticeCompletion(id, qs, answered, duration, completed, confirmed)
+
+    @Test fun previousDayPendingPresentationKeepsItsOriginalDayAfterFallback() = runBlocking {
+        val f = Fixture(); f.enterSecondSession()
+        val permit = f.committed(f.eligibleHandle("prior-day"), "prior-day-p")
+        f.clock.advance(86_400_000L - f.clock.wall % 86_400_000L)
+        assertEquals(0, assertNotNull(f.policy.snapshot()).dailyCount)
+        assertTrue(f.foundation.fullscreen.release(permit.token)) // Prior process no longer owns the gate.
+        f.clock.boot = "prior-day-reboot"; f.clock.elapsed = 100; f.clock.wall = 1
+        val proof = AccountingRecoveryAuthority { _, id, evidence ->
+            id == "prior-day-p" && evidence == AccountingRecoveryProof.DEFINITELY_NEVER_INVOKED
+        }
+        val recovered = f.create(authority = proof)
+        assertEquals(PolicyDecision.Eligible, recovered.recoverClockIfNeeded())
+        val pending = assertNotNull(recovered.snapshot())
+        assertEquals("prior-day-p", pending.unresolvedPresentation)
+        assertEquals(0, pending.dailyCount)
+        assertEquals(PolicyDecision.Eligible, recovered.recoverAccounting("prior-day-p", AccountingRecoveryProof.DEFINITELY_NEVER_INVOKED))
+        assertEquals(0, assertNotNull(recovered.snapshot()).dailyCount)
+        assertTrue(requireNotNull(f.store.record).contains("\"rollingGuard\":true"))
+    }
+
+    @Test fun monotonicRebootHoldPersistsAndRestartsWithoutTrustedWallTime() = runBlocking {
+        val f = Fixture(); f.enterSecondSession()
+        val before = assertNotNull(f.policy.snapshot())
+        f.clock.boot = "fallback-2"; f.clock.elapsed = 100; f.clock.wall = 1
+        val first = f.create()
+        assertEquals(PolicyDecision.Eligible, first.recoverClockIfNeeded())
+        val after = assertNotNull(first.snapshot())
+        assertEquals(before.sessionCount, after.sessionCount)
+        assertEquals(before.dailyCount, after.dailyCount)
+        assertEquals(before.activeMillis, after.activeMillis)
+        assertEquals(PolicyDecision.Eligible, first.foregroundChanged(true))
+        first.lessonCompleted(CompletionResult.Completed("lesson-fallback-a", 0))
+        first.lessonCompleted(CompletionResult.Completed("lesson-fallback-b", 0))
+        var handle = requireNotNull(first.openTransition(InterstitialTransition("fallback-t", TransitionKind.LESSON_CONTINUE, "lesson-fallback-b")))
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.DAILY_LIMIT), first.evaluate(handle))
+        f.clock.advance(86_400_000L - 1)
+        val recreated = f.create()
+        assertEquals(PolicyDecision.Eligible, recreated.recoverClockIfNeeded())
+        assertEquals(PolicyDecision.Eligible, recreated.foregroundChanged(true))
+        recreated.lessonCompleted(CompletionResult.Completed("lesson-fallback-c", 0))
+        handle = requireNotNull(recreated.openTransition(InterstitialTransition("fallback-t2", TransitionKind.LESSON_CONTINUE, "lesson-fallback-c")))
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.DAILY_LIMIT), recreated.evaluate(handle))
+        f.clock.boot = "fallback-3"; f.clock.elapsed = 50; f.clock.wall = 1
+        val rebooted = f.create()
+        assertEquals(PolicyDecision.Eligible, rebooted.recoverClockIfNeeded())
+        assertEquals(PolicyDecision.Eligible, rebooted.foregroundChanged(true))
+        rebooted.lessonCompleted(CompletionResult.Completed("lesson-fallback-d", 0))
+        handle = requireNotNull(rebooted.openTransition(InterstitialTransition("fallback-t3", TransitionKind.LESSON_CONTINUE, "lesson-fallback-d")))
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.DAILY_LIMIT), rebooted.evaluate(handle))
+        f.clock.advance(86_400_000L - 1)
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.DAILY_LIMIT), rebooted.evaluate(handle))
+        f.clock.advance(1)
+        assertEquals(PolicyDecision.Eligible, rebooted.evaluate(handle))
+    }
+
+    @Test fun fallbackRollingLimitSurvivesRecreationAndVerifiedUtcTransition() = runBlocking {
+        val f = Fixture(); f.enterSecondSession()
+        f.clock.boot = "rolling-boot"; f.clock.elapsed = 100; f.clock.wall = 1
+        var policy = f.create()
+        assertEquals(PolicyDecision.Eligible, policy.recoverClockIfNeeded())
+        f.clock.advance(86_400_000L)
+        assertEquals(PolicyDecision.Eligible, policy.foregroundChanged(true))
+        var first = 0L
+        repeat(5) { index ->
+            if (index == 3) {
+                assertEquals(PolicyDecision.Eligible, policy.foregroundChanged(false))
+                f.clock.advance(1_800_000L)
+                assertEquals(PolicyDecision.Eligible, policy.foregroundChanged(true))
+            }
+            f.clock.advance(1_200_000L)
+            policy.lessonCompleted(CompletionResult.Completed("lesson-roll-$index-a", 0))
+            policy.lessonCompleted(CompletionResult.Completed("lesson-roll-$index-b", 0))
+            val handle = requireNotNull(policy.openTransition(InterstitialTransition("roll-$index", TransitionKind.LESSON_CONTINUE, "lesson-roll-$index-b")))
+            val permit = assertIs<InterstitialCommitResult.Committed>(policy.commit(handle, "roll-p-$index")).permit
+            if (index == 0) first = f.clock.elapsed
+            assertEquals(PolicyDecision.Eligible, policy.presentationTerminated(permit))
+        }
+        val savedWall = f.clock.wall
+        val savedElapsed = f.clock.elapsed
+        val copiedStore = Store().also { it.record = f.store.record }
+        val recreated = f.create(backing = copiedStore)
+        assertEquals(PolicyDecision.Eligible, recreated.recoverClockIfNeeded())
+        assertEquals(PolicyDecision.Eligible, recreated.foregroundChanged(true))
+        recreated.lessonCompleted(CompletionResult.Completed("lesson-boundary-a", 0))
+        recreated.lessonCompleted(CompletionResult.Completed("lesson-boundary-b", 0))
+        f.clock.advance(first + 86_400_000L - 1 - f.clock.elapsed)
+        val boundary = requireNotNull(recreated.openTransition(InterstitialTransition("rolling-boundary", TransitionKind.LESSON_CONTINUE, "lesson-boundary-b")))
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.DAILY_LIMIT), recreated.evaluate(boundary))
+        f.clock.advance(1)
+        assertEquals(PolicyDecision.Eligible, recreated.evaluate(boundary))
+        f.clock.wall = savedWall
+        f.clock.elapsed = savedElapsed
+        assertEquals(PolicyDecision.Eligible, policy.foregroundChanged(false))
+        f.clock.advance(1_800_000L)
+        f.clock.wall = 110 * 86_400_000L
+        policy = f.create(clockAuthority = PolicyClockRecoveryAuthority { _, _ -> true })
+        assertEquals(PolicyDecision.Eligible, policy.recoverClockIfNeeded())
+        assertEquals(PolicyDecision.Eligible, policy.foregroundChanged(true))
+        policy.lessonCompleted(CompletionResult.Completed("lesson-roll-end-a", 0))
+        policy.lessonCompleted(CompletionResult.Completed("lesson-roll-end-b", 0))
+        f.clock.advance(first + 86_400_000L - 1 - f.clock.elapsed)
+        val handle = requireNotNull(policy.openTransition(InterstitialTransition("roll-end", TransitionKind.LESSON_CONTINUE, "lesson-roll-end-b")))
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.DAILY_LIMIT), policy.evaluate(handle))
+        f.clock.advance(1)
+        // Verified UTC recovery also retains its own conservative daily hold.
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.DAILY_LIMIT), policy.evaluate(handle))
+        f.clock.advance(10_000_000L)
+        assertEquals(PolicyDecision.Eligible, policy.evaluate(handle))
+    }
 
     private class PracticeProbe(var outcome: LearnInvocation) : LearnInterstitialGateway {
         var terminal: (() -> Unit)? = null
@@ -515,6 +660,43 @@ class InterstitialPolicyTest {
         assertFalse(bridge.isLatestCounted(id))
         assertTrue(journal.noUnresolvedRecords())
         assertNotNull(journal.next())
+    }
+
+    @Test fun previousProcessInterstitialRecoveryKeepsCommittedLimitsAndIsIdempotent(): Unit = runBlocking {
+        val f = Fixture(); f.enterSecondSession()
+        val storage = object : InterstitialSequenceStorage {
+            var record: String? = null
+            override fun read() = record
+            override fun write(record: String) { this.record = record }
+        }
+        val prior = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; var current = prior
+        val owner = object : AdvertisingProcessAuthority {
+            override val currentIdentity get() = current
+            override fun verifiesPreviousOwner(identity: String) = identity == prior && current != prior
+        }
+        val journal = DurableInterstitialSequences(storage, owner) { "0123456789abcdef0123456789abcdef" }
+        val policy = f.create(authority = journal, interstitialAuthority = journal)
+        policy.foregroundChanged(true); f.clock.advance(1_200_000)
+        policy.lessonCompleted(CompletionResult.Completed("lesson-owner-a", 0))
+        policy.lessonCompleted(CompletionResult.Completed("lesson-owner-b", 0))
+        val sequence = assertNotNull(journal.allocate("lesson-owner-b"))
+        val handle = assertNotNull(policy.openTransition(InterstitialTransition("owner-transition", TransitionKind.LESSON_CONTINUE, "lesson-owner-b")))
+        val permit = (policy.commit(handle, sequence) as InterstitialCommitResult.Committed).permit
+        assertTrue(journal.prepareInvocation(sequence))
+        val snapshot = (policy.readCutoverSnapshot() as PolicyCutoverRead.Present).snapshot
+        assertFalse(journal.recordPreviousProcessEnded(snapshot))
+        // Simulates OS release after the previous process has ended; Activity recreation alone does not release it.
+        assertTrue(f.foundation.fullscreen.release(permit.token))
+        current = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        val restartedJournal = DurableInterstitialSequences(storage, owner) { error("existing namespace") }
+        val restarted = f.create(authority = restartedJournal, interstitialAuthority = restartedJournal)
+        assertTrue(restartedJournal.recordPreviousProcessEnded(snapshot))
+        assertEquals(PolicyRecordResult.COUNTED, restartedJournal.recoverRecorded(restarted))
+        assertNull(restartedJournal.pending())
+        assertEquals(PolicyRecordResult.UNCONFIRMED, restartedJournal.recoverRecorded(restarted))
+        val after = assertNotNull(restarted.snapshot())
+        assertEquals(1, after.sessionCount)
+        assertEquals(1, after.dailyCount)
     }
 
     @Test fun interstitialJournalReconcilesAlreadySettledOriginalSequence(): Unit = runBlocking {
@@ -1836,7 +2018,7 @@ class InterstitialPolicyTest {
         assertEquals(PolicyRecordResult.BLOCKED, f.policy.rewardedPresentationStarted(RewardedPolicySequence(1, "unknown")))
         val foreignHandle = InterstitialTransitionHandle(InterstitialTransition("foreign", TransitionKind.LESSON_CONTINUE, "foreign"), Any(), 0, 0)
         assertEquals(InterstitialCommitResult.Blocked(PolicyBlock.UNRESOLVED_ACCOUNTING), f.policy.commit(foreignHandle, InterstitialPolicySequence(1, "unknown")))
-        val unsupportedEpoch = requireNotNull(f.store.record).replace("\"version\":7", "\"version\":7,\"epoch\":\"retired\"")
+        val unsupportedEpoch = requireNotNull(f.store.record).replace("\"version\":8", "\"version\":8,\"epoch\":\"retired\"")
         assertNull(f.create(backing = Store().also { it.record = unsupportedEpoch }).snapshot())
         val record = requireNotNull(f.store.record).replace("\"practiceWatermark\":0", "\"practiceWatermark\":9223372036854775807")
         val exhausted = f.create(backing = Store().also { it.record = record }, practiceAuthority = PracticeSequenceAuthority { _, _ -> true })
@@ -2210,6 +2392,22 @@ class InterstitialPolicyTest {
         }
     }
 
+    @Test fun startupClockRecoveryRequiresIndependentProofAndKeepsCounts() = runBlocking {
+        val f = Fixture(); f.enterSecondSession()
+        val permit = f.committed(f.eligibleHandle("startup-clock"), "startup-clock-p")
+        assertEquals(PolicyDecision.Eligible, f.policy.presentationTerminated(permit))
+        val before = assertNotNull(f.policy.snapshot())
+        f.clock.boot = "boot-2"; f.clock.elapsed = 100; f.clock.wall += 1_000
+        val isolated = Store().also { it.record = f.store.record }
+        assertEquals(PolicyDecision.Eligible, f.create(backing = isolated).recoverClockIfNeeded())
+        val recovered = f.create(clockAuthority = PolicyClockRecoveryAuthority { old, now -> old.bootId != now.bootId })
+        assertEquals(PolicyDecision.Eligible, recovered.recoverClockIfNeeded())
+        assertEquals(PolicyDecision.Eligible, recovered.recoverClockIfNeeded())
+        val after = assertNotNull(recovered.snapshot())
+        assertEquals(before.dailyCount, after.dailyCount)
+        assertEquals(before.sessionCount, after.sessionCount)
+    }
+
     @Test fun rebootRecoveryRequiresProofAndCarriesAccountingAndCooldown() = runBlocking {
         val f = Fixture(); f.enterSecondSession(); val h = f.eligibleHandle("reboot")
         val permit = f.committed(h, "reboot-p"); f.policy.presentationTerminated(permit)
@@ -2217,8 +2415,9 @@ class InterstitialPolicyTest {
         f.policy.rewardedDismissed(RewardedDismissal("reward-before-reboot"))
         val before = f.policy.snapshot()!!
         f.clock.boot = "boot-2"; f.clock.elapsed = 50; f.clock.wall += 1000
-        val denied = f.create()
-        assertEquals(PolicyDecision.Blocked(PolicyBlock.CLOCK_UNCERTAIN), denied.recoverClock())
+        val isolated = Store().also { it.record = f.store.record }
+        val denied = f.create(backing = isolated)
+        assertEquals(PolicyDecision.Eligible, denied.recoverClock())
         val recovered = f.create(clockAuthority = PolicyClockRecoveryAuthority { old, new -> old.bootId != new.bootId })
         assertEquals(PolicyDecision.Eligible, recovered.recoverClock())
         val after = recovered.snapshot()!!
@@ -2242,18 +2441,18 @@ class InterstitialPolicyTest {
     @Test fun currentRecoveryRecordRequiresItsFieldsAndLegacyRecordStillLoads() = runBlocking {
         val f = Fixture(); f.policy.foregroundChanged(true)
         val record = requireNotNull(f.store.record)
-        assertTrue(record.contains("\"version\":7"))
+        assertTrue(record.contains("\"version\":8"))
         val withoutRecoveryFields = record.replace(",\"recoveryCooldown\":null,\"recoveryDay\":null,\"recoveryDayHoldUntil\":null", "")
         assertNotEquals(record, withoutRecoveryFields)
         val corrupt = f.create(backing = Store().also { it.record = withoutRecoveryFields })
         assertNull(corrupt.snapshot())
-        val version6 = record.replace("\"version\":7", "\"version\":6")
+        val version6 = record.replace("\"version\":8", "\"version\":6")
             .replace(",\"lastResolvedPracticeSequence\":null", "")
             .replace(",\"lastResolvedInterstitialSequence\":null", "")
         assertNotNull(f.create(backing = Store().also { it.record = version6 }).snapshot())
-        val legacy = f.create(backing = Store().also { it.record = withoutRecoveryFields.replace("\"version\":7", "\"version\":1") })
+        val legacy = f.create(backing = Store().also { it.record = withoutRecoveryFields.replace("\"version\":8", "\"version\":1") })
         assertNotNull(legacy.snapshot())
-        val version4 = record.replace(",\"presentationSequenceMode\":false,\"presentationWatermark\":0", "").replace("\"version\":7", "\"version\":4")
+        val version4 = record.replace(",\"presentationSequenceMode\":false,\"presentationWatermark\":0", "").replace("\"version\":8", "\"version\":4")
         val version3 = version4.replace(",\"rewardSequenceMode\":false,\"rewardWatermark\":0,\"pendingRewardSequence\":null", "").replace("\"version\":4", "\"version\":3")
         val version2 = version3.replace(",\"practiceWatermark\":0,\"lastResolvedPracticeSequence\":null,\"sequencedQualifications\":0", "").replace("\"version\":3", "\"version\":2")
         for (oldRecord in listOf(version2, version3, version4)) {

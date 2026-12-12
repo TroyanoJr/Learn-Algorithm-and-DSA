@@ -45,13 +45,14 @@ internal class StartedActivitySet<T : Any> {
 
 /** Install once before using an advertising process. It never stores an Activity strongly. */
 internal class AndroidAdvertisingLifecycle private constructor(
-    private val boundaries: AdvertisingLifecycleBoundaries
+    private val boundaries: AdvertisingLifecycleBoundaries,
+    private val onBackground: () -> Unit
 ) : Application.ActivityLifecycleCallbacks {
     private val activities = StartedActivitySet<Activity>()
     private fun report(change: LifecycleChange) {
         when (change) {
             LifecycleChange.FOREGROUND -> boundaries.foregroundChanged(true)
-            LifecycleChange.BACKGROUND -> boundaries.foregroundChanged(false)
+            LifecycleChange.BACKGROUND -> { boundaries.foregroundChanged(false); onBackground() }
             LifecycleChange.LOST -> boundaries.observationLost()
             LifecycleChange.UNCHANGED -> Unit
         }
@@ -67,7 +68,7 @@ internal class AndroidAdvertisingLifecycle private constructor(
     companion object {
         private var installed: AndroidAdvertisingLifecycle? = null
         fun install(application: Application, boundaries: AdvertisingLifecycleBoundaries,
-            current: ComponentActivity): Boolean {
+            current: ComponentActivity, onBackground: () -> Unit = {}): Boolean {
             check(Looper.myLooper() == Looper.getMainLooper()) { "Lifecycle must be installed on the main thread" }
             val prior = installed
             if (prior != null) {
@@ -75,7 +76,7 @@ internal class AndroidAdvertisingLifecycle private constructor(
                 boundaries.observationLost()
                 return false
             }
-            val observer = AndroidAdvertisingLifecycle(boundaries)
+            val observer = AndroidAdvertisingLifecycle(boundaries, onBackground)
             installed = observer
             try { application.registerActivityLifecycleCallbacks(observer) }
             catch (_: Exception) { boundaries.observationLost(); return false }

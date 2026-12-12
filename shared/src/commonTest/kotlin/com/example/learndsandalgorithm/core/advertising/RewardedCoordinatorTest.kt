@@ -130,8 +130,9 @@ class RewardedCoordinatorTest {
         assertEquals(1, f.repo.progress(f.target).earned)
         f.coordinator.acquire(f.target)
         assertEquals(RewardedIds("session-2", "presentation-2", "event-2"), f.coordinator.state.value.ids)
-        f.gateway.callbacks[1].second(PresentationTerminal.DISMISSED); f.waitFor { it.phase == RewardedPhase.AWAITING_REWARD }
-        f.gateway.callbacks[1].first(); f.waitFor { it.phase == RewardedPhase.COMPLETED }
+        f.gateway.callbacks[1].second(PresentationTerminal.DISMISSED); f.waitFor { it.phase == RewardedPhase.IDLE }
+        f.gateway.callbacks[1].first()
+        withTimeout(10_000) { while (f.repo.progress(f.target).expiresAtMillis == null) yield() }
         assertEquals(44_200_000L, f.repo.progress(f.target).expiresAtMillis)
         assertEquals(0, f.repo.progress(f.target).earned)
     }
@@ -155,7 +156,7 @@ class RewardedCoordinatorTest {
         f = Fixture(tracking = tracking); f.prepare()
         assertEquals(RewardedPhase.PRESENTING, f.coordinator.acquire(f.target).phase)
         f.gateway.callbacks.single().second(PresentationTerminal.DISMISSED)
-        f.waitFor { it.phase == RewardedPhase.AWAITING_REWARD }
+        f.waitFor { it.phase == RewardedPhase.IDLE }
         assertEquals(listOf("start:session-1:presentation-1:event-1", "terminal:presentation-1:DISMISSED"), calls)
         assertTrue(f.graph.fullscreen.isAvailable())
     }
@@ -263,6 +264,69 @@ class RewardedCoordinatorTest {
         assertEquals(1, terminalRecords); assertEquals(2, handoffs)
     }
 
+    @Test fun acknowledgedNeverInvokedReleasesOriginalReservationAfterRestart(): Unit = runBlocking {
+        val f = Fixture(); f.prepare()
+        val storage = object : RewardedSequenceStorage {
+            var record: String? = null
+            override fun read() = record
+            override fun write(record: String) { this.record = record }
+        }
+        val journal = DurableRewardedSequences(storage) { "0123456789abcdef0123456789abcdef" }
+        val policyStorage = object : InterstitialPolicyStorage {
+            var record: String? = null
+            override fun read() = record
+            override fun write(record: String) { this.record = record }
+        }
+        val policy = InterstitialPolicy(policyStorage, InterstitialClock { PolicyTime(1_000, 1_000, "boot") },
+            InterstitialIntervalSource { 1_200_000 }, f.ads, f.graph.fullscreen,
+            InterstitialReadinessSource { InterstitialReadiness(true, true, true) },
+            PolicyQuestionValidator { true }, PolicyLessonValidator { true }, rewardedSequenceAuthority = journal)
+        assertTrue(policy.initializeVerifiedFreshCutover())
+        val ids = journal.next()
+        assertEquals(RewardSessionResult.STARTED, f.repo.beginRewardSession(f.target, ids.sessionId))
+        assertEquals(RewardBindingResult.BOUND, f.repo.bindRewardPresentation(f.target, ids.sessionId, ids.presentationId, ids.eventId))
+        val sequence = assertNotNull(journal.allocate(ids))
+        assertTrue(journal.recordResolution(ids, sequence, RewardedSequenceFact.NEVER_INVOKED))
+        assertEquals(PolicyRecordResult.COUNTED, policy.resolveRewardedSequence(sequence, RewardedSequenceFact.NEVER_INVOKED))
+        assertTrue(journal.acknowledgeResolution(ids, sequence, RewardedSequenceFact.NEVER_INVOKED))
+        val restored = DurableRewardedSequences(storage) { error("existing namespace") }
+        val coordinator = RewardedProcessOwner(f.ads, f.graph.fullscreen, f.repo, f.content, AtomicGateway(f.gateway),
+            { f.currentHost }, restored, MonetizationClock { 123 }, Dispatchers.Unconfined, PolicyRewardedTracking(policy, restored)).coordinator
+        assertEquals(RewardedPhase.IDLE, coordinator.recover().phase)
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertEquals(RewardedPhase.IDLE, coordinator.recover().phase)
+        assertEquals(0, f.repo.progress(f.target).earned)
+    }
+
+    @Test fun earnedReplayDoesNotRequireAdvertisingAdmissionOrPolicyRecovery(): Unit = runBlocking {
+        val f = Fixture(config = AdvertisingConfiguration.DISABLED); f.prepare()
+        val storage = object : RewardedSequenceStorage {
+            var record: String? = null
+            override fun read() = record
+            override fun write(record: String) { this.record = record }
+        }
+        val journal = DurableRewardedSequences(storage) { "0123456789abcdef0123456789abcdef" }
+        val policyStorage = object : InterstitialPolicyStorage {
+            override fun read(): String? = null
+            override fun write(record: String) = Unit
+        }
+        val policy = InterstitialPolicy(policyStorage, InterstitialClock { error("clock unavailable") },
+            InterstitialIntervalSource { 1_200_000 }, f.ads, f.graph.fullscreen,
+            InterstitialReadinessSource { InterstitialReadiness(false, false, false) },
+            PolicyQuestionValidator { true }, PolicyLessonValidator { true }, rewardedSequenceAuthority = journal)
+        val ids = journal.next()
+        assertEquals(RewardSessionResult.STARTED, f.repo.beginRewardSession(f.target, ids.sessionId))
+        assertEquals(RewardBindingResult.BOUND, f.repo.bindRewardPresentation(f.target, ids.sessionId, ids.presentationId, ids.eventId))
+        assertNotNull(journal.allocate(ids))
+        assertTrue(journal.recordEarned(ids, 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        val coordinator = RewardedProcessOwner(f.ads, f.graph.fullscreen, f.repo, f.content, AtomicGateway(f.gateway),
+            { f.currentHost }, journal, MonetizationClock { 123 }, Dispatchers.Unconfined, PolicyRewardedTracking(policy, journal)).coordinator
+        assertTrue(coordinator.recoverEarnedEvidence())
+        assertTrue(coordinator.recoverEarnedEvidence())
+        assertEquals(1, f.repo.progress(f.target).earned)
+        assertTrue(f.gateway.callbacks.isEmpty())
+    }
+
     @Test fun recordedEarnedCallbackRecoversOnlyItsOriginalRepositoryBinding(): Unit = runBlocking {
         val f = Fixture(); f.prepare()
         val storage = object : RewardedSequenceStorage {
@@ -285,6 +349,35 @@ class RewardedCoordinatorTest {
         assertEquals(1, f.repo.progress(f.target).earned)
     }
 
+    @Test fun olderRecordedCallbackReplaysAfterProducerAndRepositoryRecreation(): Unit = runBlocking {
+        val f = Fixture(); f.prepare()
+        val storage = object : RewardedSequenceStorage {
+            var record: String? = null
+            override fun read() = record
+            override fun write(record: String) { this.record = record }
+        }
+        val journal = DurableRewardedSequences(storage) { "0123456789abcdef0123456789abcdef" }
+        val originals = mutableListOf<RewardedIds>()
+        repeat(2) {
+            val ids = journal.next(); originals += ids
+            assertEquals(RewardSessionResult.STARTED, f.repo.beginRewardSession(f.target, ids.sessionId))
+            assertEquals(RewardBindingResult.BOUND, f.repo.bindRewardPresentation(f.target, ids.sessionId, ids.presentationId, ids.eventId))
+            val seq = assertNotNull(journal.allocate(ids))
+            assertTrue(journal.recordResolution(ids, seq, RewardedSequenceFact.DISMISSED))
+            assertTrue(journal.acknowledgeResolution(ids, seq, RewardedSequenceFact.DISMISSED))
+            assertTrue(f.repo.closeRewardPresentation(f.target, ids))
+        }
+        assertTrue(journal.recordEarned(originals[0], 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        val restored = DurableRewardedSequences(storage) { error("existing namespace must be retained") }
+        val repo = MonetizationRepository(f.content, f.storage, MonetizationClock { 1_000_000L }, PremiumEntitlementProvider { false })
+        assertTrue(restored.recoverEarned(repo))
+        assertEquals(1, repo.progress(f.target).earned)
+        assertFalse(restored.recoverEarned(repo)) // Settled historical producer entry was compacted.
+        assertFalse(restored.recordEarned(originals[0], 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        assertTrue(restored.recordEarned(originals[1], 124, RewardProvenance.GOOGLE_REWARDED_SDK))
+        assertEquals(1, repo.progress(f.target).earned)
+    }
+
     @Test fun missingEarnedTimestampRemainsUnresolvedWithoutGrant(): Unit = runBlocking {
         val f = Fixture(); f.prepare()
         val storage = object : RewardedSequenceStorage {
@@ -301,6 +394,88 @@ class RewardedCoordinatorTest {
         assertFalse(journal.recoverEarned(f.repo))
         assertEquals(0, f.repo.progress(f.target).earned)
         assertEquals(ids.sessionId, f.repo.rewardRecoverySnapshot().sessionId)
+    }
+
+    @Test fun priorUnallocatedRewardReservationRecoversWithoutInventingReward() = runBlocking {
+        for (bound in listOf(false, true)) {
+            val f = Fixture(); f.prepare()
+            val storage = object : RewardedSequenceStorage {
+                var record: String? = null
+                override fun read() = record
+                override fun write(record: String) { this.record = record }
+            }
+            val prior = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; var current = prior
+            val authority = object : AdvertisingProcessAuthority {
+                override val currentIdentity get() = current
+                override fun verifiesPreviousOwner(identity: String) = identity == prior && current != prior
+            }
+            val journal = DurableRewardedSequences(storage, authority) { "0123456789abcdef0123456789abcdef" }
+            val policyStorage = object : InterstitialPolicyStorage {
+                var record: String? = null
+                override fun read() = record
+                override fun write(record: String) { this.record = record }
+            }
+            val policy = InterstitialPolicy(policyStorage, InterstitialClock { PolicyTime(8_640_000_000L, 10_000, "boot") },
+                InterstitialIntervalSource { 1_200_000L }, f.ads, f.graph.fullscreen,
+                InterstitialReadinessSource { InterstitialReadiness(true, true, true) }, PolicyQuestionValidator { true },
+                PolicyLessonValidator { true }, rewardedSequenceAuthority = journal)
+            assertTrue(policy.initializeVerifiedFreshCutover()); assertTrue(journal.initializeCleanBaseline(0))
+            val ids = journal.next()
+            assertEquals(RewardSessionResult.STARTED, f.repo.beginRewardSession(f.target, ids.sessionId))
+            if (bound) assertEquals(RewardBindingResult.BOUND, f.repo.bindRewardPresentation(f.target, ids.sessionId, ids.presentationId, ids.eventId))
+            val coordinator = RewardedProcessOwner(f.ads, f.graph.fullscreen, f.repo, f.content, AtomicGateway(f.gateway),
+                { f.currentHost }, journal, MonetizationClock { 123 }, Dispatchers.Unconfined, PolicyRewardedTracking(policy, journal)).coordinator
+            assertEquals(RewardedPhase.RECOVERY_REQUIRED, coordinator.recover().phase)
+            current = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            assertEquals(RewardedPhase.IDLE, coordinator.recover().phase)
+            assertNull(journal.unbound()); assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+            assertEquals(0, f.repo.progress(f.target).earned)
+        }
+    }
+
+    @Test fun priorProcessRewardRecoveryReplaysOnlyRecordedEarnedEvidence() = runBlocking {
+        for (earned in listOf(false, true)) {
+            val f = Fixture(); f.prepare()
+            val storage = object : RewardedSequenceStorage {
+                var record: String? = null
+                override fun read() = record
+                override fun write(record: String) { this.record = record }
+            }
+            val prior = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            var current = prior
+            val authority = object : AdvertisingProcessAuthority {
+                override val currentIdentity get() = current
+                override fun verifiesPreviousOwner(identity: String) = identity == prior && current != prior
+            }
+            val journal = DurableRewardedSequences(storage, authority) { "0123456789abcdef0123456789abcdef" }
+            val policyStorage = object : InterstitialPolicyStorage {
+                var record: String? = null
+                override fun read() = record
+                override fun write(record: String) { this.record = record }
+            }
+            val policy = InterstitialPolicy(policyStorage, InterstitialClock { PolicyTime(8_640_000_000L, 10_000, "boot") },
+                InterstitialIntervalSource { 1_200_000L }, f.ads, f.graph.fullscreen,
+                InterstitialReadinessSource { InterstitialReadiness(true, true, true) }, PolicyQuestionValidator { true },
+                PolicyLessonValidator { true }, rewardedSequenceAuthority = journal)
+            assertTrue(policy.initializeVerifiedFreshCutover()); assertTrue(journal.initializeCleanBaseline(0))
+            val ids = journal.next()
+            assertEquals(RewardSessionResult.STARTED, f.repo.beginRewardSession(f.target, ids.sessionId))
+            assertEquals(RewardBindingResult.BOUND, f.repo.bindRewardPresentation(f.target, ids.sessionId, ids.presentationId, ids.eventId))
+            val sequence = assertNotNull(journal.allocate(ids))
+            assertEquals(PolicyRecordResult.COUNTED, policy.rewardedPresentationStarted(sequence))
+            if (earned) assertTrue(journal.recordEarned(ids, 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+            assertFalse(journal.recordPreviousProcessEnded())
+            current = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            assertTrue(journal.recordPreviousProcessEnded())
+            val coordinator = RewardedProcessOwner(f.ads, f.graph.fullscreen, f.repo, f.content, AtomicGateway(f.gateway),
+                { f.currentHost }, journal, MonetizationClock { 123 }, Dispatchers.Unconfined,
+                PolicyRewardedTracking(policy, journal)).coordinator
+            assertEquals(RewardedPhase.IDLE, coordinator.recover().phase)
+            assertEquals(if (earned) 1 else 0, f.repo.progress(f.target).earned)
+            assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+            assertEquals(RewardedPhase.IDLE, coordinator.recover().phase)
+            assertEquals(if (earned) 1 else 0, f.repo.progress(f.target).earned)
+        }
     }
 
     @Test fun atomicRewardedGatewayRejectsAdRevokedAtInvocation(): Unit = runBlocking {
@@ -658,18 +833,192 @@ class RewardedCoordinatorTest {
         }
     }
 
-    @Test fun dismissalDoesNotCancelAndDuplicateCallbacksCannotReleaseOtherOwner() = runBlocking {
+    @Test fun dismissalArchivesAuthorizationAndDuplicateCallbacksCannotReleaseOtherOwner() = runBlocking {
         val f = Fixture(); f.prepare(); f.coordinator.acquire(f.target)
         val callbacks = f.gateway.callbacks.single()
-        callbacks.second(PresentationTerminal.DISMISSED); f.waitFor { it.phase == RewardedPhase.AWAITING_REWARD }
-        assertNotNull(f.repo.rewardRecoverySnapshot().sessionId)
+        callbacks.second(PresentationTerminal.DISMISSED); f.waitFor { it.phase == RewardedPhase.IDLE }
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
         assertEquals(0, f.repo.progress(f.target).earned)
         val token = requireNotNull(f.graph.fullscreen.tryAcquire(FullscreenOperation.CONSENT))
         callbacks.second(PresentationTerminal.DISMISSED)
         callbacks.first(); callbacks.first()
-        f.waitFor { it.settlementConfirmed }
+        withTimeout(10_000) { while (f.repo.progress(f.target).earned != 1) yield() }
         assertFalse(f.graph.fullscreen.isAvailable())
         assertTrue(f.graph.fullscreen.release(token))
+        assertEquals(1, f.repo.progress(f.target).earned)
+        val settled = f.waitFor { it.settlementConfirmed && it.lessonId == "locked" }
+        assertEquals("locked", settled.lessonId)
+    }
+
+    @Test fun lateCallbackWaitsForNewerReservationAndKeepsOriginalIdentity() = runBlocking {
+        val f = Fixture(); f.prepare()
+        f.coordinator.acquire(f.target)
+        val old = f.gateway.callbacks.single()
+        old.second(PresentationTerminal.DISMISSED)
+        f.waitFor { it.phase == RewardedPhase.IDLE }
+        f.coordinator.acquire(f.target)
+        val current = f.gateway.callbacks[1]
+        val revision = f.coordinator.state.value.rewardRevision
+        old.first(); old.first()
+        f.waitFor { it.rewardRevision > revision }
+        assertEquals(RewardedPhase.PRESENTING, f.coordinator.state.value.phase)
+        assertEquals("session-2", f.coordinator.state.value.ids?.sessionId)
+        withTimeout(10_000) { while (!f.storage.value.orEmpty().contains("\"earnedAtMillis\":123")) yield() }
+        assertEquals("session-2", f.repo.rewardRecoverySnapshot().sessionId)
+        assertEquals(0, f.repo.progress(f.target).earned)
+        current.first()
+        f.waitFor { it.settlementConfirmed }
+        current.second(PresentationTerminal.DISMISSED)
+        f.waitFor { it.phase == RewardedPhase.COMPLETED }
+        assertEquals(44_200_000L, f.repo.progress(f.target).expiresAtMillis)
+        assertEquals(0, f.repo.progress(f.target).earned)
+    }
+
+    @Test fun v4BindingMigratesWhenDismissalIsArchived() = runBlocking {
+        val f = Fixture()
+        f.storage.value = """{"version":4,"lessonPasses":{},"lessonProgress":{},"rewardEvents":[],"lessonActivations":0,"pendingLesson":"locked","lessonInFlight":"old-s","usedSessionIds":["old-s"],"legacyConflicts":false,"authorizedPresentationId":"old-p","authorizedEventId":"old-e"}"""
+        val ids = RewardedIds("old-s", "old-p", "old-e")
+        assertTrue(f.repo.closeRewardPresentation(f.target, ids))
+        assertTrue(f.storage.value.orEmpty().contains("\"version\":5"))
+        val evidence = RewardEvidence("old-p", "old-s", "old-e", "locked", 123, RewardProvenance.GOOGLE_REWARDED_SDK)
+        assertEquals(EvidenceResult.PERSISTED_AWAITING_RECONCILIATION, f.repo.persistEarnedEvidence(evidence))
+        assertEquals(EvidenceResult.APPLIED, f.repo.reconcileEarnedEvidence())
+        assertEquals(1, f.repo.progress(f.target).earned)
+    }
+
+    @Test fun multipleClosedRewardsSurviveRecreationAndRespectAnotherLesson() = runBlocking {
+        val f = Fixture(); f.prepare()
+        val originals = (1..2).map { n -> RewardedIds("old-$n", "old-p-$n", "old-e-$n") }
+        for (ids in originals) {
+            assertEquals(RewardSessionResult.STARTED, f.repo.beginRewardSession(f.target, ids.sessionId))
+            assertEquals(RewardBindingResult.BOUND, f.repo.bindRewardPresentation(f.target, ids.sessionId, ids.presentationId, ids.eventId))
+            assertTrue(f.repo.closeRewardPresentation(f.target, ids))
+        }
+        val otherTarget = PassTarget(PassKind.LESSON, "other")
+        assertEquals(PendingSelectionResult.CONFLICT, f.repo.selectPendingTarget(otherTarget))
+        val preview = f.repo.previewPendingTarget(otherTarget)
+        assertEquals(PendingSelectionResult.SELECTED, f.repo.selectPendingTarget(otherTarget, preview.conflictingProgress, preview.rewardEventCount))
+        val recreated = MonetizationRepository(f.content, f.storage, MonetizationClock { 1_000_000L }, PremiumEntitlementProvider { false })
+        for (ids in originals) {
+            val evidence = RewardEvidence(ids.presentationId, ids.sessionId, ids.eventId, "locked", 123, RewardProvenance.GOOGLE_REWARDED_SDK)
+            assertEquals(EvidenceResult.PERSISTED_AWAITING_RECONCILIATION, recreated.persistEarnedEvidence(evidence))
+        }
+        assertEquals(EvidenceResult.NOTHING_TO_RECONCILE, recreated.reconcileEarnedEvidence())
+        assertEquals(0, recreated.progress(f.target).earned)
+        val switch = recreated.previewPendingTarget(f.target)
+        assertEquals(2, switch.deferredRewards)
+        assertEquals(PendingSelectionResult.CONFLICT, recreated.settleDeferredReward(f.target, switch.conflictingProgress, switch.rewardEventCount, 1))
+        assertEquals(PendingSelectionResult.SELECTED, recreated.settleDeferredReward(f.target, switch.conflictingProgress, switch.rewardEventCount, 2))
+        assertEquals(44_200_000L, recreated.progress(f.target).expiresAtMillis)
+        assertEquals(LessonAccess.LESSON_PASS, recreated.access(f.target.id))
+        val one = originals.first()
+        assertEquals(EvidenceResult.ALREADY_APPLIED, recreated.persistEarnedEvidence(RewardEvidence(one.presentationId, one.sessionId, one.eventId, "locked", 123, RewardProvenance.GOOGLE_REWARDED_SDK)))
+    }
+
+    @Test fun zeroProgressSwitchRejectsReplayedConfirmation() = runBlocking {
+        val f = Fixture(); f.prepare()
+        val other = PassTarget(PassKind.LESSON, "other")
+        val preview = f.repo.previewPendingTarget(other)
+        assertEquals(mapOf("locked" to 0), preview.conflictingProgress)
+        assertEquals(PendingSelectionResult.SELECTED, f.repo.selectPendingTarget(other, preview.conflictingProgress, preview.rewardEventCount))
+        assertEquals(PendingSelectionResult.CONFLICT, f.repo.selectPendingTarget(other, preview.conflictingProgress, preview.rewardEventCount))
+        assertTrue(f.repo.previewPendingTarget(other).matchesPendingTarget)
+    }
+
+    @Test fun deferredSwitchAndCreditsCommitTogetherOnFailedOrAmbiguousWrite() = runBlocking {
+        for (ambiguous in listOf(false, true)) {
+            val f = Fixture(); f.prepare()
+            val ids = RewardedIds("late-s", "late-p", "late-e")
+            assertEquals(RewardSessionResult.STARTED, f.repo.beginRewardSession(f.target, ids.sessionId))
+            assertEquals(RewardBindingResult.BOUND, f.repo.bindRewardPresentation(f.target, ids.sessionId, ids.presentationId, ids.eventId))
+            assertTrue(f.repo.closeRewardPresentation(f.target, ids))
+            val other = PassTarget(PassKind.LESSON, "other")
+            val initial = f.repo.previewPendingTarget(other)
+            assertEquals(PendingSelectionResult.SELECTED, f.repo.selectPendingTarget(other, initial.conflictingProgress, initial.rewardEventCount))
+            assertEquals(RewardSessionResult.STARTED, f.repo.beginRewardSession(other, "other-session"))
+            assertEquals(RewardResult.PROGRESS, f.repo.recordEarnedReward(other, "other-event", "other-session"))
+            val evidence = RewardEvidence(ids.presentationId, ids.sessionId, ids.eventId, "locked", 123, RewardProvenance.GOOGLE_REWARDED_SDK)
+            assertEquals(EvidenceResult.PERSISTED_AWAITING_RECONCILIATION, f.repo.persistEarnedEvidence(evidence))
+            val preview = f.repo.previewPendingTarget(f.target)
+            val before = f.storage.value
+            val writesBefore = f.storage.writeCount
+            if (ambiguous) f.storage.writeThenFail = true else f.storage.failWrite = true
+            assertFailsWith<MonetizationStorageException> {
+                f.repo.settleDeferredReward(f.target, preview.conflictingProgress, preview.rewardEventCount, 1)
+            }
+            f.storage.writeThenFail = false; f.storage.failWrite = false
+            assertEquals(writesBefore + 1, f.storage.writeCount)
+            if (ambiguous) {
+                assertEquals(0, f.repo.progress(other).earned)
+                assertEquals(1, f.repo.progress(f.target).earned)
+                assertEquals(EvidenceResult.ALREADY_APPLIED, f.repo.persistEarnedEvidence(evidence))
+            } else {
+                assertEquals(before, f.storage.value)
+                assertEquals(1, f.repo.progress(other).earned)
+                assertEquals(0, f.repo.progress(f.target).earned)
+                assertEquals(1, f.repo.previewPendingTarget(f.target).deferredRewards)
+            }
+        }
+    }
+
+    @Test fun deferredSettlementRequiresExactConfirmationAndKeepsDeduplication() = runBlocking {
+        val f = Fixture(); f.prepare()
+        val ids = RewardedIds("late-s", "late-p", "late-e")
+        assertEquals(RewardSessionResult.STARTED, f.repo.beginRewardSession(f.target, ids.sessionId))
+        assertEquals(RewardBindingResult.BOUND, f.repo.bindRewardPresentation(f.target, ids.sessionId, ids.presentationId, ids.eventId))
+        assertTrue(f.repo.closeRewardPresentation(f.target, ids))
+        val other = PassTarget(PassKind.LESSON, "other")
+        val switch = f.repo.previewPendingTarget(other)
+        assertEquals(PendingSelectionResult.SELECTED, f.repo.selectPendingTarget(other, switch.conflictingProgress, switch.rewardEventCount))
+        val evidence = RewardEvidence(ids.presentationId, ids.sessionId, ids.eventId, "locked", 123, RewardProvenance.GOOGLE_REWARDED_SDK)
+        assertEquals(EvidenceResult.PERSISTED_AWAITING_RECONCILIATION, f.repo.persistEarnedEvidence(evidence))
+        assertFalse(f.repo.compactSettledAuthorization(ids, 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        val preview = f.repo.previewPendingTarget(f.target)
+        assertEquals(1, preview.deferredRewards)
+        assertEquals(PendingSelectionResult.CONFLICT, f.repo.settleDeferredReward(f.target, emptyMap(), preview.rewardEventCount))
+        assertEquals(PendingSelectionResult.SELECTED, f.repo.settleDeferredReward(f.target, preview.conflictingProgress, preview.rewardEventCount))
+        assertEquals(1, f.repo.progress(f.target).earned)
+        assertEquals(0, f.repo.previewPendingTarget(f.target).deferredRewards)
+        assertTrue(f.repo.compactSettledAuthorization(ids, 123, RewardProvenance.GOOGLE_REWARDED_SDK))
+        assertNull(f.repo.rewardLessonFor(ids))
+        assertEquals(EvidenceResult.ALREADY_APPLIED, f.repo.persistEarnedEvidence(evidence))
+        assertEquals(EvidenceResult.INCONSISTENT, f.repo.persistEarnedEvidence(evidence.copy(lessonId = "other")))
+    }
+
+    @Test fun deferredSettlementProtectsFullyEarnedOtherLesson() = runBlocking {
+        val f = Fixture()
+        f.storage.value = """{"version":5,"lessonPasses":{},"lessonProgress":{"other":2},"rewardEvents":[],"lessonActivations":0,"pendingLesson":"other","lessonInFlight":null,"usedSessionIds":["late-s"],"legacyConflicts":false,"authorizedPresentationId":null,"authorizedEventId":null,"pendingEvidence":null,"appliedEvidence":{},"closedRewards":{"late-e":{"lessonId":"locked","sessionId":"late-s","presentationId":"late-p","eventId":"late-e","evidence":{"presentationId":"late-p","sessionId":"late-s","eventId":"late-e","lessonId":"locked","earnedAtMillis":123,"provenance":"GOOGLE_REWARDED_SDK"}}}}"""
+        val preview = f.repo.previewPendingTarget(f.target)
+        assertEquals(setOf("other"), preview.protectedTargets)
+        assertEquals(PendingSelectionResult.PROTECTED, f.repo.settleDeferredReward(f.target, preview.conflictingProgress, preview.rewardEventCount, 1))
+        assertEquals(2, f.repo.progress(PassTarget(PassKind.LESSON, "other")).earned)
+        assertEquals(1, f.repo.previewPendingTarget(f.target).deferredRewards)
+    }
+
+    @Test fun ambiguousCloseCanBeRetriedWithoutReleasingAnUnarchivedBinding() = runBlocking {
+        val f = Fixture(); f.prepare(); f.coordinator.acquire(f.target)
+        f.storage.writeThenFail = true
+        f.gateway.callbacks.single().second(PresentationTerminal.DISMISSED)
+        f.waitFor { it.phase == RewardedPhase.RECOVERY_REQUIRED }
+        f.storage.writeThenFail = false
+        assertEquals(RewardedPhase.IDLE, f.coordinator.recover().phase)
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        f.gateway.callbacks.single().first()
+        withTimeout(10_000) { while (f.repo.progress(f.target).earned != 1) yield() }
+    }
+
+    @Test fun lateCallbackSurvivesRepositoryWriteFailureWithoutASecondCallback(): Unit = runBlocking {
+        val f = Fixture(); f.prepare(); f.coordinator.acquire(f.target)
+        val callback = f.gateway.callbacks.single()
+        callback.second(PresentationTerminal.DISMISSED)
+        f.waitFor { it.phase == RewardedPhase.IDLE }
+        f.storage.failWrite = true
+        callback.first()
+        f.waitFor { it.phase == RewardedPhase.RECOVERY_REQUIRED }
+        f.storage.failWrite = false
+        assertEquals(RewardedPhase.IDLE, f.coordinator.recover().phase)
+        assertEquals(1, f.repo.progress(f.target).earned)
+        callback.first()
         assertEquals(1, f.repo.progress(f.target).earned)
     }
 
@@ -694,9 +1043,17 @@ class RewardedCoordinatorTest {
         assertEquals(RewardedPhase.RECOVERY_REQUIRED, f.coordinator.acquire(f.target).phase)
         assertFalse(f.graph.fullscreen.isAvailable())
         f.gateway.callbacks.single().second(PresentationTerminal.FAILED)
-        f.waitFor { it.phase == RewardedPhase.AWAITING_REWARD }
+        f.waitFor { it.phase == RewardedPhase.IDLE }
         assertTrue(f.graph.fullscreen.isAvailable()); assertEquals(0, f.repo.progress(f.target).earned)
-        assertEquals(RewardedPhase.RECOVERY_REQUIRED, f.coordinator.recover().phase)
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertEquals(RewardedPhase.IDLE, f.coordinator.recover().phase)
+        f.gateway.throwShow = false
+        assertEquals(RewardedPhase.PRESENTING, f.coordinator.acquire(f.target).phase)
+        val current = f.gateway.callbacks.last()
+        f.gateway.callbacks.first().first()
+        current.first(); current.second(PresentationTerminal.DISMISSED)
+        withTimeout(10_000) { while (f.repo.progress(f.target).expiresAtMillis == null) yield() }
+        assertEquals(44_200_000L, f.repo.progress(f.target).expiresAtMillis)
     }
 
     @Test fun callerCancellationBeforeShowAndConcurrentRequestsAreSafe() = runBlocking {

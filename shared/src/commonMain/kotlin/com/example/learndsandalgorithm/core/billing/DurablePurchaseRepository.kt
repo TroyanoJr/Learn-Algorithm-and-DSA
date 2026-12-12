@@ -386,7 +386,10 @@ class DurablePurchaseRepository(
         val token = decision.purchaseToken
         if (decision.entitlement == com.example.learndsandalgorithm.core.advertising.CommercialEntitlement.VERIFIED_PREMIUM) {
             if (token in state.commercialRevocations ||
-                state.ownership.any { it.purchaseToken == token && it.state == VerifiedOwnershipState.REVOKED } ||
+                state.ownership.any { it.purchaseToken == token &&
+                    (it.state == VerifiedOwnershipState.REVOKED ||
+                        (it.state == VerifiedOwnershipState.NOT_OBSERVED &&
+                            (it.lastReconciledAtMillis ?: Long.MIN_VALUE) >= decision.verifiedAtMillis)) } ||
                 state.evidence.any { it.purchaseToken == token && (it.state == PurchaseEvidenceState.PENDING ||
                     it.verificationState == PurchaseVerificationState.INVALID || it.unverifiedObservations.isNotEmpty()) })
                 return@transaction false
@@ -394,7 +397,18 @@ class DurablePurchaseRepository(
             if (state.evidenceRevision != expected.negativeEvidenceRevision ||
                 state.recoveryIngressRevision != expected.negativeIngressRevision ||
                 state.reconciliationOperation != null ||
-                state.evidence.any { it.state == PurchaseEvidenceState.PENDING }) return@transaction false
+                // Keep pending evidence, but accept absence established by the latest complete enumeration.
+                state.evidence.any { evidence ->
+                    evidence.state == PurchaseEvidenceState.PENDING &&
+                        (state.reconciliationState != PurchaseReconciliationState.COMPLETE ||
+                            state.ownership.none { owner ->
+                                owner.purchaseToken == evidence.purchaseToken &&
+                                    owner.productIds == evidence.productIds &&
+                                    owner.state == VerifiedOwnershipState.NOT_OBSERVED &&
+                                    owner.lastReconciledAtMillis == state.lastReconciledAtMillis &&
+                                    owner.lastReconciledAtMillis != null
+                            })
+                }) return@transaction false
         }
         true
     }

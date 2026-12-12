@@ -5,7 +5,8 @@ import org.json.JSONObject
 internal enum class AdvertisingCutoverSource {
     VERIFIED_FRESH_INSTALL,
     VERIFIED_LEGACY_POLICY,
-    EXPLICIT_DEBUG_CLEAN
+    EXPLICIT_DEBUG_CLEAN,
+    LOCAL_COMMERCIAL_EPOCH
 }
 
 internal enum class AdvertisingCutoverStage {
@@ -45,7 +46,8 @@ internal data class AdvertisingCutoverPlan(
 
         when (source) {
             AdvertisingCutoverSource.VERIFIED_FRESH_INSTALL,
-            AdvertisingCutoverSource.EXPLICIT_DEBUG_CLEAN -> {
+            AdvertisingCutoverSource.EXPLICIT_DEBUG_CLEAN,
+            AdvertisingCutoverSource.LOCAL_COMMERCIAL_EPOCH -> {
                 require(practiceBaseline == 0L)
                 require(rewardedBaseline == 0L)
                 require(interstitialBaseline == 0L)

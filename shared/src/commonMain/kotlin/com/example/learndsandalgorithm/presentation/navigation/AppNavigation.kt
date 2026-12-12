@@ -606,7 +606,8 @@ fun AppNavigation(
                 isMyPassesOpen -> MyPassesScreen(contentRepository, monetizationRepository, lessonAccessService,
                     onBack = { closeMyPasses() }, onPremium = { if (isMyPassesOpen) openPremiumFromPasses() },
                     onLesson = { id -> if (isMyPassesOpen && pendingLessonId == null) requestLesson(id) },
-                    lessonRequestPending = pendingLessonId != null, entitlementObservation = entitlementObservation)
+                    lessonRequestPending = pendingLessonId != null, entitlementObservation = entitlementObservation,
+                    onRewardSettled = { homeViewModel.loadHomeData() }, rewarded = rewardedAcquisition)
                 isSettingsOpen -> SettingsScreen(onBack = { closeSettings() }, preferences = playbackPreferences,
                     progressRepository = progressRepository, monetizationRepository = monetizationRepository,
                     onOpenMyPasses = { openMyPasses(MyPassesOrigin.SETTINGS) },
@@ -880,7 +881,7 @@ fun AppNavigation(
                 premiumOriginName = premiumOriginForUnlock(notice.origin).name
                 if (notice.origin.myPassesOpen) isMyPassesOpen = false
                 isPremiumOpen = true
-            }, rewarded = rewardedAcquisition)
+            }, rewarded = rewardedAcquisition, onRewardSettled = { homeViewModel.loadHomeData() })
         null -> Unit
     }
 }

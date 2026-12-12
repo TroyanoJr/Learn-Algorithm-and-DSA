@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
@@ -44,6 +45,7 @@ internal class AndroidPracticeEvidenceVerifier<H : Any>(
 /** One Debug process graph. Commercial decisions come from Billing; SDK rewards remain test-only. */
 internal class DebugApplicationAdvertisingProcess(context: Context) {
     private val application = context.applicationContext as Application
+    private val processOwnership = try { AdvertisingProcessOwnership.acquire(application, "debug") } catch (_: Exception) { null }
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val foundation = DebugConsentProcess.foundation
@@ -53,20 +55,23 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
     private val ads = debugAdvertisingProcess(application)
     private var policyReference: InterstitialPolicy? = null
     private val startupAdmission = AdvertisingStartupAdmission()
-    private val authority = androidAdInvocationAuthority(application, startupAdmission, billing) { policyReference }
+    private val authority = androidAdInvocationAuthority(application, startupAdmission, billing, processOwnership) { policyReference }
     private val advertising = AdvertisingCoordinator(AdvertisingConfiguration.ENABLED, AdvertisingPlatform.SUPPORTED,
         AdvertisingConsent.UNKNOWN, authority.entitlementProvider, foundation.fullscreen, foundation.requestPermission)
     private val clock = AndroidInterstitialClock(application)
-    private val interstitialJournal = androidInterstitialSequences(application)
-    private val rewardedJournal = androidRewardedSequences(application)
+    private val interstitialJournal = DurableInterstitialSequences(AndroidInterstitialSequenceStorage(application), processOwnership) {
+        UUID.randomUUID().toString().replace("-", "")
+    }
+    private val rewardedJournal = DurableRewardedSequences(AndroidRewardedSequenceStorage(application), processOwnership) {
+        UUID.randomUUID().toString().replace("-", "")
+    }
     private val lessonIds = MutableStateFlow<Set<String>>(emptySet())
     private val questionIds = MutableStateFlow<Set<String>>(emptySet())
     private val practiceVerifier = AndroidPracticeEvidenceVerifier(authority) { it in questionIds.value }
-    val practiceJournal = DurablePracticeCompletions(AndroidPracticeCompletionStorage(application), practiceVerifier) {
+    val practiceJournal = DurablePracticeCompletions(AndroidPracticeCompletionStorage(application), practiceVerifier, processOwnership) {
         UUID.randomUUID().toString().replace("-", "")
     }
-    private val catalogReady = MutableStateFlow(false)
-    val ready = catalogReady.asStateFlow()
+    val ready = startupAdmission.readyState
     private val onMain = { Looper.myLooper() == Looper.getMainLooper() }
     private val gateway = PolicyInterstitialGateway(ads.interstitial, authority, onMain)
     val policy = InterstitialPolicy(AndroidInterstitialPolicyStorage(application), clock, RandomInterstitialIntervalSource,
@@ -75,7 +80,7 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
             InterstitialReadiness(ads.initializer.state() == SdkInitializationState.COMPLETION_CALLBACK_RECEIVED,
                 DebugConsentProcess.host() != null, gateway.ready())
         }, PolicyQuestionValidator { it in questionIds.value }, PolicyLessonValidator { it in lessonIds.value },
-        recoveryAuthority = interstitialJournal, practiceSequenceAuthority = practiceJournal,
+        recoveryAuthority = interstitialJournal, clockRecoveryAuthority = AndroidPolicyClockRecoveryAuthority(clock), practiceSequenceAuthority = practiceJournal,
         rewardedSequenceAuthority = rewardedJournal,
         interstitialSequenceAuthority = interstitialJournal)
     val lessons = LearnCompletionBridge(container.lessonAccessService, policy, worker)
@@ -106,18 +111,23 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
     private val cutoverProvenance = DebugFreshCutoverProvenance(
         AdvertisingCutoverStorage(application, "advertising_debug_authorization_v1.json"), cutoverStorage,
         policy, reconciliation) { UUID.randomUUID().toString().replace("-", "") }
-    private val startup = AdvertisingStartupCoordinator(cutoverStorage, cutoverProvenance,
-        policy, reconciliation, startupAdmission)
-    private val explicitInitializationLock = Mutex()
+    private val boundaries: AdvertisingLifecycleBoundaries = AdvertisingLifecycleBoundaries(policy, clock, practiceDispatcher, worker, initiallyPaused = true,
+        onObservationLost = { worker.launch { startup.observationLost() } })
+    private val startup: AdvertisingStartupCoordinator = AdvertisingStartupCoordinator(cutoverStorage, cutoverProvenance,
+        policy, reconciliation, startupAdmission, boundaries::activate, rewardedOwner.coordinator::recoverEarnedEvidence)
     private val mutableCutoverStatus = MutableStateFlow("Advertising accounting blocked pending verification")
     val cutoverStatus = mutableCutoverStatus.asStateFlow()
-    private val boundaries = AdvertisingLifecycleBoundaries(policy, clock, practiceDispatcher, worker)
     private var lifecycleStarted = false
 
     init {
+        startupAdmission.requireObservation(boundaries::observationIsReliable)
+        worker.launch {
+            billing.verifiedObservation.collect { entitlement ->
+                if (entitlement == CommercialEntitlement.VERIFIED_NON_PREMIUM) retryStartup()
+            }
+        }
         policyReference = policy
         worker.launch {
-            explicitInitializationLock.withLock {
             try {
                 val content = container.contentRepository
                 val topics = content.getTopics()
@@ -127,39 +137,35 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
                 val questions = (general + quick).map { it.id }.toSet()
                 if (ids.isNotEmpty() && questions.isNotEmpty()) {
                     lessonIds.value = ids; questionIds.value = questions
-                    if (startup.initialize()) {
-                        catalogReady.value = true
+                    if (processOwnership?.available == true && startup.initialize()) {
                         mutableCutoverStatus.value = "Debug advertising accounting ready"
                     }
                 }
             } catch (e: CancellationException) { throw e }
               catch (_: Exception) { /* No unverified lesson becomes advertising evidence. */ }
-            if (!catalogReady.value) startupAdmission.block()
-            }
+        }
+    }
+
+    private suspend fun retryStartup() {
+        if (processOwnership?.available == true && lessonIds.value.isNotEmpty() && questionIds.value.isNotEmpty() && startup.initialize()) {
+            mutableCutoverStatus.value = "Debug advertising accounting ready"
         }
     }
 
     fun authorizeCleanDebugInitialization() {
         worker.launch {
-            explicitInitializationLock.withLock {
                 try {
-                    if (startupAdmission.state() != AdvertisingStartupAdmission.State.BLOCKED ||
-                        lessonIds.value.isEmpty() || questionIds.value.isEmpty() ||
-                        !cutoverProvenance.authorizeExplicitly() ||
-                        !startupAdmission.retryAfterExplicitDebugAuthorization()) {
+                    if (processOwnership?.available != true || lessonIds.value.isEmpty() || questionIds.value.isEmpty()) {
                         mutableCutoverStatus.value = "Initialization refused: records or authorization are unavailable"
-                        return@withLock
+                        return@launch
                     }
-                    if (startup.initialize()) {
-                        catalogReady.value = true
+                    if (startup.initialize { cutoverProvenance.authorizeExplicitly() }) {
                         mutableCutoverStatus.value = "Debug advertising accounting ready"
                     } else mutableCutoverStatus.value = "Initialization blocked; existing records were preserved"
                 } catch (e: CancellationException) { throw e }
                   catch (_: Exception) {
-                    startupAdmission.block()
                     mutableCutoverStatus.value = "Initialization blocked; existing records were preserved"
                 }
-            }
         }
     }
 
@@ -171,13 +177,14 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
         main.launch {
             if (!boundaries.attach(foundation.fullscreen)) return@launch
             val current = host.get() ?: run { boundaries.observationLost(); return@launch }
-            AndroidAdvertisingLifecycle.install(application, boundaries, current)
+            if (AndroidAdvertisingLifecycle.install(application, boundaries, current) { worker.launch { retryStartup() } })
+                worker.launch { retryStartup() }
         }
     }
 }
 
 internal object DebugApplicationAdvertisingOwner {
     private var process: DebugApplicationAdvertisingProcess? = null
-    fun get(context: Context): DebugApplicationAdvertisingProcess = process ?:
+    @Synchronized fun get(context: Context): DebugApplicationAdvertisingProcess = process ?:
         DebugApplicationAdvertisingProcess(context.applicationContext).also { process = it }
 }

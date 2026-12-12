@@ -32,8 +32,8 @@ internal fun PlatformApp() {
     val activity = context.findActivity()
     val advertisingProcess = remember { DebugApplicationAdvertisingOwner.get(context.applicationContext) }
     val advertisingReady by advertisingProcess.ready.collectAsState()
-    DisposableEffect(activity, advertisingReady) {
-        if (activity != null && advertisingReady) advertisingProcess.attach(activity)
+    DisposableEffect(activity) {
+        if (activity != null) advertisingProcess.attach(activity)
         onDispose { }
     }
     val environment = remember { MonetizationDebugEnvironment(ContentRepositoryImpl()) }

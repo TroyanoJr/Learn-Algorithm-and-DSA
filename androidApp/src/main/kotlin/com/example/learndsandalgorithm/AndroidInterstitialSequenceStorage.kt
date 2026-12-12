@@ -5,8 +5,8 @@ import com.example.learndsandalgorithm.core.advertising.DurableInterstitialSeque
 import com.example.learndsandalgorithm.core.advertising.InterstitialSequenceStorage
 import java.util.UUID
 
-internal class AndroidInterstitialSequenceStorage(context: Context) : InterstitialSequenceStorage {
-    private val preferences = context.applicationContext.getSharedPreferences("interstitial_sequence_v1", Context.MODE_PRIVATE)
+internal class AndroidInterstitialSequenceStorage(context: Context, preferenceName: String = "interstitial_sequence_v1") : InterstitialSequenceStorage {
+    private val preferences = context.applicationContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
     override val coordinationKey: Any get() = recordKey
     override fun read(): String? = synchronized(recordKey) {
         check(!failed) { "Interstitial producer storage is unavailable after a failed commit" }

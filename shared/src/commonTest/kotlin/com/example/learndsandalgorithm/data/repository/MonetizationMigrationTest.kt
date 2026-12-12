@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.Json
 import kotlin.test.*
 
@@ -33,7 +34,7 @@ class MonetizationMigrationTest {
     private val clock = MonetizationClock { 1_000_000L }
     private val target = PassTarget(PassKind.LESSON, "locked")
 
-    @Test fun v3MigrationPreservesLessonAndSharedHistoryAndDropsTopicState() = runBlocking {
+    @Test fun v3MigrationToV5PreservesLessonAndSharedHistoryAndDropsTopicState() = runBlocking {
         val storage = Storage("""{"version":3,"lessonPasses":{"other":2000000},"topicPasses":{"arrays":3000000},"lessonProgress":{"locked":1},"topicProgress":{"arrays":4},"rewardEvents":["lesson-event","topic-event"],"lessonActivations":1,"topicActivations":1,"pendingLesson":"locked","pendingTopic":"arrays","lessonInFlight":"lesson-session","topicInFlight":"topic-session","usedSessionIds":["lesson-session","topic-session"]}""")
         val repository = MonetizationRepository(content, storage, clock)
         assertEquals(LessonAccess.LESSON_PASS, repository.access("other"))
@@ -42,7 +43,14 @@ class MonetizationMigrationTest {
         assertEquals(1, repository.progress(target).earned)
         val migrated = requireNotNull(storage.record)
         val fields = Json.parseToJsonElement(migrated).jsonObject
-        assertEquals("4", fields.getValue("version").toString())
+        assertEquals("5", fields.getValue("version").toString())
+        assertEquals(Json.parseToJsonElement("""{"other":2000000}"""), fields.getValue("lessonPasses"))
+        assertEquals(Json.parseToJsonElement("""{"locked":1}"""), fields.getValue("lessonProgress"))
+        assertEquals(setOf("\"lesson-event\"", "\"topic-event\""), fields.getValue("rewardEvents").jsonArray.map { it.toString() }.toSet())
+        assertEquals("1", fields.getValue("lessonActivations").toString())
+        assertEquals("\"locked\"", fields.getValue("pendingLesson").toString())
+        assertEquals("\"lesson-session\"", fields.getValue("lessonInFlight").toString())
+        assertEquals(setOf("\"lesson-session\"", "\"topic-session\""), fields.getValue("usedSessionIds").jsonArray.map { it.toString() }.toSet())
         assertTrue(fields.keys.none { it.startsWith("topic", ignoreCase = true) || it == "pendingTopic" })
         assertEquals(RewardResult.DUPLICATE, repository.recordEarnedReward(target, "topic-event", "lesson-session"))
         assertEquals(RewardResult.DEFERRED, repository.recordEarnedReward(target, "new-event", "lesson-session"))
@@ -65,7 +73,7 @@ class MonetizationMigrationTest {
         assertEquals(PendingSelectionResult.SELECTED, repository.selectPendingTarget(target))
     }
 
-    @Test fun concurrentLegacyReadsMigrateOnceAndV4ReadsRemainReadOnly() = runBlocking {
+    @Test fun concurrentLegacyReadsMigrateOnceAndV5ReadsRemainReadOnly() = runBlocking {
         val storage = Storage("""{"version":2,"lessonPasses":{},"topicPasses":{"arrays":3000000},"lessonProgress":{"locked":1},"topicProgress":{},"rewardEvents":["old"],"lessonActivations":0,"topicActivations":1}""")
         val repositories = List(16) { MonetizationRepository(content, storage, clock) }
         val ready = List(repositories.size) { CompletableDeferred<Unit>() }
@@ -80,11 +88,24 @@ class MonetizationMigrationTest {
         assertTrue(reads.awaitAll().all { it.earned == 1 })
         assertEquals(1, storage.writes)
         val migrated = storage.record
-        assertEquals("4", Json.parseToJsonElement(requireNotNull(migrated)).jsonObject.getValue("version").toString())
+        assertEquals("5", Json.parseToJsonElement(requireNotNull(migrated)).jsonObject.getValue("version").toString())
         assertEquals(LessonAccess.LOCKED, repositories.first().access("other"))
         assertEquals(1, MonetizationRepository(content, storage, clock).progress(target).earned)
         assertEquals(migrated, storage.record)
         assertEquals(1, storage.writes)
+    }
+
+    @Test fun v4RecordRemainsReadableWithoutWriting() = runBlocking {
+        val original = """{"version":4,"lessonPasses":{"other":2000000},"lessonProgress":{"locked":1},"rewardEvents":["old-event"],"lessonActivations":1,"pendingLesson":"locked","lessonInFlight":"old-session","usedSessionIds":["old-session"],"legacyConflicts":false}"""
+        val storage = Storage(original)
+        val repository = MonetizationRepository(content, storage, clock)
+        assertEquals(LessonAccess.LESSON_PASS, repository.access("other"))
+        assertEquals(1, repository.progress(target).earned)
+        assertEquals(1, repository.status(target).remainingOpportunities)
+        assertEquals(RewardResult.DUPLICATE, repository.recordEarnedReward(target, "old-event", "old-session"))
+        assertEquals("old-session", repository.rewardRecoverySnapshot().sessionId)
+        assertEquals(original, storage.record)
+        assertEquals(0, storage.writes)
     }
 
     @Test fun legacyOverlapsPreserveExpirationsAndForbidFurtherActivation() = runBlocking {

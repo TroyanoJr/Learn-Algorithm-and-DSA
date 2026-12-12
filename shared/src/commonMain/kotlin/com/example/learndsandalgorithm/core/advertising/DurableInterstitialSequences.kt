@@ -12,12 +12,13 @@ interface InterstitialSequenceStorage {
 }
 
 /** Single unresolved allocation: no later presentation can skip an uncertain original sequence. */
-class DurableInterstitialSequences(private val storage: InterstitialSequenceStorage, private val newNamespace: () -> String) :
+class DurableInterstitialSequences(private val storage: InterstitialSequenceStorage,
+    private val processAuthority: AdvertisingProcessAuthority? = null, private val newNamespace: () -> String) :
     DurableInterstitialSequenceProducer, InterstitialSequenceAuthority, AccountingRecoveryAuthority {
-    @Serializable private enum class Phase { ALLOCATED, PREPARED, ABANDONED, NEVER_INVOKED, TERMINAL }
+    @Serializable private enum class Phase { ALLOCATED, PREPARED, ABANDONED, NEVER_INVOKED, TERMINAL, PROCESS_ENDED }
     @Serializable private data class Entry(val number: Long, val presentation: String, val activity: String,
-        val kind: String, val phase: Phase)
-    @Serializable private data class State(val version: Int = 2, val namespace: String? = null,
+        val kind: String, val phase: Phase, val owner: String? = null)
+    @Serializable private data class State(val version: Int = 3, val namespace: String? = null,
         val watermark: Long = 0, val pending: Entry? = null, val lastAcknowledged: Entry? = null,
         val migrationBaseline: Long = 0)
 
@@ -31,7 +32,9 @@ class DurableInterstitialSequences(private val storage: InterstitialSequenceStor
     private fun Entry.sequence() = InterstitialPolicySequence(number, presentation)
     private fun validEntry(entry: Entry, namespace: String): Boolean = entry.number > 0 && validId(entry.activity) &&
         entry.presentation == presentation(namespace, entry.number) &&
-        (entry.kind == TransitionKind.LESSON_CONTINUE.name || entry.kind == TransitionKind.PRACTICE_RESULTS_BACK.name)
+        (entry.kind == TransitionKind.LESSON_CONTINUE.name || entry.kind == TransitionKind.PRACTICE_RESULTS_BACK.name) &&
+        (entry.owner == null || validNamespace(entry.owner)) &&
+        (entry.phase != Phase.PROCESS_ENDED || entry.owner != null)
 
     private fun load(): State {
         check(storage.coordinationKey !in failedKeys) { "Interstitial producer storage is unavailable" }
@@ -43,9 +46,18 @@ class DurableInterstitialSequences(private val storage: InterstitialSequenceStor
         val raw = rawRecord ?: return State()
         require(json.parseToJsonElement(raw).jsonObject.keys.containsAll(setOf("version", "namespace", "watermark", "pending", "lastAcknowledged")))
         val state = json.decodeFromString<State>(raw)
-        require(state.version in 1..2 && state.watermark >= 0 && state.migrationBaseline in 0..state.watermark)
-        if (state.version == 2) require("migrationBaseline" in json.parseToJsonElement(raw).jsonObject.keys)
+        require(state.version in 1..3 && state.watermark >= 0 && state.migrationBaseline in 0..state.watermark)
+        if (state.version >= 2) require("migrationBaseline" in json.parseToJsonElement(raw).jsonObject.keys)
         if (state.version == 1) require(state.migrationBaseline == 0L)
+        if (state.version < 3) require(state.pending?.owner == null && state.lastAcknowledged?.owner == null &&
+            state.pending?.phase != Phase.PROCESS_ENDED && state.lastAcknowledged?.phase != Phase.PROCESS_ENDED)
+        if (state.version == 3) {
+            val fields = json.parseToJsonElement(raw).jsonObject
+            for (key in listOf("pending", "lastAcknowledged")) {
+                val value = fields[key]
+                if (value != null && value !is kotlinx.serialization.json.JsonNull) require("owner" in value.jsonObject.keys)
+            }
+        }
         require(state.namespace != null || (state.pending == null && state.lastAcknowledged == null))
         require(state.namespace == null || state.pending != null || state.lastAcknowledged != null)
         require((state.watermark == state.migrationBaseline) == (state.lastAcknowledged == null))
@@ -54,11 +66,11 @@ class DurableInterstitialSequences(private val storage: InterstitialSequenceStor
         require(state.pending == null || (namespace != null && state.watermark < Long.MAX_VALUE &&
             validEntry(state.pending, namespace) && state.pending.number == state.watermark + 1))
         require(state.lastAcknowledged == null || (namespace != null && validEntry(state.lastAcknowledged, namespace) &&
-            state.lastAcknowledged.number == state.watermark && state.lastAcknowledged.phase in setOf(Phase.ABANDONED, Phase.NEVER_INVOKED, Phase.TERMINAL)))
+            state.lastAcknowledged.number == state.watermark && state.lastAcknowledged.phase in setOf(Phase.ABANDONED, Phase.NEVER_INVOKED, Phase.TERMINAL, Phase.PROCESS_ENDED)))
         return state
     }
     private fun store(state: State) {
-        try { storage.write(json.encodeToString(state)) }
+        try { storage.write(json.encodeToString(state.copy(version = 3))) }
         catch (e: Exception) { failedKeys.add(storage.coordinationKey); throw e }
     }
     data class CutoverSnapshot(
@@ -122,9 +134,11 @@ class DurableInterstitialSequences(private val storage: InterstitialSequenceStor
         if (!validId(activityId)) return@synchronized null
         val state = load()
         if (state.pending != null || state.watermark == Long.MAX_VALUE) return@synchronized null
+        val owner = processAuthority?.currentIdentity
+        if (processAuthority != null && (owner == null || !validNamespace(owner))) return@synchronized null
         val namespace = state.namespace ?: newNamespace().also { require(validNamespace(it)) }
         val number = state.watermark + 1
-        val entry = Entry(number, presentation(namespace, number), activityId, kind.name, Phase.ALLOCATED)
+        val entry = Entry(number, presentation(namespace, number), activityId, kind.name, Phase.ALLOCATED, owner)
         store(state.copy(namespace = namespace, pending = entry))
         entry.sequence()
     }
@@ -148,7 +162,7 @@ class DurableInterstitialSequences(private val storage: InterstitialSequenceStor
     override suspend fun acknowledge(sequence: InterstitialPolicySequence): Boolean = synchronized(lock) {
         val state = load()
         val entry = state.pending ?: return@synchronized state.lastAcknowledged?.sequence() == sequence
-        if (entry.sequence() != sequence || entry.phase !in setOf(Phase.ABANDONED, Phase.NEVER_INVOKED, Phase.TERMINAL)) return@synchronized false
+        if (entry.sequence() != sequence || entry.phase !in setOf(Phase.ABANDONED, Phase.NEVER_INVOKED, Phase.TERMINAL, Phase.PROCESS_ENDED)) return@synchronized false
         store(state.copy(watermark = entry.number, pending = null, lastAcknowledged = entry))
         true
     }
@@ -165,12 +179,30 @@ class DurableInterstitialSequences(private val storage: InterstitialSequenceStor
         subject == AccountingRecoverySubject.INTERSTITIAL && entry.presentation == presentationId && when (proof) {
             AccountingRecoveryProof.DEFINITELY_NEVER_INVOKED -> entry.phase == Phase.NEVER_INVOKED
             AccountingRecoveryProof.CONFIRMED_TERMINAL -> entry.phase == Phase.TERMINAL
+            AccountingRecoveryProof.PREVIOUS_PROCESS_ENDED -> entry.phase == Phase.PROCESS_ENDED &&
+                entry.owner?.let { processAuthority?.verifiesPreviousOwner(it) } == true
             else -> false
         }
     }
     fun pending(): Pending? = synchronized(lock) { load().pending?.let {
         Pending(it.sequence(), it.activity, TransitionKind.valueOf(it.kind), it.phase.name)
     } }
+
+    /** A prepared invocation remains counted; termination is not a terminal callback. */
+    internal fun recordPreviousProcessEnded(policy: PolicyCutoverSnapshot): Boolean = synchronized(lock) {
+        val state = load()
+        val entry = state.pending ?: return@synchronized true
+        if (entry.phase == Phase.PROCESS_ENDED) return@synchronized entry.owner?.let { processAuthority?.verifiesPreviousOwner(it) } == true
+        if (entry.phase != Phase.PREPARED && entry.phase != Phase.ALLOCATED) return@synchronized true
+        val owner = entry.owner ?: return@synchronized false
+        if (processAuthority?.verifiesPreviousOwner(owner) != true) return@synchronized false
+        val phase = if (entry.phase == Phase.ALLOCATED && policy.pendingPresentationId == null &&
+            policy.interstitialWatermark == state.watermark) Phase.ABANDONED else Phase.PROCESS_ENDED
+        if (phase == Phase.PROCESS_ENDED && (policy.pendingPresentationId != entry.presentation ||
+                policy.pendingPresentationSequence != entry.number || policy.interstitialWatermark != entry.number)) return@synchronized false
+        store(state.copy(pending = entry.copy(phase = phase)))
+        true
+    }
 
     /** Called by one process recovery owner, never concurrently with a live opportunity. */
     suspend fun recoverRecorded(policy: InterstitialPolicy): PolicyRecordResult {
@@ -192,6 +224,7 @@ class DurableInterstitialSequences(private val storage: InterstitialSequenceStor
         val proof = when (original.fact) {
             Phase.NEVER_INVOKED.name -> AccountingRecoveryProof.DEFINITELY_NEVER_INVOKED
             Phase.TERMINAL.name -> AccountingRecoveryProof.CONFIRMED_TERMINAL
+            Phase.PROCESS_ENDED.name -> AccountingRecoveryProof.PREVIOUS_PROCESS_ENDED
             else -> return PolicyRecordResult.UNCONFIRMED
         }
         val result = policy.recoverSequencedAccounting(original.sequence, proof)

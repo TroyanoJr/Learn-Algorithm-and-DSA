@@ -24,6 +24,10 @@ dependencies {
     debugImplementation(libs.kotlinx.serialization.json)
     debugImplementation(libs.google.mobile.ads.nextgen)
     debugImplementation(libs.google.ump)
+    releaseImplementation(libs.google.mobile.ads.nextgen)
+    releaseImplementation(libs.google.ump)
+    releaseImplementation(libs.compose.material3)
+    releaseImplementation(libs.compose.foundation)
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
     testImplementation(libs.multiplatformSettingsTest)
@@ -45,6 +49,7 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 2
         versionName = "1.1"
+        manifestPlaceholders["playLicensingPublicKey"] = providers.gradleProperty("playLicensingPublicKey").orElse("").get()
     }
     packaging {
         resources {

@@ -1439,8 +1439,15 @@ internal object AndroidBillingConnectionOwner {
                     timeoutScheduler = HandlerBillingTimeoutScheduler()
                 )
                 val hosts = AndroidPurchaseHostRegistry()
-                // No fabricated key: until production configuration, purchased evidence remains inconclusive.
-                val verifier = AndroidPlayPurchaseVerifier(appContext.packageName, PlayLicensingPublicKeyProvider { null })
+                val keyProvider = PlayLicensingPublicKeyProvider {
+                    try {
+                        appContext.packageManager.getApplicationInfo(appContext.packageName,
+                            android.content.pm.PackageManager.GET_META_DATA).metaData
+                            ?.getString("com.example.learndsandalgorithm.PLAY_LICENSING_PUBLIC_KEY")
+                            ?.takeIf { it.isNotBlank() }
+                    } catch (_: Exception) { null }
+                }
+                val verifier = AndroidPlayPurchaseVerifier(appContext.packageName, keyProvider)
                 val clock = PurchaseClock { System.currentTimeMillis() }
                 val repository = DurablePurchaseRepository(
                     AndroidPurchaseStorage(appContext),
@@ -1448,8 +1455,17 @@ internal object AndroidBillingConnectionOwner {
                     clock
                 )
                 val entitlementSource = ReactiveBillingEntitlementSource()
+                val authority = AndroidLocalCommercialAuthority(
+                    query = {
+                        when (manager.connect()) {
+                            BillingConnectionResult.CONNECTED, BillingConnectionResult.ALREADY_CONNECTED -> manager.queryOwnedPurchases()
+                            else -> BillingSdkOwnedPurchaseQueryResult.Failed(LifetimePurchaseFailure("connection_unavailable", true))
+                        }
+                    }, verifier = verifier, keyProvider = keyProvider, clock = clock,
+                    receiptMac = AndroidKeystoreReceiptMac()
+                )
                 val entitlementOwner = AndroidBillingEntitlementOwner(
-                    PurchaseEntitlementCoordinator(repository, UnconfiguredCommercialAuthority, clock, entitlementSource),
+                    PurchaseEntitlementCoordinator(repository, authority, clock, entitlementSource),
                     clock, purchaseScope
                 )
                 val gateway = AndroidLifetimePurchaseGateway(manager, hosts) {

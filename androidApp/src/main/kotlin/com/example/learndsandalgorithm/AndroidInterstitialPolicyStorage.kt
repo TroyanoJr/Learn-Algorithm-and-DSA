@@ -4,8 +4,8 @@ import android.content.Context
 import com.example.learndsandalgorithm.core.advertising.InterstitialPolicyStorage
 
 /** One separate V5 policy record. The process must stop using it after an ambiguous write. */
-internal class AndroidInterstitialPolicyStorage(context: Context) : InterstitialPolicyStorage {
-    private val preferences = context.applicationContext.getSharedPreferences("interstitial_policy_v5", Context.MODE_PRIVATE)
+internal class AndroidInterstitialPolicyStorage(context: Context, preferenceName: String = "interstitial_policy_v5") : InterstitialPolicyStorage {
+    private val preferences = context.applicationContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
     override val coordinationKey: Any get() = recordKey
 
     override fun read(): String? = synchronized(recordKey) {

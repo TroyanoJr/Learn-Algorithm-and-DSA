@@ -4,6 +4,7 @@ import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.*
 
 class PurchaseEntitlementCoordinatorTest {
@@ -93,6 +94,57 @@ class PurchaseEntitlementCoordinatorTest {
         f.time++; f.proof(premium = false)
         assertEquals(CommercialEntitlement.UNKNOWN, c.refresh())
     }
+    @Test fun cancelledPendingRequiresCompleteAbsenceAndSurvivesRecreation(): Unit = runBlocking {
+        val f = Fixture()
+        val repository = f.repository()
+        val connection = object : BillingConnectionManager {
+            override val snapshot = MutableStateFlow(BillingConnectionSnapshot(
+                BillingConnectionState.CONNECTED, BillingAvailability.AVAILABLE, null))
+            override suspend fun connect() = BillingConnectionResult.ALREADY_CONNECTED
+            override suspend fun disconnect() = Unit
+        }
+        var result: LifetimeOwnedPurchaseQueryResult = LifetimeOwnedPurchaseQueryResult.Observed(listOf(
+            LifetimePurchaseRecord("token", listOf(LIFETIME_PREMIUM_PRODUCT_ID), 10L,
+                UnverifiedPurchaseStatus.PENDING, "json", "signature", false)))
+        var acknowledgements = 0
+        val gateway = object : LifetimePurchaseReconciliationGateway {
+            override suspend fun queryOwnedPurchases() = result
+            override suspend fun acknowledgePurchase(operation: PurchaseAcknowledgementOperation): LifetimeAcknowledgementResult {
+                acknowledgements++
+                return LifetimeAcknowledgementResult.Acknowledged
+            }
+        }
+        val recovery = PurchaseReconciliationCoordinator(repository, connection, gateway)
+        assertEquals(PurchaseRecoveryResult.Complete, recovery.reconcileAndRecoverAcknowledgements())
+        assertEquals(VerifiedOwnershipState.PENDING, repository.snapshot().ownership.single().state)
+        f.proof(premium = false)
+        assertEquals(CommercialEntitlement.UNKNOWN, f.coordinator().refresh())
+        assertEquals(0, acknowledgements)
+
+        result = LifetimeOwnedPurchaseQueryResult.Failed(LifetimePurchaseFailure("offline", true))
+        assertTrue(recovery.reconcile() is PurchaseRecoveryResult.RetryRequired)
+        assertEquals(VerifiedOwnershipState.PENDING, repository.snapshot().ownership.single().state)
+        assertEquals(CommercialEntitlement.UNKNOWN, f.coordinator().evaluateOffline())
+        f.time++
+        f.proof(premium = false)
+        assertEquals(CommercialEntitlement.UNKNOWN, f.coordinator().refresh())
+
+        result = LifetimeOwnedPurchaseQueryResult.Observed(emptyList())
+        assertEquals(PurchaseRecoveryResult.Complete, recovery.reconcileAndRecoverAcknowledgements())
+        val snapshot = repository.snapshot()
+        assertEquals(VerifiedOwnershipState.NOT_OBSERVED, snapshot.ownership.single().state)
+        assertEquals(PurchaseEvidenceState.PENDING, snapshot.evidence.single().state)
+        assertEquals(PurchaseAcknowledgementState.UNKNOWN, snapshot.evidence.single().acknowledgementState)
+        assertEquals(0, acknowledgements)
+        f.time++
+        f.proof(premium = false)
+        assertEquals(CommercialEntitlement.VERIFIED_NON_PREMIUM, f.coordinator().refresh())
+        f.authority.next = null
+        assertEquals(CommercialEntitlement.VERIFIED_NON_PREMIUM, f.coordinator().evaluateOffline())
+        f.time += PREMIUM_OFFLINE_AUTHORIZATION_MILLIS
+        assertEquals(CommercialEntitlement.UNKNOWN, f.coordinator().evaluateOffline())
+    }
+
     @Test fun explicitLocalRevocationBlocksMatchingProof(): Unit = runBlocking {
         val f = Fixture(); f.proof(); val c = f.coordinator()
         val repository = f.repository()

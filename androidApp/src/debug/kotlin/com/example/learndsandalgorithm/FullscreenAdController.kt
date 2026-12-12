@@ -36,7 +36,7 @@ internal class FullscreenAdController<H : Any, A : Any>(
     private val scope: CoroutineScope,
     private val nowMillis: () -> Long,
     private val format: AdFormat = AdFormat.REWARDED
-) {
+) : PolicyInterstitialController<H, A> {
     private val mutableState = MutableStateFlow(FullscreenAdState())
     val state = mutableState.asStateFlow()
     private var generation = 0L
@@ -94,7 +94,7 @@ internal class FullscreenAdController<H : Any, A : Any>(
     }
 
     /** Opaque identity for the exact currently loaded ad. All calls use the owner dispatcher. */
-    fun policyReadyToken(): Any? {
+    override fun policyReadyToken(): Any? {
         if (format != AdFormat.INTERSTITIAL || presenting || !initialized()) return null
         expire()
         return ready
@@ -102,7 +102,7 @@ internal class FullscreenAdController<H : Any, A : Any>(
 
     /** Called only inside the platform's serialized authorization boundary. The policy already
      * owns the fullscreen gate; this method must neither acquire nor release it. */
-    fun showPolicyOwned(expected: Any, current: () -> Boolean, terminal: () -> Unit): LearnInvocation {
+    override fun showPolicyOwned(expected: Any, current: () -> Boolean, terminal: () -> Unit): LearnInvocation {
         if (format != AdFormat.INTERSTITIAL || presenting || !initialized()) return LearnInvocation.NEVER_INVOKED
         expire()
         val ad = ready ?: return LearnInvocation.NEVER_INVOKED

@@ -4,5 +4,9 @@
     <exclude domain="sharedpref" path="interstitial_sequence_v1.xml" />
     <exclude domain="sharedpref" path="rewarded_sequence_v1.xml" />
     <exclude domain="sharedpref" path="practice_completion_v1.xml" />
+    <exclude domain="sharedpref" path="commercial_interstitial_policy_v5.xml" />
+    <exclude domain="sharedpref" path="commercial_interstitial_sequence_v1.xml" />
+    <exclude domain="sharedpref" path="commercial_rewarded_sequence_v1.xml" />
+    <exclude domain="sharedpref" path="commercial_practice_completion_v1.xml" />
     <exclude domain="sharedpref" path="monetization_v1.xml" />
 </full-backup-content>

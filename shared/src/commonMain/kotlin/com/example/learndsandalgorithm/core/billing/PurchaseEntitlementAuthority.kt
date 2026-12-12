@@ -3,7 +3,7 @@ package com.example.learndsandalgorithm.core.billing
 import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
 import kotlinx.serialization.Serializable
 
-/** Opaque authenticated authorization, not a BillingClient observation. Never log the proof. */
+/** Opaque authority-specific authorization. Never log the proof. */
 @Serializable
 data class CommercialPurchaseProof(val payload: String, val signature: String) {
     override fun toString() = "CommercialPurchaseProof(redacted)"
@@ -12,7 +12,9 @@ data class CommercialPurchaseProof(val payload: String, val signature: String) {
 /** The authority must authenticate the proof, its application/product/account scope,
  * timestamps and complete commercial decision on EVERY verify call. A negative decision
  * must cover all lifetime rights in that scope, not merely one absent or revoked token.
- * No production implementation or signing credentials are provided by this core. */
+ * A future backend authority must authenticate all fields independently. A local implementation
+ * may instead protect locally observed Play query results within an explicitly weaker device threat
+ * model; it must not claim a locally authenticated receipt is a server or account attestation. */
 interface PurchaseEntitlementAuthority {
     suspend fun fetch(): CommercialPurchaseProof?
     suspend fun verify(proof: CommercialPurchaseProof): CommercialPurchaseDecision?

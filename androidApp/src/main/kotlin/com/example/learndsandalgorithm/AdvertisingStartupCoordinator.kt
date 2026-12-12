@@ -5,7 +5,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** An implementation must verify independent installation or historical-record provenance. */
+/** Establishes the explicitly selected cutover provenance. Local commercial epochs
+ * authorize initialization under a local-storage threat model, not OS installation attestation. */
 internal interface AdvertisingCutoverProvenance {
     suspend fun newVerifiedPlan(): AdvertisingCutoverPlan?
     suspend fun verifies(plan: AdvertisingCutoverPlan): Boolean
@@ -17,13 +18,27 @@ internal class AdvertisingStartupCoordinator(
     private val provenance: AdvertisingCutoverProvenance,
     private val policy: InterstitialPolicy,
     private val reconciliation: AdvertisingCutoverReconciliation,
-    private val admission: AdvertisingStartupAdmission
+    private val admission: AdvertisingStartupAdmission,
+    private val activateLifecycle: suspend () -> LifecycleActivation = { LifecycleActivation.READY },
+    private val recoverEarnedEvidence: suspend () -> Boolean = { true }
 ) {
     private val lock = Mutex()
+    private var retryable = false
 
-    suspend fun initialize(): Boolean = lock.withLock {
+    suspend fun initialize(explicitAuthorization: (suspend () -> Boolean)? = null): Boolean = lock.withLock {
         if (admission.state() == AdvertisingStartupAdmission.State.READY) return@withLock true
-        if (admission.state() == AdvertisingStartupAdmission.State.BLOCKED) return@withLock false
+        if (explicitAuthorization != null) {
+            if (admission.state() != AdvertisingStartupAdmission.State.BLOCKED ||
+                !explicitAuthorization() || !admission.retryAfterExplicitDebugAuthorization()) return@withLock false
+            retryable = false
+        }
+        // This replay is independently authorized by the journal and repository. Its
+        // failure does not authorize advertising and does not erase policy accounting.
+        if (!recoverEarnedEvidence()) return@withLock blocked()
+        if (admission.state() == AdvertisingStartupAdmission.State.BLOCKED) {
+            if (!retryable || !admission.retryPrerequisite()) return@withLock false
+        }
+        retryable = false
         try {
             var plan = when (val stored = storage.read()) {
                 AdvertisingCutoverStorage.ReadResult.Missing -> {
@@ -40,8 +55,13 @@ internal class AdvertisingStartupCoordinator(
 
             var policyState = policy.readCutoverSnapshot()
             if (policyState is PolicyCutoverRead.Missing &&
-                plan.source in setOf(AdvertisingCutoverSource.VERIFIED_FRESH_INSTALL, AdvertisingCutoverSource.EXPLICIT_DEBUG_CLEAN) &&
+                plan.source in setOf(AdvertisingCutoverSource.VERIFIED_FRESH_INSTALL,
+                    AdvertisingCutoverSource.EXPLICIT_DEBUG_CLEAN, AdvertisingCutoverSource.LOCAL_COMMERCIAL_EPOCH) &&
                 plan.stage == AdvertisingCutoverStage.PLANNED) {
+                // Policy is created before any producer during the local commercial epoch.
+                // A missing policy alongside any producer record is not a clean interruption.
+                if (plan.source == AdvertisingCutoverSource.LOCAL_COMMERCIAL_EPOCH &&
+                    !reconciliation.allProducerRecordsMissing()) return@withLock blocked()
                 if (!reconciliation.canUsePracticeBaseline(plan.practiceBaseline, true) ||
                     !reconciliation.canUseRewardedBaseline(plan.rewardedBaseline, true) ||
                     !reconciliation.canUseInterstitialBaseline(plan.interstitialBaseline, true)) return@withLock blocked()
@@ -74,16 +94,26 @@ internal class AdvertisingStartupCoordinator(
             }
             when (plan.stage) {
                 AdvertisingCutoverStage.INTERSTITIAL_INITIALIZED -> {
-                    if (!reconciliation.reconcile()) return@withLock blocked()
+                    if (!reconciliation.reconcile()) {
+                        retryable = reconciliation.retryablePrerequisite
+                        return@withLock blocked()
+                    }
                     plan = advance(plan, AdvertisingCutoverStage.COMPLETED) ?: return@withLock blocked()
                 }
                 AdvertisingCutoverStage.COMPLETED -> {
-                    if (!reconciliation.reconcile()) return@withLock blocked()
+                    if (!reconciliation.reconcile()) {
+                        retryable = reconciliation.retryablePrerequisite
+                        return@withLock blocked()
+                    }
                 }
                 else -> return@withLock blocked()
             }
+            when (activateLifecycle()) {
+                LifecycleActivation.WAITING -> { retryable = true; return@withLock blocked() }
+                LifecycleActivation.LOST -> return@withLock blocked()
+                LifecycleActivation.READY -> Unit
+            }
             admission.ready()
-            true
         } catch (e: CancellationException) { admission.block(); throw e }
           catch (_: Exception) { blocked() }
     }
@@ -92,6 +122,11 @@ internal class AdvertisingStartupCoordinator(
         val next = plan.advance(stage)
         return next.takeIf { storage.write(AdvertisingCutoverPlanCodec.encode(it)) }
     }
+
+    /** Explicit replay remains available without repeating policy startup while ready. */
+    suspend fun replayEarnedEvidence(): Boolean = lock.withLock { recoverEarnedEvidence() }
+
+    suspend fun observationLost() = lock.withLock { retryable = false; admission.block() }
 
     private fun blocked(): Boolean { admission.block(); return false }
 }

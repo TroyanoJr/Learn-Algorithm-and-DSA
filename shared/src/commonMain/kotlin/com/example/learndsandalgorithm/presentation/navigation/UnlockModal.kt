@@ -121,6 +121,7 @@ internal class UnlockModalState(
     private val onPremium: () -> Unit,
     private val rewardAvailable: suspend (String) -> Boolean = { false },
     private val selectTarget: suspend (PassTarget) -> PendingSelectionResult = { PendingSelectionResult.INELIGIBLE },
+    private val confirmTarget: suspend (PassTarget, Map<String, Int>, Int) -> PendingSelectionResult = { _, _, _ -> PendingSelectionResult.INELIGIBLE },
     private val requestReward: (String) -> Boolean = { false },
     private val activateEarned: suspend (PassTarget) -> RewardResult = { RewardResult.DEFERRED }
 ) {
@@ -253,6 +254,29 @@ internal class UnlockModalState(
         }.also { if (it == null) busy = false }
     }
 
+    fun confirmConflict(): Job? {
+        val original = conflict ?: return null
+        if (busy || original.preview.protectedTargets.isNotEmpty()) return null
+        busy = true
+        conflict = null
+        return requests.start {
+            try {
+                val result = confirmTarget(original.target, original.preview.conflictingProgress, original.preview.rewardEventCount)
+                if (!requests.isCurrent(this)) return@start
+                applyData(load())
+                notice = if (result == PendingSelectionResult.SELECTED)
+                    "Pending unlock selected. Continue when you are ready."
+                else "The pending unlock changed or could not be selected. Review the current progress."
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                if (requests.isCurrent(this)) {
+                    try { applyData(load()) } catch (e: CancellationException) { throw e } catch (_: Exception) { verificationFailed() }
+                    notice = "Could not confirm the switch. Review the current progress."
+                }
+            } finally { if (requests.isCurrent(this)) { busy = false; refreshRevision++ } }
+        }.also { if (it == null) busy = false }
+    }
+
     fun clearConflict() { conflict = null }
     fun clearNotice() { notice = null }
     fun close() { requests.close() }
@@ -267,7 +291,7 @@ internal suspend fun scheduleUnlockRefresh(state: UnlockModalState,
 @Composable
 internal fun UnlockModal(lessonId: String, content: ContentRepository, repository: MonetizationRepository,
     access: LessonAccessService, onDismiss: () -> Unit, onPremium: () -> Unit,
-    rewarded: LearnRewardedAcquisition? = null) {
+    rewarded: LearnRewardedAcquisition? = null, onRewardSettled: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val latestPremium by rememberUpdatedState(onPremium)
     val latestRewarded by rememberUpdatedState(rewarded)
@@ -276,22 +300,37 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
             load = { loadUnlockData(lessonId, content, repository, access) },
             resolveTitles = { option ->
                 option.preview.conflictingProgress.keys.associateWith { id ->
-                    content.getLessonById(id)?.title ?: id
+                    content.getLessonById(id)?.takeIf { it.id == id }?.title ?: "Unavailable lesson"
                 }
             },
             now = access::currentTimeMillis,
             onPremium = { latestPremium() },
             rewardAvailable = { target -> latestRewarded?.verifyAvailability(target) == true },
             selectTarget = { target -> repository.selectPendingTarget(target) },
+            confirmTarget = { target, discard, events -> repository.selectPendingTarget(target, discard, events) },
             requestReward = { target -> latestRewarded?.request(target) == true },
             activateEarned = { target -> repository.activateEarned(target) })
     }
+    var deferredPreview by remember(lessonId) { mutableStateOf<PendingTargetPreview?>(null) }
+    var settlingDeferred by remember(lessonId) { mutableStateOf(false) }
+    var deferredTitles by remember(lessonId) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(deferredPreview) {
+        deferredTitles = deferredPreview?.conflictingProgress?.keys?.associateWith { id ->
+            content.getLessonById(id)?.takeIf { it.id == id }?.title ?: "Unavailable lesson"
+        } ?: emptyMap()
+    }
+    var deferredNotice by remember(lessonId) { mutableStateOf<String?>(null) }
     val rewardState = rewarded?.state?.collectAsState()?.value
     val rewardTarget = rewarded?.targetLessonId?.collectAsState()?.value
     val rewardBusy = rewardState?.let { it.phase !in setOf(RewardedPhase.IDLE, RewardedPhase.BLOCKED, RewardedPhase.COMPLETED) ||
         it.presentationActive || it.sessionUnresolved || it.progressPending } == true
-    LaunchedEffect(state, rewardState?.phase, rewardState?.settlementConfirmed, rewardState?.progressPending, rewardTarget, state.busy) {
-        if (!state.busy && rewardTarget == lessonId && rewardState?.settlementConfirmed == true) state.refresh()
+    LaunchedEffect(state, rewardState?.phase, rewardState?.settlementConfirmed, rewardState?.progressPending, rewardState?.evidenceAcknowledged, rewardState?.lessonId, rewardState?.rewardRevision, rewardTarget, state.busy) {
+        if (!state.busy && (rewardState?.rewardRevision != null ||
+                (rewardState?.lessonId ?: rewardTarget) == lessonId && rewardState?.evidenceAcknowledged == true ||
+                rewardState?.phase == RewardedPhase.IDLE)) {
+            state.refresh()
+            if (rewardState?.settlementConfirmed == true) onRewardSettled()
+        }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
@@ -327,6 +366,12 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
                             state.select(UnlockChoice.LESSON)
                         }
                     }
+                    val deferredOption = current.options.getValue(PassKind.LESSON)
+                    if (deferredOption.preview.deferredRewards > 0) {
+                        Text("${deferredOption.preview.deferredRewards} earned reward(s) are waiting for this lesson. A conflicting unlock or reward session may need to be resolved.", color = Color.LightGray)
+                        TextButton(enabled = state.error == null && !state.busy && !settlingDeferred && !rewardBusy,
+                            onClick = { deferredPreview = deferredOption.preview }) { Text("Review earned rewards") }
+                    }
                     UnlockOptionCard("Premium Lifetime", "All lessons. All visualizers. No ads.",
                         if (current.premium) "Already included in Premium." else "One-time purchase",
                         state.selection == UnlockChoice.PREMIUM, state.error == null && !state.busy && !current.premium) { state.select(UnlockChoice.PREMIUM) }
@@ -336,7 +381,7 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
                         TextButton(onClick = { rewarded?.recover() }) { Text("Retry recovery") }
                     }
                     Button(onClick = { state.selection?.let { state.continueChoice(it) } },
-                        enabled = state.error == null && !state.busy && !current.premium &&
+                        enabled = state.error == null && !state.busy && !settlingDeferred && !current.premium &&
                             (state.selection == UnlockChoice.PREMIUM || (!rewardBusy && option?.let { disabledReason(it.preview.status) == null } == true)),
                         modifier = Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum),
                         colors = ButtonDefaults.buttonColors(containerColor = UnlockOrange, contentColor = UnlockBackground)) {
@@ -354,14 +399,44 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
             }
         }
     }
+    deferredPreview?.let { preview ->
+        AlertDialog(onDismissRequest = { if (!settlingDeferred) deferredPreview = null },
+            title = { Text("Settle earned rewards?") },
+            text = { Column {
+                Text("Add ${preview.deferredRewards} earned reward(s) to this lesson without watching another ad.")
+                preview.conflictingProgress.forEach { (id, count) -> Text("Switching will discard $count partial reward(s) for ${deferredTitles[id] ?: "Unavailable lesson"}.") }
+                if (preview.protectedTargets.isNotEmpty()) Text("Fully earned progress is protected and cannot be discarded.")
+            } },
+            confirmButton = { TextButton(enabled = !settlingDeferred && preview.protectedTargets.isEmpty(), onClick = {
+                settlingDeferred = true
+                scope.launch {
+                    try {
+                        val result = repository.settleDeferredReward(PassTarget(PassKind.LESSON, lessonId),
+                            preview.conflictingProgress, preview.rewardEventCount, preview.deferredRewards)
+                        deferredPreview = null
+                        if (result == PendingSelectionResult.SELECTED) {
+                            deferredNotice = "Earned rewards were processed."
+                        } else deferredNotice = "Rewards remain saved. Refresh and review the current unlock before retrying."
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { deferredPreview = null; deferredNotice = "Could not confirm settlement. Review your current progress." }
+                    finally { settlingDeferred = false; state.refresh(); onRewardSettled() }
+                }
+            }) { Text("Confirm") } },
+            dismissButton = { TextButton(enabled = !settlingDeferred, onClick = { deferredPreview = null }) { Text("Cancel") } })
+    }
+    deferredNotice?.let { message -> AlertDialog(onDismissRequest = { deferredNotice = null },
+        title = { Text("Earned rewards") }, text = { Text(message) },
+        confirmButton = { TextButton(onClick = { deferredNotice = null }) { Text("Close") } }) }
+
     state.conflict?.let { option ->
         AlertDialog(onDismissRequest = { state.clearConflict() }, title = { Text("Switch pending unlock?") },
             text = { Column { option.preview.conflictingProgress.forEach { (id, earned) ->
-                Text("${state.conflictTitles[id] ?: id}: $earned / ${option.target.kind.rewardsRequired} rewards")
+                Text("${state.conflictTitles[id] ?: "Unavailable lesson"}: $earned / ${option.target.kind.rewardsRequired} rewards")
             }; Text("New target: ${state.data?.lesson?.title} · ${option.preview.status.earned} / ${option.target.kind.rewardsRequired} rewards")
-                Text("Switching pending unlocks is not available yet. Your progress remains unchanged.")
+                Text("Switching discards the partial progress shown above. You can request an ad separately after switching.")
                 if (option.preview.protectedTargets.isNotEmpty()) Text("Fully earned rewards are protected.") } },
-            confirmButton = { TextButton(onClick = { state.clearConflict() }) { Text("Keep current progress") } })
+            confirmButton = { TextButton(enabled = !state.busy && option.preview.protectedTargets.isEmpty(), onClick = { state.confirmConflict() }) { Text("Confirm switch") } },
+            dismissButton = { TextButton(onClick = { state.clearConflict() }) { Text("Keep current progress") } })
     }
 
     state.notice?.let { message -> AlertDialog(onDismissRequest = { state.clearNotice() }, title = { Text("Unavailable") }, text = { Text(message) },

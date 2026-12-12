@@ -9,8 +9,13 @@ class AdvertisingCutoverReconciliation(
     private val practiceBridge: PracticeCompletionBridge,
     private val rewarded: DurableRewardedSequences,
     private val interstitial: DurableInterstitialSequences,
+    // Must recover recorded earned callbacks, including V4 history, as well as policy
+    // sequence state and repository reservations; false keeps commercial admission closed.
     private val recoverRewarded: suspend () -> Boolean
 ) {
+    /** Only explicitly identified missing prerequisites may be retried by the startup owner. */
+    var retryablePrerequisite: Boolean = false
+        private set
     fun allProducerRecordsMissing(): Boolean =
         practice.readCutoverSnapshot() is ProducerCutoverRead.Missing &&
             rewarded.readCutoverSnapshot() is ProducerCutoverRead.Missing &&
@@ -57,8 +62,15 @@ class AdvertisingCutoverReconciliation(
 
     /** Call only from the process startup owner, before live advertising operations are admitted. */
     suspend fun reconcile(): Boolean {
+        retryablePrerequisite = false
         return try {
         val initialPolicy = (policy.readCutoverSnapshot() as? PolicyCutoverRead.Present)?.snapshot ?: return false
+        val clockResult = policy.recoverClockIfNeeded()
+        if (clockResult != PolicyDecision.Eligible) {
+            retryablePrerequisite = clockResult == PolicyDecision.Blocked(PolicyBlock.CLOCK_UNCERTAIN)
+            return false
+        }
+        if (!practice.recoverPreviousAttempt() || !interstitial.recordPreviousProcessEnded(initialPolicy) || !rewarded.recordPreviousProcessEnded()) return false
         val initialPractice = (practice.readCutoverSnapshot() as? ProducerCutoverRead.Present)?.snapshot ?: return false
         val initialRewarded = (rewarded.readCutoverSnapshot() as? ProducerCutoverRead.Present)?.snapshot ?: return false
         val initialInterstitial = (interstitial.readCutoverSnapshot() as? ProducerCutoverRead.Present)?.snapshot ?: return false
@@ -80,14 +92,15 @@ class AdvertisingCutoverReconciliation(
             if (rewardPending.fact == null || rewardPending.sequence.number != initialRewarded.watermark + 1) return false
             if (initialPolicy.rewardWatermark == initialRewarded.watermark) {
                 if (initialPolicy.pendingReward != rewardPending.sequence &&
-                    !(initialPolicy.pendingReward == null && rewardPending.fact == RewardedSequenceFact.NEVER_INVOKED)) return false
+                    !(initialPolicy.pendingReward == null && !rewardPending.earnedObserved &&
+                        rewardPending.fact in setOf(RewardedSequenceFact.NEVER_INVOKED, RewardedSequenceFact.PREVIOUS_PROCESS_ENDED))) return false
             } else if (initialPolicy.rewardWatermark != rewardPending.sequence.number || initialPolicy.pendingReward != null) return false
         }
         val interstitialPending = initialInterstitial.pending
         if (interstitialPending == null) {
             if (initialPolicy.pendingPresentationId != null || initialPolicy.interstitialWatermark != initialInterstitial.watermark) return false
         } else {
-            if (interstitialPending.fact !in setOf("ABANDONED", "NEVER_INVOKED", "TERMINAL") ||
+            if (interstitialPending.fact !in setOf("ABANDONED", "NEVER_INVOKED", "TERMINAL", "PROCESS_ENDED") ||
                 interstitialPending.sequence.number != initialInterstitial.watermark + 1) return false
             if (initialPolicy.pendingPresentationId != null) {
                 if (initialPolicy.pendingPresentationId != interstitialPending.sequence.presentationId ||
@@ -103,6 +116,7 @@ class AdvertisingCutoverReconciliation(
             if (sequence != null && sequence.number != initialPolicy.practiceWatermark &&
                 (initialPolicy.practiceWatermark == Long.MAX_VALUE || sequence.number != initialPolicy.practiceWatermark + 1)) return false
             val result = practiceBridge.deliverOldest(recovery = true)
+            if (result == PolicyRecordResult.UNCONFIRMED) retryablePrerequisite = true
             if (result !in setOf(PolicyRecordResult.COUNTED, PolicyRecordResult.DUPLICATE, PolicyRecordResult.COOLDOWN)) return false
         } else if (initialPractice.watermark != initialPolicy.practiceWatermark) return false
 
@@ -114,7 +128,7 @@ class AdvertisingCutoverReconciliation(
 
         val pending = initialInterstitial.pending
         if (pending != null) {
-            if (pending.fact !in setOf("ABANDONED", "NEVER_INVOKED", "TERMINAL")) return false
+            if (pending.fact !in setOf("ABANDONED", "NEVER_INVOKED", "TERMINAL", "PROCESS_ENDED")) return false
             val current = (policy.readCutoverSnapshot() as? PolicyCutoverRead.Present)?.snapshot ?: return false
             if (current.pendingPresentationId != null &&
                 (current.pendingPresentationId != pending.sequence.presentationId ||

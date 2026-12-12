@@ -2,17 +2,23 @@ package com.example.learndsandalgorithm.core.advertising
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 /** One process-owned source for foreground and the existing fullscreen gate. */
+enum class LifecycleActivation { READY, WAITING, LOST }
+
 class AdvertisingLifecycleBoundaries(
     private val policy: InterstitialPolicy,
     private val clock: InterstitialClock,
     private val practice: PracticeAttemptDispatcher,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    initiallyPaused: Boolean = false,
+    private val onObservationLost: () -> Unit = {}
 ) : FullscreenBoundaryObserver {
-    private data class Boundary(val generation: Long, val foreground: Boolean?, val observed: PolicyTime?)
+    private data class Boundary(val generation: Long, val foreground: Boolean?, val observed: PolicyTime?,
+        val activation: CompletableDeferred<Boolean>? = null)
     private val lock = Any()
     private val events = Channel<Boundary>(64)
     private var foreground = false
@@ -20,27 +26,62 @@ class AdvertisingLifecycleBoundaries(
     private var fullscreen = true
     private var fullscreenKnown = false
     private var reliable = true
+    private var active = !initiallyPaused
+    private var activationWaiter: CompletableDeferred<Boolean>? = null
+    private var observationRevision = 0L
 
     init {
         val worker = scope.launch {
+            var activating: CompletableDeferred<Boolean>? = null
             try {
                 for (event in events) {
+                    activating = event.activation
                     if (!isReliable()) break
                     if (event.foreground != null && policy.foregroundChangedAt(event.foreground, event.observed) != PolicyDecision.Eligible) {
-                        observationLost(); break
+                        event.activation?.complete(false); observationLost(); break
                     }
                     if (policy.settleObservedBoundary(event.generation) != PolicyDecision.Eligible) {
-                        observationLost(); break
+                        event.activation?.complete(false); observationLost(); break
                     }
+                    event.activation?.complete(isReliable())
+                    activating = null
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { observationLost() }
-            finally { observationLost(); events.cancel() }
+            finally { activating?.complete(false); observationLost(); events.cancel() }
         }
         worker.invokeOnCompletion { observationLost(); events.cancel() }
     }
 
     private fun isReliable(): Boolean = synchronized(lock) { reliable }
+    fun observationIsReliable(): Boolean = isReliable()
+
+    /** Capture a fresh boundary only after policy recovery; earlier observations accrue no time. */
+    suspend fun activate(): LifecycleActivation {
+      while (true) {
+        val completion = CompletableDeferred<Boolean>()
+        var capturedRevision = 0L
+        val immediate = synchronized(lock) {
+            if (!reliable) return@synchronized LifecycleActivation.LOST
+            if (!foregroundKnown || !fullscreenKnown) return@synchronized LifecycleActivation.WAITING
+            val observed = try { clock.sample() } catch (_: Exception) { observationLost(); return@synchronized LifecycleActivation.LOST }
+            capturedRevision = observationRevision
+            val generation = policy.noteUnsettledBoundary(foregroundChanged = true)
+            active = true
+            activationWaiter = completion
+            practice.environmentChanged(foreground, fullscreen)
+            if (events.trySend(Boundary(generation, foreground, observed, completion)).isFailure) {
+                observationLost(); return@synchronized LifecycleActivation.LOST
+            }
+            null
+        }
+        if (immediate != null) return immediate
+        val success = completion.await()
+        synchronized(lock) { if (activationWaiter === completion) activationWaiter = null }
+        if (!success || !isReliable()) return LifecycleActivation.LOST
+        if (synchronized(lock) { observationRevision == capturedRevision }) return LifecycleActivation.READY
+      }
+    }
     suspend fun attach(gate: FullscreenGate): Boolean {
         if (!policy.sharesFullscreenGate(gate) || !gate.observe(this)) {
             observationLost()
@@ -58,6 +99,9 @@ class AdvertisingLifecycleBoundaries(
                 if (fullscreenKnown && fullscreen == value) return
                 fullscreen = checkNotNull(value); fullscreenKnown = true
             }
+            if (observationRevision == Long.MAX_VALUE) { observationLost(); return }
+            observationRevision++
+            if (!active) return
             val generation = policy.noteUnsettledBoundary(foregroundChanged = isForeground)
             val observed = if (isForeground) try { clock.sample() } catch (_: Exception) { null } else null
             if (isForeground && observed == null) { observationLost(); return }
@@ -72,8 +116,10 @@ class AdvertisingLifecycleBoundaries(
         synchronized(lock) {
             if (!reliable) return
             reliable = false
+            activationWaiter?.complete(false)
             policy.noteUnsettledBoundary(foregroundChanged = true)
             practice.observationLost()
+            onObservationLost()
         }
     }
 }
