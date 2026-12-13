@@ -124,6 +124,22 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
             op?.confirmed == true, op?.let { it.confirmed && it.progress == null } == true, op?.ids, progress, reason, op?.target?.id, mutableState.value.rewardRevision)
     }
 
+    internal suspend fun selectionCleanupFailed() = lock.withLock {
+        update(RewardedPhase.RECOVERY_REQUIRED, reason = "Pending selection cleanup unavailable")
+        mutableState.value = mutableState.value.copy(sessionUnresolved = true)
+    }
+
+    internal suspend fun selectionCleanupCompleted() = lock.withLock {
+        val previous = mutableState.value
+        // A startup recovery or another coordinator caller may have advanced while the
+        // selection cleanup suspended. Never replace a newer active operation or failure.
+        if (operation == null && (previous.phase == RewardedPhase.BLOCKED || previous.phase == RewardedPhase.IDLE ||
+                (previous.phase == RewardedPhase.RECOVERY_REQUIRED && previous.reason == "Pending selection cleanup unavailable"))) {
+            update(RewardedPhase.BLOCKED, reason = previous.reason)
+        }
+        mutableState.value = mutableState.value.copy(rewardRevision = previous.rewardRevision + 1)
+    }
+
     private suspend fun recoverClosedBinding() {
         val journal = ids as? DurableRewardedSequences ?: return
         val snapshot = repository.rewardRecoverySnapshot()
@@ -163,7 +179,8 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
     }
 
     /** Caller cancellation before show aborts safely; callback delivery belongs to the owner scope. */
-    suspend fun acquire(target: PassTarget): RewardedState = lock.withLock {
+    suspend fun acquire(target: PassTarget, presentationCurrent: () -> Boolean = { true },
+        intent: RewardedPresentationIntent? = null): RewardedState = lock.withLock {
         if (operation != null) return@withLock mutableState.value
         if (!gateway.commercial || gateway.provenance == RewardProvenance.GOOGLE_OFFICIAL_TEST_AD) {
             update(RewardedPhase.BLOCKED, reason = "Test advertising cannot grant rewards"); return@withLock mutableState.value
@@ -205,8 +222,21 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
             val blocked = eligible(target)
             if (blocked != null) { update(RewardedPhase.BLOCKED, reason = blocked); return@withLock mutableState.value }
             val initialHost = host() ?: run { update(RewardedPhase.BLOCKED, reason = "No foreground host"); return@withLock mutableState.value }
+            if (!presentationCurrent()) {
+                update(RewardedPhase.BLOCKED, reason = "Presentation cancelled"); return@withLock mutableState.value
+            }
             update(RewardedPhase.LOADING)
-            val ad = gateway.load() ?: run { update(RewardedPhase.BLOCKED, reason = "Ad unavailable"); return@withLock mutableState.value }
+            val ad = try {
+                if (intent == null) gateway.load() else intent.loadWhileActive { gateway.load() }
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { null }
+            if (ad == null) {
+                update(RewardedPhase.BLOCKED, reason = if (presentationCurrent()) "Ad unavailable" else "Presentation cancelled")
+                return@withLock mutableState.value
+            }
+            if (!presentationCurrent()) {
+                update(RewardedPhase.BLOCKED, reason = "Presentation cancelled"); return@withLock mutableState.value
+            }
             if (!gateway.usable(ad)) { update(RewardedPhase.BLOCKED, reason = "Ad expired"); return@withLock mutableState.value }
             update(RewardedPhase.READY)
             currentCoroutineContext().ensureActive()
@@ -217,7 +247,7 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
             op = Operation(target, generated, gateway.provenance).also { operation = it }
             update(RewardedPhase.AUTHORIZING, op)
             op.reservationPossible = true // An exception can leave a committed reservation.
-            val started = repository.beginRewardSession(target, generated.sessionId)
+            val started = repository.beginRewardSessionForPresentation(target, generated.sessionId, intent?.selectionLease)
             if (started != RewardSessionResult.STARTED) {
                 op.reservationPossible = false; operation = null
                 if (ids is DurableRewardedSequences && !ids.recoverUnbound(repository)) {
@@ -284,16 +314,25 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
             @Suppress("UNCHECKED_CAST")
             val atomic = gateway as? AtomicRewardedPresentationGateway<H, A>
             if (atomic == null) {
+                if (!presentationCurrent()) {
+                    abortBeforeShow(op, "Presentation cancelled"); return@withLock mutableState.value
+                }
                 // Legacy standalone gateways retain their original behavior; durable IDs require atomic.
-                op.invoked = true
-                update(RewardedPhase.PRESENTING, op)
-                gateway.show(ad, initialHost, earned, terminal)
+                val invokeLegacy = {
+                    captured.invoked = true
+                    update(RewardedPhase.PRESENTING, captured)
+                    gateway.show(ad, initialHost, earned, terminal)
+                }
+                if (intent != null && !intent.runIfActive(invokeLegacy)) {
+                    abortBeforeShow(op, "Presentation cancelled"); return@withLock mutableState.value
+                }
+                if (intent == null) invokeLegacy()
             } else {
                 var outcome = RewardedInvocation.NEVER_INVOKED
                 val window = Any()
                 var open = true
                 var currentCheck: (() -> Boolean)? = {
-                    host() === initialHost && gateway.initialized() && gateway.commercial &&
+                    presentationCurrent() && host() === initialHost && gateway.initialized() && gateway.commercial &&
                         gateway.provenance == captured.provenance && gateway.usable(ad)
                 }
                 try {
@@ -303,15 +342,18 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
                             synchronized(window) {
                                 captured.invoked = true
                                 update(RewardedPhase.PRESENTING, captured)
-                                outcome = atomic.showIfCurrent(ad, initialHost, generated,
-                                    { synchronized(window) { open && currentCheck?.invoke() == true } }, earned, terminal)
+                                val invokeAtomic = {
+                                    outcome = atomic.showIfCurrent(ad, initialHost, generated,
+                                        { synchronized(window) { open && currentCheck?.invoke() == true } }, earned, terminal)
+                                }
+                                if (intent == null) invokeAtomic() else intent.runIfActive(invokeAtomic)
                             }
                         }
                     }
                 } finally { synchronized(window) { open = false; currentCheck = null } }
                 if (outcome == RewardedInvocation.NEVER_INVOKED) {
                     captured.invoked = false
-                    abortBeforeShow(captured, "Authorization changed before SDK invocation")
+                    abortBeforeShow(captured, if (!presentationCurrent()) "Presentation cancelled" else "Authorization changed before SDK invocation")
                     return@withLock mutableState.value
                 }
                 if (outcome == RewardedInvocation.AMBIGUOUS)
@@ -326,7 +368,9 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
         } catch (e: Exception) {
             if (op != null && op.invoked) update(RewardedPhase.RECOVERY_REQUIRED, op, "Ambiguous show invocation: ${e.message}")
             else if (op != null) {
-                withContext(NonCancellable) { op.token?.let { gate.release(it); op.token = null } }
+                withContext(NonCancellable) {
+                    op.token?.let { if (gate.release(it)) op.token = null }
+                }
                 update(RewardedPhase.RECOVERY_REQUIRED, op, "Authorization or binding unresolved: ${e.message}")
             }
             else {
@@ -340,7 +384,14 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
 
     private suspend fun abortBeforeShow(op: Operation, reason: String) {
         withContext(NonCancellable) {
-            op.token?.let { gate.release(it); op.token = null }
+            op.token?.let {
+                if (!gate.release(it)) {
+                    update(RewardedPhase.RECOVERY_REQUIRED, op, "Fullscreen ownership unresolved")
+                    mutableState.value = mutableState.value.copy(sessionUnresolved = true)
+                    return@withContext
+                }
+                op.token = null
+            }
             if (op.trackingAttempted) {
                 try { tracking?.neverInvoked(op.ids) }
                 catch (_: Exception) {

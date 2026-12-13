@@ -144,6 +144,7 @@ class LearnInterstitialProcess(
 
     /** Navigation must not proceed through this or another live fullscreen owner. */
     suspend fun canContinueNavigation(): Boolean = !livePresentation.value && policy.fullscreenAvailable()
+    fun hasPendingOpportunity(): Boolean = operation.isLocked || livePresentation.value
     internal fun sharesFullscreenGate(candidate: FullscreenGate): Boolean = policy.sharesFullscreenGate(candidate)
 
     /** Runs the immediate route mutation atomically against acquisition of the shared gate. */

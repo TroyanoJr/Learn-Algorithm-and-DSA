@@ -14,6 +14,24 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.*
 
 class InterstitialPolicyTest {
+    @Test fun diagnosticUsesPolicyAndDoesNotConsumeEducationalOpportunity() = runBlocking {
+        val f = Fixture()
+        assertEquals(PolicyDecision.Eligible, f.policy.foregroundChanged(true))
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.FIRST_SESSION), f.policy.diagnose())
+        f.clock.advance(1_200_000)
+        f.policy.foregroundChanged(false)
+        f.clock.advance(1_800_000)
+        f.policy.foregroundChanged(true)
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.EDUCATIONAL_ACTIVITIES), f.policy.diagnose())
+        assertEquals(PolicyRecordResult.COUNTED, f.lesson("lesson-diagnostic-a"))
+        assertEquals(PolicyRecordResult.COUNTED, f.lesson("lesson-diagnostic-b"))
+        assertEquals(PolicyDecision.Eligible, f.policy.diagnose())
+        f.foundation.requestPermission.update(AdvertisingConsent.DENIED)
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.CONSENT_UNAVAILABLE), f.policy.diagnose())
+        f.foundation.requestPermission.update(AdvertisingConsent.GRANTED)
+        val handle = f.open("diagnostic-transition", "lesson-diagnostic-b")
+        assertEquals(PolicyDecision.Eligible, f.policy.evaluateSequenced(handle))
+    }
     @Test fun cutoverReadDoesNotCreateOrChangePolicyRecord(): Unit = runBlocking {
         val f = Fixture()
         assertEquals(PolicyCutoverRead.Missing, f.policy.readCutoverSnapshot())
@@ -165,6 +183,85 @@ class InterstitialPolicyTest {
             assertEquals(2_000L, assertNotNull(policy.snapshot()).activeMillis)
             boundaries.observationLost()
             assertEquals(LifecycleActivation.LOST, boundaries.activate())
+        } finally { scope.cancel() }
+    }
+    @Test fun pausedLifecycleStopsActiveAccountingAndReactivatesFromRealObservations() = runBlocking {
+        val f = Fixture()
+        val bridge = PracticeCompletionBridge(f.policy, object : PracticeCompletionProducer {
+            override suspend fun oldest(): PendingPracticeCompletion? = null
+            override suspend fun acknowledge(record: PendingPracticeCompletion, result: PolicyRecordResult) = false
+        })
+        val delegate = object : PracticeAttemptEvents {
+            override fun started(attemptId: String, questionIds: List<String>) = Unit
+            override fun restored(attemptId: String, questionIds: List<String>, restorationOwner: Any, previousOwner: Any?) = Unit
+            override fun answered(attemptId: String, questionId: String, screenOwner: Any) = Unit
+            override fun completed(attemptId: String, screenOwner: Any) = Unit
+            override fun abandoned(attemptId: String, screenOwner: Any) = Unit
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val dispatcher = PracticeAttemptDispatcher(scope, delegate, bridge, clock = PracticeEventClock { 0 }, consumerDispatcher = Dispatchers.Unconfined)
+            val boundaries = AdvertisingLifecycleBoundaries(f.policy, f.clock, dispatcher, scope, initiallyPaused = true)
+            assertTrue(boundaries.attach(f.foundation.fullscreen))
+            boundaries.foregroundChanged(true)
+            assertEquals(LifecycleActivation.READY, boundaries.activate())
+            f.clock.advance(2_000)
+            assertEquals(2_000L, assertNotNull(f.policy.snapshot()).activeMillis)
+            assertTrue(boundaries.pause())
+            f.clock.advance(1_800_000)
+            assertEquals(2_000L, assertNotNull(f.policy.snapshot()).activeMillis)
+            boundaries.foregroundChanged(false)
+            boundaries.foregroundChanged(true)
+            assertEquals(LifecycleActivation.READY, boundaries.activate())
+            val resumed = assertNotNull(f.policy.snapshot())
+            assertEquals(2_000L, resumed.activeMillis)
+            assertEquals(2L, resumed.session)
+        } finally { scope.cancel() }
+    }
+    @Test fun suspendedAccountingDoesNotWriteOrCreditIsolatedSimulationTime() = runBlocking {
+        val f = Fixture()
+        val bridge = PracticeCompletionBridge(f.policy, object : PracticeCompletionProducer {
+            override suspend fun oldest(): PendingPracticeCompletion? = null
+            override suspend fun acknowledge(record: PendingPracticeCompletion, result: PolicyRecordResult) = false
+        })
+        val delegate = object : PracticeAttemptEvents {
+            override fun started(attemptId: String, questionIds: List<String>) = Unit
+            override fun restored(attemptId: String, questionIds: List<String>, restorationOwner: Any, previousOwner: Any?) = Unit
+            override fun answered(attemptId: String, questionId: String, screenOwner: Any) = Unit
+            override fun completed(attemptId: String, screenOwner: Any) = Unit
+            override fun abandoned(attemptId: String, screenOwner: Any) = Unit
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val dispatcher = PracticeAttemptDispatcher(scope, delegate, bridge, clock = PracticeEventClock { 0L }, consumerDispatcher = Dispatchers.Unconfined)
+            val boundaries = AdvertisingLifecycleBoundaries(f.policy, f.clock, dispatcher, scope, initiallyPaused = true)
+            assertTrue(boundaries.attach(f.foundation.fullscreen))
+            boundaries.foregroundChanged(true)
+            assertEquals(LifecycleActivation.READY, boundaries.activate())
+            f.clock.advance(2_000L)
+            assertEquals(2_000L, assertNotNull(f.policy.snapshot()).activeMillis)
+            assertTrue(boundaries.suspendAccounting())
+            val writesAtSuspension = f.store.writes
+            f.clock.advance(1_000L)
+            assertEquals(2_000L, assertNotNull(f.policy.snapshot()).activeMillis)
+            assertEquals(PolicyDecision.Blocked(PolicyBlock.HOST_UNAVAILABLE), f.policy.diagnose())
+            f.clock.advance(2_000L)
+            assertEquals(2_000L, assertNotNull(f.policy.snapshot()).activeMillis)
+            assertEquals(PolicyDecision.Blocked(PolicyBlock.HOST_UNAVAILABLE), f.policy.diagnose())
+            val writesAfterDiagnostics = f.store.writes
+            val token = assertNotNull(f.foundation.fullscreen.tryAcquire(FullscreenOperation.REWARDED))
+            assertTrue(f.foundation.fullscreen.release(token))
+            f.clock.advance(3_600_000L)
+            boundaries.foregroundChanged(false)
+            boundaries.foregroundChanged(true)
+            assertTrue(writesAfterDiagnostics >= writesAtSuspension)
+            assertEquals(writesAfterDiagnostics, f.store.writes)
+            assertEquals(LifecycleActivation.READY, boundaries.activate())
+            val snapshot = assertNotNull(f.policy.snapshot())
+            assertEquals(2_000L, snapshot.activeMillis)
+            assertEquals(1L, snapshot.session)
+            f.clock.advance(3_000L)
+            assertEquals(5_000L, assertNotNull(f.policy.snapshot()).activeMillis)
         } finally { scope.cancel() }
     }
     private class Store : InterstitialPolicyStorage {
@@ -1659,7 +1756,7 @@ class InterstitialPolicyTest {
         val bridge = LearnCompletionBridge(access, f.policy, process)
         bridge.submit(session, CompletionResult.Completed(lesson.id, 10))
         bridge.submit(session, CompletionResult.Completed(lesson.id, 10))
-        yield()
+        assertTrue(bridge.awaitPreviousEvents())
         assertEquals(1, f.policy.snapshot()!!.validActivities)
         access.close()
         bridge.submit(session, CompletionResult.Completed("lesson-another", 10))
@@ -1667,6 +1764,7 @@ class InterstitialPolicyTest {
         assertEquals(1, f.policy.snapshot()!!.validActivities)
         process.cancel()
         assertFalse(bridge.accountingReliable.value)
+        assertFalse(bridge.awaitPreviousEvents())
         val stoppedScope = CoroutineScope(Job().also { it.cancel() } + Dispatchers.Unconfined)
         val stoppedBridge = LearnCompletionBridge(access, f.policy, stoppedScope)
         assertFalse(stoppedBridge.accountingReliable.value)

@@ -209,6 +209,12 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
             CommercialEntitlement.UNKNOWN -> null
         })
     }
+    val rewardBusy = rewardState?.let {
+        it.phase !in setOf(com.example.learndsandalgorithm.core.advertising.RewardedPhase.IDLE,
+            com.example.learndsandalgorithm.core.advertising.RewardedPhase.BLOCKED,
+            com.example.learndsandalgorithm.core.advertising.RewardedPhase.COMPLETED) ||
+            it.presentationActive || it.sessionUnresolved || it.progressPending
+    } == true
     val passAvailable = data != null && !state.error && data.storageAvailable && !state.busy && !lessonRequestPending && !resolvingDeferred
     val available = passAvailable && data?.premium != null
     Column(Modifier.fillMaxSize().background(PassBackground).verticalScroll(rememberScrollState())
@@ -256,7 +262,7 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
                         Text("Lesson Pass · ${pending.title}", color = PassPurple)
                         if (pending.deferred > 0) {
                             Text("${pending.deferred} earned reward(s) are waiting for settlement. A conflicting unlock or reward session may need to be resolved.", color = Color.LightGray)
-                            TextButton(enabled = available && !resolvingDeferred, onClick = {
+                            TextButton(enabled = available && !resolvingDeferred && !rewardBusy, onClick = {
                                 state.act(MyPassAction.VIEW_LESSON_UNLOCK, pending.target) { fresh ->
                                     deferredChoice = fresh.pending.firstOrNull { it.target == pending.target && it.deferred > 0 }
                                 }
@@ -301,7 +307,7 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
                 }
                 if (pending.preview.protectedTargets.isNotEmpty()) Text("Fully earned progress is protected and cannot be discarded.")
             } },
-            confirmButton = { TextButton(enabled = !resolvingDeferred && pending.preview.protectedTargets.isEmpty(), onClick = {
+            confirmButton = { TextButton(enabled = !resolvingDeferred && !rewardBusy && pending.preview.protectedTargets.isEmpty(), onClick = {
                 resolvingDeferred = true
                 scope.launch {
                     try {

@@ -7,6 +7,40 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InterstitialAdControllerTest {
+    @Test fun isolatedLoadRechecksActualConsentAtSdkBoundary() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val graph = AdvertisingFoundation()
+            graph.requestPermission.update(AdvertisingConsent.GRANTED)
+            val coordinator = AdvertisingCoordinator(AdvertisingConfiguration.ENABLED, AdvertisingPlatform.SUPPORTED,
+                AdvertisingConsent.UNKNOWN, CommercialEntitlementProvider { CommercialEntitlement.VERIFIED_NON_PREMIUM },
+                graph.fullscreen, graph.requestPermission)
+            val host = Any()
+            var consent = true
+            var revoke = true
+            var loads = 0
+            val backend = object : FullscreenAdBackend<Any, Any> {
+                override fun load(callback: (Result<Any>) -> Unit) { loads++; callback(Result.success(Any())) }
+                override fun show(ad: Any, host: Any, reward: (String) -> Unit, terminal: (String) -> Unit) = Unit
+            }
+            val authority = AndroidAdInvocationAuthority(graph, { null }, { consent }, { host }, { true })
+            authority.updateVerifiedEntitlement(CommercialEntitlement.VERIFIED_NON_PREMIUM)
+            val controller = FullscreenAdController(coordinator, graph.fullscreen, { true }, { host }, backend,
+                scope, { 0L }, AdFormat.INTERSTITIAL, authorizeLoad = { action ->
+                    if (revoke) consent = false
+                    authority.runRewarded(host, { true }, action)
+                })
+            controller.load()
+            assertEquals(0, loads)
+            assertEquals(AdAvailability.UNAVAILABLE, controller.state.value.availability)
+            assertTrue(graph.fullscreen.isAvailable())
+            revoke = false; consent = true
+            controller.load()
+            assertEquals(1, loads)
+            assertEquals(AdAvailability.READY, controller.state.value.availability)
+        } finally { scope.cancel() }
+    }
+
     @Test fun policyGatewayRequiresAuthorizationAndExactReadyIdentity(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

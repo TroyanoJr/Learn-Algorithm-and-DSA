@@ -26,16 +26,44 @@ internal enum class DebugScenario(val label: String) {
 
 internal class DebugMonetizationStorage : MonetizationStorage {
     private var value: String? = null
-    @Volatile var unavailable = false
+    private var generation = 0L
+    @get:Synchronized @set:Synchronized var unavailable = false
+        set(value) {
+            if (field != value) { check(generation < Long.MAX_VALUE); generation++; field = value }
+        }
+    @Volatile var failAfterWrites = 0
     @Synchronized override fun read(): String? { check(!unavailable); return value }
-    @Synchronized override fun write(record: String) { check(!unavailable); value = record }
-    @Synchronized fun reset(record: String? = null) { unavailable = false; value = record }
+    @Synchronized override fun write(record: String) {
+        check(!unavailable && generation < Long.MAX_VALUE); value = record; generation++
+        if (failAfterWrites > 0) {
+            failAfterWrites -= 1
+            if (failAfterWrites == 0) error("Simulated ambiguous write")
+        }
+    }
+    @Synchronized fun reset(record: String? = null) {
+        unavailable = false
+        check(generation < Long.MAX_VALUE)
+        failAfterWrites = 0; value = record; generation++
+    }
+    @Synchronized fun revision(): Long = generation
+    @Synchronized fun runIfRevision(expected: Long, action: () -> Unit): Boolean {
+        if (unavailable || generation != expected) return false
+        action()
+        return true
+    }
 }
 
 internal class DebugClock : MonetizationClock {
     @Volatile var time = BASE_TIME
+        private set
     override fun nowMillis() = time
-    fun advance(millis: Long) { require(millis >= 0 && time <= Long.MAX_VALUE - millis); time += millis }
+    @Synchronized fun advance(millis: Long) { require(millis >= 0 && time <= Long.MAX_VALUE - millis); time += millis }
+    @Synchronized fun reset(value: Long) { require(value >= 0); time = value }
+    @Synchronized fun runIfTime(expected: Long, action: () -> Unit): Boolean {
+        if (time != expected) return false
+        action()
+        return true
+    }
     companion object { const val BASE_TIME = 1_700_000_000_000L }
 }
 
@@ -55,6 +83,8 @@ internal class MonetizationDebugEnvironment(private val content: ContentReposito
         private set
     val lesson = PassTarget(PassKind.LESSON, "lesson_arrays_4")
     val otherLesson = PassTarget(PassKind.LESSON, "lesson_arrays_5")
+
+    suspend fun isCanonicalLesson(id: String): Boolean = content.getLessonById(id)?.id == id
 
     suspend fun apply(value: DebugScenario) {
         require(content.getLessonById(lesson.id)?.topicId == "arrays" && lesson.id !in FreeLessonCatalog.lessonIds)
@@ -82,14 +112,14 @@ internal class MonetizationDebugEnvironment(private val content: ContentReposito
             putJsonObject("lessonProgress") { if (lessonCount > 0) put(lesson.id, lessonCount) }
             putJsonArray("rewardEvents") { repeat(historyCount) { add("debug-event-$it") } }
             put("lessonActivations", lessonPasses.size)
-            val pendingLesson = if (lessonCount > 0) lesson.id else lessonPasses.keys.lastOrNull()
+            val pendingLesson = if (lessonCount > 0) lesson.id else null
             put("pendingLesson", pendingLesson?.let(::JsonPrimitive) ?: JsonNull)
             put("lessonInFlight", JsonNull)
             putJsonArray("usedSessionIds") { repeat(historyCount) { add("debug-session-$it") } }
             put("legacyConflicts", false)
         }.toString()
         storage.reset(record)
-        clock.time = now
+        clock.reset(now)
         premium.enabled = value == DebugScenario.PREMIUM
         premium.unavailable = value == DebugScenario.PREMIUM_FAILURE
         storage.unavailable = value == DebugScenario.STORAGE_FAILURE

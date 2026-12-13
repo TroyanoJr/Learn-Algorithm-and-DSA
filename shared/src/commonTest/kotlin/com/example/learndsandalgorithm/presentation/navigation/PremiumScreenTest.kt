@@ -92,7 +92,7 @@ class PremiumScreenTest {
     private class CommerceFixture(enabled: Boolean = true) {
         val connection = MutableStateFlow(BillingConnectionSnapshot(BillingConnectionState.CONNECTED, BillingAvailability.AVAILABLE, null))
         val snapshot = MutableStateFlow(LifetimePurchaseSnapshot(product = LifetimeProductState.Available(
-            LifetimePurchaseProduct(LIFETIME_PREMIUM_PRODUCT_ID, "€4,49", "EUR", 4490000L, "offer"))))
+            LifetimePurchaseProduct(LIFETIME_PREMIUM_PRODUCT_ID, "\u20AC4,49", "EUR", 4490000L, "offer"))))
         val recovery = MutableStateFlow(PurchaseCheckStatus.IDLE)
         var verified = CommercialEntitlement.VERIFIED_NON_PREMIUM
         var onVerify: () -> Unit = {}
@@ -106,9 +106,25 @@ class PremiumScreenTest {
             { restores++; recovery.value = PurchaseCheckStatus.CHECKING })
     }
 
+    @Test fun homePurchaseMessageUsesCapabilityAndActualStoreState() {
+        val f = CommerceFixture()
+        assertEquals("Purchases are not available yet.", purchaseCapabilityMessage(false, f.connection.value, f.snapshot.value))
+        assertTrue(purchaseCapabilityMessage(true, f.connection.value, f.snapshot.value).contains("\u20AC4,49"))
+        f.snapshot.value = LifetimePurchaseSnapshot(product = LifetimeProductState.Loading)
+        assertEquals("Loading store price…", purchaseCapabilityMessage(true, f.connection.value, f.snapshot.value))
+        f.snapshot.value = LifetimePurchaseSnapshot(product = LifetimeProductState.Unavailable)
+        assertEquals("Store product unavailable.", purchaseCapabilityMessage(true, f.connection.value, f.snapshot.value))
+        assertFalse(purchaseAvailable(f.connection.value, f.snapshot.value, f.recovery.value))
+        f.snapshot.value = f.snapshot.value.copy(purchaseRequestPending = true)
+        assertEquals("Purchase in progress.", purchaseCapabilityMessage(true, f.connection.value, f.snapshot.value))
+        f.snapshot.value = LifetimePurchaseSnapshot()
+        f.connection.value = BillingConnectionSnapshot(BillingConnectionState.DISCONNECTED, BillingAvailability.UNKNOWN, null)
+        assertEquals("Store unavailable.", purchaseCapabilityMessage(true, f.connection.value, f.snapshot.value))
+    }
+
     @Test fun localizedPriceRequiresCurrentConnectedProduct() {
         val f = CommerceFixture()
-        assertEquals("€4,49", localizedLifetimePrice(f.connection.value, f.snapshot.value))
+        assertEquals("\u20AC4,49", localizedLifetimePrice(f.connection.value, f.snapshot.value))
         f.connection.value = BillingConnectionSnapshot(BillingConnectionState.DISCONNECTED, BillingAvailability.UNKNOWN, null)
         assertNull(localizedLifetimePrice(f.connection.value, f.snapshot.value))
         f.connection.value = BillingConnectionSnapshot(BillingConnectionState.CONNECTED, BillingAvailability.AVAILABLE, null)

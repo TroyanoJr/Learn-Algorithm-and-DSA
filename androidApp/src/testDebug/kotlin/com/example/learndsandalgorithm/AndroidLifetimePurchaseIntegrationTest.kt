@@ -26,6 +26,43 @@ import org.junit.Test
 
 class AndroidLifetimePurchaseIntegrationTest {
     @Test
+    fun commercialProfilesKeepDefaultAndBillingValidationSafe() {
+        val development = CommercialActivationProfile.DEVELOPMENT.configuration
+        assertFalse(development.purchasesEnabled)
+        assertFalse(development.advertisingEnabled)
+        assertFalse(development.accessEnforcementEnabled)
+        assertFalse(development.billingDiagnosticsEnabled)
+        val validation = CommercialActivationProfile.BILLING_VALIDATION.configuration
+        assertTrue(validation.purchasesEnabled)
+        assertFalse(validation.advertisingEnabled)
+        assertTrue(validation.accessEnforcementEnabled)
+        assertTrue(validation.billingDiagnosticsEnabled)
+        val production = CommercialActivationProfile.PRODUCTION.configuration
+        assertTrue(production.purchasesEnabled && production.advertisingEnabled && production.accessEnforcementEnabled)
+        assertFalse(production.billingDiagnosticsEnabled)
+        assertEquals(CommercialActivationProfile.DEVELOPMENT, AndroidCommercialActivation.profile)
+    }
+
+    @Test
+    fun offerDiagnosticsReportOnlySafeCountsAndReasons() {
+        val offer = BillingOfferCandidate("sensitive-offer-token", "private-price", "USD", 1, false, false)
+        val candidates = listOf(offer, offer.copy(token = ""), offer.copy(isRental = true),
+            offer.copy(isPreorder = true), offer.copy(formattedPrice = ""),
+            offer.copy(currencyCode = "?"), offer.copy(amountMicros = -1))
+        val diagnostic = billingProductDiagnostic(0, 2, 1, candidates, "unfetched")
+        assertTrue(diagnostic.contains("response=0 fetch=2 fetched=1 offers=7 eligible=1"))
+        for (reason in listOf("blank_token", "rental", "preorder", "blank_price", "currency", "amount"))
+            assertTrue(diagnostic.contains(reason))
+        assertFalse(diagnostic.contains("sensitive-offer-token"))
+        assertFalse(diagnostic.contains("private-price"))
+        assertFalse(billingProductDiagnostic(0, null, 0, emptyList(), "secret-account").contains("secret-account"))
+        assertSame(BillingLifetimeProductSelection.Unavailable, selectLifetimePurchaseOffer(listOf(
+            BillingProductCandidate(LIFETIME_PREMIUM_PRODUCT_ID, BillingClient.ProductType.INAPP, emptyList()))))
+        assertSame(BillingLifetimeProductSelection.Unavailable, selectLifetimePurchaseOffer(listOf(
+            BillingProductCandidate(LIFETIME_PREMIUM_PRODUCT_ID, BillingClient.ProductType.INAPP, candidates.drop(1)))))
+    }
+
+    @Test
     fun canonicalOneTimeOfferIsSelectedOnlyWhenUniqueAndEligible() {
         val offer = BillingOfferCandidate("token", "¥35.00", "CNY", 35_000_000L, false, false)
         val exact = BillingProductCandidate(LIFETIME_PREMIUM_PRODUCT_ID, BillingClient.ProductType.INAPP, listOf(offer))

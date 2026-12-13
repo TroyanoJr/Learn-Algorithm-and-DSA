@@ -165,7 +165,7 @@ private data class StoredInterstitialPolicy(
 data class InterstitialPolicySnapshot(val session: Long, val sessionCount: Int, val utcDay: Long,
     val dailyCount: Int, val activeMillis: Long, val intervalMillis: Long, val validActivities: Int,
     val firstSession: Boolean, val unresolvedPresentation: String?, val unresolvedRewarded: Int,
-    val rewardedTrackingUncertain: Boolean)
+    val rewardedTrackingUncertain: Boolean, val rewardedCooldownRemainingMillis: Long = 0)
 
 /** Validated policy state for startup reconciliation; no clock checkpoint or write occurs. */
 data class PolicyCutoverSnapshot(
@@ -223,6 +223,7 @@ class InterstitialPolicy(
     }
     private val json = Json { encodeDefaults = true }
     private var foreground = false
+    private var accountingSuspended = false
     private val fullscreen = mutableSetOf<String>()
     private var fullscreenUncertain = false
     private var transitionGeneration = 0L
@@ -391,7 +392,7 @@ class InterstitialPolicy(
         val newDay = minOf(logicalWall, wall) / DAY
         if (newDay < state.day) fail(PolicyBlock.CLOCK_UNCERTAIN)
         val tick = lastTick
-        val delta = if (tick != null && foreground && fullscreen.isEmpty() && !fullscreenUncertain && gateAvailable && state.pending == null) now.elapsedMillis - tick else 0L
+        val delta = if (!accountingSuspended && tick != null && foreground && fullscreen.isEmpty() && !fullscreenUncertain && gateAvailable && state.pending == null) now.elapsedMillis - tick else 0L
         if (delta < 0 || delta > Long.MAX_VALUE - state.activeMillis) fail(PolicyBlock.CLOCK_UNCERTAIN)
         val recoveryFinished = state.recoveryDay != null && newDay > state.recoveryDay && now.elapsedMillis >= state.recoveryDayHoldUntil!!
         val resetDay = if (state.recoveryDay != null) recoveryFinished else newDay != state.day
@@ -407,7 +408,7 @@ class InterstitialPolicy(
         val old = read(now, requireExisting = requireExisting)
         val current = advance(old, now, gate.isAvailable())
         if (current != old) write(current)
-        lastTick = now.elapsedMillis
+        lastTick = if (accountingSuspended) null else now.elapsedMillis
         return current
     }
 
@@ -426,13 +427,15 @@ class InterstitialPolicy(
     }
 
     /** Establishes a fresh anchor only after the latest observed boundary has been processed. */
-    internal suspend fun settleObservedBoundary(generation: Long): PolicyDecision = guarded({ PolicyDecision.Blocked(it) }) {
+    internal suspend fun settleObservedBoundary(generation: Long, suspendAccounting: Boolean? = null): PolicyDecision = guarded({ PolicyDecision.Blocked(it) }) {
+        if (suspendAccounting == true) { accountingSuspended = true; lastTick = null }
         val now = sample()
         checkpoint(now)
         val revision = boundaryRevision.value
         if (!revision.overflow && revision.all == generation) {
             settledBoundary = generation
             settledForeground = revision.foreground
+            if (suspendAccounting == false) { accountingSuspended = false; lastTick = now.elapsedMillis }
         }
         PolicyDecision.Eligible
     }
@@ -531,7 +534,7 @@ class InterstitialPolicy(
             } else if (state.backgroundSince == null) state = state.copy(backgroundSince = now.elapsedMillis)
             write(state)
             foreground = value
-            lastTick = now.elapsedMillis
+            lastTick = if (accountingSuspended) null else now.elapsedMillis
             if (!value) {
                 transitionGeneration++
             }
@@ -557,7 +560,7 @@ class InterstitialPolicy(
             return@guarded PolicyDecision.Blocked(PolicyBlock.CAPACITY_EXHAUSTED)
         }
         if (showing) fullscreen.add(id) else fullscreen.remove(id)
-        lastTick = now.elapsedMillis
+        lastTick = if (accountingSuspended) null else now.elapsedMillis
         PolicyDecision.Eligible
     } } catch (e: CancellationException) {
         if (showing) withContext(NonCancellable) { lock.withLock { failClosedFullscreenStart(id) } }
@@ -864,11 +867,23 @@ class InterstitialPolicy(
         freshActivities.remove(prefix + activityId) || (kind == TransitionKind.PRACTICE_RESULTS_BACK && freshActivities.remove("practice-seq:$activityId"))
     }
 
+    private fun rewardedCooldownRemaining(state: StoredInterstitialPolicy, now: PolicyTime): Long {
+        fun remaining(since: Long?): Long = since?.let {
+            (REWARD_COOLDOWN - (now.elapsedMillis - it)).coerceIn(0L, REWARD_COOLDOWN)
+        } ?: 0L
+        return maxOf(remaining(state.lastRewardedDismissal), remaining(state.recoveryCooldown))
+    }
+
     private suspend fun block(state: StoredInterstitialPolicy, now: PolicyTime, handle: InterstitialTransitionHandle, sequenced: Boolean = false): PolicyBlock? {
         val c = handle.context
         if (handle.owner !== owner || handle.generation != transitionGeneration || handle.opportunity != opportunityGeneration || !handle.mutex.withLock { handle.open } || c.destinationRequiresUnlock) return PolicyBlock.INVALID_TRANSITION
         if (c.id in state.transitions) return PolicyBlock.DUPLICATE_TRANSITION
         if (when (c.kind) { TransitionKind.LESSON_CONTINUE -> c.activityId !in state.lessonIds; TransitionKind.PRACTICE_RESULTS_BACK -> !handle.sequencedPractice && c.activityId !in state.qualifiedAttempts }) return PolicyBlock.INVALID_TRANSITION
+        return generalBlock(state, now, sequenced)
+    }
+
+    private fun generalBlock(state: StoredInterstitialPolicy, now: PolicyTime, sequenced: Boolean): PolicyBlock? {
+        if (accountingSuspended) return PolicyBlock.HOST_UNAVAILABLE
         if (state.pending != null) return PolicyBlock.UNRESOLVED_ACCOUNTING
         if (state.rewardedUncertain || state.rewardedPending.isNotEmpty() || state.pendingRewardSequence != null) return PolicyBlock.REWARDED_UNRESOLVED
         if (fullscreen.isNotEmpty() || fullscreenUncertain) return PolicyBlock.FULLSCREEN_BUSY
@@ -876,8 +891,7 @@ class InterstitialPolicy(
         if (state.session == 1L) return PolicyBlock.FIRST_SESSION
         if (state.activeMillis < state.intervalMillis) return PolicyBlock.ACTIVE_TIME
         if (state.activities < 2) return PolicyBlock.EDUCATIONAL_ACTIVITIES
-        if (state.lastRewardedDismissal?.let { now.elapsedMillis - it < REWARD_COOLDOWN } == true) return PolicyBlock.REWARDED_COOLDOWN
-        if (state.recoveryCooldown?.let { now.elapsedMillis - it < REWARD_COOLDOWN } == true) return PolicyBlock.REWARDED_COOLDOWN
+        if (rewardedCooldownRemaining(state, now) > 0) return PolicyBlock.REWARDED_COOLDOWN
         if (state.sessionCount >= 3) return PolicyBlock.SESSION_LIMIT
         if (state.monotonicHoldUntil?.let { now.elapsedMillis < it } == true ||
             (state.rollingGuard && state.rollingCommits.size >= 5)) return PolicyBlock.DAILY_LIMIT
@@ -904,6 +918,22 @@ class InterstitialPolicy(
     }
     suspend fun evaluate(handle: InterstitialTransitionHandle): PolicyDecision = evaluateInternal(handle, false)
     suspend fun evaluateSequenced(handle: InterstitialTransitionHandle): PolicyDecision = evaluateInternal(handle, true)
+    /** Read-only diagnostic of general policy and advertising admission. It creates no transition
+     * and is never presentation authorization; a real opportunity must still pass evaluate. */
+    suspend fun diagnose(): PolicyDecision {
+        val initial = guarded({ PolicyDecision.Blocked(it) }) {
+            val now = sample(); val state = checkpoint(now)
+            generalBlock(state, now, true)?.let { PolicyDecision.Blocked(it) } ?: PolicyDecision.Eligible
+        }
+        if (initial is PolicyDecision.Blocked) return initial
+        val advertisingReason = try { advertisingBlock() } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { PolicyBlock.STORAGE_UNAVAILABLE }
+        return guarded({ PolicyDecision.Blocked(it) }) {
+            val now = sample(); val state = checkpoint(now)
+            val reason = generalBlock(state, now, true) ?: advertisingReason ?: readinessBlock()
+            if (reason == null) PolicyDecision.Eligible else PolicyDecision.Blocked(reason)
+        }
+    }
     private suspend fun evaluateInternal(handle: InterstitialTransitionHandle, sequenced: Boolean): PolicyDecision {
         val initial = guarded({ PolicyDecision.Blocked(it) }) {
             val now = sample(); val state = checkpoint(now)
@@ -1059,7 +1089,7 @@ class InterstitialPolicy(
         if (!lock.tryLock()) return false
         try {
             val revision = boundaryRevision.value
-            if (livePermit !== permit || !foreground || revision.overflow || revision.foreground != settledForeground ||
+            if (accountingSuspended || livePermit !== permit || !foreground || revision.overflow || revision.foreground != settledForeground ||
                 permit.transition.generation != transitionGeneration ||
                 permit.transition.opportunity != opportunityGeneration ||
                 !permit.transition.mutex.tryLock()) return false
@@ -1102,7 +1132,7 @@ class InterstitialPolicy(
                 intervalMillis = pending.priorInterval, pending = null,
                 lastResolvedInterstitialSequence = pending.sequence?.let { ResolvedInterstitialSequence(it, pending.presentationId, "NEVER_INVOKED") }
                     ?: state.lastResolvedInterstitialSequence))
-            lastTick = now.elapsedMillis
+            lastTick = if (accountingSuspended) null else now.elapsedMillis
             PolicyDecision.Eligible
         } finally {
             withContext(NonCancellable) { gate.release(permit.token) }
@@ -1125,7 +1155,7 @@ class InterstitialPolicy(
             write(updated.copy(lastResolvedInterstitialSequence = pending.sequence?.let {
                 ResolvedInterstitialSequence(it, pending.presentationId, if (abort) "NEVER_INVOKED" else "TERMINAL")
             } ?: state.lastResolvedInterstitialSequence))
-            lastTick = now.elapsedMillis
+            lastTick = if (accountingSuspended) null else now.elapsedMillis
             PolicyDecision.Eligible
         } finally {
             // A confirmed terminal or never-invoked abort releases its own token even if storage fails.
@@ -1193,6 +1223,7 @@ class InterstitialPolicy(
         val now = sample(); val s = checkpoint(now)
         InterstitialPolicySnapshot(s.session, s.sessionCount, s.day, s.dayCount, s.activeMillis,
             s.intervalMillis, s.activities, s.session == 1L, s.pending?.presentationId,
-            s.rewardedPending.size + if (s.pendingRewardSequence != null) 1 else 0, s.rewardedUncertain)
+            s.rewardedPending.size + if (s.pendingRewardSequence != null) 1 else 0, s.rewardedUncertain,
+            rewardedCooldownRemaining(s, now))
     }
 }

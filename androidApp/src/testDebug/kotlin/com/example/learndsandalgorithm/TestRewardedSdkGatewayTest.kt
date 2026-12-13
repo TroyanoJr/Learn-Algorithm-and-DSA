@@ -2,6 +2,9 @@ package com.example.learndsandalgorithm
 
 import com.example.learndsandalgorithm.core.advertising.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -121,4 +124,21 @@ class TestRewardedSdkGatewayTest {
         assertEquals(PresentationTerminal.FAILED, terminal)
         assertEquals(0, earned)
     }
+    @Test fun cancelledLoadIgnoresLateSdkCompletion(): Unit = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        lateinit var completeLoad: (Result<Any>) -> Unit
+        val backend = object : FactRewardedBackend<Any, Any> {
+            override fun load(callback: (Result<Any>) -> Unit) { completeLoad = callback; started.complete(Unit) }
+            override fun show(ad: Any, host: Any, reward: (String) -> Unit, terminal: (String) -> Unit) = Unit
+            override fun showWithFacts(ad: Any, host: Any, reward: (String) -> Unit,
+                terminal: (PresentationTerminal, String) -> Unit) = Unit
+        }
+        val gateway = TestRewardedSdkGateway(backend, { true }, { true }, { 0L })
+        val loading = async { gateway.load() }
+        started.await()
+        loading.cancelAndJoin()
+        completeLoad(Result.success(Any()))
+        assertTrue(loading.isCancelled)
+    }
+
 }

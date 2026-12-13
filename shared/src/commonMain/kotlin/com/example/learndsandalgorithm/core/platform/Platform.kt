@@ -6,6 +6,8 @@ interface Platform {
     val name: String
 }
 
+internal fun formatInstalledVersion(name: String?, code: Long): String? = name?.let { "$it ($code)" }
+
 expect fun getPlatform(): Platform
 
 @Composable

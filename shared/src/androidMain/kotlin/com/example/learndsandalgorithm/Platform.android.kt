@@ -21,7 +21,14 @@ actual fun getPlatform(): Platform = AndroidPlatform()
 actual fun applicationVersion(): String? {
     val context = LocalContext.current
     return androidx.compose.runtime.remember(context) {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+        runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+            formatInstalledVersion(info.versionName, code)
+        }.getOrNull()
     }
 }
 

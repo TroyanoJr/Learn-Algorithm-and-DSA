@@ -51,6 +51,9 @@ class RewardReconciliationTest {
         assertEquals(EvidenceResult.APPLIED, recreated.reconcileEarnedEvidence())
         assertEquals(44_200_000L, recreated.progress(target).expiresAtMillis)
         assertEquals(0, recreated.progress(target).earned)
+        assertNull(recreated.rewardRecoverySnapshot().lessonId)
+        assertTrue(recreated.myPassesSnapshot().stored!!.lessonPending.isEmpty())
+        assertEquals(EvidenceResult.ALREADY_APPLIED, recreated.persistEarnedEvidence(evidence("2")))
     }
 
     @Test fun ambiguousAndFailedWritesRetainIdentityAndBlockCancellation() = runBlocking {
@@ -239,4 +242,40 @@ class RewardReconciliationTest {
         assertEquals(0, repository(s).progress(target).earned)
         assertEquals(original, s.record)
     }
+    @Test fun closedPresentationEvidenceActivationClearsConsumedPendingTarget() = runBlocking {
+        val repo = repository(Storage())
+        for (n in listOf("1", "2")) {
+            start(repo, n)
+            assertTrue(repo.closeRewardPresentation(target, RewardedIds("session-$n", "presentation-$n", "event-$n")))
+            assertEquals(EvidenceResult.PERSISTED_AWAITING_RECONCILIATION, repo.persistEarnedEvidence(evidence(n)))
+            assertEquals(EvidenceResult.APPLIED, repo.reconcileEarnedEvidence())
+        }
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+        assertTrue(repo.myPassesSnapshot().stored!!.lessonPending.isEmpty())
+        assertEquals(44_200_000L, repo.progress(target).expiresAtMillis)
+        assertEquals(EvidenceResult.ALREADY_APPLIED, repo.persistEarnedEvidence(evidence("2")))
+    }
+
+    @Test fun deferredClosedEvidenceActivationConsumesTargetAfterConfirmedSwitch() = runBlocking {
+        val otherLesson = Lesson("other", "arrays", "Other", 2, 0, "")
+        lookup = { id -> when (id) { lesson.id -> lesson; otherLesson.id -> otherLesson; else -> null } }
+        val repo = repository(Storage())
+        for (n in listOf("1", "2")) {
+            start(repo, n)
+            assertTrue(repo.closeRewardPresentation(target, RewardedIds("session-$n", "presentation-$n", "event-$n")))
+        }
+        val other = PassTarget(PassKind.LESSON, otherLesson.id)
+        val switch = repo.previewPendingTarget(other)
+        assertEquals(PendingSelectionResult.SELECTED,
+            repo.selectPendingTarget(other, switch.conflictingProgress, switch.rewardEventCount))
+        assertEquals(EvidenceResult.PERSISTED_AWAITING_RECONCILIATION, repo.persistEarnedEvidence(evidence("1")))
+        assertEquals(EvidenceResult.PERSISTED_AWAITING_RECONCILIATION, repo.persistEarnedEvidence(evidence("2")))
+        val preview = repo.previewPendingTarget(target)
+        assertEquals(PendingSelectionResult.SELECTED,
+            repo.settleDeferredReward(target, preview.conflictingProgress, preview.rewardEventCount, 2))
+        assertEquals(44_200_000L, repo.progress(target).expiresAtMillis)
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+        assertTrue(repo.myPassesSnapshot().stored!!.lessonPending.isEmpty())
+    }
+
 }

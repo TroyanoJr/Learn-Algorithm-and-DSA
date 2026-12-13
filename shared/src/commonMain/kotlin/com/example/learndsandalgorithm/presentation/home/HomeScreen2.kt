@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.example.learndsandalgorithm.core.billing.PremiumBillingActions
+import com.example.learndsandalgorithm.core.billing.purchaseCapabilityMessage
 import com.example.learndsandalgorithm.domain.model.PassKind
 import com.example.learndsandalgorithm.presentation.access.formatRemainingTime
 import com.example.learndsandalgorithm.domain.model.Topic
@@ -158,9 +160,13 @@ fun HomeScreen(
     onOpenTopicQuiz: (topicId: String) -> Unit = {},
     onOpenPremium: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onOpenMyPasses: () -> Unit = {}
+    onOpenMyPasses: () -> Unit = {},
+    billing: PremiumBillingActions? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val billingConnection = billing?.connection?.collectAsState()?.value
+    val billingSnapshot = billing?.snapshot?.collectAsState()?.value
+    val purchaseMessage = purchaseCapabilityMessage(billing?.purchaseEnabled == true, billingConnection, billingSnapshot)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
 
@@ -188,6 +194,7 @@ fun HomeScreen(
     } else {
         HomeScreenContent(
             uiState = uiState,
+            purchaseMessage = purchaseMessage,
             accessTimeMillis = viewModel.accessTimeMillis() ?: uiState.accessEvaluatedAtMillis,
             onLessonClick = onLessonClick,
             onOpenTopicQuiz = onOpenTopicQuiz,
@@ -208,7 +215,8 @@ fun HomeScreenContent(
     innerPadding: PaddingValues,
     onOpenPremium: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onOpenMyPasses: () -> Unit = {}
+    onOpenMyPasses: () -> Unit = {},
+    purchaseMessage: String = "Purchases are not available yet."
 ) {
     Column(
         modifier = Modifier
@@ -238,7 +246,7 @@ fun HomeScreenContent(
             )
         }
         if (shouldShowPremiumPromotion(uiState.verifiedPremium)) {
-            PremiumPromotion(uiState.commercialAccessEnforced, onOpenPremium)
+            PremiumPromotion(uiState.commercialAccessEnforced, purchaseMessage, onOpenPremium)
         }
     }
 }
@@ -272,7 +280,7 @@ private fun AccessInfoCard(title: String, detail: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PremiumPromotion(enforcementEnabled: Boolean, onOpenPremium: () -> Unit) {
+private fun PremiumPromotion(enforcementEnabled: Boolean, purchaseMessage: String, onOpenPremium: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = DarkCardBgColor),
         border = BorderStroke(1.dp, HighlightedCardBorderColor), shape = RoundedCornerShape(AppCornerRadius.card),
         modifier = Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum).clickable { onOpenPremium() }) {
@@ -281,7 +289,7 @@ private fun PremiumPromotion(enforcementEnabled: Boolean, onOpenPremium: () -> U
             Text(if (enforcementEnabled) "Unlock the full curriculum" else "Preview Premium benefits", color = TextSecondary, style = AppTypography.bodySecondary)
             Text("Explore Premium", color = OrangeAccent, style = AppTypography.bodyPrimary)
             if (!enforcementEnabled) Text("All lessons are currently accessible.", color = TextSecondary, style = AppTypography.caption)
-            Text("Purchases are not available yet.", color = TextSecondary, style = AppTypography.caption)
+            Text(purchaseMessage, color = TextSecondary, style = AppTypography.caption)
         }
     }
 }

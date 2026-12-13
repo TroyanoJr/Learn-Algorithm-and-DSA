@@ -824,6 +824,7 @@ fun AppNavigation(
                     when (currentDestination) {
                         AppDestination.HOME -> HomeScreen(
                             viewModel = homeViewModel,
+                            billing = premiumBilling,
                             onOpenSettings = { leaveLesson(); isSettingsOpen = true },
                             onOpenMyPasses = { openMyPasses(MyPassesOrigin.HOME) },
                             onOpenPremium = {

@@ -70,7 +70,7 @@ class MonetizationDebugEnvironmentTest {
                     DebugScenario.LESSON_READY, DebugScenario.PROTECTED -> assertEquals(PassLifecycle.READY, lesson.lifecycle)
                     DebugScenario.LESSON_ACTIVE -> {
                         assertEquals(PassLifecycle.ACTIVE, lesson.lifecycle)
-                        assertTrue(env.repository.previewPendingTarget(env.lesson).matchesPendingTarget)
+                        assertFalse(env.repository.previewPendingTarget(env.lesson).matchesPendingTarget)
                     }
                     DebugScenario.EXPIRED -> assertEquals(PassLifecycle.EXPIRED, lesson.lifecycle)
                     DebugScenario.EXHAUSTED -> {

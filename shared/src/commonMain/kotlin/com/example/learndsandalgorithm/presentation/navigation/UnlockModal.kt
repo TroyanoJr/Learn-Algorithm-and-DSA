@@ -23,9 +23,12 @@ import com.example.learndsandalgorithm.domain.repository.ContentRepository
 import com.example.learndsandalgorithm.presentation.access.formatRemainingTime
 import com.example.learndsandalgorithm.presentation.access.accessRefreshDelay
 import com.example.learndsandalgorithm.presentation.theme.*
+import com.example.learndsandalgorithm.core.advertising.RewardedPresentationIntent
 import com.example.learndsandalgorithm.core.advertising.LearnRewardedAcquisition
 import com.example.learndsandalgorithm.core.advertising.RewardedPhase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -109,7 +112,25 @@ internal class UnlockRequests(private val scope: CoroutineScope) {
         return job
     }
     fun isCurrent(token: Long): Boolean = !closed && generation == token
+    fun cancelCurrent() { generation++; job?.cancel(); job = null }
     fun close() { closed = true; generation++; job?.cancel() }
+}
+
+internal fun rewardBlockedMessage(reason: String?): String =
+    if (reason?.contains("cancel", ignoreCase = true) == true) "Advertisement cancelled."
+    else "Advertisement unavailable. Please try again."
+
+/** Holds only the current modal request; closing the modal retires that exact intent. */
+internal class UnlockPresentationIntents {
+    private var current: RewardedPresentationIntent? = null
+    private var closed = false
+    fun next(): RewardedPresentationIntent? {
+        if (closed) return null
+        current?.cancel()
+        return RewardedPresentationIntent().also { current = it }
+    }
+    fun cancel() { current?.cancel() }
+    fun close() { closed = true; cancel() }
 }
 
 /** Owns the modal's read-only presentation and coordinates every asynchronous request. */
@@ -123,7 +144,10 @@ internal class UnlockModalState(
     private val selectTarget: suspend (PassTarget) -> PendingSelectionResult = { PendingSelectionResult.INELIGIBLE },
     private val confirmTarget: suspend (PassTarget, Map<String, Int>, Int) -> PendingSelectionResult = { _, _, _ -> PendingSelectionResult.INELIGIBLE },
     private val requestReward: (String) -> Boolean = { false },
-    private val activateEarned: suspend (PassTarget) -> RewardResult = { RewardResult.DEFERRED }
+    private val activateEarned: suspend (PassTarget) -> RewardResult = { RewardResult.DEFERRED },
+    private val selectOwnedTarget: (suspend (PassTarget, RewardedSelectionLease) -> PendingSelectionResult)? = null,
+    private val clearOwnedTarget: suspend (RewardedSelectionLease) -> Unit = { },
+    private val requestOwnedReward: ((String, RewardedSelectionLease) -> Boolean)? = null
 ) {
     private val requests = UnlockRequests(scope)
     var data by mutableStateOf<UnlockData?>(null); private set
@@ -132,6 +156,7 @@ internal class UnlockModalState(
     private var explicitSelection: UnlockChoice? = null
     private var lastExpiredPasses: Set<Triple<PassKind, String, Long>> = emptySet()
     var busy by mutableStateOf(false); private set
+    var checkingRewardAvailability by mutableStateOf(false); private set
     var refreshRevision by mutableIntStateOf(0); private set
     var conflict by mutableStateOf<UnlockOption?>(null); private set
     var conflictTitles by mutableStateOf<Map<String, String>>(emptyMap()); private set
@@ -194,10 +219,22 @@ internal class UnlockModalState(
         }
     }
 
+    fun cancelRewardAvailabilityCheck() {
+        if (!checkingRewardAvailability) return
+        requests.cancelCurrent()
+        checkingRewardAvailability = false
+        busy = false
+        refreshRevision++
+    }
+
     fun continueChoice(choice: UnlockChoice): Job? {
         if (busy || error != null || data == null) return null
         busy = true
+        checkingRewardAvailability = choice == UnlockChoice.LESSON
         return requests.start {
+            val lease = RewardedSelectionLease()
+            var selectionAttempted = false
+            var handedOff = false
             try {
                 val fresh = load()
                 if (!requests.isCurrent(this)) return@start
@@ -219,24 +256,30 @@ internal class UnlockModalState(
                             }
                             else -> {
                                 if (current.preview.status.eligibility == AcquisitionEligibility.READY_TO_ACTIVATE) {
+                                    checkingRewardAvailability = false
                                     val result = activateEarned(current.target)
                                     if (!requests.isCurrent(this)) return@start
                                     applyData(load())
                                     if (result != RewardResult.ACTIVATED && result != RewardResult.ALREADY_ACTIVE)
                                         notice = "Unable to activate the earned pass yet. Your progress remains protected."
                                 } else {
-                                    val available = rewardAvailable(current.target.id)
+                                    checkingRewardAvailability = true
+                                    val available = try { rewardAvailable(current.target.id) }
+                                        finally { if (requests.isCurrent(this)) checkingRewardAvailability = false }
                                     if (!requests.isCurrent(this)) return@start
                                     if (!available) {
                                         notice = "Reward Progress is not available yet. Your progress has not changed."
                                         return@start
                                     }
-                                    val selected = selectTarget(current.target)
+                                    selectionAttempted = true
+                                    val selected = selectOwnedTarget?.invoke(current.target, lease) ?: selectTarget(current.target)
                                     if (!requests.isCurrent(this)) return@start
                                     if (selected != PendingSelectionResult.SELECTED)
                                         notice = "Unable to start this unlock. Your progress remains unchanged."
-                                    else if (!requestReward(current.target.id))
-                                        notice = "Reward Progress is not available yet. Your progress has not changed."
+                                    else {
+                                        handedOff = requestOwnedReward?.invoke(current.target.id, lease) ?: requestReward(current.target.id)
+                                        if (!handedOff) notice = "Reward Progress is not available yet. Your progress has not changed."
+                                    }
                                 }
                             }
                         }
@@ -245,13 +288,19 @@ internal class UnlockModalState(
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (requests.isCurrent(this)) verificationFailed() }
             finally {
+                if (selectionAttempted && !handedOff) {
+                    try { withContext(NonCancellable) { clearOwnedTarget(lease) } }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { if (requests.isCurrent(this)) verificationFailed() }
+                }
                 if (requests.isCurrent(this)) {
+                    checkingRewardAvailability = false
                     busy = false
                     // A timer may have fired while continuation held the request slot.
                     refreshRevision++
                 }
             }
-        }.also { if (it == null) busy = false }
+        }.also { if (it == null) { busy = false; checkingRewardAvailability = false } }
     }
 
     fun confirmConflict(): Job? {
@@ -295,9 +344,13 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
     val scope = rememberCoroutineScope()
     val latestPremium by rememberUpdatedState(onPremium)
     val latestRewarded by rememberUpdatedState(rewarded)
+    val presentationIntents = remember(lessonId, content, repository, access) { UnlockPresentationIntents() }
     val state = remember(lessonId, content, repository, access) {
         UnlockModalState(scope,
-            load = { loadUnlockData(lessonId, content, repository, access) },
+            load = {
+                repository.recoverAbandonedPresentationSelection()
+                loadUnlockData(lessonId, content, repository, access)
+            },
             resolveTitles = { option ->
                 option.preview.conflictingProgress.keys.associateWith { id ->
                     content.getLessonById(id)?.takeIf { it.id == id }?.title ?: "Unavailable lesson"
@@ -308,8 +361,19 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
             rewardAvailable = { target -> latestRewarded?.verifyAvailability(target) == true },
             selectTarget = { target -> repository.selectPendingTarget(target) },
             confirmTarget = { target, discard, events -> repository.selectPendingTarget(target, discard, events) },
-            requestReward = { target -> latestRewarded?.request(target) == true },
-            activateEarned = { target -> repository.activateEarned(target) })
+            requestReward = { target ->
+                val intent = presentationIntents.next()
+                intent != null && latestRewarded?.request(target, intent) == true
+            },
+            activateEarned = { target -> repository.activateEarned(target) },
+            selectOwnedTarget = { target, lease -> repository.selectPendingTargetForPresentation(target, lease) },
+            clearOwnedTarget = { lease -> repository.abandonPresentationSelection(lease) },
+            requestOwnedReward = { target, lease ->
+                val intent = presentationIntents.next()
+                intent?.selectionLease = lease
+                intent?.setNeverInvokedCleanup { repository.resolvePresentationSelection(lease) }
+                intent != null && latestRewarded?.request(target, intent) == true
+            })
     }
     var deferredPreview by remember(lessonId) { mutableStateOf<PendingTargetPreview?>(null) }
     var settlingDeferred by remember(lessonId) { mutableStateOf(false) }
@@ -334,7 +398,7 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
-    DisposableEffect(state) { onDispose { state.close() } }
+    DisposableEffect(state) { onDispose { presentationIntents.close(); state.close() } }
     LaunchedEffect(state, lifecycleState) {
         if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) state.onForeground()
     }
@@ -342,7 +406,7 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
         if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED) || (state.data == null && state.error == null)) return@LaunchedEffect
         scheduleUnlockRefresh(state)
     }
-    fun dismiss() { state.close(); onDismiss() }
+    fun dismiss() { presentationIntents.close(); state.close(); onDismiss() }
     Dialog(onDismissRequest = ::dismiss) {
         Surface(color = UnlockBackground, shape = RoundedCornerShape(AppCornerRadius.cardLarge),
             border = BorderStroke(1.dp, Color(0xFF38343D)), modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp)) {
@@ -376,6 +440,25 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
                         if (current.premium) "Already included in Premium." else "One-time purchase",
                         state.selection == UnlockChoice.PREMIUM, state.error == null && !state.busy && !current.premium) { state.select(UnlockChoice.PREMIUM) }
                     val option = if (state.selection == UnlockChoice.LESSON) current.options[PassKind.LESSON] else null
+                    if (state.busy && state.selection == UnlockChoice.LESSON) {
+                        Text("Checking availability...", color = Color.White)
+                        if (state.checkingRewardAvailability) {
+                            TextButton(onClick = { state.cancelRewardAvailabilityCheck() }) { Text("Cancel") }
+                        }
+                    }
+                    if (rewardTarget == lessonId && rewardState?.phase == RewardedPhase.PRESENTING) {
+                        Text("Advertisement in progress.", color = Color.White)
+                    }
+                    if (rewardTarget == lessonId && rewardState?.phase in setOf(RewardedPhase.PERSISTING, RewardedPhase.AWAITING_REWARD)) {
+                        Text("Checking reward progress...", color = Color.White)
+                    }
+                    if (rewardTarget == lessonId && rewardState?.phase in setOf(RewardedPhase.CHECKING, RewardedPhase.LOADING, RewardedPhase.READY, RewardedPhase.AUTHORIZING, RewardedPhase.RECONCILING)) {
+                        Text("Loading advertisement...", color = Color.White)
+                        TextButton(onClick = { presentationIntents.cancel() }) { Text("Cancel") }
+                    }
+                    if (rewardTarget == lessonId && rewardState?.phase == RewardedPhase.BLOCKED && rewardState.reason != null) {
+                        Text(rewardBlockedMessage(rewardState.reason), color = Color.LightGray)
+                    }
                     if (rewardTarget == lessonId && rewardState?.phase == RewardedPhase.RECOVERY_REQUIRED) {
                         Text("Reward recovery is pending. Your progress remains protected.", color = Color.LightGray)
                         TextButton(onClick = { rewarded?.recover() }) { Text("Retry recovery") }
@@ -407,7 +490,7 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
                 preview.conflictingProgress.forEach { (id, count) -> Text("Switching will discard $count partial reward(s) for ${deferredTitles[id] ?: "Unavailable lesson"}.") }
                 if (preview.protectedTargets.isNotEmpty()) Text("Fully earned progress is protected and cannot be discarded.")
             } },
-            confirmButton = { TextButton(enabled = !settlingDeferred && preview.protectedTargets.isEmpty(), onClick = {
+            confirmButton = { TextButton(enabled = !settlingDeferred && !rewardBusy && preview.protectedTargets.isEmpty(), onClick = {
                 settlingDeferred = true
                 scope.launch {
                     try {
@@ -435,7 +518,7 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
             }; Text("New target: ${state.data?.lesson?.title} · ${option.preview.status.earned} / ${option.target.kind.rewardsRequired} rewards")
                 Text("Switching discards the partial progress shown above. You can request an ad separately after switching.")
                 if (option.preview.protectedTargets.isNotEmpty()) Text("Fully earned rewards are protected.") } },
-            confirmButton = { TextButton(enabled = !state.busy && option.preview.protectedTargets.isEmpty(), onClick = { state.confirmConflict() }) { Text("Confirm switch") } },
+            confirmButton = { TextButton(enabled = !state.busy && !rewardBusy && option.preview.protectedTargets.isEmpty(), onClick = { state.confirmConflict() }) { Text("Confirm switch") } },
             dismissButton = { TextButton(onClick = { state.clearConflict() }) { Text("Keep current progress") } })
     }
 

@@ -118,9 +118,14 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
     private val mutableCutoverStatus = MutableStateFlow("Advertising accounting blocked pending verification")
     val cutoverStatus = mutableCutoverStatus.asStateFlow()
     private var lifecycleStarted = false
+    private val startupModeLock = Mutex()
+    private enum class SimulationAccounting { NORMAL, SUSPENDING, SUSPENDED, UNCERTAIN }
+    @Volatile private var simulationAccounting = SimulationAccounting.NORMAL
+    private val simulationSuspended get() = simulationAccounting != SimulationAccounting.NORMAL
+    val simulationSuspensionConfirmed get() = simulationAccounting == SimulationAccounting.SUSPENDED
 
     init {
-        startupAdmission.requireObservation(boundaries::observationIsReliable)
+        startupAdmission.requireObservation { !simulationSuspended && boundaries.observationIsReliable() }
         worker.launch {
             billing.verifiedObservation.collect { entitlement ->
                 if (entitlement == CommercialEntitlement.VERIFIED_NON_PREMIUM) retryStartup()
@@ -137,9 +142,7 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
                 val questions = (general + quick).map { it.id }.toSet()
                 if (ids.isNotEmpty() && questions.isNotEmpty()) {
                     lessonIds.value = ids; questionIds.value = questions
-                    if (processOwnership?.available == true && startup.initialize()) {
-                        mutableCutoverStatus.value = "Debug advertising accounting ready"
-                    }
+                    retryStartup()
                 }
             } catch (e: CancellationException) { throw e }
               catch (_: Exception) { /* No unverified lesson becomes advertising evidence. */ }
@@ -147,21 +150,49 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
     }
 
     private suspend fun retryStartup() {
-        if (processOwnership?.available == true && lessonIds.value.isNotEmpty() && questionIds.value.isNotEmpty() && startup.initialize()) {
-            mutableCutoverStatus.value = "Debug advertising accounting ready"
+        startupModeLock.withLock {
+            if (!simulationSuspended && processOwnership?.available == true && lessonIds.value.isNotEmpty() && questionIds.value.isNotEmpty() && startup.initialize()) {
+                mutableCutoverStatus.value = "Debug advertising accounting ready"
+            }
         }
+    }
+
+    /** Freeze normal policy observation before isolated simulation is exposed to the UI. */
+    suspend fun suspendForSimulation(): Boolean = startupModeLock.withLock {
+        if (simulationAccounting == SimulationAccounting.SUSPENDED) return@withLock boundaries.observationIsReliable()
+        simulationAccounting = SimulationAccounting.SUSPENDING
+        try {
+            val success = !rewarded.hasUnresolvedOperation() && !interstitial.hasPendingOpportunity() &&
+                lessons.awaitPreviousEvents() && practiceDispatcher.awaitPreviousEvents() && boundaries.suspendAccounting()
+            simulationAccounting = if (success) SimulationAccounting.SUSPENDED else SimulationAccounting.UNCERTAIN
+            success
+        } catch (e: Exception) {
+            simulationAccounting = SimulationAccounting.UNCERTAIN
+            throw e
+        }
+    }
+
+    suspend fun resumeAfterSimulation(): Boolean = startupModeLock.withLock {
+        if (!simulationSuspended) return@withLock true
+        if (ready.value && boundaries.activate() != LifecycleActivation.READY) return@withLock false
+        if (!boundaries.observationIsReliable()) return@withLock false
+        simulationAccounting = SimulationAccounting.NORMAL
+        worker.launch { retryStartup() }
+        true
     }
 
     fun authorizeCleanDebugInitialization() {
         worker.launch {
                 try {
-                    if (processOwnership?.available != true || lessonIds.value.isEmpty() || questionIds.value.isEmpty()) {
-                        mutableCutoverStatus.value = "Initialization refused: records or authorization are unavailable"
-                        return@launch
+                    startupModeLock.withLock {
+                        if (simulationSuspended || processOwnership?.available != true || lessonIds.value.isEmpty() || questionIds.value.isEmpty()) {
+                            mutableCutoverStatus.value = "Initialization refused: records or authorization are unavailable"
+                            return@withLock
+                        }
+                        if (startup.initialize { cutoverProvenance.authorizeExplicitly() }) {
+                            mutableCutoverStatus.value = "Debug advertising accounting ready"
+                        } else mutableCutoverStatus.value = "Initialization blocked; existing records were preserved"
                     }
-                    if (startup.initialize { cutoverProvenance.authorizeExplicitly() }) {
-                        mutableCutoverStatus.value = "Debug advertising accounting ready"
-                    } else mutableCutoverStatus.value = "Initialization blocked; existing records were preserved"
                 } catch (e: CancellationException) { throw e }
                   catch (_: Exception) {
                     mutableCutoverStatus.value = "Initialization blocked; existing records were preserved"
@@ -169,14 +200,19 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
         }
     }
 
-    fun attach(activity: ComponentActivity) {
+    fun attach(activity: ComponentActivity, isolated: DebugPolicyBoundaryRelay) {
         check(onMain())
         if (lifecycleStarted) return
         lifecycleStarted = true
         val host = WeakReference(activity)
         main.launch {
-            if (!boundaries.attach(foundation.fullscreen)) return@launch
-            val current = host.get() ?: run { boundaries.observationLost(); return@launch }
+            val fanout = DebugFullscreenBoundaryFanout(boundaries, isolated)
+            if (!foundation.fullscreen.observe(fanout)) {
+                fanout.observationLost()
+                return@launch
+            }
+            val current = host.get() ?: run { fanout.observationLost(); return@launch }
+            DebugIsolatedAdvertisingLifecycle.install(application, isolated, current)
             if (AndroidAdvertisingLifecycle.install(application, boundaries, current) { worker.launch { retryStartup() } })
                 worker.launch { retryStartup() }
         }

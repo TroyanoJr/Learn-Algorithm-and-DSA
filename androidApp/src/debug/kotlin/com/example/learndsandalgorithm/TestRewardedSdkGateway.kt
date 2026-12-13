@@ -50,7 +50,8 @@ internal class TestRewardedSdkGateway<H : Any, A : Any>(
     private val backend: FactRewardedBackend<H, A>,
     private val sdkInitialized: () -> Boolean,
     private val onOwnerDispatcher: () -> Boolean,
-    private val nowMillis: () -> Long
+    private val nowMillis: () -> Long,
+    private val authorizeLoad: (() -> Unit) -> Boolean = { it(); true }
 ) : RewardedPresentationGateway<H, LoadedTestRewarded<A>> {
     override val commercial = false
     override val provenance = RewardProvenance.GOOGLE_OFFICIAL_TEST_AD
@@ -62,11 +63,16 @@ internal class TestRewardedSdkGateway<H : Any, A : Any>(
         if (requestedAt < 0) return null
         return suspendCancellableCoroutine { continuation ->
             val claimed = AtomicBoolean(false)
+            continuation.invokeOnCancellation { claimed.set(true) }
             try {
-                backend.load { result ->
-                    if (claimed.compareAndSet(false, true))
-                        continuation.resume(result.getOrNull()?.let { LoadedTestRewarded(it, requestedAt) })
+                val authorized = authorizeLoad {
+                    if (!continuation.isActive) return@authorizeLoad
+                    backend.load { result ->
+                        if (claimed.compareAndSet(false, true))
+                            continuation.resume(result.getOrNull()?.let { LoadedTestRewarded(it, requestedAt) })
+                    }
                 }
+                if (!authorized && claimed.compareAndSet(false, true)) continuation.resume(null)
             } catch (_: Exception) {
                 if (claimed.compareAndSet(false, true)) continuation.resume(null)
             }

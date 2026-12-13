@@ -334,6 +334,7 @@ class AndroidBillingConnectionManagerTest {
         val expected = BillingSdkProductQueryResult.Failed(LifetimePurchaseFailure("product_query_timeout", true))
         assertEquals(expected, withTimeout(1_000) { first.await() })
         assertEquals(expected, withTimeout(1_000) { second.await() })
+        assertEquals("outcome=product_query_timeout", fixture.manager.productDiagnostic.value)
         assertEquals(BillingConnectionState.CONNECTED, fixture.manager.snapshot.value.state)
         assertEquals(0, client.endCount)
         assertTrue(client.invalidateOfferCount >= 2)
@@ -380,8 +381,10 @@ class AndroidBillingConnectionManagerTest {
         val current = async(start = CoroutineStart.UNDISPATCHED) { fixture.manager.queryLifetimeProduct() }
         client.answerQueryAt(0, BillingSdkProductQueryResult.Available(BillingSdkProductOffer("old", "$1", "USD", 1L)))
         assertFalse(current.isCompleted)
+        assertEquals("outcome=loading", fixture.manager.productDiagnostic.value)
         client.answerQueryAt(1, BillingSdkProductQueryResult.Available(BillingSdkProductOffer("current", "$4.99", "USD", 4_990_000L)))
         assertEquals("current", (withTimeout(1_000) { current.await() } as BillingSdkProductQueryResult.Available).offer.handle)
+        assertEquals("outcome=available", fixture.manager.productDiagnostic.value)
         var launches = 0
         assertEquals(LifetimePurchaseLaunchResult.FLOW_STARTED, fixture.manager.launchLifetimePurchase("current", { true }) {
             launches++

@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -36,6 +37,8 @@ import com.example.learndsandalgorithm.presentation.theme.*
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+
+internal const val PRIVACY_POLICY_URL = "https://troyanojr.github.io/learn-ds-algorithms-privacy/"
 
 private val PremiumBackground = Color(0xFF111115)
 private val PremiumCard = Color(0xFF1A1A22)
@@ -181,11 +184,11 @@ private fun PremiumBenefitsCard() {
 internal fun PremiumScreen(
     repository: MonetizationRepository,
     onClose: () -> Unit,
-    illustrativePrice: String = "$4.99",
     entitlementObservation: StateFlow<CommercialEntitlement>? = null,
     billing: PremiumBillingActions? = null
 ) {
     val (entitlement, retry) = rememberPremiumEntitlement(repository, entitlementObservation)
+    val uriHandler = LocalUriHandler.current
     var notice by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -193,6 +196,7 @@ internal fun PremiumScreen(
     val productSnapshot = billing?.snapshot?.collectAsState()?.value
     val connection = billing?.connection?.collectAsState()?.value
     val check = billing?.recovery?.collectAsState()?.value
+    val diagnostic = billing?.diagnostics?.collectAsState()?.value
     var refreshVersion by remember(billing) { mutableIntStateOf(0) }
     var purchasePending by remember(billing) { mutableStateOf(false) }
     LaunchedEffect(billing, lifecycleState, refreshVersion) {
@@ -221,6 +225,8 @@ internal fun PremiumScreen(
             .padding(horizontal = AppSpacing.large, vertical = AppSpacing.small),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            if (diagnostic != null) Text("Store diagnostic: $diagnostic", color = PremiumSecondary,
+                style = AppTypography.caption, textAlign = TextAlign.Center)
             when (entitlement) {
                 PremiumEntitlementState.LOADING -> {
                     CircularProgressIndicator(color = PremiumOrange, modifier = Modifier.padding(AppSpacing.extraLarge))
@@ -230,7 +236,12 @@ internal fun PremiumScreen(
                     Text("Unable to check Premium status.", color = Color.White, style = AppTypography.sectionTitle,
                         textAlign = TextAlign.Center)
                     Text("Please try again.", color = PremiumSecondary, style = AppTypography.bodySecondary)
-                    PremiumAction("Retry", primary = true, onClick = { retry(); refreshVersion++ })
+                    PremiumAction("Retry", primary = true, enabled = check != PurchaseCheckStatus.CHECKING, onClick = {
+                        if (billing != null && !billing.requestRestoration()) {
+                            notice = "Could not request a purchase check. Please try again."
+                        }
+                        retry(); refreshVersion++
+                    })
                 }
                 PremiumEntitlementState.FREE, PremiumEntitlementState.ACTIVE -> {
                     PremiumHero(heroHeight)
@@ -247,16 +258,14 @@ internal fun PremiumScreen(
                             Column(Modifier.padding(AppCardPadding.standard), horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)) {
                                 Text("ONE-TIME PURCHASE", color = PremiumOrange, style = AppTypography.sectionHeader)
-                                Text(if (billing == null) illustrativePrice else storePrice ?: "Price unavailable", color = Color.White, style = AppTypography.displayTitle)
+                                Text(storePrice ?: "Price unavailable", color = Color.White, style = AppTypography.displayTitle)
                                 Text("Lifetime Access", color = Color.White, style = AppTypography.cardTitle)
                                 Text("Pay once. Learn forever.", color = PremiumSecondary, style = AppTypography.bodySecondary)
-                                if (billing == null) Text("Illustrative price; store price will be shown when available.", color = PremiumSecondary,
-                                    style = AppTypography.caption, textAlign = TextAlign.Center)
-                                else if (!billing.purchaseEnabled) Text("Purchases are not available yet.", color = PremiumSecondary,
-                                    style = AppTypography.caption, textAlign = TextAlign.Center)
+                                Text(purchaseCapabilityMessage(billing?.purchaseEnabled == true, connection, productSnapshot),
+                                    color = PremiumSecondary, style = AppTypography.caption, textAlign = TextAlign.Center)
                             }
                         }
-                        PremiumAction("Unlock Premium Forever", primary = true, enabled = billing == null || canBuy) {
+                        PremiumAction("Unlock Premium Forever", primary = true, enabled = canBuy) {
                             if (billing == null) notice = premiumPlaceholderMessage(PremiumPlaceholderAction.PURCHASE)
                             else if (!purchasePending && canBuy) {
                                 purchasePending = true
@@ -277,13 +286,8 @@ internal fun PremiumScreen(
                     }
                     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.widthIn(min = AppTouchTarget.minimum).heightIn(min = AppTouchTarget.minimum).clickable {
-                            notice = premiumPlaceholderMessage(PremiumPlaceholderAction.TERMS)
-                        }.padding(horizontal = AppSpacing.small), contentAlignment = Alignment.Center) {
-                            Text("Terms", color = PremiumSecondary, style = AppTypography.caption)
-                        }
-                        Text("·", color = PremiumSecondary)
-                        Box(Modifier.widthIn(min = AppTouchTarget.minimum).heightIn(min = AppTouchTarget.minimum).clickable {
-                            notice = premiumPlaceholderMessage(PremiumPlaceholderAction.PRIVACY)
+                            runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) }
+                                .onFailure { notice = "Could not open the privacy policy. Please try again." }
                         }.padding(horizontal = AppSpacing.small), contentAlignment = Alignment.Center) {
                             Text("Privacy Policy", color = PremiumSecondary, style = AppTypography.caption)
                         }

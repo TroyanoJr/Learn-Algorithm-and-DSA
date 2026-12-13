@@ -25,7 +25,9 @@ internal class ReleaseApplicationAdvertisingProcess(context: Context) {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val foundation = AndroidReleaseAdvertisingProcess.foundation
     private val billing = checkNotNull(AndroidBillingConnectionOwner.get(application).entitlementOwner)
-    val container = AppContainer(createAndroidMonetizationStorage(application), premiumProvider = billing, advertisingOverride = foundation)
+    val container = AppContainer(createAndroidMonetizationStorage(application),
+        enforceQuestionAccess = AndroidCommercialActivation.accessEnforcementEnabled,
+        premiumProvider = billing, advertisingOverride = foundation)
     private var policyReference: InterstitialPolicy? = null
     private val admission = AdvertisingStartupAdmission()
     private val onMain = { Looper.myLooper() == Looper.getMainLooper() }

@@ -5,10 +5,13 @@ import com.example.learndsandalgorithm.data.repository.LessonAccessService
 import com.example.learndsandalgorithm.data.repository.LessonSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.selects.select
 
 /** Receives a confirmed, newly persisted completion from an authorized lesson session. */
 fun interface ConfirmedLessonSink {
@@ -21,13 +24,17 @@ class LearnCompletionBridge(
     private val policy: InterstitialPolicy,
     private val processScope: CoroutineScope
 ) : ConfirmedLessonSink {
-    private data class Queued(val generation: Long, val completion: CompletionResult.Completed)
+    private sealed interface Queued {
+        data class Completion(val generation: Long, val completion: CompletionResult.Completed) : Queued
+        data class Barrier(val done: CompletableDeferred<Unit>) : Queued
+    }
     private data class Latest(val generation: Long, val lessonId: String?)
     private val queue = Channel<Queued>(64)
     private val mutableReliable = MutableStateFlow(true)
     private val latest = MutableStateFlow(Latest(0, null))
     private val invocationLock = Any()
     private val submissionLock = Any()
+    private val consumer: Job
     /** A continuation owner must not authorize advertising once accounting becomes uncertain. */
     val accountingReliable = mutableReliable.asStateFlow()
     fun isLatestAccounted(lessonId: String): Boolean = mutableReliable.value && latest.value.lessonId == lessonId
@@ -37,9 +44,11 @@ class LearnCompletionBridge(
     }
 
     init {
-        val consumer = processScope.launch {
+        consumer = processScope.launch {
             try {
                 for (item in queue) {
+                    if (item is Queued.Barrier) { item.done.complete(Unit); continue }
+                    item as Queued.Completion
                     try {
                         val result = policy.lessonCompleted(item.completion)
                         synchronized(invocationLock) {
@@ -64,10 +73,22 @@ class LearnCompletionBridge(
                 if (old.generation == Long.MAX_VALUE) { mutableReliable.value = false; return }
                 val generation = old.generation + 1
                 latest.value = Latest(generation, null)
-                Queued(generation, completion)
+                Queued.Completion(generation, completion)
             }
             // trySend can resume the consumer inline; never call it while holding invocationLock.
             if (queue.trySend(item).isFailure) synchronized(invocationLock) { mutableReliable.value = false }
+        }
+    }
+
+    /** Wait for earlier completion submissions without creating an advertising opportunity. */
+    suspend fun awaitPreviousEvents(): Boolean {
+        val done = CompletableDeferred<Unit>()
+        synchronized(submissionLock) {
+            if (!mutableReliable.value || queue.trySend(Queued.Barrier(done)).isFailure) return false
+        }
+        return select {
+            done.onAwait { mutableReliable.value }
+            consumer.onJoin { false }
         }
     }
 }

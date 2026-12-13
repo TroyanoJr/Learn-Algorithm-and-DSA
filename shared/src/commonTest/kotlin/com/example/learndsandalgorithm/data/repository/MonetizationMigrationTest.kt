@@ -209,4 +209,22 @@ class MonetizationMigrationTest {
             assertEquals(record, storage.record)
         }
     }
+    @Test fun ambiguousV4ExpiredPassAndEmptyPendingTargetArePreservedUntilConfirmedSwitch() = runBlocking {
+        val original = """{"version":4,"lessonPasses":{"locked":999999},"lessonProgress":{},"rewardEvents":["old-1","old-2"],"lessonActivations":1,"pendingLesson":"locked","lessonInFlight":null,"usedSessionIds":["old-s1","old-s2"],"legacyConflicts":false}"""
+        val storage = Storage(original)
+        val repo = MonetizationRepository(content, storage, clock)
+        val next = PassTarget(PassKind.LESSON, "other")
+        val preview = repo.previewPendingTarget(next)
+        assertEquals(mapOf("locked" to 0), preview.conflictingProgress)
+        assertEquals(original, storage.record)
+        assertEquals(0, storage.writes)
+        assertEquals(PendingSelectionResult.CONFLICT, repo.selectPendingTarget(next))
+        assertEquals(original, storage.record)
+        assertEquals(PendingSelectionResult.SELECTED,
+            repo.selectPendingTarget(next, preview.conflictingProgress, preview.rewardEventCount))
+        assertEquals(999999L, repo.progress(target).expiresAtMillis)
+        assertEquals(RewardSessionResult.REUSED_ID, repo.beginRewardSession(next, "old-s1"))
+        assertEquals(1, repo.status(next).remainingOpportunities)
+    }
+
 }

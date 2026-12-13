@@ -51,7 +51,9 @@ internal fun PlatformApp() {
             },
             // The process owner rechecks commercial authorization before SDK invocation.
             launch = { coordinator.purchase() },
-            restore = billing::requestRestoration
+            restore = billing::requestRestoration,
+            diagnostics = (billing.connectionManager as? AndroidBillingConnectionManager)?.productDiagnostic
+                ?.takeIf { AndroidCommercialActivation.billingDiagnosticsEnabled }
         )
     }
     App(advertising = advertising, processContainer = process.container,

@@ -89,6 +89,9 @@ data class RewardRecoverySnapshot(val lessonId: String?, val sessionId: String?,
     val presentationId: String?, val eventId: String?, val pendingEvidence: RewardEvidence?,
     val hasUnconfirmedEvidence: Boolean)
 
+/** Process-local identity of a new, empty target selected for one presentation attempt. */
+internal class RewardedSelectionLease
+
 /**
  * All instances in this process share a lock. Storage is read on every operation so recreated
  * repositories do not retain stale snapshots. Cross-process writers are not supported.
@@ -109,11 +112,44 @@ class MonetizationRepository(
         // Kept until a confirmed write or explicit invalid-association result; never survives process death.
         private data class RetainedEvidence(val evidence: RewardEvidence, val associated: Boolean)
         private val unconfirmedEvidence = mutableMapOf<Any, RetainedEvidence>()
+        private data class InitialSelectionWrite(val previous: String?)
+        private data class TemporarySelection(val lease: RewardedSelectionLease, val record: String,
+            val sessionId: String? = null, val pendingRecord: String? = null, val pendingSessionId: String? = null,
+            val abandoned: Boolean = false, val initialWrite: InitialSelectionWrite? = null)
+        private val temporarySelections = mutableMapOf<Any, TemporarySelection>()
         private fun validEvidenceShape(e: RewardEvidence) = e.presentationId.isNotBlank() &&
             e.sessionId.isNotBlank() && e.eventId.isNotBlank() && !e.lessonId.isNullOrBlank() &&
             e.earnedAtMillis >= 0 && e.provenance == RewardProvenance.GOOGLE_REWARDED_SDK
     }
     private val json = Json { encodeDefaults = true }
+
+    /** Called under the repository lock. Only an exact retained before/after record can resolve a failed write. */
+    private fun resolveTemporarySelection(key: Any): TemporarySelection? {
+        val claim = temporarySelections[key] ?: return null
+        claim.initialWrite?.let { initial ->
+            val observed = storageRead()
+            if (observed == claim.record) {
+                val resolved = claim.copy(initialWrite = null)
+                temporarySelections[key] = resolved
+                return resolved
+            }
+            if (observed == initial.previous) {
+                temporarySelections.remove(key)
+                return null
+            }
+            return claim
+        }
+        val pending = claim.pendingRecord ?: return claim
+        val observed = storageRead()
+        val resolved = when (observed) {
+            pending -> claim.copy(record = pending, sessionId = claim.pendingSessionId,
+                pendingRecord = null, pendingSessionId = null)
+            claim.record -> claim.copy(pendingRecord = null, pendingSessionId = null)
+            else -> return claim
+        }
+        temporarySelections[key] = resolved
+        return resolved
+    }
 
     suspend fun rewardRecoverySnapshot(): RewardRecoverySnapshot = withContext(Dispatchers.Default) { lock.withLock {
         val state = load()
@@ -454,7 +490,14 @@ class MonetizationRepository(
      * a stale snapshot returns CONFLICT. Completed rewards are never discarded. Batch 4.3 must register and finish
      * ad sessions before allowing target changes.
      */
-    suspend fun selectPendingTarget(target: PassTarget, confirmedDiscard: Map<String, Int>? = null, confirmedEventCount: Int? = null): PendingSelectionResult {
+    suspend fun selectPendingTarget(target: PassTarget, confirmedDiscard: Map<String, Int>? = null, confirmedEventCount: Int? = null): PendingSelectionResult =
+        selectPendingTargetInternal(target, confirmedDiscard, confirmedEventCount, null)
+
+    internal suspend fun selectPendingTargetForPresentation(target: PassTarget, lease: RewardedSelectionLease): PendingSelectionResult =
+        selectPendingTargetInternal(target, null, null, lease)
+
+    private suspend fun selectPendingTargetInternal(target: PassTarget, confirmedDiscard: Map<String, Int>?,
+        confirmedEventCount: Int?, lease: RewardedSelectionLease?): PendingSelectionResult {
         if (target.id.isBlank() || !validTarget(target)) return PendingSelectionResult.INVALID_TARGET
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
@@ -479,9 +522,77 @@ class MonetizationRepository(
             val retained = progress.filterKeys { it !in conflicts }
             val selected = state.copy(pendingLesson = target.id, lessonProgress = retained)
             val updated = upgradeIfConsistent(selected, time)
-            if (updated != state) storageWrite(json.encodeToString(updated))
+            // Another successful selection, even of the same target, supersedes an old claim.
+            temporarySelections.remove(storage.coordinationKey)
+            if (updated != state) {
+                val record = json.encodeToString(updated)
+                if (lease != null && state.pendingLesson == null && state.lessonProgress.isEmpty() &&
+                    state.lessonInFlight == null && state.closedRewards.values.none { it.evidence != null && it.eventId !in state.rewardEvents }) {
+                    // Retain the exact candidate before an ambiguous write can throw.
+                    temporarySelections[storage.coordinationKey] = TemporarySelection(lease, record,
+                        initialWrite = InitialSelectionWrite(storageRead()))
+                }
+                storageWrite(record)
+                temporarySelections[storage.coordinationKey]?.takeIf { it.lease === lease && it.initialWrite != null }?.let {
+                    temporarySelections[storage.coordinationKey] = it.copy(initialWrite = null)
+                }
+            }
             PendingSelectionResult.SELECTED
         } }
+    }
+
+    /** Clear only the unchanged empty selection written by this exact process-local request. */
+    internal suspend fun clearPresentationSelection(lease: RewardedSelectionLease): Boolean =
+        withContext(Dispatchers.Default + NonCancellable) { lock.withLock {
+            val key = storage.coordinationKey
+            val claim = resolveTemporarySelection(key) ?: return@withLock false
+            if (claim.lease !== lease || claim.pendingRecord != null || claim.initialWrite != null) return@withLock false
+            val record = storageRead()
+            // A mismatch can be an ambiguous or in-flight write. Keep the exact claim;
+            // a later explicit selection still supersedes it under the same repository lock.
+            if (record != claim.record) return@withLock false
+            val state = load()
+            if (state.pendingLesson == null) {
+                // An earlier clear may have committed before reporting failure.
+                temporarySelections.remove(key)
+                return@withLock true
+            }
+            if (state.lessonProgress.isNotEmpty() || state.lessonInFlight != null ||
+                state.pendingEvidence != null || unconfirmedEvidence.containsKey(key) ||
+                state.closedRewards.values.any { it.evidence != null && it.eventId !in state.rewardEvents }) return@withLock false
+            val cleared = json.encodeToString(state.copy(pendingLesson = null))
+            temporarySelections[key] = claim.copy(pendingRecord = cleared, pendingSessionId = null)
+            storageWrite(cleared)
+            temporarySelections.remove(key)
+            true
+        } }
+
+    /** A superseded or pre-existing selection needs no cleanup. A still-owned claim that
+     * cannot be cleared remains unresolved and must stay available for an explicit retry. */
+    internal suspend fun resolvePresentationSelection(lease: RewardedSelectionLease) {
+        if (clearPresentationSelection(lease)) return
+        val stillOwned = withContext(Dispatchers.Default) { lock.withLock {
+            temporarySelections[storage.coordinationKey]?.lease === lease
+        } }
+        check(!stillOwned) { "Presentation selection cleanup is unresolved" }
+    }
+
+    /** Mark only a request that ended before ownership was handed to a process owner. */
+    internal suspend fun abandonPresentationSelection(lease: RewardedSelectionLease) {
+        withContext(Dispatchers.Default + NonCancellable) { lock.withLock {
+            val key = storage.coordinationKey
+            val claim = temporarySelections[key]
+            if (claim?.lease === lease) temporarySelections[key] = claim.copy(abandoned = true)
+        } }
+        resolvePresentationSelection(lease)
+    }
+
+    /** An explicit later unlock can retry a failed pre-handoff cleanup in this process. */
+    internal suspend fun recoverAbandonedPresentationSelection() {
+        val lease = withContext(Dispatchers.Default) { lock.withLock {
+            temporarySelections[storage.coordinationKey]?.takeIf { it.abandoned }?.lease
+        } } ?: return
+        resolvePresentationSelection(lease)
     }
 
     /** Select the original lesson for a reward already earned. Unlike new acquisitions,
@@ -580,7 +691,14 @@ class MonetizationRepository(
      * Only a confirmed earned callback may be recorded. Retry a failed storage operation with
      * the same session and event IDs; never start a replacement session to retry that reward.
      */
-    suspend fun beginRewardSession(target: PassTarget, sessionId: String): RewardSessionResult {
+    suspend fun beginRewardSession(target: PassTarget, sessionId: String): RewardSessionResult =
+        beginRewardSessionInternal(target, sessionId, null)
+
+    internal suspend fun beginRewardSessionForPresentation(target: PassTarget, sessionId: String,
+        lease: RewardedSelectionLease?): RewardSessionResult = beginRewardSessionInternal(target, sessionId, lease)
+
+    private suspend fun beginRewardSessionInternal(target: PassTarget, sessionId: String,
+        lease: RewardedSelectionLease?): RewardSessionResult {
         if (target.id.isBlank() || sessionId.isBlank() || !validTarget(target)) return RewardSessionResult.INVALID_TARGET
         val isFree = isPermanentlyFree(target)
         return withContext(Dispatchers.Default) { lock.withLock {
@@ -599,8 +717,15 @@ class MonetizationRepository(
                 progress.keys.any { it != target.id } ||
                 (progress[target.id] ?: 0) >= target.kind.rewardsRequired || (passes[target.id] ?: 0) > time ||
                 state.lessonPasses.values.any { it > time }) return@withLock RewardSessionResult.INELIGIBLE
+            val key = storage.coordinationKey
+            val claim = resolveTemporarySelection(key)?.takeIf {
+                lease != null && it.lease === lease && it.sessionId == null && it.pendingRecord == null && storageRead() == it.record
+            }
             val updated = state.copy(lessonInFlight = sessionId, usedSessionIds = state.usedSessionIds + sessionId)
-            storageWrite(json.encodeToString(updated))
+            val record = json.encodeToString(updated)
+            if (claim != null) temporarySelections[key] = claim.copy(pendingRecord = record, pendingSessionId = sessionId)
+            storageWrite(record)
+            if (claim != null) temporarySelections[key] = claim.copy(record = record, sessionId = sessionId)
             RewardSessionResult.STARTED
         } }
     }
@@ -614,10 +739,27 @@ class MonetizationRepository(
             val pending = state.pendingLesson
             val flight = state.lessonInFlight
             if (sessionId.isBlank() || pending != target.id || flight != sessionId) return@withLock RewardSessionResult.STALE_SESSION
+            val key = storage.coordinationKey
+            val claim = resolveTemporarySelection(key)?.takeIf { it.sessionId == sessionId && it.pendingRecord == null && storageRead() == it.record }
             val updated = state.copy(lessonInFlight = null, authorizedPresentationId = null, authorizedEventId = null)
-            storageWrite(json.encodeToString(updated))
+            val record = json.encodeToString(updated)
+            if (claim != null) temporarySelections[key] = claim.copy(pendingRecord = record, pendingSessionId = null)
+            storageWrite(record)
+            if (claim != null) temporarySelections[key] = claim.copy(record = record, sessionId = null)
             RewardSessionResult.CANCELLED
         } }
+
+    /** A consumed selection is no longer pending unless earned progress or unapplied
+     * evidence still needs that lesson. Closed authorizations themselves remain intact. */
+    private fun pendingAfterActivation(state: StoredState, lessonId: String,
+        progress: Map<String, Int>, applyingEvent: String? = null): String? {
+        // Legacy multi-target conflicts retain their explicit resolution context.
+        if (progress.isNotEmpty()) return lessonId
+        val remainingEvidence = state.closedRewards.values.any {
+            it.lessonId == lessonId && it.eventId != applyingEvent && it.evidence != null && it.eventId !in state.rewardEvents
+        }
+        return if (remainingEvidence) lessonId else null
+    }
 
     /** Activates previously earned rewards without requesting another ad. */
     suspend fun activateEarned(target: PassTarget): RewardResult {
@@ -642,6 +784,7 @@ class MonetizationRepository(
             val left = progress.getValue(target.id) - target.kind.rewardsRequired
             val nextProgress = if (left == 0) progress - target.id else progress + (target.id to left)
             val updated = state.copy(lessonPasses = nextPasses, lessonProgress = nextProgress,
+                pendingLesson = pendingAfterActivation(state, target.id, nextProgress),
                 lessonActivations = state.lessonActivations + 1)
             storageWrite(json.encodeToString(updated))
             RewardResult.ACTIVATED
@@ -688,6 +831,7 @@ class MonetizationRepository(
                 passes + (target.id to time + target.kind.durationMillis)
             } else passes
             val updated = state.copy(lessonPasses = updatedPasses, lessonProgress = updatedProgress, rewardEvents = state.rewardEvents + eventId,
+                pendingLesson = if (activated) pendingAfterActivation(state, target.id, updatedProgress, eventId) else state.pendingLesson,
                 lessonActivations = state.lessonActivations + if (activated) 1 else 0, lessonInFlight = null,
                 authorizedPresentationId = null, authorizedEventId = null)
             storageWrite(json.encodeToString(updated))
@@ -710,7 +854,12 @@ class MonetizationRepository(
                 return@withLock if (state.authorizedPresentationId == presentationId && state.authorizedEventId == eventId)
                     RewardBindingResult.ALREADY_BOUND else RewardBindingResult.INCONSISTENT
             }
-            storageWrite(json.encodeToString(state.copy(authorizedPresentationId = presentationId, authorizedEventId = eventId)))
+            val key = storage.coordinationKey
+            val claim = resolveTemporarySelection(key)?.takeIf { it.sessionId == sessionId && it.pendingRecord == null && storageRead() == it.record }
+            val record = json.encodeToString(state.copy(authorizedPresentationId = presentationId, authorizedEventId = eventId))
+            if (claim != null) temporarySelections[key] = claim.copy(pendingRecord = record, pendingSessionId = sessionId)
+            storageWrite(record)
+            if (claim != null) temporarySelections[key] = claim.copy(record = record)
             RewardBindingResult.BOUND
         } }
     }
@@ -870,7 +1019,8 @@ class MonetizationRepository(
             require(time <= Long.MAX_VALUE - PassKind.LESSON.durationMillis) { "Expiration overflow" }
             state.lessonPasses + (closed.lessonId to time + PassKind.LESSON.durationMillis)
         } else state.lessonPasses
-        return state.copy(pendingLesson = closed.lessonId, lessonProgress = progress, lessonPasses = passes,
+        return state.copy(pendingLesson = if (activated) pendingAfterActivation(state, closed.lessonId, progress, evidence.eventId) else closed.lessonId,
+            lessonProgress = progress, lessonPasses = passes,
             lessonActivations = state.lessonActivations + if (activated) 1 else 0,
             rewardEvents = state.rewardEvents + evidence.eventId,
             appliedEvidence = state.appliedEvidence + (evidence.eventId to evidence),
@@ -951,6 +1101,7 @@ class MonetizationRepository(
             state.lessonPasses + (evidence.lessonId to time + PassKind.LESSON.durationMillis)
         } else state.lessonPasses
         val updated = state.copy(lessonPasses = passes, lessonProgress = progress,
+            pendingLesson = if (activated) pendingAfterActivation(state, evidence.lessonId, progress, evidence.eventId) else state.pendingLesson,
             lessonActivations = state.lessonActivations + if (activated) 1 else 0,
             rewardEvents = state.rewardEvents + evidence.eventId, lessonInFlight = null,
             pendingEvidence = null, authorizedPresentationId = null, authorizedEventId = null,

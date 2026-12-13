@@ -399,4 +399,135 @@ class UnlockModalTest {
         wait.complete(Unit)
         assertNull(requests.start { published += "closed" })
     }
+    @Test fun cancellingAvailabilityCheckDoesNotSelectOrRequestAndAllowsRetry() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var checks = 0
+        var selections = 0
+        var presentations = 0
+        val owner = UnlockModalState(this, load = { data() }, resolveTitles = { emptyMap() },
+            now = { 1_000L }, onPremium = {}, rewardAvailable = {
+                checks++
+                if (checks == 1) {
+                    entered.complete(Unit)
+                    withContext(NonCancellable) { release.await() }
+                }
+                true
+            }, selectTarget = { selections++; PendingSelectionResult.SELECTED },
+            requestReward = { presentations++; true })
+        owner.refresh()!!.join()
+        val original = requireNotNull(owner.continueChoice(UnlockChoice.LESSON))
+        entered.await()
+        assertTrue(owner.checkingRewardAvailability)
+        owner.cancelRewardAvailabilityCheck()
+        assertFalse(owner.busy)
+        assertFalse(owner.checkingRewardAvailability)
+        val retry = requireNotNull(owner.continueChoice(UnlockChoice.LESSON))
+        retry.join()
+        release.complete(Unit)
+        original.join()
+        assertTrue(original.isCancelled)
+        assertEquals(2, checks)
+        assertEquals(1, selections)
+        assertEquals(1, presentations)
+        owner.close()
+    }
+
+    @Test fun dismissDuringAvailabilityCheckCannotSelectOrPresent() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var selections = 0
+        var presentations = 0
+        val owner = UnlockModalState(this, load = { data() }, resolveTitles = { emptyMap() },
+            now = { 1_000L }, onPremium = {}, rewardAvailable = {
+                entered.complete(Unit)
+                withContext(NonCancellable) { release.await() }
+                true
+            }, selectTarget = { selections++; PendingSelectionResult.SELECTED },
+            requestReward = { presentations++; true })
+        owner.refresh()!!.join()
+        val request = requireNotNull(owner.continueChoice(UnlockChoice.LESSON))
+        entered.await()
+        owner.close()
+        release.complete(Unit)
+        request.join()
+        assertTrue(request.isCancelled)
+        assertEquals(0, selections)
+        assertEquals(0, presentations)
+        assertNull(owner.continueChoice(UnlockChoice.LESSON))
+    }
+
+    @Test fun refusedRewardRequestCleansOnlyItsOwnSelectionLease() = runBlocking {
+        var selectedLease: Any? = null
+        var clearedLease: Any? = null
+        val owner = UnlockModalState(this, load = { data() }, resolveTitles = { emptyMap() },
+            now = { 1_000L }, onPremium = {}, rewardAvailable = { true },
+            selectOwnedTarget = { _, lease -> selectedLease = lease; PendingSelectionResult.SELECTED },
+            clearOwnedTarget = { lease -> clearedLease = lease }, requestReward = { false })
+        owner.refresh()!!.join()
+        owner.continueChoice(UnlockChoice.LESSON)!!.join()
+        assertNotNull(selectedLease)
+        assertSame(selectedLease, clearedLease)
+        assertNotNull(owner.notice)
+        owner.close()
+    }
+
+    @Test fun dismissalDuringSelectionCleansOriginalLeaseEvenWhenSelectionReturnsLate() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var selectedLease: Any? = null
+        var clearedLease: Any? = null
+        var presentations = 0
+        val owner = UnlockModalState(this, load = { data() }, resolveTitles = { emptyMap() },
+            now = { 1_000L }, onPremium = {}, rewardAvailable = { true },
+            selectOwnedTarget = { _, lease ->
+                selectedLease = lease
+                entered.complete(Unit)
+                withContext(NonCancellable) { release.await() }
+                PendingSelectionResult.SELECTED
+            }, clearOwnedTarget = { lease -> clearedLease = lease },
+            requestReward = { presentations++; true })
+        owner.refresh()!!.join()
+        val job = requireNotNull(owner.continueChoice(UnlockChoice.LESSON))
+        entered.await()
+        owner.close()
+        release.complete(Unit)
+        job.join()
+        assertTrue(job.isCancelled)
+        assertNotNull(selectedLease)
+        assertSame(selectedLease, clearedLease)
+        assertEquals(0, presentations)
+    }
+
+    @Test fun cancellationDuringInitialFreshReadPreventsSelectionAndAllowsRetry() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var reads = 0
+        var selections = 0
+        var requests = 0
+        val owner = UnlockModalState(this, load = {
+            reads++
+            if (reads == 2) {
+                entered.complete(Unit)
+                withContext(NonCancellable) { release.await() }
+            }
+            data()
+        }, resolveTitles = { emptyMap() }, now = { 1_000L }, onPremium = {},
+            rewardAvailable = { true }, selectTarget = { selections++; PendingSelectionResult.SELECTED },
+            requestReward = { requests++; true })
+        owner.refresh()!!.join()
+        val first = requireNotNull(owner.continueChoice(UnlockChoice.LESSON))
+        entered.await()
+        assertTrue(owner.checkingRewardAvailability)
+        owner.cancelRewardAvailabilityCheck()
+        val retry = requireNotNull(owner.continueChoice(UnlockChoice.LESSON))
+        retry.join()
+        release.complete(Unit)
+        first.join()
+        assertTrue(first.isCancelled)
+        assertEquals(1, selections)
+        assertEquals(1, requests)
+        owner.close()
+    }
+
 }

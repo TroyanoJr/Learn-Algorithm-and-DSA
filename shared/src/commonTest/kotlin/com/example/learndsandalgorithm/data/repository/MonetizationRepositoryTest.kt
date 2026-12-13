@@ -10,6 +10,8 @@ import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -34,8 +36,13 @@ class MonetizationRepositoryTest {
         var value: String? = null
         var fail = false
         var writes = 0
+        var failAfterWrite = false
         override fun read() = value
-        override fun write(record: String) { if (fail) error("write failed"); writes++; value = record }
+        override fun write(record: String) {
+            if (fail) error("write failed")
+            writes++; value = record
+            if (failAfterWrite) { failAfterWrite = false; error("ambiguous write") }
+        }
     }
     private class MapStorage(private val settings: MapSettings) : MonetizationStorage {
         override fun read(): String? = settings.getStringOrNull("monetization.v1.state")
@@ -45,6 +52,51 @@ class MonetizationRepositoryTest {
         override fun nowMillis() = value
     }
     private val lesson = PassTarget(PassKind.LESSON, "locked1")
+
+    @Test fun failedInitialSelectionRetiresAbsentOrExistingPreviousRecordWithoutWriting() = runBlocking {
+        for (existing in listOf(false, true)) {
+            val storage = MemoryStorage()
+            val repo = MonetizationRepository(content, storage, FakeClock())
+            if (existing) {
+                assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+                assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "previous-session"))
+                assertEquals(RewardSessionResult.CANCELLED, repo.cancelRewardSession(lesson, "previous-session"))
+                // An existing empty record with no pending target is produced by exact cleanup.
+                assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+                val raw = requireNotNull(storage.value)
+                storage.value = raw.replace("\"pendingLesson\":\"locked1\"", "\"pendingLesson\":null")
+            }
+            val before = storage.value
+            val writes = storage.writes
+            val lease = RewardedSelectionLease()
+            storage.fail = true
+            assertFailsWith<MonetizationStorageException> { repo.selectPendingTargetForPresentation(lesson, lease) }
+            storage.fail = false
+            repo.resolvePresentationSelection(lease)
+            assertEquals(before, storage.value)
+            assertEquals(writes, storage.writes)
+            assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(PassTarget(PassKind.LESSON, "locked2")))
+        }
+    }
+
+    @Test fun failedInitialSelectionProtectsUnexpectedRecordAndSupersedingLease() = runBlocking {
+        val storage = MemoryStorage()
+        val repo = MonetizationRepository(content, storage, FakeClock())
+        val old = RewardedSelectionLease()
+        storage.failAfterWrite = true
+        assertFailsWith<MonetizationStorageException> { repo.selectPendingTargetForPresentation(lesson, old) }
+        val selected = storage.value
+        storage.value = "unexpected third record"
+        assertFalse(repo.clearPresentationSelection(old))
+        assertEquals("unexpected third record", storage.value)
+        storage.value = selected
+        assertTrue(repo.clearPresentationSelection(old))
+        val replacement = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, replacement))
+        assertFalse(repo.clearPresentationSelection(old))
+        assertTrue(repo.previewPendingTarget(lesson).matchesPendingTarget)
+        assertTrue(repo.clearPresentationSelection(replacement))
+    }
 
     @Test fun lessonPassExpiresAtTwelveHourBoundary(): Unit = runBlocking {
         val clock = FakeClock()
@@ -355,6 +407,8 @@ class MonetizationRepositoryTest {
         assertEquals(RewardResult.DUPLICATE, repo().recordEarnedReward(lesson, "c", "sc"))
         clock.value = expiry
         assertEquals(LessonAccess.LOCKED, repo().access("locked1"))
+        assertNull(repo().rewardRecoverySnapshot().lessonId)
+        assertEquals(PendingSelectionResult.SELECTED, repo().selectPendingTarget(lesson))
         assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(lesson, "sd"))
         assertEquals(RewardResult.PROGRESS, repo().recordEarnedReward(lesson, "d", "sd"))
         assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(lesson, "se"))
@@ -428,7 +482,8 @@ class MonetizationRepositoryTest {
         assertEquals(PendingSelectionResult.INELIGIBLE, repo().selectPendingTarget(second, mapOf("locked1" to 0)))
         clock.value = repo().progress(lesson).expiresAtMillis!!
         assertEquals(PassLifecycle.EXPIRED, repo().status(lesson).lifecycle)
-        assertEquals(PendingSelectionResult.SELECTED, repo().selectPendingTarget(second, mapOf("locked1" to 0), repo().previewPendingTarget(second).rewardEventCount))
+        assertTrue(repo().previewPendingTarget(second).conflictingProgress.isEmpty())
+        assertEquals(PendingSelectionResult.SELECTED, repo().selectPendingTarget(second))
         assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(second, "s3"))
         assertEquals(RewardResult.PROGRESS, repo().recordEarnedReward(second, "three", "s3"))
         assertEquals(RewardSessionResult.STARTED, repo().beginRewardSession(second, "s4"))
@@ -899,4 +954,232 @@ class MonetizationRepositoryTest {
         assertEquals(LessonAccess.LESSON_PASS, repo.access("locked1"))
         assertEquals(RewardResult.DUPLICATE, repo.recordEarnedReward(lesson, "two", "session-two"))
     }
+    @Test fun presentationSelectionLeaseClearsOnlyItsUnchangedNewSelection() = runBlocking {
+        val storage = MemoryStorage()
+        val repo = MonetizationRepository(content, storage, FakeClock())
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, lease))
+        assertFalse(repo.clearPresentationSelection(RewardedSelectionLease()))
+        assertTrue(repo.previewPendingTarget(lesson).matchesPendingTarget)
+        assertTrue(repo.clearPresentationSelection(lease))
+        assertFalse(repo.previewPendingTarget(lesson).matchesPendingTarget)
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(PassTarget(PassKind.LESSON, "locked2")))
+    }
+
+    @Test fun presentationSelectionLeasePreservesPreexistingOrSupersededSelectionsAndReservations() = runBlocking {
+        val storage = MemoryStorage()
+        val repo = MonetizationRepository(content, storage, FakeClock())
+        val original = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, original))
+        // A second request selecting the same target transfers intent even if JSON is unchanged.
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+        assertFalse(repo.clearPresentationSelection(original))
+        val later = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, later))
+        assertFalse(repo.clearPresentationSelection(later))
+        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "protected-session"))
+        assertFalse(repo.clearPresentationSelection(original))
+        assertEquals("protected-session", repo.rewardRecoverySnapshot().sessionId)
+    }
+
+    @Test fun ownedNeverInvokedReservationCanReleaseOnlyItsNewSelection() = runBlocking {
+        val repo = MonetizationRepository(content, MemoryStorage(), FakeClock())
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, lease))
+        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSessionForPresentation(lesson, "owned-session", lease))
+        assertEquals(RewardBindingResult.BOUND, repo.bindRewardPresentation(lesson, "owned-session", "owned-presentation", "owned-event"))
+        assertFalse(repo.clearPresentationSelection(lease))
+        assertEquals(RewardSessionResult.CANCELLED, repo.cancelRewardSession(lesson, "owned-session"))
+        assertTrue(repo.clearPresentationSelection(lease))
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+        assertEquals(RewardSessionResult.REUSED_ID, repo.beginRewardSession(lesson, "owned-session"))
+    }
+
+    @Test fun unownedReservationCannotRebaseAnotherRequestsSelectionLease() = runBlocking {
+        val repo = MonetizationRepository(content, MemoryStorage(), FakeClock())
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, lease))
+        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "other-session"))
+        assertEquals(RewardSessionResult.CANCELLED, repo.cancelRewardSession(lesson, "other-session"))
+        assertFalse(repo.clearPresentationSelection(lease))
+        assertTrue(repo.previewPendingTarget(lesson).matchesPendingTarget)
+    }
+
+    @Test fun ambiguousReservationWriteNeverClearsPendingOrUnresolvedSession() = runBlocking {
+        val storage = MemoryStorage()
+        val repo = MonetizationRepository(content, storage, FakeClock())
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, lease))
+        storage.failAfterWrite = true
+        assertFailsWith<MonetizationStorageException> {
+            repo.beginRewardSessionForPresentation(lesson, "ambiguous-lease-session", lease)
+        }
+        assertFalse(repo.clearPresentationSelection(lease))
+        val snapshot = repo.rewardRecoverySnapshot()
+        assertEquals(lesson.id, snapshot.lessonId)
+        assertEquals("ambiguous-lease-session", snapshot.sessionId)
+        assertEquals(RewardSessionResult.CANCELLED, repo.cancelRewardSession(lesson, "ambiguous-lease-session"))
+        assertTrue(repo.clearPresentationSelection(lease))
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+    }
+
+    @Test fun exactLeaseSurvivesAmbiguousBindingAndCancellationWrites() = runBlocking {
+        val storage = MemoryStorage()
+        val repo = MonetizationRepository(content, storage, FakeClock())
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, lease))
+        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSessionForPresentation(lesson, "lease-s", lease))
+        storage.failAfterWrite = true
+        assertFailsWith<MonetizationStorageException> { repo.bindRewardPresentation(lesson, "lease-s", "lease-p", "lease-e") }
+        assertFalse(repo.clearPresentationSelection(lease))
+        storage.failAfterWrite = true
+        assertFailsWith<MonetizationStorageException> { repo.cancelRewardSession(lesson, "lease-s") }
+        assertNull(repo.rewardRecoverySnapshot().sessionId)
+        assertTrue(repo.clearPresentationSelection(lease))
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+        assertEquals(RewardSessionResult.REUSED_ID, repo.beginRewardSession(lesson, "lease-s"))
+    }
+
+    @Test fun exactLeaseCanRecoverSelectionWriteReportedAsFailed() = runBlocking {
+        val storage = MemoryStorage()
+        val repo = MonetizationRepository(content, storage, FakeClock())
+        val lease = RewardedSelectionLease()
+        storage.failAfterWrite = true
+        assertFailsWith<MonetizationStorageException> { repo.selectPendingTargetForPresentation(lesson, lease) }
+        assertTrue(repo.clearPresentationSelection(lease))
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+    }
+
+    @Test fun ambiguousSelectionCleanupCanRetryWithoutChangingOtherState() = runBlocking {
+        val storage = MemoryStorage()
+        val repo = MonetizationRepository(content, storage, FakeClock())
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, lease))
+        storage.failAfterWrite = true
+        assertFailsWith<MonetizationStorageException> { repo.clearPresentationSelection(lease) }
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+        assertTrue(repo.clearPresentationSelection(lease))
+        assertFalse(repo.clearPresentationSelection(lease))
+    }
+
+    @Test fun dismissedModalClearsOnlyItsRealNewSelectionBeforeHandoff() = runBlocking {
+        val clock = FakeClock()
+        val repo = MonetizationRepository(content, MemoryStorage(), clock)
+        val access = LessonAccessService(content, repo, true)
+        val selected = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var requests = 0
+        val modal = UnlockModalState(this, load = { loadUnlockData(lesson.id, content, repo, access) },
+            resolveTitles = { emptyMap() }, now = { clock.value }, onPremium = {},
+            rewardAvailable = { true },
+            selectOwnedTarget = { target, lease ->
+                val result = repo.selectPendingTargetForPresentation(target, lease)
+                selected.complete(Unit)
+                withContext(NonCancellable) { release.await() }
+                result
+            },
+            clearOwnedTarget = { lease -> repo.clearPresentationSelection(lease); Unit },
+            requestReward = { requests++; true })
+        modal.refresh()!!.join()
+        val job = requireNotNull(modal.continueChoice(UnlockChoice.LESSON))
+        selected.await()
+        assertTrue(repo.previewPendingTarget(lesson).matchesPendingTarget)
+        modal.close()
+        release.complete(Unit)
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals(0, requests)
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(PassTarget(PassKind.LESSON, "locked2")))
+        access.close()
+    }
+
+    @Test fun ownedSelectionWithUnresolvedSessionRequiresCleanupRetry() = runBlocking {
+        val repo = MonetizationRepository(content, MemoryStorage(), FakeClock())
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, lease))
+        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSessionForPresentation(lesson, "retry-session", lease))
+        assertFailsWith<IllegalStateException> { repo.resolvePresentationSelection(lease) }
+        assertEquals("retry-session", repo.rewardRecoverySnapshot().sessionId)
+        assertEquals(RewardSessionResult.CANCELLED, repo.cancelRewardSession(lesson, "retry-session"))
+        repo.resolvePresentationSelection(lease)
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+    }
+
+    @Test fun abandonedPreHandoffSelectionCanRecoverAfterModalIsGone() = runBlocking {
+        val storage = MemoryStorage()
+        val repo = MonetizationRepository(content, storage, FakeClock())
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, lease))
+        storage.fail = true
+        assertFailsWith<MonetizationStorageException> { repo.abandonPresentationSelection(lease) }
+        assertTrue(repo.previewPendingTarget(lesson).matchesPendingTarget)
+        storage.fail = false
+        val reopened = MonetizationRepository(content, storage, FakeClock())
+        reopened.recoverAbandonedPresentationSelection()
+        assertNull(reopened.rewardRecoverySnapshot().lessonId)
+        assertEquals(PendingSelectionResult.SELECTED,
+            reopened.selectPendingTarget(PassTarget(PassKind.LESSON, "locked2")))
+    }
+
+    @Test fun recoveryDoesNotClearAnActiveUnabandonedPresentationSelection() = runBlocking {
+        val repo = MonetizationRepository(content, MemoryStorage(), FakeClock())
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTargetForPresentation(lesson, lease))
+        repo.recoverAbandonedPresentationSelection()
+        assertTrue(repo.previewPendingTarget(lesson).matchesPendingTarget)
+    }
+
+    @Test fun automaticPassActivationConsumesPendingTargetAndExpiryDoesNotRestoreIt() = runBlocking {
+        val clock = FakeClock()
+        val repo = MonetizationRepository(content, MemoryStorage(), clock)
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "first-session"))
+        assertEquals(RewardResult.PROGRESS, repo.recordEarnedReward(lesson, "first-event", "first-session"))
+        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "second-session"))
+        assertEquals(RewardResult.ACTIVATED, repo.recordEarnedReward(lesson, "second-event", "second-session"))
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+        assertTrue(repo.myPassesSnapshot().stored!!.lessonPending.isEmpty())
+        clock.value += PassKind.LESSON.durationMillis
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+        assertTrue(repo.myPassesSnapshot().stored!!.lessonPending.isEmpty())
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(PassTarget(PassKind.LESSON, "locked2")))
+        assertEquals(RewardResult.DUPLICATE, repo.recordEarnedReward(lesson, "second-event", "second-session"))
+    }
+
+    @Test fun explicitlyActivatedEarnedPassConsumesPendingTarget() = runBlocking {
+        var premium = false
+        val repo = MonetizationRepository(content, MemoryStorage(), FakeClock(), PremiumEntitlementProvider { premium })
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "explicit-1"))
+        assertEquals(RewardResult.PROGRESS, repo.recordEarnedReward(lesson, "explicit-event-1", "explicit-1"))
+        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "explicit-2"))
+        premium = true
+        assertEquals(RewardResult.DEFERRED, repo.recordEarnedReward(lesson, "explicit-event-2", "explicit-2"))
+        premium = false
+        assertEquals(RewardResult.ACTIVATED, repo.activateEarned(lesson))
+        assertNull(repo.rewardRecoverySnapshot().lessonId)
+        assertTrue(repo.myPassesSnapshot().stored!!.lessonPending.isEmpty())
+        assertEquals(1, repo.status(lesson).remainingOpportunities)
+    }
+
+    @Test fun expiredLessonCanBeSelectedAndEarnedAgain() = runBlocking {
+        val clock = FakeClock()
+        val repo = MonetizationRepository(content, MemoryStorage(), clock)
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+        for (n in 1..2) {
+            assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "original-$n"))
+            repo.recordEarnedReward(lesson, "original-event-$n", "original-$n")
+        }
+        clock.value += PassKind.LESSON.durationMillis
+        assertEquals(PendingSelectionResult.SELECTED, repo.selectPendingTarget(lesson))
+        assertEquals(RewardSessionResult.STARTED, repo.beginRewardSession(lesson, "renewal-1"))
+        assertEquals(RewardResult.PROGRESS, repo.recordEarnedReward(lesson, "renewal-event-1", "renewal-1"))
+        assertEquals(1, repo.progress(lesson).earned)
+        assertEquals(lesson.id, repo.rewardRecoverySnapshot().lessonId)
+        assertEquals(1, repo.status(lesson).remainingOpportunities)
+    }
+
 }

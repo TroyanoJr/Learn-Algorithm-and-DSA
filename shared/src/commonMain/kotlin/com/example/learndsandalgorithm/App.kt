@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.tooling.preview.Preview
@@ -55,7 +56,7 @@ fun App(configuration: AppMonetizationConfiguration? = null, instanceKey: String
     practiceAttemptIdentitySource: PracticeAttemptIdentitySource? = null,
     processContainer: AppContainer? = null, premiumProvider: PremiumEntitlementProvider? = null,
     entitlementObservation: StateFlow<CommercialEntitlement>? = null,
-    premiumBilling: PremiumBillingActions? = null) {
+    premiumBilling: PremiumBillingActions? = null, compositionOwnedProcessContainer: Boolean = false) {
     require(configuration == null || processContainer == null) { "A simulation cannot replace the process container" }
     require(premiumProvider == null || (configuration == null && processContainer == null)) {
         "The platform provider belongs only to the normal app-owned container"
@@ -64,11 +65,15 @@ fun App(configuration: AppMonetizationConfiguration? = null, instanceKey: String
     require(configuration == null || premiumBilling == null) { "Simulation must not use commercial Billing actions" }
     MaterialTheme {
         val monetizationStorage = rememberMonetizationStorage()
-        val dependencies: AppDependencies = if (configuration == null) viewModel(key = instanceKey) {
+        val dependencies: AppDependencies = if (compositionOwnedProcessContainer) {
+            requireNotNull(processContainer)
+            remember(instanceKey, processContainer) { AppDependencies(monetizationStorage, null, advertising, processContainer, null) }
+        } else if (configuration == null) viewModel(key = instanceKey) {
             AppDependencies(monetizationStorage, null, advertising, processContainer, premiumProvider)
         } else remember(instanceKey) { AppDependencies(monetizationStorage, configuration, advertising, null, null) }
-        if (configuration != null) DisposableEffect(dependencies) { onDispose { dependencies.close() } }
+        if (configuration != null || compositionOwnedProcessContainer) DisposableEffect(dependencies) { onDispose { dependencies.close() } }
         val container = dependencies.container
+        key(dependencies) {
         AppNavigation(
             homeViewModel = dependencies.homeViewModel,
             contentRepository = container.contentRepository,
@@ -88,5 +93,6 @@ fun App(configuration: AppMonetizationConfiguration? = null, instanceKey: String
             entitlementObservation = entitlementObservation,
             premiumBilling = premiumBilling
         )
+        }
     }
 }

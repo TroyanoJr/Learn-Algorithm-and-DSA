@@ -47,12 +47,13 @@ class RewardedCoordinatorTest {
         var available = true
         var valid = true
         var throwShow = false
+        var throwLoad = false
         var onLoad: suspend () -> Unit = {}
         var loadBarrier: CompletableDeferred<Unit>? = null
         val callbacks = mutableListOf<Pair<() -> Unit, (PresentationTerminal) -> Unit>>()
         val presentations = Channel<Unit>(Channel.UNLIMITED)
         override fun initialized() = ready
-        override suspend fun load(): Any? { loadBarrier?.await(); onLoad(); return if (available) Any() else null }
+        override suspend fun load(): Any? { loadBarrier?.await(); onLoad(); if (throwLoad) error("load failed"); return if (available) Any() else null }
         override fun usable(ad: Any) = valid
         override fun show(ad: Any, host: Any, earned: () -> Unit, terminal: (PresentationTerminal) -> Unit) {
             callbacks += earned to terminal
@@ -135,6 +136,25 @@ class RewardedCoordinatorTest {
         withTimeout(10_000) { while (f.repo.progress(f.target).expiresAtMillis == null) yield() }
         assertEquals(44_200_000L, f.repo.progress(f.target).expiresAtMillis)
         assertEquals(0, f.repo.progress(f.target).earned)
+    }
+
+    @Test fun activationBeforeDismissalRetainsOriginalSettlementIdentity() = runBlocking {
+        val f = Fixture(); f.prepare()
+        f.coordinator.acquire(f.target)
+        f.gateway.callbacks[0].first(); f.waitFor { it.settlementConfirmed }
+        f.gateway.callbacks[0].second(PresentationTerminal.DISMISSED)
+        f.waitFor { it.phase == RewardedPhase.COMPLETED }
+
+        f.coordinator.acquire(f.target)
+        f.gateway.callbacks[1].first(); f.waitFor { it.settlementConfirmed }
+        assertNull(f.repo.rewardRecoverySnapshot().lessonId)
+        assertEquals(44_200_000L, f.repo.progress(f.target).expiresAtMillis)
+        f.gateway.callbacks[1].second(PresentationTerminal.DISMISSED)
+        f.waitFor { it.phase == RewardedPhase.COMPLETED }
+        f.gateway.callbacks[1].first()
+        assertEquals(0, f.repo.progress(f.target).earned)
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertEquals(RewardedPhase.COMPLETED, f.coordinator.state.value.phase)
     }
 
     @Test fun trackingReceivesExactIdsBeforeShowAndDismissalBeforeGateRelease() = runBlocking {
@@ -1346,4 +1366,252 @@ class RewardedCoordinatorTest {
         f.gateway.callbacks.single().first(); f.waitFor { it.settlementConfirmed }
         assertEquals(1, recreatedRepo.progress(f.target).earned)
     }
+    @Test fun cancelledPresentationIntentDuringLoadNeverReservesOrShows() = runBlocking {
+        val f = Fixture(); f.prepare()
+        val load = CompletableDeferred<Unit>()
+        f.gateway.loadBarrier = load
+        val intent = RewardedPresentationIntent()
+        val request = async { f.coordinator.acquire(f.target, intent::isActive) }
+        f.waitFor { it.phase == RewardedPhase.LOADING }
+        intent.cancel()
+        load.complete(Unit)
+        assertEquals(RewardedPhase.BLOCKED, request.await().phase)
+        assertTrue(f.gateway.callbacks.isEmpty())
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertTrue(f.graph.fullscreen.isAvailable())
+        assertEquals(0, f.repo.progress(f.target).earned)
+    }
+
+    @Test fun cancellationAtAtomicInvocationReleasesExactReservation() = runBlocking {
+        val f = Fixture(); f.prepare()
+        val intent = RewardedPresentationIntent()
+        val gateway = AtomicGateway(f.gateway)
+        gateway.beforeFinalCheck = { intent.cancel() }
+        val owner = RewardedProcessOwner(f.ads, f.graph.fullscreen, f.repo, f.content, gateway,
+            { f.currentHost }, RewardedIdSource { RewardedIds("intent-session", "intent-presentation", "intent-event") },
+            MonetizationClock { 123L }, Dispatchers.Unconfined)
+        val result = owner.coordinator.acquire(f.target, intent::isActive, intent)
+        assertEquals(RewardedPhase.BLOCKED, result.phase)
+        assertEquals("Presentation cancelled", result.reason)
+        assertTrue(f.gateway.callbacks.isEmpty())
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertTrue(f.graph.fullscreen.isAvailable())
+        assertEquals(0, f.repo.progress(f.target).earned)
+    }
+
+    @Test fun cancellingIntentAfterInvocationDoesNotCancelEarnedSettlement() = runBlocking {
+        val f = Fixture(); f.prepare()
+        val intent = RewardedPresentationIntent()
+        assertEquals(RewardedPhase.PRESENTING, f.coordinator.acquire(f.target, intent::isActive).phase)
+        intent.cancel()
+        f.gateway.callbacks.single().first()
+        f.waitFor { it.settlementConfirmed }
+        f.gateway.callbacks.single().second(PresentationTerminal.DISMISSED)
+        f.waitFor { it.phase == RewardedPhase.COMPLETED }
+        assertEquals(1, f.repo.progress(f.target).earned)
+        assertTrue(f.graph.fullscreen.isAvailable())
+    }
+
+    @Test fun cancelledIntentStopsPendingLoadWithoutWaitingForSdkCallback() = runBlocking {
+        val f = Fixture(); f.prepare()
+        val load = CompletableDeferred<Unit>()
+        f.gateway.loadBarrier = load
+        val intent = RewardedPresentationIntent()
+        val request = async { f.coordinator.acquire(f.target, intent::isActive, intent) }
+        f.waitFor { it.phase == RewardedPhase.LOADING }
+        intent.cancel()
+        assertEquals(RewardedPhase.BLOCKED, withTimeout(10_000) { request.await() }.phase)
+        assertFalse(load.isCompleted)
+        assertTrue(f.gateway.callbacks.isEmpty())
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertTrue(f.graph.fullscreen.isAvailable())
+    }
+
+    @Test fun cancellationDuringEligibilityDoesNotStartSdkLoad() = runBlocking {
+        val f = Fixture(); f.prepare()
+        val intent = RewardedPresentationIntent()
+        var loads = 0
+        f.gateway.onLoad = { loads++ }
+        f.onPremiumCheck = { intent.cancel() }
+        val result = f.coordinator.acquire(f.target, intent::isActive, intent)
+        assertEquals(RewardedPhase.BLOCKED, result.phase)
+        assertEquals(0, loads)
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertTrue(f.graph.fullscreen.isAvailable())
+    }
+
+    @Test fun cancelledAtInvocationCanClearExactOwnedSelectionAfterReservationCleanup() = runBlocking {
+        val f = Fixture()
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, f.repo.selectPendingTargetForPresentation(f.target, lease))
+        val intent = RewardedPresentationIntent()
+        intent.selectionLease = lease
+        val gateway = AtomicGateway(f.gateway)
+        gateway.beforeFinalCheck = { intent.cancel() }
+        val owner = RewardedProcessOwner(f.ads, f.graph.fullscreen, f.repo, f.content, gateway,
+            { f.currentHost }, RewardedIdSource { RewardedIds("lease-session", "lease-presentation", "lease-event") },
+            MonetizationClock { 123L }, Dispatchers.Unconfined)
+        assertEquals(RewardedPhase.BLOCKED, owner.coordinator.acquire(f.target, intent::isActive, intent).phase)
+        assertTrue(f.gateway.callbacks.isEmpty())
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertTrue(f.repo.clearPresentationSelection(lease))
+        assertNull(f.repo.rewardRecoverySnapshot().lessonId)
+        assertTrue(f.graph.fullscreen.isAvailable())
+    }
+
+    @Test fun processRetriesAmbiguousNeverInvokedReservationBeforeClearingItsSelection() = runBlocking {
+        val tracking = object : RewardedTrackingBoundary {
+            override suspend fun beforeInvocation(ids: RewardedIds) = true
+            override suspend fun neverInvoked(ids: RewardedIds) = Unit
+            override suspend fun terminal(ids: RewardedIds, result: PresentationTerminal) = Unit
+        }
+        val f = Fixture(tracking = tracking)
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, f.repo.selectPendingTargetForPresentation(f.target, lease))
+        val intent = RewardedPresentationIntent()
+        intent.selectionLease = lease
+        intent.setNeverInvokedCleanup { f.repo.clearPresentationSelection(lease); Unit }
+        f.storage.failOnWrite = f.storage.writeCount + 1
+        val process = LearnRewardedProcess(f.owner, this)
+        assertTrue(process.request(f.target.id, intent))
+        f.waitFor { it.phase == RewardedPhase.RECOVERY_REQUIRED }
+        assertEquals("session-1", f.repo.rewardRecoverySnapshot().sessionId)
+        assertEquals(f.target.id, f.repo.rewardRecoverySnapshot().lessonId)
+        assertTrue(f.gateway.callbacks.isEmpty())
+        withTimeout(10_000) { while (!process.recover()) yield() }
+        withTimeout(10_000) { while (f.repo.rewardRecoverySnapshot().lessonId != null) yield() }
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertEquals(0, f.repo.progress(f.target).earned)
+        assertTrue(f.graph.fullscreen.isAvailable())
+    }
+
+    @Test fun processCancelledDuringLoadClearsOnlyItsOwnedEmptyTarget() = runBlocking {
+        val tracking = object : RewardedTrackingBoundary {
+            override suspend fun beforeInvocation(ids: RewardedIds) = true
+            override suspend fun neverInvoked(ids: RewardedIds) = Unit
+            override suspend fun terminal(ids: RewardedIds, result: PresentationTerminal) = Unit
+        }
+        val f = Fixture(tracking = tracking)
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, f.repo.selectPendingTargetForPresentation(f.target, lease))
+        val load = CompletableDeferred<Unit>()
+        f.gateway.loadBarrier = load
+        val intent = RewardedPresentationIntent()
+        intent.selectionLease = lease
+        intent.setNeverInvokedCleanup { f.repo.clearPresentationSelection(lease); Unit }
+        val process = LearnRewardedProcess(f.owner, this)
+        assertTrue(process.request(f.target.id, intent))
+        f.waitFor { it.phase == RewardedPhase.LOADING }
+        intent.cancel()
+        f.waitFor { it.phase == RewardedPhase.BLOCKED && it.rewardRevision > 0 }
+        withTimeout(10_000) { while (f.repo.rewardRecoverySnapshot().lessonId != null) yield() }
+        assertFalse(load.isCompleted)
+        assertTrue(f.gateway.callbacks.isEmpty())
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertEquals(0, f.repo.progress(f.target).earned)
+        assertTrue(f.graph.fullscreen.isAvailable())
+        assertEquals(PendingSelectionResult.SELECTED,
+            f.repo.selectPendingTarget(PassTarget(PassKind.LESSON, "other")))
+    }
+
+    @Test fun processScopeCancellationDuringLoadStillCleansItsOwnedSelection() = runBlocking {
+        val tracking = object : RewardedTrackingBoundary {
+            override suspend fun beforeInvocation(ids: RewardedIds) = true
+            override suspend fun neverInvoked(ids: RewardedIds) = Unit
+            override suspend fun terminal(ids: RewardedIds, result: PresentationTerminal) = Unit
+        }
+        val f = Fixture(tracking = tracking)
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, f.repo.selectPendingTargetForPresentation(f.target, lease))
+        val intent = RewardedPresentationIntent()
+        intent.selectionLease = lease
+        intent.setNeverInvokedCleanup { f.repo.clearPresentationSelection(lease); Unit }
+        f.gateway.loadBarrier = CompletableDeferred()
+        val processJob = SupervisorJob()
+        val process = LearnRewardedProcess(f.owner, CoroutineScope(coroutineContext + processJob))
+        assertTrue(process.request(f.target.id, intent))
+        f.waitFor { it.phase == RewardedPhase.LOADING }
+        processJob.cancelAndJoin()
+        assertNull(f.repo.rewardRecoverySnapshot().lessonId)
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertTrue(f.gateway.callbacks.isEmpty())
+        assertTrue(f.graph.fullscreen.isAvailable())
+    }
+
+    @Test fun failedSelectionCleanupRemainsRetryableWithoutStartingAnotherAd() = runBlocking {
+        val tracking = object : RewardedTrackingBoundary {
+            override suspend fun beforeInvocation(ids: RewardedIds) = true
+            override suspend fun neverInvoked(ids: RewardedIds) = Unit
+            override suspend fun terminal(ids: RewardedIds, result: PresentationTerminal) = Unit
+        }
+        val f = Fixture(tracking = tracking)
+        val lease = RewardedSelectionLease()
+        assertEquals(PendingSelectionResult.SELECTED, f.repo.selectPendingTargetForPresentation(f.target, lease))
+        val intent = RewardedPresentationIntent()
+        intent.selectionLease = lease
+        var attempts = 0
+        intent.setNeverInvokedCleanup {
+            attempts++
+            if (attempts == 1) error("temporary cleanup failure")
+            f.repo.resolvePresentationSelection(lease)
+        }
+        f.gateway.available = false
+        val process = LearnRewardedProcess(f.owner, this)
+        assertTrue(process.request(f.target.id, intent))
+        f.waitFor { it.phase == RewardedPhase.RECOVERY_REQUIRED && it.sessionUnresolved }
+        assertEquals(1, attempts)
+        assertEquals(f.target.id, f.repo.rewardRecoverySnapshot().lessonId)
+        assertFalse(process.canRequest(f.target.id))
+        withTimeout(10_000) { while (!process.recover()) yield() }
+        f.waitFor { it.phase == RewardedPhase.BLOCKED && !it.sessionUnresolved && it.rewardRevision > 0 }
+        assertEquals(2, attempts)
+        assertNull(f.repo.rewardRecoverySnapshot().lessonId)
+        assertTrue(f.gateway.callbacks.isEmpty())
+        assertTrue(f.graph.fullscreen.isAvailable())
+    }
+
+    @Test fun loadExceptionDoesNotCreateReservationAndAllowsRetry(): Unit = runBlocking {
+        val f = Fixture(); f.prepare()
+        f.gateway.throwLoad = true
+        val firstIntent = RewardedPresentationIntent()
+        val failed = f.coordinator.acquire(f.target, firstIntent::isActive, firstIntent)
+        assertEquals(RewardedPhase.BLOCKED, failed.phase)
+        assertFalse(failed.sessionUnresolved)
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertTrue(f.gateway.callbacks.isEmpty())
+        assertTrue(f.graph.fullscreen.isAvailable())
+        firstIntent.cancel()
+        f.gateway.throwLoad = false
+        val retryIntent = RewardedPresentationIntent()
+        assertEquals(RewardedPhase.PRESENTING,
+            f.coordinator.acquire(f.target, retryIntent::isActive, retryIntent).phase)
+        f.gateway.callbacks.single().second(PresentationTerminal.DISMISSED)
+        f.waitFor { it.phase == RewardedPhase.IDLE || it.phase == RewardedPhase.COMPLETED }
+    }
+
+    @Test fun lateSelectionCleanupCannotOverwriteNewPresentationState(): Unit = runBlocking {
+        val tracking = object : RewardedTrackingBoundary {
+            override suspend fun beforeInvocation(ids: RewardedIds) = true
+            override suspend fun neverInvoked(ids: RewardedIds) = Unit
+            override suspend fun terminal(ids: RewardedIds, result: PresentationTerminal) = Unit
+        }
+        val f = Fixture(tracking = tracking); f.prepare()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val intent = RewardedPresentationIntent()
+        intent.setNeverInvokedCleanup { entered.complete(Unit); release.await() }
+        f.gateway.available = false
+        val process = LearnRewardedProcess(f.owner, this)
+        assertTrue(process.request(f.target.id, intent))
+        entered.await()
+        f.gateway.available = true
+        assertEquals(RewardedPhase.PRESENTING, f.coordinator.acquire(f.target).phase)
+        release.complete(Unit)
+        withTimeout(10_000) { f.coordinator.state.first { it.rewardRevision > 0 } }
+        assertEquals(RewardedPhase.PRESENTING, f.coordinator.state.value.phase)
+        assertTrue(f.coordinator.state.value.presentationActive)
+        f.gateway.callbacks.single().second(PresentationTerminal.DISMISSED)
+        f.waitFor { it.phase == RewardedPhase.IDLE || it.phase == RewardedPhase.COMPLETED }
+    }
+
 }

@@ -88,7 +88,7 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
             SettingsSection("Support") { listOf("Contact Support", "Report an Issue", "Suggest a Feature", "Rate the App", "Share the App").forEach { SettingsRow(it, "Unavailable") } }
             SettingsSection("Legal") {
                 SettingsRow("Privacy Policy", "") {
-                    runCatching { uriHandler.openUri("https://troyanojr.github.io/learn-ds-algorithms-privacy/") }
+                    runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) }
                         .onFailure { error = "Could not open the privacy policy." }
                 }
                 SettingsRow("Terms of Use", "Unavailable")

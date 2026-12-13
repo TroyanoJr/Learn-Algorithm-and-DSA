@@ -22,10 +22,26 @@ import java.lang.ref.WeakReference
 /** Deliberately off until the merchant, verifier and commercial authority are configured.
  * Keep both UI admission and the process SDK boundary tied to this same switch.
  */
+internal data class CommercialActivationConfiguration(
+    val purchasesEnabled: Boolean,
+    val advertisingEnabled: Boolean,
+    val accessEnforcementEnabled: Boolean,
+    val billingDiagnosticsEnabled: Boolean = false
+)
+
+internal enum class CommercialActivationProfile(val configuration: CommercialActivationConfiguration) {
+    DEVELOPMENT(CommercialActivationConfiguration(false, false, false)),
+    BILLING_VALIDATION(CommercialActivationConfiguration(true, false, true, true)),
+    PRODUCTION(CommercialActivationConfiguration(true, true, true))
+}
+
 internal object AndroidCommercialActivation {
-    val purchasesEnabled: Boolean = false
-    // Release ad requests remain disabled pending commercial verification and acceptance.
-    val advertisingEnabled: Boolean = false
+    // Change explicitly for a controlled validation build; never ship validation diagnostics.
+    val profile = CommercialActivationProfile.DEVELOPMENT
+    val purchasesEnabled get() = profile.configuration.purchasesEnabled
+    val advertisingEnabled get() = profile.configuration.advertisingEnabled
+    val accessEnforcementEnabled get() = profile.configuration.accessEnforcementEnabled
+    val billingDiagnosticsEnabled get() = profile.configuration.billingDiagnosticsEnabled
 }
 
 /** The Release app and its process-owned purchase coordinator share this one injected gate. */
@@ -128,6 +144,7 @@ internal class AndroidLifetimePurchaseGateway(
         BillingSdkProductQueryResult.Unavailable -> LifetimeProductQueryResult.Unavailable
         BillingSdkProductQueryResult.BillingUnavailable -> LifetimeProductQueryResult.BillingUnavailable
         is BillingSdkProductQueryResult.Failed -> LifetimeProductQueryResult.Failed(result.failure)
+        is BillingSdkProductQueryResult.Reported -> LifetimeProductQueryResult.Failed(LifetimePurchaseFailure("unexpected_query_result", true))
     }
 
     override fun isHostValid(host: LifetimePurchaseHost): Boolean = hosts.isCurrent(host)

@@ -35,7 +35,8 @@ internal class FullscreenAdController<H : Any, A : Any>(
     private val backend: FullscreenAdBackend<H, A>,
     private val scope: CoroutineScope,
     private val nowMillis: () -> Long,
-    private val format: AdFormat = AdFormat.REWARDED
+    private val format: AdFormat = AdFormat.REWARDED,
+    private val authorizeLoad: (() -> Unit) -> Boolean = { it(); true }
 ) : PolicyInterstitialController<H, A> {
     private val mutableState = MutableStateFlow(FullscreenAdState())
     val state = mutableState.asStateFlow()
@@ -66,7 +67,7 @@ internal class FullscreenAdController<H : Any, A : Any>(
             if (eligibility != AdvertisingEligibility.PERMITTED) { failLoad(id, "$eligibility"); return }
             currentCoroutineContext().ensureActive()
             val requestedAt = nowMillis()
-            backend.load { outcome -> scope.launch {
+            val authorized = authorizeLoad { backend.load { outcome -> scope.launch {
                 if (generation != id || mutableState.value.availability != AdAvailability.LOADING) return@launch
                 outcome.fold(onSuccess = { ad ->
                     ready = ad
@@ -81,7 +82,8 @@ internal class FullscreenAdController<H : Any, A : Any>(
                         }
                     }
                 }, onFailure = { failLoad(id, it.message ?: "Load failed") })
-            } }
+            } } }
+            if (!authorized) failLoad(id, "Load authorization changed")
         } catch (e: CancellationException) { failLoad(id, "Load cancelled"); throw e }
         catch (e: Exception) { failLoad(id, e.message ?: "Load failed") }
     }

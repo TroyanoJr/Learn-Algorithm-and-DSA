@@ -27,7 +27,8 @@ class PremiumBillingActions(
     private val entitlement: CommercialEntitlementProvider,
     private val refresh: suspend () -> Unit,
     private val launch: suspend () -> LifetimePurchaseOutcome,
-    private val restore: () -> Unit
+    private val restore: () -> Unit,
+    val diagnostics: StateFlow<String?>? = null
 ) {
     private val purchaseMutex = Mutex()
 
@@ -65,3 +66,36 @@ fun purchaseAvailable(connection: BillingConnectionSnapshot, snapshot: LifetimeP
     recovery: PurchaseCheckStatus): Boolean = localizedLifetimePrice(connection, snapshot) != null &&
     !snapshot.purchaseRequestPending && snapshot.presentation == LifetimePurchasePresentation.NONE &&
     recovery != PurchaseCheckStatus.CHECKING
+
+/** Presentation only; checkout still performs its own fresh entitlement and offer checks. */
+fun purchaseCapabilityMessage(
+    enabled: Boolean,
+    connection: BillingConnectionSnapshot?,
+    snapshot: LifetimePurchaseSnapshot?
+): String = when {
+    !enabled -> "Purchases are not available yet."
+
+    snapshot?.purchaseRequestPending == true ||
+            (snapshot != null &&
+                    snapshot.presentation != LifetimePurchasePresentation.NONE) ->
+        "Purchase in progress."
+
+    connection == null ||
+            connection.state == BillingConnectionState.CONNECTING ->
+        "Connecting to the store\u2026"
+
+    connection.state != BillingConnectionState.CONNECTED ->
+        "Store unavailable."
+
+    snapshot == null ||
+            snapshot.product == LifetimeProductState.Unknown ->
+        "Open Premium to check the store price."
+
+    snapshot.product == LifetimeProductState.Loading ->
+        "Loading store price\u2026"
+
+    localizedLifetimePrice(connection, snapshot) != null ->
+        "Lifetime access \u00B7 ${localizedLifetimePrice(connection, snapshot)}"
+
+    else -> "Store product unavailable."
+}

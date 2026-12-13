@@ -109,6 +109,7 @@ internal sealed interface BillingSdkProductQueryResult {
     data object Unavailable : BillingSdkProductQueryResult
     data object BillingUnavailable : BillingSdkProductQueryResult
     data class Failed(val failure: LifetimePurchaseFailure) : BillingSdkProductQueryResult
+    data class Reported(val result: BillingSdkProductQueryResult, val diagnostic: String) : BillingSdkProductQueryResult
 }
 
 internal data class BillingOfferCandidate(
@@ -130,6 +131,25 @@ internal sealed interface BillingLifetimeProductSelection {
     data class Selected(val product: BillingProductCandidate, val offer: BillingOfferCandidate) : BillingLifetimeProductSelection
     data object Unavailable : BillingLifetimeProductSelection
     data class Failed(val failure: LifetimePurchaseFailure) : BillingLifetimeProductSelection
+}
+
+/** Only numeric SDK statuses, counts and fixed rejection categories enter this reference. */
+internal fun billingProductDiagnostic(response: Int, unfetchedStatus: Int?, fetched: Int,
+    offers: List<BillingOfferCandidate>, outcome: String): String {
+    val reasons = offers.mapNotNull { offer -> when {
+        offer.isRental -> "rental"
+        offer.isPreorder -> "preorder"
+        offer.token.isBlank() -> "blank_token"
+        offer.formattedPrice.isBlank() -> "blank_price"
+        offer.currencyCode.length != 3 || !offer.currencyCode.all { it in 'A'..'Z' } -> "currency"
+        offer.amountMicros < 0 -> "amount"
+        else -> null
+    } }
+    val eligible = offers.size - reasons.size
+    val rejected = reasons.distinct().sorted().joinToString(",").ifEmpty { "none" }
+    val safeOutcome = outcome.takeIf { it in setOf("available", "response_error", "unfetched", "no_product",
+        "no_eligible_offer", "eligible_offer_ambiguous", "product_details_ambiguous") } ?: "other"
+    return "response=$response fetch=${unfetchedStatus?.toString() ?: "none"} fetched=$fetched offers=${offers.size} eligible=$eligible reject=$rejected outcome=$safeOutcome"
 }
 
 /** Require exactly one eligible non-rental, non-preorder offer; ambiguity fails closed. */
@@ -317,62 +337,54 @@ internal class AndroidBillingSdkClientFactory(context: Context) : BillingSdkClie
                     .build()
                 client.queryProductDetailsAsync(params) { result, detailsResult ->
                     if (!offerHandles.isCurrent(queryGeneration)) return@queryProductDetailsAsync
+                    val fetched = detailsResult.productDetailsList
+                    val unfetched = detailsResult.unfetchedProductList.firstOrNull {
+                        it.productId == LIFETIME_PREMIUM_PRODUCT_ID && it.productType == BillingClient.ProductType.INAPP
+                    }
+                    val candidates = fetched.map { details ->
+                        val offers = details.oneTimePurchaseOfferDetailsList ?: listOfNotNull(details.oneTimePurchaseOfferDetails)
+                        BillingProductCandidate(details.productId, details.productType, offers.map { offer ->
+                            BillingOfferCandidate(offer.offerToken.orEmpty(), offer.formattedPrice,
+                                offer.priceCurrencyCode, offer.priceAmountMicros,
+                                offer.rentalDetails != null, offer.preorderDetails != null)
+                        })
+                    }
+                    val allOffers = candidates.flatMap { it.offers }
+                    fun report(value: BillingSdkProductQueryResult, outcome: String) {
+                        callback(BillingSdkProductQueryResult.Reported(value,
+                            billingProductDiagnostic(result.responseCode, unfetched?.statusCode, fetched.size, allOffers, outcome)))
+                    }
                     if (result.responseCode != BillingClient.BillingResponseCode.OK) {
-                        callback(if (result.responseCode == BillingClient.BillingResponseCode.SERVICE_DISCONNECTED ||
-                            result.responseCode == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE
-                        ) BillingSdkProductQueryResult.BillingUnavailable else BillingSdkProductQueryResult.Failed(
-                            LifetimePurchaseFailure(
-                                "product_query_${result.responseCode}",
-                                result.responseCode != BillingClient.BillingResponseCode.DEVELOPER_ERROR
-                            )
-                        ))
+                        report(if (result.responseCode == BillingClient.BillingResponseCode.SERVICE_DISCONNECTED ||
+                            result.responseCode == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE)
+                            BillingSdkProductQueryResult.BillingUnavailable else BillingSdkProductQueryResult.Failed(
+                                LifetimePurchaseFailure("product_query_${result.responseCode}",
+                                    result.responseCode != BillingClient.BillingResponseCode.DEVELOPER_ERROR)), "response_error")
                         return@queryProductDetailsAsync
                     }
-                    val candidates = detailsResult.productDetailsList.map { details ->
-                        val offers = details.oneTimePurchaseOfferDetailsList
-                            ?: listOfNotNull(details.oneTimePurchaseOfferDetails)
-                        BillingProductCandidate(
-                            productId = details.productId,
-                            productType = details.productType,
-                            offers = offers.mapNotNull { offer ->
-                                val token = offer.offerToken?.takeIf { it.isNotBlank() }
-                                    ?: return@mapNotNull null
-                                BillingOfferCandidate(
-                                    token = token,
-                                    formattedPrice = offer.formattedPrice,
-                                    currencyCode = offer.priceCurrencyCode,
-                                    amountMicros = offer.priceAmountMicros,
-                                    isRental = offer.rentalDetails != null,
-                                    isPreorder = offer.preorderDetails != null
-                                )
-                            }
-                        )
+                    if (unfetched != null) {
+                        report(BillingSdkProductQueryResult.Unavailable, "unfetched")
+                        return@queryProductDetailsAsync
                     }
                     val selected = when (val selection = selectLifetimePurchaseOffer(candidates)) {
                         BillingLifetimeProductSelection.Unavailable -> {
-                            callback(BillingSdkProductQueryResult.Unavailable)
+                            report(BillingSdkProductQueryResult.Unavailable, if (fetched.isEmpty()) "no_product" else "no_eligible_offer")
                             return@queryProductDetailsAsync
                         }
                         is BillingLifetimeProductSelection.Failed -> {
-                            callback(BillingSdkProductQueryResult.Failed(selection.failure))
+                            report(BillingSdkProductQueryResult.Failed(selection.failure), selection.failure.code)
                             return@queryProductDetailsAsync
                         }
                         is BillingLifetimeProductSelection.Selected -> selection
                     }
-                    val details = detailsResult.productDetailsList.single {
+                    val details = fetched.single {
                         it.productId == selected.product.productId && it.productType == selected.product.productType
                     }
                     val offer = selected.offer
                     val handle = UUID.randomUUID().toString()
-                    if (!offerHandles.putIfCurrent(queryGeneration, handle, details to offer.token)) {
-                        return@queryProductDetailsAsync
-                    }
-                    callback(BillingSdkProductQueryResult.Available(BillingSdkProductOffer(
-                        handle = handle,
-                        formattedPrice = offer.formattedPrice,
-                        currencyCode = offer.currencyCode,
-                        priceAmountMicros = offer.amountMicros
-                    )))
+                    if (!offerHandles.putIfCurrent(queryGeneration, handle, details to offer.token)) return@queryProductDetailsAsync
+                    report(BillingSdkProductQueryResult.Available(BillingSdkProductOffer(
+                        handle, offer.formattedPrice, offer.currencyCode, offer.amountMicros)), "available")
                 }
             }
 
@@ -523,6 +535,8 @@ internal class AndroidBillingConnectionManager(
         BillingConnectionSnapshot(BillingConnectionState.DISCONNECTED, BillingAvailability.UNKNOWN, null)
     )
     override val snapshot: StateFlow<BillingConnectionSnapshot> = mutableSnapshot.asStateFlow()
+    private val mutableProductDiagnostic = MutableStateFlow<String?>(null)
+    val productDiagnostic: StateFlow<String?> = mutableProductDiagnostic.asStateFlow()
 
     private val eventLock = Any()
     private val events = ArrayDeque<QueuedEvent>()
@@ -961,15 +975,24 @@ internal class AndroidBillingConnectionManager(
         if (!isCurrent) {
             query.client.invalidateLifetimeProductOffer()
             cachedLifetimeOffer = null
+            mutableProductDiagnostic.value = "outcome=connection_changed state=${mutableSnapshot.value.state}"
             query.result.complete(BillingSdkProductQueryResult.BillingUnavailable)
             return
         }
-        if (invalidateSdkOffer || result !is BillingSdkProductQueryResult.Available) {
+        val resolved = if (result is BillingSdkProductQueryResult.Reported) result.result else result
+        mutableProductDiagnostic.value = if (result is BillingSdkProductQueryResult.Reported) result.diagnostic else when (resolved) {
+            is BillingSdkProductQueryResult.Failed -> "outcome=${resolved.failure.code}"
+            BillingSdkProductQueryResult.BillingUnavailable -> "outcome=connection_unavailable"
+            BillingSdkProductQueryResult.Unavailable -> "outcome=unavailable"
+            is BillingSdkProductQueryResult.Available -> "outcome=available"
+            is BillingSdkProductQueryResult.Reported -> "outcome=invalid_result"
+        }
+        if (invalidateSdkOffer || resolved !is BillingSdkProductQueryResult.Available) {
             query.client.invalidateLifetimeProductOffer()
         }
-        cachedLifetimeOffer = (result as? BillingSdkProductQueryResult.Available)
+        cachedLifetimeOffer = (resolved as? BillingSdkProductQueryResult.Available)
             ?.let { CachedLifetimeOffer(query.generation, query.client, it.offer) }
-        query.result.complete(result)
+        query.result.complete(resolved)
     }
 
     private fun failUnprocessedProductQuery(query: ProductQuery, cause: Throwable, code: String) {
@@ -991,6 +1014,7 @@ internal class AndroidBillingConnectionManager(
         enqueue({
             val current = client
             if (current == null || mutableSnapshot.value.state != BillingConnectionState.CONNECTED || uncertainTeardownClient != null) {
+                mutableProductDiagnostic.value = "outcome=connection_unavailable state=${mutableSnapshot.value.state} reason=${mutableSnapshot.value.failure?.reason ?: "none"}"
                 request.complete(CompletableDeferred(BillingSdkProductQueryResult.BillingUnavailable))
                 return@enqueue
             }
@@ -1002,6 +1026,7 @@ internal class AndroidBillingConnectionManager(
                 return@enqueue
             }
             cachedLifetimeOffer = null
+            mutableProductDiagnostic.value = "outcome=loading"
             current.invalidateLifetimeProductOffer()
             val query = ProductQuery(generation, current, CompletableDeferred())
             pendingProductQuery = query
