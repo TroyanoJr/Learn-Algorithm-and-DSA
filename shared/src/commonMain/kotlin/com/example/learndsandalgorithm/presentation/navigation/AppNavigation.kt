@@ -96,6 +96,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import com.example.learndsandalgorithm.core.advertising.PracticeAttemptDispatcher
 
 private val DarkBgColor = Color(0xFF111115)
 private val DarkCardBgColor = Color(0xFF1A1A22)
@@ -109,6 +111,9 @@ internal fun appDestinationFromSavedName(name: String?, fallback: AppDestination
 /** The callback's visible label does not override the route that opened the quiz. */
 internal fun practiceResultsTarget(originName: String?, attemptId: String?): String? =
     attemptId?.takeIf { originName == AppDestination.PRACTICE.name && it.isNotBlank() && it == it.trim() }
+
+internal suspend fun awaitPracticeCompletionAccounting(wait: suspend () -> Boolean): Boolean =
+    withTimeoutOrNull(250L) { wait() } == true
 
 /** The action is the route mutation itself and must remain short and non-suspending. */
 internal suspend fun commitPracticeNavigation(owner: LearnInterstitialProcess?, gate: FullscreenGate?, action: () -> Unit): Boolean {
@@ -789,12 +794,25 @@ fun AppNavigation(
                                 practiceEpoch = lease
                                 practiceLease = lease
                                 val target = practiceResultsTarget(quizOriginName, attemptId)
-                                val pending = if (bridge != null && target != null)
-                                    owner.continueFromPractice(target, lease, bridge)
-                                else CompletableDeferred(LearnInterstitialResult.SKIPPED)
                                 val origin = quizOriginName
                                 val job = scope.launch(start = CoroutineStart.LAZY) {
                                     try {
+                                        val dispatcher = practiceAttemptEvents as? PracticeAttemptDispatcher
+                                        var accountingReturned = false
+                                        val accounted = if (target != null && bridge != null && dispatcher != null)
+                                            awaitPracticeCompletionAccounting { dispatcher.awaitPreviousEvents().also { accountingReturned = true } } else false
+                                        val pending = if (accounted && lease.isCurrent && isTopicQuizActive && quizOriginName == origin)
+                                            owner.continueFromPractice(requireNotNull(target), lease, requireNotNull(bridge))
+                                        else {
+                                            owner.recordPracticeDecision(when {
+                                                target == null -> "Results origin or attempt identity is not eligible"
+                                                bridge == null || dispatcher == null -> "Practice accounting is unavailable"
+                                                !accounted && accountingReturned -> "Practice accounting is unreliable or stopped"
+                                                !accounted -> "Practice accounting did not confirm within 250 ms"
+                                                else -> "Results navigation is no longer current"
+                                            })
+                                            CompletableDeferred(LearnInterstitialResult.SKIPPED)
+                                        }
                                         val allowed = finishCelebrationLease(lease, pending,
                                             owner = { practiceLease },
                                             current = { isTopicQuizActive && quizOriginName == origin },

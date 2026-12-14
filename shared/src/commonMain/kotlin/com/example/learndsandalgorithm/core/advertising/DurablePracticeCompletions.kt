@@ -65,9 +65,9 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
     private fun validNamespace(value: String) = value.length == 32 && value.all { it in '0'..'9' || it in 'a'..'f' }
     private fun issuedId(namespace: String, number: Long) = "practice-$namespace-$number"
     private fun validId(id: String) = id.isNotBlank() && id == id.trim() && id.length <= MAX_ID_LENGTH
-    private fun validEntry(entry: Entry) = validId(entry.attempt) && entry.activeMillis >= 60_000L &&
-        entry.questions.size == 8 && entry.questions.toSet().size == 8 && entry.questions.all(::validId) &&
-        entry.answers.size == 8 && entry.answers.toSet() == entry.questions.toSet() && (entry.sequence == null || entry.sequence > 0)
+    private fun validEntry(entry: Entry) = validId(entry.attempt) && entry.activeMillis >= 0L &&
+        entry.questions.isNotEmpty() && entry.questions.toSet().size == entry.questions.size && entry.questions.all(::validId) &&
+        entry.answers.size == entry.questions.size && entry.answers.toSet() == entry.questions.toSet() && (entry.sequence == null || entry.sequence > 0)
     private fun Entry.completion(confirmed: Boolean) = PracticeCompletion(attempt, questions.toList(), answers.toList(),
         activeMillis, completed = true, confirmed = confirmed)
     private fun Entry.record(): PendingPracticeCompletion = PendingPracticeCompletion(
@@ -102,8 +102,8 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
         require(state.pending == null || (validEntry(state.pending) && (state.pending.sequence == null ||
             (state.watermark < Long.MAX_VALUE && state.pending.sequence == state.watermark + 1))))
         require(state.lastAcknowledged == null || (validEntry(state.lastAcknowledged) && state.lastAcknowledged.sequence == state.watermark))
-        require(state.active == null || (validId(state.active.attempt) && state.active.questions.size == 8 &&
-            state.active.questions.toSet().size == 8 && state.active.questions.all(::validId) && state.pending == null))
+        require(state.active == null || (validId(state.active.attempt) && state.active.questions.isNotEmpty() &&
+            state.active.questions.toSet().size == state.active.questions.size && state.active.questions.all(::validId) && state.pending == null))
         if (!state.legacy && (state.active != null || state.pending != null)) {
             val namespace = checkNotNull(state.namespace)
             require(state.issued > 0 && (state.active?.attempt ?: state.pending?.attempt) == issuedId(namespace, state.issued))
@@ -253,7 +253,7 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
             val state = load()
             val active = Active(attemptId, questionIds.toList())
             if (state.legacy || state.pending != null || state.lastAcknowledged?.attempt == attemptId ||
-                !validId(attemptId) || questionIds.size != 8 || questionIds.toSet().size != 8 ||
+                !validId(attemptId) || questionIds.isEmpty() || questionIds.toSet().size != questionIds.size ||
                 !questionIds.all { validId(it) && questionValid(it) }) return@synchronized false
             state.active == active || (state.active == null && state.issuedUnbound && state.namespace != null &&
                 attemptId == issuedId(state.namespace, state.issued))
@@ -277,7 +277,7 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
 
         override fun started(attemptId: String, questionIds: List<String>) {
             val active = Active(attemptId, questionIds.toList())
-            require(validId(active.attempt) && active.questions.size == 8 && active.questions.toSet().size == 8 &&
+            require(validId(active.attempt) && active.questions.isNotEmpty() && active.questions.toSet().size == active.questions.size &&
                 active.questions.all { validId(it) && questionValid(it) })
             synchronized(lock) {
                 val state = load()

@@ -12,6 +12,31 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 
 class TopicQuizFlowTest {
+    @Test fun bothResultsExitsUseTheSameGuardedAttempt() {
+        for (exit in listOf("header", "practice")) {
+            var pending = false
+            var current = true
+            var requests = 0
+            var navigations = 0
+            var continueNavigation: (() -> Unit)? = null
+            val request: (String?, () -> Unit) -> Unit = { id, navigate ->
+                assertEquals("attempt", id)
+                requests++
+                pending = true
+                continueNavigation = navigate
+            }
+            val navigate = { navigations++; Unit }
+            dispatchCompletedQuizExit("attempt", { current }, { pending }, request, navigate)
+            dispatchCompletedQuizExit("attempt", { current }, { pending }, request, navigate)
+            assertEquals(1, requests, exit)
+            pending = false
+            requireNotNull(continueNavigation).invoke()
+            assertEquals(1, navigations, exit)
+            current = false
+            requireNotNull(continueNavigation).invoke()
+            assertEquals(1, navigations, exit)
+        }
+    }
     @Test fun durableIdentityIsOptionalAndNeverReusedForRetry(): Unit = runBlocking {
         var calls = 0
         val source = PracticeAttemptIdentitySource { calls++; "durable-id" }

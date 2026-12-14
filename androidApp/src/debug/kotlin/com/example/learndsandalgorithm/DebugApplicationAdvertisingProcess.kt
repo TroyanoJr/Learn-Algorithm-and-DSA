@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
@@ -29,9 +30,9 @@ internal class AndroidPracticeEvidenceVerifier<H : Any>(
     private val authority: AndroidAdInvocationAuthority<H>,
     private val questionValid: (String) -> Boolean
 ) : AtomicPracticeEvidenceVerifier {
-    private fun canonical(candidate: PracticeCompletion): Boolean = candidate.questionIds.size == 8 &&
-        candidate.questionIds.toSet().size == 8 && candidate.questionIds.all { questionValid(it) } &&
-        candidate.answeredIds.toSet() == candidate.questionIds.toSet() && candidate.activeMillis >= 60_000L
+    private fun canonical(candidate: PracticeCompletion): Boolean = candidate.questionIds.isNotEmpty() &&
+        candidate.questionIds.toSet().size == candidate.questionIds.size && candidate.questionIds.all { questionValid(it) } &&
+        candidate.answeredIds.size == candidate.questionIds.size && candidate.answeredIds.toSet() == candidate.questionIds.toSet() && candidate.activeMillis >= 0L
     override suspend fun verifiesOriginal(candidate: PracticeCompletion): Boolean =
         candidate.completed && !candidate.confirmed && canonical(candidate) &&
             authority.entitlementProvider.entitlement() == CommercialEntitlement.VERIFIED_NON_PREMIUM
@@ -73,7 +74,15 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
     }
     val ready = startupAdmission.readyState
     private val onMain = { Looper.myLooper() == Looper.getMainLooper() }
-    private val gateway = PolicyInterstitialGateway(ads.interstitial, authority, onMain)
+    private val policyInterstitial = FullscreenAdController(advertising, foundation.fullscreen,
+        { ads.initializer.state() == SdkInitializationState.COMPLETION_CALLBACK_RECEIVED },
+        DebugConsentProcess::host, GoogleInterstitialBackend(), main, SystemClock::elapsedRealtime,
+        AdFormat.INTERSTITIAL, authorizeLoad = { action ->
+            val host = DebugConsentProcess.host()
+            host != null && authority.runRewarded(host, { DebugConsentProcess.host() === host }, action)
+        }, autoReload = { ready.value })
+    private val gateway = PolicyInterstitialGateway(policyInterstitial, authority, onMain,
+        onResolved = { main.launch { policyInterstitial.load() } })
     val policy = InterstitialPolicy(AndroidInterstitialPolicyStorage(application), clock, RandomInterstitialIntervalSource,
         advertising, foundation.fullscreen,
         InterstitialReadinessSource {
@@ -126,6 +135,11 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
 
     init {
         startupAdmission.requireObservation { !simulationSuspended && boundaries.observationIsReliable() }
+        main.launch {
+            combine(ready, ads.initializer.observedState) { allowed, state ->
+                allowed && state == SdkInitializationState.COMPLETION_CALLBACK_RECEIVED
+            }.collect { allowed -> if (allowed) policyInterstitial.load() }
+        }
         worker.launch {
             billing.verifiedObservation.collect { entitlement ->
                 if (entitlement == CommercialEntitlement.VERIFIED_NON_PREMIUM) retryStartup()
@@ -153,6 +167,7 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
         startupModeLock.withLock {
             if (!simulationSuspended && processOwnership?.available == true && lessonIds.value.isNotEmpty() && questionIds.value.isNotEmpty() && startup.initialize()) {
                 mutableCutoverStatus.value = "Debug advertising accounting ready"
+                main.launch { policyInterstitial.load() }
             }
         }
     }
@@ -177,6 +192,7 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
         if (ready.value && boundaries.activate() != LifecycleActivation.READY) return@withLock false
         if (!boundaries.observationIsReliable()) return@withLock false
         simulationAccounting = SimulationAccounting.NORMAL
+        main.launch { policyInterstitial.load() }
         worker.launch { retryStartup() }
         true
     }
@@ -215,6 +231,7 @@ internal class DebugApplicationAdvertisingProcess(context: Context) {
             DebugIsolatedAdvertisingLifecycle.install(application, isolated, current)
             if (AndroidAdvertisingLifecycle.install(application, boundaries, current) { worker.launch { retryStartup() } })
                 worker.launch { retryStartup() }
+            if (ready.value) policyInterstitial.load()
         }
     }
 }

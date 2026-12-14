@@ -23,6 +23,34 @@ class DebugInterstitialClockTest {
         try { clock.sample(); fail("Monotonic regression must fail") } catch (_: IllegalStateException) { }
     }
 
+    @Test fun preparationAdvancesOnlyIsolatedTimeWithoutCreatingCompletionOrImpression(): Unit = runBlocking {
+        val clock = DebugInterstitialClock({ 0L }, 1_700_000_000_000L)
+        val record = Storage()
+        val commercial = Storage()
+        val foundation = AdvertisingFoundation()
+        foundation.requestPermission.update(AdvertisingConsent.GRANTED)
+        val ads = AdvertisingCoordinator(AdvertisingConfiguration.ENABLED, AdvertisingPlatform.SUPPORTED,
+            AdvertisingConsent.UNKNOWN, CommercialEntitlementProvider { CommercialEntitlement.VERIFIED_NON_PREMIUM },
+            foundation.fullscreen, foundation.requestPermission)
+        val policy = InterstitialPolicy(record, clock, InterstitialIntervalSource { 900_000L }, ads, foundation.fullscreen,
+            InterstitialReadinessSource { InterstitialReadiness(true, true, false) },
+            PolicyQuestionValidator { true }, PolicyLessonValidator { true })
+        assertEquals(PolicyDecision.Eligible, policy.foregroundChanged(true))
+        clock.advance(300_000L)
+        var loads = 0
+        assertTrue(prepareDebugInterstitial(policy, { amount -> clock.advance(amount); true }, { loads++ }))
+        val after = requireNotNull(policy.snapshot())
+        assertEquals(900_000L, after.activeMillis)
+        assertEquals(0, after.validActivities)
+        assertEquals(0, after.sessionCount)
+        assertEquals(0, after.dailyCount)
+        assertNull(after.unresolvedPresentation)
+        assertEquals(1, loads)
+        assertNull(commercial.record)
+        assertFalse(prepareDebugInterstitial(policy, { false }, { loads++ }))
+        assertEquals(1, loads)
+    }
+
     @Test fun rejectsInvalidAdvancementWithoutChangingTheTimeline() {
         val clock = DebugInterstitialClock({ 0L }, Long.MAX_VALUE - 10L)
         try { clock.advance(-1); fail("Negative advancement must fail") } catch (_: IllegalArgumentException) { }

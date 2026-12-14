@@ -14,15 +14,25 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.*
 
 class InterstitialPolicyTest {
+    @Test fun firstSessionAcceptsOneFreshCompletionAfterFifteenMinutes(): Unit = runBlocking {
+        val f = Fixture()
+        assertEquals(PolicyDecision.Eligible, f.policy.foregroundChanged(true))
+        f.clock.advance(900_000L)
+        assertEquals(PolicyRecordResult.COUNTED, f.lesson("lesson-first-only"))
+        val handle = f.open("first-only-transition", "lesson-first-only")
+        assertEquals(PolicyDecision.Eligible, f.policy.evaluate(handle))
+        assertEquals(1L, f.policy.snapshot()!!.session)
+        assertEquals(1, f.policy.snapshot()!!.validActivities)
+    }
+
     @Test fun diagnosticUsesPolicyAndDoesNotConsumeEducationalOpportunity() = runBlocking {
         val f = Fixture()
         assertEquals(PolicyDecision.Eligible, f.policy.foregroundChanged(true))
-        assertEquals(PolicyDecision.Blocked(PolicyBlock.FIRST_SESSION), f.policy.diagnose())
-        f.clock.advance(1_200_000)
-        f.policy.foregroundChanged(false)
-        f.clock.advance(1_800_000)
-        f.policy.foregroundChanged(true)
-        assertEquals(PolicyDecision.Blocked(PolicyBlock.EDUCATIONAL_ACTIVITIES), f.policy.diagnose())
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.ACTIVE_TIME), f.policy.diagnose())
+        f.clock.advance(899_999)
+        assertEquals(PolicyDecision.Blocked(PolicyBlock.ACTIVE_TIME), f.policy.diagnose())
+        f.clock.advance(1)
+        assertEquals(PolicyDecision.Eligible, f.policy.diagnose())
         assertEquals(PolicyRecordResult.COUNTED, f.lesson("lesson-diagnostic-a"))
         assertEquals(PolicyRecordResult.COUNTED, f.lesson("lesson-diagnostic-b"))
         assertEquals(PolicyDecision.Eligible, f.policy.diagnose())
@@ -340,6 +350,31 @@ class InterstitialPolicyTest {
     private fun attempt(id: String, qs: List<String> = questions(), duration: Long = 60_000L,
         completed: Boolean = true, confirmed: Boolean = true, answered: List<String> = qs) =
         PracticeCompletion(id, qs, answered, duration, completed, confirmed)
+
+    @Test fun legacyIntervalsNormalizeWithoutDiscardingPendingAccounting(): Unit = runBlocking {
+        val f = Fixture()
+        f.enterSecondSession()
+        val permit = f.committed(f.eligibleHandle("legacy-interval"), "legacy-interval-p")
+        val before = assertNotNull(f.policy.snapshot())
+        val record = assertNotNull(f.store.record)
+        assertTrue(record.contains("\"intervalMillis\":900000"))
+        assertTrue(record.contains("\"priorInterval\":900000"))
+        f.store.record = record.replace("\"intervalMillis\":900000", "\"intervalMillis\":1200000")
+            .replace("\"priorInterval\":900000", "\"priorInterval\":1800000")
+        val legacyRecord = f.store.record
+        val writes = f.store.writes
+        assertIs<PolicyCutoverRead.Present>(f.create().readCutoverSnapshot())
+        assertEquals(legacyRecord, f.store.record)
+        assertEquals(writes, f.store.writes)
+        val after = assertNotNull(f.create().snapshot())
+        assertEquals(900_000L, after.intervalMillis)
+        assertEquals(before.sessionCount, after.sessionCount)
+        assertEquals(before.dailyCount, after.dailyCount)
+        assertEquals(before.unresolvedPresentation, after.unresolvedPresentation)
+        val normalized = assertNotNull(f.store.record)
+        assertTrue(normalized.contains("\"priorInterval\":900000"))
+        assertTrue(f.foundation.fullscreen.release(permit.token))
+    }
 
     @Test fun previousDayPendingPresentationKeepsItsOriginalDayAfterFallback() = runBlocking {
         val f = Fixture(); f.enterSecondSession()
@@ -1263,7 +1298,7 @@ class InterstitialPolicyTest {
         assertEquals(1, policy.snapshot()!!.validActivities)
     }
 
-    @Test fun sequencedPracticeBridgePreservesReorderedSetCooldownAtBoundary() = runBlocking {
+    @Test fun sequencedPracticeBridgeCountsRepeatedQuestionSets() = runBlocking {
         val f = Fixture()
         val policy = f.create(practiceAuthority = PracticeSequenceAuthority { sequence, _ -> sequence.attemptId == "cool-${sequence.number}" })
         policy.foregroundChanged(true)
@@ -1283,11 +1318,11 @@ class InterstitialPolicyTest {
         })
         assertEquals(PolicyRecordResult.COUNTED, bridge.deliverOldest())
         f.clock.advance(1_799_999)
-        assertEquals(PolicyRecordResult.COOLDOWN, bridge.deliverOldest())
-        assertFalse(bridge.isLatestCounted("cool-2"))
+        assertEquals(PolicyRecordResult.COUNTED, bridge.deliverOldest())
+        assertTrue(bridge.isLatestCounted("cool-2"))
         f.clock.advance(1)
         assertEquals(PolicyRecordResult.COUNTED, bridge.deliverOldest())
-        assertEquals(2, policy.snapshot()!!.validActivities)
+        assertEquals(3, policy.snapshot()!!.validActivities)
         assertTrue(bridge.isLatestCounted("cool-3"))
     }
 
@@ -2143,7 +2178,7 @@ class InterstitialPolicyTest {
         restarted.lessonCompleted(CompletionResult.Completed("lesson-seq-reboot-c", 0))
         val handle = requireNotNull(restarted.openTransition(InterstitialTransition("rewarded-reboot-t", TransitionKind.LESSON_CONTINUE, "lesson-seq-reboot-c")))
         assertEquals(PolicyDecision.Blocked(PolicyBlock.REWARDED_COOLDOWN), restarted.evaluateSequenced(handle))
-        f.clock.advance(1_199_999)
+        f.clock.advance(599_999)
         assertEquals(PolicyDecision.Blocked(PolicyBlock.REWARDED_COOLDOWN), restarted.evaluateSequenced(handle))
         f.clock.advance(1)
         assertEquals(PolicyDecision.Eligible, restarted.evaluateSequenced(handle))
@@ -2159,7 +2194,7 @@ class InterstitialPolicyTest {
         val sequence = RewardedPolicySequence(1, "actual-dismissal")
         assertEquals(PolicyRecordResult.COUNTED, policy.rewardedPresentationStarted(sequence))
         assertEquals(PolicyRecordResult.COUNTED, policy.resolveRewardedSequence(sequence, RewardedSequenceFact.DISMISSED))
-        f.clock.advance(1_199_999)
+        f.clock.advance(599_999)
         assertEquals(PolicyDecision.Blocked(PolicyBlock.REWARDED_COOLDOWN), policy.evaluateSequenced(handle))
         f.clock.advance(1)
         assertEquals(PolicyDecision.Eligible, policy.evaluateSequenced(handle))
@@ -2198,7 +2233,7 @@ class InterstitialPolicyTest {
             f.policy.foregroundChanged(true); f.clock.advance(threshold)
             f.lesson("lesson-first-a"); f.lesson("lesson-first-b")
             val first = f.open("first", "lesson-first-b")
-            assertEquals(PolicyDecision.Blocked(PolicyBlock.FIRST_SESSION), f.policy.evaluate(first))
+            assertEquals(PolicyDecision.Eligible, f.policy.evaluate(first))
             f.policy.closeTransition(first)
             f.policy.foregroundChanged(false); f.clock.advance(1_800_000); f.policy.foregroundChanged(true)
             f.lesson("lesson-next")
@@ -2207,17 +2242,17 @@ class InterstitialPolicyTest {
             assertEquals(PolicyDecision.Eligible, f.policy.evaluate(h))
             f.ad = false
             assertEquals(PolicyDecision.Blocked(PolicyBlock.AD_UNAVAILABLE), f.policy.evaluate(h))
-            assertEquals(1, f.samples)
+            assertEquals(0, f.samples)
         }
         val f = Fixture(); f.policy.foregroundChanged(true); f.policy.foregroundChanged(false)
         f.clock.advance(1_800_000); f.policy.foregroundChanged(true)
-        f.clock.advance(1_199_999); val h = f.eligibleHandle("edge")
+        f.clock.advance(899_999); val h = f.eligibleHandle("edge")
         assertEquals(PolicyDecision.Blocked(PolicyBlock.ACTIVE_TIME), f.policy.evaluate(h))
         f.clock.advance(1)
         assertEquals(PolicyDecision.Eligible, f.policy.evaluate(h))
         val invalid = Fixture(interval = 1_199_999)
-        assertEquals(PolicyDecision.Blocked(PolicyBlock.INVALID_INTERVAL), invalid.policy.foregroundChanged(true))
-        assertNull(invalid.store.record)
+        assertEquals(PolicyDecision.Eligible, invalid.policy.foregroundChanged(true))
+        assertEquals(900_000L, invalid.policy.snapshot()!!.intervalMillis)
     }
 
     @Test fun backgroundFullscreenDuplicatesAndRecreationDoNotManufactureTime() = runBlocking {
@@ -2256,7 +2291,7 @@ class InterstitialPolicyTest {
         val h = f.open("practice-transition", "attempt-1", TransitionKind.PRACTICE_RESULTS_BACK)
         assertEquals(PolicyDecision.Eligible, f.policy.evaluate(h))
         val p = f.committed(h, "presentation-1")
-        assertEquals(2, f.samples)
+        assertEquals(0, f.samples)
         assertEquals(0, f.policy.snapshot()!!.validActivities)
         assertEquals(0, f.policy.snapshot()!!.activeMillis)
         assertEquals(PolicyDecision.Eligible, f.policy.presentationTerminated(p))
@@ -2266,19 +2301,19 @@ class InterstitialPolicyTest {
         assertEquals(PolicyDecision.Blocked(PolicyBlock.DUPLICATE_TRANSITION), f.policy.evaluate(reusedTransition))
     }
 
-    @Test fun practiceValidationCooldownAndStableAttemptIdentity() = runBlocking {
+    @Test fun practiceValidationAndStableAttemptIdentity() = runBlocking {
         val f = Fixture(); f.policy.foregroundChanged(true)
         val q = questions()
-        val invalid = listOf(attempt("seven", q.take(7)), attempt("nine", q + "q9"),
-            attempt("dup", q.dropLast(1) + q.first()), attempt("short", q, 59_999),
+        val invalid = listOf(attempt("empty", emptyList()), attempt("dup", q.dropLast(1) + q.first()), attempt("negative", q, -1),
             attempt("incomplete", q, completed = false), attempt("unanswered", q, answered = q.dropLast(1)),
             attempt("unknown", q.dropLast(1) + "bad"))
         for (item in invalid) assertEquals(PolicyRecordResult.INVALID, f.policy.practiceCompleted(item))
+        assertEquals(PolicyRecordResult.COUNTED, f.policy.practiceCompleted(attempt("five-short", questions(40).take(5), 1_000)))
         assertEquals(PolicyRecordResult.UNCONFIRMED, f.policy.practiceCompleted(attempt("unconfirmed", confirmed = false)))
         assertEquals(PolicyRecordResult.COUNTED, f.policy.practiceCompleted(attempt("valid"))) // Score is intentionally not requested.
         assertEquals(PolicyRecordResult.DUPLICATE, f.policy.practiceCompleted(attempt("valid")))
         f.clock.advance(1_799_999)
-        assertEquals(PolicyRecordResult.COOLDOWN, f.policy.practiceCompleted(attempt("reordered", q.reversed())))
+        assertEquals(PolicyRecordResult.COUNTED, f.policy.practiceCompleted(attempt("reordered", q.reversed())))
         f.clock.advance(1)
         assertEquals(PolicyRecordResult.DUPLICATE, f.policy.practiceCompleted(attempt("reordered", q)))
         assertEquals(PolicyRecordResult.COUNTED, f.policy.practiceCompleted(attempt("after", q.reversed())))
@@ -2291,7 +2326,7 @@ class InterstitialPolicyTest {
         val f = Fixture(); f.enterSecondSession(); val h = f.eligibleHandle("reward")
         assertEquals(PolicyRecordResult.COUNTED, f.policy.rewardedDismissed(RewardedDismissal("rewarded-1")))
         assertEquals(PolicyDecision.Blocked(PolicyBlock.REWARDED_COOLDOWN), f.policy.evaluate(h))
-        f.clock.advance(1_199_999)
+        f.clock.advance(599_999)
         assertEquals(PolicyRecordResult.DUPLICATE, f.policy.rewardedDismissed(RewardedDismissal("rewarded-1")))
         assertEquals(PolicyDecision.Blocked(PolicyBlock.REWARDED_COOLDOWN), f.policy.evaluate(h))
         f.clock.advance(1)
@@ -2305,24 +2340,15 @@ class InterstitialPolicyTest {
 
     @Test fun sessionAndDailyCapsPersistAcrossSessions() = runBlocking {
         val f = Fixture(); f.enterSecondSession()
-        repeat(3) { n ->
+        repeat(5) { n ->
             if (n > 0) f.clock.advance(1_200_000)
             val h = f.eligibleHandle("s$n"); val p = f.committed(h, "p$n")
             assertEquals(PolicyDecision.Eligible, f.policy.presentationTerminated(p))
         }
-        f.clock.advance(1_200_000); val blocked = f.eligibleHandle("four")
-        assertEquals(PolicyDecision.Blocked(PolicyBlock.SESSION_LIMIT), f.policy.evaluate(blocked))
-        f.policy.closeTransition(blocked)
-        f.policy.foregroundChanged(false); f.clock.advance(1_800_000); f.policy.foregroundChanged(true)
-        repeat(2) { n ->
-            if (n > 0) f.clock.advance(1_200_000)
-            val h = f.eligibleHandle("next$n"); val p = f.committed(h, "next-p$n")
-            f.policy.presentationTerminated(p)
-        }
         f.clock.advance(1_200_000); val daily = f.eligibleHandle("daily")
         assertEquals(PolicyDecision.Blocked(PolicyBlock.DAILY_LIMIT), f.policy.evaluate(daily))
         assertEquals(5, f.policy.snapshot()!!.dailyCount)
-        assertEquals(2, f.policy.snapshot()!!.sessionCount)
+        assertEquals(5, f.policy.snapshot()!!.sessionCount)
         f.policy.closeTransition(daily)
         f.policy.foregroundChanged(false); f.clock.advance(1_800_000); f.policy.foregroundChanged(true)
         f.lesson("lesson-next-session")
@@ -2457,7 +2483,7 @@ class InterstitialPolicyTest {
         assertEquals(0, f.policy.snapshot()!!.validActivities)
         f.lesson("lesson-only")
         val h = f.open("one", "lesson-only")
-        assertEquals(PolicyDecision.Blocked(PolicyBlock.EDUCATIONAL_ACTIVITIES), f.policy.evaluate(h))
+        assertEquals(PolicyDecision.Eligible, f.policy.evaluate(h))
         f.lesson("lesson-second")
         assertEquals(PolicyDecision.Blocked(PolicyBlock.INVALID_TRANSITION), f.policy.evaluate(h))
         assertEquals(2, f.policy.snapshot()!!.validActivities)
@@ -2575,7 +2601,7 @@ class InterstitialPolicyTest {
         assertEquals(PolicyDecision.Eligible, recovered.recoverClock())
         assertEquals("pending-before-reboot-p", recovered.snapshot()!!.unresolvedPresentation)
         assertEquals(1, recovered.snapshot()!!.dailyCount)
-        assertEquals(PolicyRecordResult.COOLDOWN, recovered.practiceCompleted(attempt("cooldown-after-reboot")))
+        assertEquals(PolicyRecordResult.COUNTED, recovered.practiceCompleted(attempt("cooldown-after-reboot")))
         assertEquals(PolicyDecision.Eligible, recovered.recoverAccounting("pending-before-reboot-p", AccountingRecoveryProof.PREVIOUS_PROCESS_ENDED))
         assertEquals(1, recovered.snapshot()!!.dailyCount)
         f.clock.advance(1_800_000)
@@ -2699,7 +2725,7 @@ class InterstitialPolicyTest {
     @Test fun cooldownUsesBackgroundElapsedAndSurvivesRecreation() = runBlocking {
         val f = Fixture(); f.enterSecondSession(); f.eligibleHandle("old")
         f.policy.rewardedDismissed(RewardedDismissal("reward-x"))
-        f.policy.foregroundChanged(false); f.clock.advance(1_199_999)
+        f.policy.foregroundChanged(false); f.clock.advance(599_999)
         val recreated = f.create(); recreated.foregroundChanged(true)
         recreated.lessonCompleted(CompletionResult.Completed("lesson-new", 0))
         val h = requireNotNull(recreated.openTransition(InterstitialTransition("new", TransitionKind.LESSON_CONTINUE, "lesson-new")))
@@ -2711,11 +2737,7 @@ class InterstitialPolicyTest {
 
     @Test fun invalidIntervalAndTerminalWriteFailureLeaveLimitsConservative() = runBlocking {
         val f = Fixture(); f.enterSecondSession(); val h = f.eligibleHandle("interval")
-        f.interval = 1_800_001
-        assertEquals(InterstitialCommitResult.Blocked(PolicyBlock.INVALID_INTERVAL), f.policy.commit(h, "invalid-p"))
-        assertTrue(f.foundation.fullscreen.isAvailable())
-        assertEquals(0, f.policy.snapshot()!!.dailyCount)
-        f.interval = 1_200_000
+        f.interval = 1_800_001 // The fixed interval no longer samples this source.
         val p = f.committed(h, "valid-p")
         f.store.failWrite = true
         assertEquals(PolicyDecision.Blocked(PolicyBlock.STORAGE_UNAVAILABLE), f.policy.presentationTerminated(p))

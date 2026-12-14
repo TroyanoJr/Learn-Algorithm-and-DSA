@@ -16,9 +16,9 @@ internal class DebugPracticeEvidenceVerifier<H : Any>(
     private var proof: Proof? = null
     private fun normalized(candidate: PracticeCompletion) = candidate.copy(confirmed = false,
         questionIds = candidate.questionIds.toList(), answeredIds = candidate.answeredIds.toList())
-    private fun canonical(candidate: PracticeCompletion): Boolean = candidate.completed && candidate.questionIds.size == 8 &&
-        candidate.questionIds.toSet().size == 8 && candidate.answeredIds.size == 8 &&
-        candidate.answeredIds.toSet() == candidate.questionIds.toSet() && candidate.activeMillis >= 60_000L &&
+    private fun canonical(candidate: PracticeCompletion): Boolean = candidate.completed && candidate.questionIds.isNotEmpty() &&
+        candidate.questionIds.toSet().size == candidate.questionIds.size && candidate.answeredIds.size == candidate.questionIds.size &&
+        candidate.answeredIds.toSet() == candidate.questionIds.toSet() && candidate.activeMillis >= 0L &&
         candidate.questionIds.all { it in catalog() }
 
     private suspend fun verify(candidate: PracticeCompletion): Boolean {

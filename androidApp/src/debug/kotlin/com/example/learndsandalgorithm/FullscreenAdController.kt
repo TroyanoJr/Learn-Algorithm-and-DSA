@@ -36,7 +36,9 @@ internal class FullscreenAdController<H : Any, A : Any>(
     private val scope: CoroutineScope,
     private val nowMillis: () -> Long,
     private val format: AdFormat = AdFormat.REWARDED,
-    private val authorizeLoad: (() -> Unit) -> Boolean = { it(); true }
+    private val authorizeLoad: (() -> Unit) -> Boolean = { it(); true },
+    private val autoReload: () -> Boolean = { false },
+    private val waitForExpiry: suspend (Long) -> Unit = { delay(it) }
 ) : PolicyInterstitialController<H, A> {
     private val mutableState = MutableStateFlow(FullscreenAdState())
     val state = mutableState.asStateFlow()
@@ -77,8 +79,12 @@ internal class FullscreenAdController<H : Any, A : Any>(
                         mutableState.value = mutableState.value.copy(availability = AdAvailability.READY, result = "$format loaded")
                         val remaining = 3_600_000L - (nowMillis() - loadedAt)
                         expiryJob = scope.launch {
-                            delay(remaining.coerceAtLeast(0L))
-                            if (ready === ad) expire()
+                            waitForExpiry(remaining.coerceAtLeast(0L))
+                            if (ready === ad) {
+                                expiryJob = null
+                                expire()
+                                if (ready == null && autoReload()) load()
+                            }
                         }
                     }
                 }, onFailure = { failLoad(id, it.message ?: "Load failed") })

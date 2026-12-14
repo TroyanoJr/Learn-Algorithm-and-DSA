@@ -51,6 +51,8 @@ class PracticeCompletionBridge(
 ) {
     private val delivery = Mutex()
     private val latestCounted = MutableStateFlow<PendingPracticeCompletion?>(null)
+    private val lastDelivery = MutableStateFlow<PolicyRecordResult?>(null)
+    val lastDeliveryResult: PolicyRecordResult? get() = lastDelivery.value
     private val reliable = MutableStateFlow(true)
     private val invocationLock = Any()
     internal fun sharesPolicy(candidate: InterstitialPolicy): Boolean = policy === candidate
@@ -127,7 +129,7 @@ class PracticeCompletionBridge(
             result
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { PolicyRecordResult.BLOCKED }
-    }
+    }.also { lastDelivery.value = it }
 
     /** The policy independently verifies the original producer's permanent-abandonment proof. */
     suspend fun abandonOldest(): PolicyRecordResult = delivery.withLock {

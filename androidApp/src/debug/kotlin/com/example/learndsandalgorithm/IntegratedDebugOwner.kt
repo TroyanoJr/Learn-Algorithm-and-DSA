@@ -46,7 +46,8 @@ internal class IntegratedDebugOwner(context: Context) {
         { ads.initializer.state() == SdkInitializationState.COMPLETION_CALLBACK_RECEIVED }, onMain, SystemClock::elapsedRealtime,
         { action ->
             val host = DebugConsentProcess.host()
-            host != null && authority.runRewarded(host, { DebugConsentProcess.host() === host }, action)
+            host != null && rewardAdmission() && authority.runRewarded(host,
+                { rewardAdmission() && DebugConsentProcess.host() === host }, action)
         })
     val acquisition = DebugLearnRewardedAcquisition(environment, gateway, foundation.fullscreen, DebugConsentProcess::host,
         { foundation.requestPermission.requestPermission() == AdvertisingConsent.GRANTED && DebugConsentProcess.controller(app).canRequestNow() },

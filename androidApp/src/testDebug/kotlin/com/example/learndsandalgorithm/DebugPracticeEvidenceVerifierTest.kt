@@ -42,6 +42,9 @@ class DebugPracticeEvidenceVerifierTest {
         environment.apply(DebugScenario.FREE)
         assertFalse(verifier.verifiesOriginal(candidate))
         environment.apply(DebugScenario.LESSON_ACTIVE)
+        val five = ids.take(5)
+        assertTrue(verifier.verifiesOriginal(candidate.copy(questionIds = five, answeredIds = five, activeMillis = 1L)))
+        assertFalse(verifier.verifiesOriginal(candidate.copy(questionIds = five, answeredIds = five.dropLast(1), activeMillis = 1L)))
         assertTrue(verifier.verifiesOriginal(candidate))
         assertTrue(verifier.authorizationCurrent(candidate.copy(confirmed = true)))
         var invocations = 0

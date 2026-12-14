@@ -85,6 +85,7 @@ private fun DebugControls(owner: IntegratedDebugOwner, enabled: Boolean,
     val graph by owner.graph.collectAsState()
     val graphActive by graph.active.collectAsState()
     val interstitialAd by graph.adState.collectAsState()
+    val practiceDecision by graph.practiceDecision.collectAsState()
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(environment.scenario) }
     var revision by remember { mutableIntStateOf(0) }
@@ -93,6 +94,7 @@ private fun DebugControls(owner: IntegratedDebugOwner, enabled: Boolean,
     var error by remember { mutableStateOf<String?>(null) }
     var outcome by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(false) }
     val runner = remember(scope) { DebugActionRunner(scope) }
     val busy = runner.busy
     val locked = acquisition.blocksChanges || mode.mode == DebugAdvertisingMode.TRANSITIONING || mode.mode == DebugAdvertisingMode.RECOVERY_REQUIRED
@@ -127,19 +129,18 @@ private fun DebugControls(owner: IntegratedDebugOwner, enabled: Boolean,
         catch (e: Exception) { "Status unavailable: ${e.message}" }
     }
     LaunchedEffect(revision, graphActive, interstitialAd) {
-        policyInfo = if (!graphActive) "Integrated Interstitial policy is inactive" else try {
-            val snapshot = graph.policy.snapshot()
-            if (snapshot == null) "Policy status unavailable" else {
-                val decision = graph.policy.diagnose()
-                "Session: ${snapshot.session} · first session: ${snapshot.firstSession}\n" +
-                    "Active use: ${snapshot.activeMillis} ms · threshold: ${snapshot.intervalMillis} ms\n" +
-                    "Qualifying activities: ${snapshot.validActivities} · Rewarded cooldown: ${snapshot.rewardedCooldownRemainingMillis} ms\n" +
-                    "Interstitials: ${snapshot.sessionCount} this session · ${snapshot.dailyCount} on UTC day ${snapshot.utcDay}\n" +
-                    "Test ad: ${interstitialAd.availability} · ${interstitialAd.result}\n" +
-                    "General policy: $decision (a valid educational transition is also required)"
+        policyInfo = if (!graphActive) "Unavailable" else try {
+            val decision = graph.policy.diagnose()
+            when {
+                decision is com.example.learndsandalgorithm.core.advertising.PolicyDecision.Blocked && decision.reason.name != "AD_UNAVAILABLE" ->
+                    "Blocked: " + decision.reason.name.lowercase().replace('_', ' ')
+                interstitialAd.availability.name == "LOADING" -> "Loading"
+                interstitialAd.availability.name == "READY" -> "Ready"
+                else -> "Unavailable"
             }
         } catch (e: CancellationException) { throw e }
-          catch (_: Exception) { "Policy status unavailable" }
+          catch (_: Exception) { "Unavailable" }
+
     }
     Column(Modifier.fillMaxSize().background(Color(0xFF111115)).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -159,8 +160,37 @@ private fun DebugControls(owner: IntegratedDebugOwner, enabled: Boolean,
         } }) { Text("Disable integrated test ads") }
         if (recovery) Button(enabled = !busy, onClick = { acquisition.recover() }) { Text("Retry test reward recovery") }
         if (locked) Text("Test advertisement or reward recovery in progress. Scenario and mode changes are disabled.", color = Color.LightGray)
+        Text("Scenario: ${environment.scenario.label} · Ad: ${interstitialAd.availability}", color = Color.LightGray)
+        Box {
+            Button(onClick = { menu = true }, enabled = !busy && !locked) { Text("Scenario: ${selected.label}") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DebugScenario.entries.forEach { value ->
+                    DropdownMenuItem(text = { Text(value.label) }, onClick = { selected = value; menu = false })
+                }
+            }
+        }
+        Button(enabled = !busy && !locked, onClick = { runAction {
+            check(owner.applyScenario(selected)) { "Could not apply the scenario safely" }; null
+        } }) { Text("Apply scenario") }
+        Button(enabled = graphActive && !busy && !locked, onClick = { runAction {
+            check(graph.prepareInterstitialTest()) { "Could not prepare the isolated policy safely" }
+            "Preparation attempted; check ad readiness. A valid completion and policy eligibility are still required."
+        } }) { Text("Prepare Interstitial test") }
+        OutlinedButton(enabled = !busy && !locked, onClick = { runAction {
+            val expiry = environment.repository.entitlementSnapshot().activeLessonPasses.values.maxOrNull()
+                ?: error("No active pass to expire")
+            environment.clock.advance((expiry - environment.clock.time + 1).coerceAtLeast(0)); null
+        } }) { Text("Expire Lesson Pass") }
+        Button(enabled = !busy && !locked, onClick = { runAction {
+            check(owner.applyScenario(DebugScenario.FREE)) { "Could not reset the scenario safely" }
+            check(owner.resetInterstitial()) { "Scenario reset; isolated advertising policy could not be reset safely" }
+            selected = DebugScenario.FREE; null
+        } }) { Text("Reset test state") }
+        Text("Interstitial: $policyInfo\nLast Practice decision: $practiceDecision\nAfter an opportunity is consumed, prepare another for immediate retesting.", color = Color.LightGray)
+        TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced diagnostics" else "Advanced diagnostics") }
+        if (advanced) {
         Text("Integrated Interstitial validation", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Text("Rewarded: ${rewardState.phase}\n$policyInfo", color = Color.LightGray)
+        Text("Rewarded: ${rewardState.phase}", color = Color.LightGray)
         OutlinedButton(enabled = !busy && !locked, onClick = { runAction {
             check(owner.resetInterstitial()) { "Policy reset requires reliable observations and resolved advertising and Practice records" }
             "Isolated policy reset. Enable integrated test ads to start a fresh session."
@@ -180,21 +210,6 @@ private fun DebugControls(owner: IntegratedDebugOwner, enabled: Boolean,
         Text("Validation: ${if (enabled) "enabled" else "disabled"} · Access enforcement: ${if (enabled) "enabled" else "normal default"}", color = Color.White)
         Text("Current scenario: ${environment.scenario.label}", color = Color.White)
         Text(info, color = Color.LightGray)
-        Box {
-            Button(onClick = { menu = true }, enabled = !busy && !locked) { Text("Scenario: ${selected.label}") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DebugScenario.entries.forEach { value ->
-                    DropdownMenuItem(text = { Text(value.label) }, onClick = { selected = value; menu = false })
-                }
-            }
-        }
-        Button(enabled = !busy && !locked, onClick = { runAction {
-            check(owner.applyScenario(selected)) { "Could not apply the scenario safely" }; null
-        } }) { Text("Apply scenario") }
-        Button(enabled = !busy && !locked, onClick = { runAction {
-            check(owner.applyScenario(DebugScenario.FREE)) { "Could not reset the scenario safely" }
-            selected = DebugScenario.FREE; null
-        } }) { Text("Reset debug state") }
         Button(enabled = !busy && !locked, onClick = { runAction {
             check(onEnabled(false)) { "An advertising operation is still unresolved" }; onClose(); null
         } }) { Text("Disable validation") }
@@ -226,6 +241,7 @@ private fun DebugControls(owner: IntegratedDebugOwner, enabled: Boolean,
                     is SimulatedRewardOutcome.Unavailable -> "${result.stage} unavailable: ${result.detail}"
                 }
             } }) { Text(label) }
+        }
         }
         error?.let { Text(it, color = Color(0xFFFF8888)) }
         outcome?.let { Text(it, color = Color.White) }

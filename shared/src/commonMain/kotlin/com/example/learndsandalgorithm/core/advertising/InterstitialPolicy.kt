@@ -13,13 +13,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-import kotlin.random.Random
 
 private const val MIN_INTERVAL = 1_200_000L
 private const val MAX_INTERVAL = 1_800_000L
+private const val FIXED_INTERVAL = 900_000L
 private const val SESSION_GAP = 1_800_000L
-private const val SET_COOLDOWN = 1_800_000L
-private const val REWARD_COOLDOWN = 1_200_000L
+private const val REWARD_COOLDOWN = 600_000L
 private const val DAY = 86_400_000L
 private const val MAX_IDS = 4096
 internal const val MAX_ID_LENGTH = 128
@@ -40,7 +39,7 @@ data class PolicyTime(val wallMillis: Long, val elapsedMillis: Long, val bootId:
 fun interface InterstitialClock { fun sample(): PolicyTime }
 fun interface InterstitialIntervalSource { fun nextMillis(): Long }
 object RandomInterstitialIntervalSource : InterstitialIntervalSource {
-    override fun nextMillis(): Long = Random.nextLong(MIN_INTERVAL, MAX_INTERVAL + 1)
+    override fun nextMillis(): Long = FIXED_INTERVAL
 }
 fun interface PolicyQuestionValidator { fun isValid(questionId: String): Boolean }
 fun interface PolicyLessonValidator { fun isValid(lessonId: String): Boolean }
@@ -243,8 +242,8 @@ class InterstitialPolicy(
     private fun validId(id: String) = id.isNotBlank() && id == id.trim() && id.length <= MAX_ID_LENGTH
     private class PolicyFailure(val reason: PolicyBlock) : Exception()
     private fun fail(reason: PolicyBlock): Nothing = throw PolicyFailure(reason)
-    private fun nextInterval(): Long = try { intervals.nextMillis().also { if (it !in MIN_INTERVAL..MAX_INTERVAL) fail(PolicyBlock.INVALID_INTERVAL) } }
-        catch (e: CancellationException) { throw e } catch (e: PolicyFailure) { throw e } catch (_: Exception) { fail(PolicyBlock.INVALID_INTERVAL) }
+    private fun nextInterval(): Long = FIXED_INTERVAL
+    private fun validInterval(value: Long) = value == FIXED_INTERVAL || value in MIN_INTERVAL..MAX_INTERVAL
     private fun sample(): PolicyTime = try { clock.sample().also {
         if (it.wallMillis < 0 || it.elapsedMillis < 0 || !validId(it.bootId)) fail(PolicyBlock.CLOCK_UNCERTAIN)
     } } catch (e: CancellationException) { throw e } catch (e: PolicyFailure) { throw e } catch (_: Exception) { fail(PolicyBlock.CLOCK_UNCERTAIN) }
@@ -254,7 +253,7 @@ class InterstitialPolicy(
         catch (e: CancellationException) { poisoned = true; failedStorageKeys.add(storage.coordinationKey); throw e }
         catch (_: Exception) { poisoned = true; failedStorageKeys.add(storage.coordinationKey); fail(PolicyBlock.STORAGE_UNAVAILABLE) }
     }
-    private fun read(now: PolicyTime, requireExisting: Boolean = false): StoredInterstitialPolicy {
+    private fun read(now: PolicyTime, requireExisting: Boolean = false, normalizeInterval: Boolean = true): StoredInterstitialPolicy {
         if (poisoned || storage.coordinationKey in failedStorageKeys) fail(PolicyBlock.STORAGE_UNAVAILABLE)
         val raw = try { storage.read() } catch (e: CancellationException) { throw e } catch (_: Exception) { fail(PolicyBlock.STORAGE_UNAVAILABLE) }
         if (raw == null) {
@@ -330,13 +329,13 @@ class InterstitialPolicy(
             (state.pendingRewardSequence != null && (state.rewardWatermark == Long.MAX_VALUE || state.pendingRewardSequence.number != state.rewardWatermark + 1 ||
                 !validId(state.pendingRewardSequence.presentationId) || state.pendingRewardSequence.presentationId in state.rewardedIds || state.pendingRewardSequence.presentationId in state.rewardedPending)) ||
             !validId(state.bootId) || state.anchorWall < 0 || state.anchorElapsed < 0 || state.lastWall < 0 ||
-            state.lastElapsed < state.anchorElapsed || state.session < 1 || state.sessionCount !in 0..3 ||
+            state.lastElapsed < state.anchorElapsed || state.session < 1 || state.sessionCount < 0 ||
             state.day < 0 || state.dayCount !in 0..5 || state.activeMillis < 0 || state.activities < 0 ||
-            state.intervalMillis !in MIN_INTERVAL..MAX_INTERVAL ||
+            !validInterval(state.intervalMillis) ||
             listOf(state.lessonIds, state.attemptIds, state.qualifiedAttempts, state.rewardedIds, state.rewardedPending, state.presentations, state.transitions).any { it.size > MAX_IDS || it.any { id -> !validId(id) } } ||
             state.rewardedPending.any { it in state.rewardedIds } ||
             !state.attemptIds.containsAll(state.qualifiedAttempts) || state.activities.toLong() > state.lessonIds.size.toLong() + state.qualifiedAttempts.size + minOf(state.sequencedQualifications, Int.MAX_VALUE.toLong()) ||
-            state.questionSets.size > MAX_IDS || state.questionSets.any { it.key.isBlank() || it.key.length > 8 * (MAX_ID_LENGTH + 4) || it.value < state.anchorElapsed || it.value > state.lastElapsed } ||
+            state.questionSets.size > MAX_IDS || state.questionSets.any { it.key.isBlank() || it.value < state.anchorElapsed || it.value > state.lastElapsed } ||
             (state.backgroundSince != null && state.backgroundSince !in state.anchorElapsed..state.lastElapsed) ||
             (state.lastRewardedDismissal != null && state.lastRewardedDismissal !in state.anchorElapsed..state.lastElapsed) ||
             (state.recoveryCooldown != null && state.recoveryCooldown !in state.anchorElapsed..state.lastElapsed) ||
@@ -347,7 +346,7 @@ class InterstitialPolicy(
                  else !state.presentationSequenceMode || state.pending.sequence != state.presentationWatermark || state.pending.sequence <= 0) ||
                 state.pending.priorActive < 0 || state.pending.priorActivities < 0 ||
                 state.pending.priorActivities.toLong() > state.lessonIds.size.toLong() + state.qualifiedAttempts.size + minOf(state.sequencedQualifications, Int.MAX_VALUE.toLong()) - state.activities ||
-                state.activeMillis != 0L || state.pending.priorInterval !in MIN_INTERVAL..MAX_INTERVAL ||
+                state.activeMillis != 0L || !validInterval(state.pending.priorInterval) ||
                 state.pending.session > state.session || state.pending.day > state.day ||
                 (state.pending.session == state.session && state.sessionCount == 0) ||
                 (state.pending.day == state.day && state.dayCount == 0)))) fail(PolicyBlock.STORAGE_UNAVAILABLE)
@@ -357,13 +356,17 @@ class InterstitialPolicy(
         val recordedDifference = if (state.lastWall >= recordedLogical) state.lastWall - recordedLogical else recordedLogical - state.lastWall
         if (recordedDifference > CLOCK_TOLERANCE || minOf(recordedLogical, state.lastWall) / DAY != state.day)
             fail(PolicyBlock.STORAGE_UNAVAILABLE)
-        return state
+        if (!normalizeInterval) return state
+        val normalized = state.copy(intervalMillis = FIXED_INTERVAL,
+            pending = state.pending?.copy(priorInterval = FIXED_INTERVAL))
+        if (normalized != state) write(normalized)
+        return normalized
     }
 
     suspend fun readCutoverSnapshot(): PolicyCutoverRead = guarded({ PolicyCutoverRead.Invalid }) {
         if (poisoned || storage.coordinationKey in failedStorageKeys) fail(PolicyBlock.STORAGE_UNAVAILABLE)
         if (storage.read() == null) return@guarded PolicyCutoverRead.Missing
-        val state = read(sample(), requireExisting = true)
+        val state = read(sample(), requireExisting = true, normalizeInterval = false)
         PolicyCutoverRead.Present(PolicyCutoverSnapshot(
             state.practiceWatermark, state.rewardWatermark,
             state.pendingRewardSequence?.let { RewardedPolicySequence(it.number, it.presentationId) },
@@ -582,26 +585,16 @@ class InterstitialPolicy(
 
     suspend fun practiceCompleted(attempt: PracticeCompletion): PolicyRecordResult = guarded({ PolicyRecordResult.BLOCKED }) {
         if (!attempt.confirmed) return@guarded PolicyRecordResult.UNCONFIRMED
-        if (!validId(attempt.attemptId) || !attempt.completed || attempt.activeMillis < 60_000L ||
-            attempt.questionIds.size != 8 || attempt.questionIds.toSet().size != 8 ||
-            attempt.answeredIds.size != 8 || attempt.answeredIds.toSet() != attempt.questionIds.toSet() ||
+        if (!validId(attempt.attemptId) || !attempt.completed || attempt.activeMillis < 0L ||
+            attempt.questionIds.isEmpty() || attempt.questionIds.toSet().size != attempt.questionIds.size ||
+            attempt.answeredIds.size != attempt.questionIds.size || attempt.answeredIds.toSet() != attempt.questionIds.toSet() ||
             attempt.questionIds.any { !validId(it) || !questions.isValid(it) }) return@guarded PolicyRecordResult.INVALID
         val now = sample(); val state = checkpoint(now)
         if (attempt.attemptId in state.attemptIds) return@guarded PolicyRecordResult.DUPLICATE
         if (state.practiceWatermark != 0L) return@guarded PolicyRecordResult.BLOCKED
         if (state.attemptIds.size >= MAX_IDS || state.activities == Int.MAX_VALUE) return@guarded PolicyRecordResult.BLOCKED
-        // Length-prefixing prevents collisions without storing answers or correctness.
-        val key = attempt.questionIds.sorted().joinToString("") { "${it.length}:$it" }
-        val recent = state.questionSets.filterValues { now.elapsedMillis - it < SET_COOLDOWN }
-        val prior = recent[key]
-        if (prior != null) {
-            write(state.copy(attemptIds = state.attemptIds + attempt.attemptId, questionSets = recent))
-            return@guarded PolicyRecordResult.COOLDOWN
-        }
-        if (recent.size >= MAX_IDS) return@guarded PolicyRecordResult.BLOCKED
         write(state.copy(attemptIds = state.attemptIds + attempt.attemptId,
-            qualifiedAttempts = state.qualifiedAttempts + attempt.attemptId,
-            questionSets = recent + (key to now.elapsedMillis), activities = state.activities + 1))
+            qualifiedAttempts = state.qualifiedAttempts + attempt.attemptId, activities = state.activities + 1))
         opportunityGeneration++
         freshActivities.clear()
         if (foreground) freshActivities.add("practice:${attempt.attemptId}")
@@ -612,8 +605,8 @@ class InterstitialPolicy(
     suspend fun practiceCompleted(sequence: PracticeSequence, attempt: PracticeCompletion, createOpportunity: Boolean = true): PolicyRecordResult = guarded({ PolicyRecordResult.BLOCKED }) {
         if (!attempt.confirmed) return@guarded PolicyRecordResult.UNCONFIRMED
         if (sequence.number <= 0 || sequence.attemptId != attempt.attemptId || !validId(attempt.attemptId) ||
-            !attempt.completed || attempt.activeMillis < 60_000L || attempt.questionIds.size != 8 ||
-            attempt.questionIds.toSet().size != 8 || attempt.answeredIds.size != 8 ||
+            !attempt.completed || attempt.activeMillis < 0L || attempt.questionIds.isEmpty() ||
+            attempt.questionIds.toSet().size != attempt.questionIds.size || attempt.answeredIds.size != attempt.questionIds.size ||
             attempt.answeredIds.toSet() != attempt.questionIds.toSet() ||
             attempt.questionIds.any { !validId(it) || !questions.isValid(it) }) return@guarded PolicyRecordResult.INVALID
         val verified = try { practiceSequenceAuthority.verifies(sequence, PracticeSequenceDisposition.COMPLETED) }
@@ -632,17 +625,10 @@ class InterstitialPolicy(
             return@guarded PolicyRecordResult.BLOCKED
         if (state.practiceWatermark == Long.MAX_VALUE || sequence.number != state.practiceWatermark + 1 || state.activities == Int.MAX_VALUE)
             return@guarded PolicyRecordResult.BLOCKED
-        val key = attempt.questionIds.sorted().joinToString("") { "${it.length}:$it" }
-        val recent = state.questionSets.filterValues { now.elapsedMillis - it < SET_COOLDOWN }
-        if (key in recent) {
-            write(state.copy(practiceWatermark = sequence.number, questionSets = recent,
-                lastResolvedPracticeSequence = ResolvedPracticeSequence(sequence.number, sequence.attemptId, "COMPLETED")))
-            return@guarded PolicyRecordResult.COOLDOWN
-        }
-        if (recent.size >= MAX_IDS || state.sequencedQualifications == Long.MAX_VALUE) return@guarded PolicyRecordResult.BLOCKED
+        if (state.sequencedQualifications == Long.MAX_VALUE) return@guarded PolicyRecordResult.BLOCKED
         write(state.copy(practiceWatermark = sequence.number, sequencedQualifications = state.sequencedQualifications + 1,
             lastResolvedPracticeSequence = ResolvedPracticeSequence(sequence.number, sequence.attemptId, "COMPLETED"),
-            questionSets = recent + (key to now.elapsedMillis), activities = state.activities + 1))
+            activities = state.activities + 1))
         opportunityGeneration++
         freshActivities.clear()
         if (foreground && createOpportunity)
@@ -888,11 +874,8 @@ class InterstitialPolicy(
         if (state.rewardedUncertain || state.rewardedPending.isNotEmpty() || state.pendingRewardSequence != null) return PolicyBlock.REWARDED_UNRESOLVED
         if (fullscreen.isNotEmpty() || fullscreenUncertain) return PolicyBlock.FULLSCREEN_BUSY
         if (!sequenced && (state.presentations.size >= MAX_IDS || state.transitions.size >= MAX_IDS)) return PolicyBlock.CAPACITY_EXHAUSTED
-        if (state.session == 1L) return PolicyBlock.FIRST_SESSION
         if (state.activeMillis < state.intervalMillis) return PolicyBlock.ACTIVE_TIME
-        if (state.activities < 2) return PolicyBlock.EDUCATIONAL_ACTIVITIES
         if (rewardedCooldownRemaining(state, now) > 0) return PolicyBlock.REWARDED_COOLDOWN
-        if (state.sessionCount >= 3) return PolicyBlock.SESSION_LIMIT
         if (state.monotonicHoldUntil?.let { now.elapsedMillis < it } == true ||
             (state.rollingGuard && state.rollingCommits.size >= 5)) return PolicyBlock.DAILY_LIMIT
         if (state.dayCount >= 5) return PolicyBlock.DAILY_LIMIT

@@ -19,6 +19,7 @@ interface LearnRewardedAcquisition {
     val targetLessonId: StateFlow<String?>
     fun canRequest(lessonId: String): Boolean
     suspend fun verifyAvailability(lessonId: String): Boolean
+    fun prepare(lessonId: String) {}
     fun request(lessonId: String): Boolean
     fun request(lessonId: String, intent: RewardedPresentationIntent): Boolean
     fun recover(): Boolean
@@ -101,6 +102,12 @@ class LearnRewardedProcess<H : Any, A : Any>(
     }
 
     override suspend fun verifyAvailability(lessonId: String): Boolean = canRequest(lessonId) && owner.availableForRequest()
+
+    override fun prepare(lessonId: String) {
+        if (canRequest(lessonId)) processScope.launch {
+            if (verifyAvailability(lessonId)) owner.coordinator.prepareAd()
+        }
+    }
 
     override fun recover(): Boolean {
         if (!processScope.isActive || !requestLock.tryLock()) return false

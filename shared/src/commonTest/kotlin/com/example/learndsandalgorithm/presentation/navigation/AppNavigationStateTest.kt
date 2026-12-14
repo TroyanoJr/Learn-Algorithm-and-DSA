@@ -22,6 +22,26 @@ import kotlin.test.assertNull
 import kotlin.test.assertIs
 
 class AppNavigationStateTest {
+    @Test fun resultsWaitForQueuedCompletionBeforeContinuing(): Unit = runBlocking {
+        val accounting = CompletableDeferred<Boolean>()
+        val entered = CompletableDeferred<Unit>()
+        val ready = async { awaitPracticeCompletionAccounting { entered.complete(Unit); accounting.await() } }
+        entered.await()
+        assertFalse(ready.isCompleted)
+        accounting.complete(true)
+        assertTrue(ready.await())
+        assertFalse(awaitPracticeCompletionAccounting { false })
+    }
+    @Test fun timedOutAccountingCannotStartALatePresentation(): Unit = runBlocking {
+        val accounting = CompletableDeferred<Boolean>()
+        var presentations = 0
+        val confirmed = awaitPracticeCompletionAccounting { accounting.await() }
+        if (confirmed) presentations++
+        assertFalse(confirmed)
+        accounting.complete(true)
+        yield()
+        assertEquals(0, presentations)
+    }
     @Test fun onlyValidPracticeOriginResultsHaveAPresentationTarget() {
         assertEquals("attempt", practiceResultsTarget(AppDestination.PRACTICE.name, "attempt"))
         assertNull(practiceResultsTarget(AppDestination.HOME.name, "attempt"))

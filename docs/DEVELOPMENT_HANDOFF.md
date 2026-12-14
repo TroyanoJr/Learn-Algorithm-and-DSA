@@ -1,3 +1,17 @@
+# Batch 4.5 final advertising simplification — source changes, unvalidated
+
+User reports 1786/1786 tests passed and device validation of Learn and Practice Interstitials, Rewarded and Lesson Pass before these changes. The session cap and repeated question-set restriction are removed; durable legacy fields remain readable. Daily limit, active-use interval, Rewarded cooldown and exact attempt deduplication remain. Debug status is simplified and reminds testers to prepare another opportunity after consumption. No builds or tests were run for these changes; local regression and device validation remain necessary. Earlier notes are historical where superseded here.
+
+# Practice Interstitial correction - source work in progress
+
+Developer reports baseline 1781/1781. Results exits and queued completion accounting are being updated, together with variable-length Practice completion eligibility. Changes are not compiled or tested. Debug last-decision diagnostics and full regression review remain outstanding.
+
+# Batch 4.5R - source implementation, unvalidated
+
+The developer reports a validated baseline of 1768/1768 tests, with Debug and Release successful. Batch 4.5R source work adds pending-lesson confirmation preservation, Rewarded preload paths, a fixed 15-minute Interstitial interval, first-session eligibility, a 10-minute Rewarded cooldown, and simplified Debug controls. These source changes and focused regression tests have not been compiled or executed. Grouped regression and manual device validation remain outstanding. A fresh valid educational transition, session/day limits and the 30-minute session gap remain required. Billing validation and Batch 5 optimization remain outstanding.
+
+Manual smoke check after local validation: earn one reward for Arrays Lesson 4, open Lesson 5 and review the switch on the first action. Cancel and verify Lesson 4 progress, then reopen and confirm. Ad readiness should not be required to review the switch.
+
 # Current state - bounded audit corrections (unvalidated)
 
 Developer-validated baseline: Shared 1451/1451; Android 228/228; total 1679/1679; Debug and Release compilation successful. Subsequent FIX-01, FIX-02, INT-01 and audit corrections have not been compiled or tested.

@@ -50,9 +50,9 @@ internal class ReleaseApplicationAdvertisingProcess(context: Context) {
     private val lessonIds = MutableStateFlow<Set<String>>(emptySet())
     private val questionIds = MutableStateFlow<Set<String>>(emptySet())
     private val verifier = object : AtomicPracticeEvidenceVerifier {
-        private fun canonical(candidate: PracticeCompletion) = candidate.questionIds.size == 8 &&
-            candidate.questionIds.toSet().size == 8 && candidate.questionIds.all { it in questionIds.value } &&
-            candidate.answeredIds.toSet() == candidate.questionIds.toSet() && candidate.activeMillis >= 60_000L
+        private fun canonical(candidate: PracticeCompletion) = candidate.questionIds.isNotEmpty() &&
+            candidate.questionIds.toSet().size == candidate.questionIds.size && candidate.questionIds.all { it in questionIds.value } &&
+            candidate.answeredIds.size == candidate.questionIds.size && candidate.answeredIds.toSet() == candidate.questionIds.toSet() && candidate.activeMillis >= 0L
         override suspend fun verifiesOriginal(candidate: PracticeCompletion) = candidate.completed && !candidate.confirmed &&
             canonical(candidate) && authority.entitlementProvider.entitlement() == CommercialEntitlement.VERIFIED_NON_PREMIUM
         override suspend fun stillAuthorized(candidate: PracticeCompletion) = canonical(candidate) &&
@@ -63,7 +63,8 @@ internal class ReleaseApplicationAdvertisingProcess(context: Context) {
     private val practiceJournal = DurablePracticeCompletions(AndroidPracticeCompletionStorage(application, "commercial_practice_completion_v1"), verifier, processOwnership) {
         UUID.randomUUID().toString().replace("-", "")
     }
-    private val gateway = PolicyInterstitialGateway(adapters.interstitial, authority, onMain)
+    private val gateway = PolicyInterstitialGateway(adapters.interstitial, authority, onMain,
+        onResolved = { main.launch { adapters.interstitial.load() } })
     val policy = InterstitialPolicy(AndroidInterstitialPolicyStorage(application, "commercial_interstitial_policy_v5"), clock, RandomInterstitialIntervalSource,
         advertising, foundation.fullscreen,
         InterstitialReadinessSource { InterstitialReadiness(adapters.initialized(), ReleaseConsentProcess.host() != null, gateway.ready()) },
@@ -124,7 +125,8 @@ internal class ReleaseApplicationAdvertisingProcess(context: Context) {
     }
 
     private suspend fun retryStartup() {
-        if (processOwnership?.available == true && lessonIds.value.isNotEmpty() && questionIds.value.isNotEmpty()) startup.initialize()
+        if (processOwnership?.available == true && lessonIds.value.isNotEmpty() && questionIds.value.isNotEmpty() && startup.initialize())
+            main.launch { refreshAdvertising() }
     }
 
     fun attach(activity: ComponentActivity) {

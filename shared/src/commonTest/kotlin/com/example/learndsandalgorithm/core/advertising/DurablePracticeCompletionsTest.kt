@@ -141,9 +141,14 @@ class DurablePracticeCompletionsTest {
     }
 
     @Test fun malformedStoredCandidateCannotBePromoted(): Unit = runBlocking {
-        val storage = Storage(Box("""{"version":2,"watermark":0,"pending":{"attempt":"a","questions":["q1"],"answers":["q1"],"activeMillis":60000,"sequence":null},"lastAcknowledged":null,"active":null}"""))
         val verifier = Verifier().also { it.verified = true }
-        assertFailsWith<IllegalArgumentException> { journal(storage, verifier).oldest() }
+        val malformed = listOf(
+            """{"version":2,"watermark":0,"pending":{"attempt":"a","questions":["q1","q1"],"answers":["q1","q1"],"activeMillis":1,"sequence":null},"lastAcknowledged":null,"active":null}""",
+            """{"version":2,"watermark":0,"pending":{"attempt":"a","questions":["q1","q2"],"answers":["q1"],"activeMillis":1,"sequence":null},"lastAcknowledged":null,"active":null}"""
+        )
+        for (record in malformed) {
+            assertFailsWith<IllegalArgumentException> { journal(Storage(Box(record)), verifier).oldest() }
+        }
     }
 
     @Test fun legacyUnverifiedIdentityIsRetainedWithoutReallocation(): Unit = runBlocking {

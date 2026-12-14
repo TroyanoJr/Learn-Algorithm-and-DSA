@@ -1,7 +1,7 @@
 package com.example.learndsandalgorithm
 
 import com.example.learndsandalgorithm.core.advertising.*
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -106,5 +106,27 @@ class AndroidCommercialAdGatewaysTest {
         assertNull(controller.policyReadyToken()); controller.load(); assertEquals(1, f.requests)
         terminalCallback!!(); terminalCallback!!(); assertEquals(1, terminalCount)
         controller.load(); assertNotNull(controller.policyReadyToken()); assertEquals(2, f.requests)
+    }
+
+    @Test fun expiredInterstitialReloadChecksAuthorization(): Unit = runBlocking {
+        val f = Fixture()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val expiry = CompletableDeferred<Unit>()
+        try {
+            val controller = CommercialInterstitialController(f.loader, { f.sdk }, { f.owner }, { f.host },
+                { _, _, _ -> f.shows++ }, { it() }, scope, { expiry.await() })
+            controller.load()
+            assertEquals(1, f.requests)
+            f.allowed = false
+            f.clock += 3_600_000L
+            expiry.complete(Unit)
+            assertEquals(1, f.requests)
+            assertNull(controller.policyReadyToken())
+            assertEquals(0, f.shows)
+            f.allowed = true
+            controller.load()
+            assertEquals(2, f.requests)
+            assertNotNull(controller.policyReadyToken())
+        } finally { scope.cancel() }
     }
 }

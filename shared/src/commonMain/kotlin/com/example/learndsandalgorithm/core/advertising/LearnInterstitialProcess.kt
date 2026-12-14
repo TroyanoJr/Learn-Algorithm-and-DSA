@@ -38,6 +38,8 @@ enum class LearnInvocation { STARTED, NEVER_INVOKED, AMBIGUOUS }
  * non-invocation it returns AMBIGUOUS. Only an actual
  * terminal callback may invoke terminal. The gateway must not acquire or release the policy gate. */
 interface LearnInterstitialGateway {
+    /** Called after the policy has resolved a real presentation and released its permit. */
+    fun presentationResolved() {}
     /** Immediate, nonblocking readiness snapshot; it must never start or await a load. */
     fun ready(): Boolean
     fun invokeIfCurrent(permit: InterstitialPermit, lease: LearnRouteLease, terminal: () -> Unit): LearnInvocation
@@ -89,8 +91,10 @@ class LearnInterstitialProcess(
     private val completion: LearnCompletionBridge,
     private val policy: InterstitialPolicy,
     private val gateway: LearnInterstitialGateway,
-    private val producer: LearnInterstitialSequenceProducer
+    private val producer: LearnInterstitialSequenceProducer,
+    private val practiceDiagnostic: ((String) -> Unit)? = null
 ) {
+    fun recordPracticeDecision(reason: String) { try { practiceDiagnostic?.invoke(reason) } catch (_: Exception) { } }
     private val operation = Mutex()
     private val livePresentation = MutableStateFlow(false)
     // Terminal settlement must survive cancellation of the opportunity job in a live process.
@@ -105,26 +109,41 @@ class LearnInterstitialProcess(
     fun continueFromPractice(attemptId: String, lease: LearnRouteLease,
         completion: PracticeCompletionBridge): Deferred<LearnInterstitialResult> =
         startOpportunity(attemptId, TransitionKind.PRACTICE_RESULTS_BACK, lease,
-            current = { lease.isCurrent && completion.sharesPolicy(policy) && completion.isLatestCounted(attemptId) &&
-                completion.isAuthorizationCurrent(attemptId) },
+            current = {
+                when {
+                    !lease.isCurrent -> { recordPracticeDecision("Results navigation is no longer current"); false }
+                    !completion.sharesPolicy(policy) -> { recordPracticeDecision("Practice accounting uses a different policy"); false }
+                    !completion.isLatestCounted(attemptId) -> { recordPracticeDecision("Practice completion not eligible; accounting result: ${completion.lastDeliveryResult ?: "not available"}"); false }
+                    !completion.isAuthorizationCurrent(attemptId) -> { recordPracticeDecision("Practice authorization is no longer current"); false }
+                    else -> true
+                }
+            },
             destinationAllowed = { completion.isCurrentlyAuthorized(attemptId) }, practiceCompletion = completion)
 
     private fun startOpportunity(activityId: String, kind: TransitionKind, lease: LearnRouteLease,
         current: () -> Boolean, destinationAllowed: suspend () -> Boolean,
         practiceCompletion: PracticeCompletionBridge? = null): Deferred<LearnInterstitialResult> {
-        if (livePresentation.value) return CompletableDeferred(LearnInterstitialResult.BUSY)
+        fun note(reason: String) { if (kind == TransitionKind.PRACTICE_RESULTS_BACK) recordPracticeDecision(reason) }
+        if (livePresentation.value) { note("Fullscreen presentation active"); return CompletableDeferred(LearnInterstitialResult.BUSY) }
         if (!scope.isActive) return settlementScope.async {
+            note("Interstitial process is not active")
             if (policy.fullscreenAvailable()) LearnInterstitialResult.SKIPPED else LearnInterstitialResult.BUSY
         }
-        if (!operation.tryLock()) return CompletableDeferred(LearnInterstitialResult.BUSY)
+        if (!operation.tryLock()) { note("Another transition is active"); return CompletableDeferred(LearnInterstitialResult.BUSY) }
+        var unavailableReason = "Practice authorization or completion is not current"
         val readyToken = try {
-            if (!current() || !gateway.ready()) null
+            if (!current()) { if (kind == TransitionKind.PRACTICE_RESULTS_BACK) unavailableReason = ""; null }
+            else if (!gateway.ready()) { unavailableReason = "Interstitial ad is not ready"; null }
             else if (kind == TransitionKind.PRACTICE_RESULTS_BACK) {
                 if (gateway.supportsPractice() && (!gateway.requiresAtomicPracticeAuthorization() ||
-                        practiceCompletion?.hasAtomicAuthorization() == true)) gateway.practiceReadyToken() else null
+                        practiceCompletion?.hasAtomicAuthorization() == true)) {
+                    unavailableReason = "Practice ad token unavailable"
+                    gateway.practiceReadyToken()
+                } else { unavailableReason = "Practice gateway or atomic authorization unavailable"; null }
             } else gateway.learnReadyToken()
-        } catch (_: Exception) { null }
+        } catch (_: Exception) { unavailableReason = "Preflight check failed"; null }
         if (readyToken == null) {
+            if (unavailableReason.isNotEmpty()) note(unavailableReason)
             operation.unlock()
             return CompletableDeferred(LearnInterstitialResult.SKIPPED)
         }
@@ -176,6 +195,7 @@ class LearnInterstitialProcess(
     private suspend fun runOpportunity(activityId: String, kind: TransitionKind, lease: LearnRouteLease,
         current: () -> Boolean, destinationAllowed: suspend () -> Boolean, readyToken: Any,
         practiceCompletion: PracticeCompletionBridge?): LearnInterstitialResult {
+        fun note(reason: String) { if (kind == TransitionKind.PRACTICE_RESULTS_BACK) recordPracticeDecision(reason) }
         var handle: InterstitialTransitionHandle? = null
         var sequence: InterstitialPolicySequence? = null
         var permit: InterstitialPermit? = null
@@ -189,42 +209,54 @@ class LearnInterstitialProcess(
             if (journal?.pending() != null) {
                 val recovered = journal.recoverRecorded(policy)
                 if (recovered != PolicyRecordResult.COUNTED && recovered != PolicyRecordResult.DUPLICATE)
-                    return LearnInterstitialResult.SKIPPED
+                    { note("Prior interstitial accounting unresolved: $recovered"); return LearnInterstitialResult.SKIPPED }
             }
-            if (kind == TransitionKind.PRACTICE_RESULTS_BACK && !gateway.supportsPractice()) return LearnInterstitialResult.SKIPPED
-            if (!current() || !gateway.ready() || !destinationAllowed() || !current())
-                return LearnInterstitialResult.SKIPPED
+            if (kind == TransitionKind.PRACTICE_RESULTS_BACK && !gateway.supportsPractice()) { note("Practice gateway unavailable"); return LearnInterstitialResult.SKIPPED }
+            if (!current()) return LearnInterstitialResult.SKIPPED
+            if (!gateway.ready()) { note("Interstitial ad is no longer ready"); return LearnInterstitialResult.SKIPPED }
+            if (!destinationAllowed()) { note("Practice question access could not be verified"); return LearnInterstitialResult.SKIPPED }
+            if (!current()) return LearnInterstitialResult.SKIPPED
             handle = policy.openTransition(InterstitialTransition(activityId, kind, activityId))
-                ?: return LearnInterstitialResult.SKIPPED
+                ?: run { note("No fresh valid Practice completion transition"); return LearnInterstitialResult.SKIPPED }
             val evaluation = policy.evaluateSequenced(handle)
+            if (evaluation is PolicyDecision.Blocked) note("Policy blocked: ${evaluation.reason}")
             if (evaluation is PolicyDecision.Blocked && evaluation.reason == PolicyBlock.FULLSCREEN_BUSY)
                 return LearnInterstitialResult.BUSY
-            if (evaluation != PolicyDecision.Eligible || !current() || !gateway.ready())
-                return LearnInterstitialResult.SKIPPED
+            if (evaluation != PolicyDecision.Eligible) return LearnInterstitialResult.SKIPPED
+            if (!current()) return LearnInterstitialResult.SKIPPED
+            if (!gateway.ready()) { note("Interstitial ad is no longer ready"); return LearnInterstitialResult.SKIPPED }
             val allocated = when (kind) {
                 TransitionKind.LESSON_CONTINUE -> producer.allocate(activityId)
                 TransitionKind.PRACTICE_RESULTS_BACK -> producer.allocatePractice(activityId)
-            } ?: return LearnInterstitialResult.SKIPPED
+            } ?: run { note("Interstitial identity allocation unavailable"); return LearnInterstitialResult.SKIPPED }
             sequence = allocated
             if (!current()) { abandon(allocated); sequenceResolved = true; return LearnInterstitialResult.SKIPPED }
             commitAttempted = true
             when (val result = policy.commit(handle, allocated)) {
                 is InterstitialCommitResult.Committed -> { permit = result.permit; sequenceResolved = true }
                 is InterstitialCommitResult.Blocked -> {
+                    note("Commit blocked: ${result.reason}")
                     if (result.reason != PolicyBlock.STORAGE_UNAVAILABLE) { abandon(allocated); sequenceResolved = true }
                     return if (result.reason == PolicyBlock.FULLSCREEN_BUSY) LearnInterstitialResult.BUSY else LearnInterstitialResult.SKIPPED
                 }
-                InterstitialCommitResult.AlreadyCommitted -> { sequenceResolved = true; return LearnInterstitialResult.SKIPPED }
+                InterstitialCommitResult.AlreadyCommitted -> { note("Interstitial identity already committed"); sequenceResolved = true; return LearnInterstitialResult.SKIPPED }
             }
             val committed = permit ?: return LearnInterstitialResult.SKIPPED
-            if (!current() || !destinationAllowed() || !current() || !gateway.ready() ||
-                policy.revalidateBeforeInvocation(committed) != PolicyDecision.Eligible || !current())
-                return LearnInterstitialResult.SKIPPED
+            if (!current()) return LearnInterstitialResult.SKIPPED
+            if (!destinationAllowed()) { note("Practice question access could not be verified"); return LearnInterstitialResult.SKIPPED }
+            if (!current()) return LearnInterstitialResult.SKIPPED
+            if (!gateway.ready()) { note("Interstitial ad is no longer ready"); return LearnInterstitialResult.SKIPPED }
+            val revalidation = policy.revalidateBeforeInvocation(committed)
+            if (revalidation != PolicyDecision.Eligible) { note("Final policy check: $revalidation"); return LearnInterstitialResult.SKIPPED }
+            if (!current()) return LearnInterstitialResult.SKIPPED
             if (producer is DurableInterstitialSequenceProducer && !producer.prepareInvocation(allocated))
-                return LearnInterstitialResult.SKIPPED
+                { note("Interstitial invocation journal unavailable"); return LearnInterstitialResult.SKIPPED }
             fullscreenStarted = true
-            if (policy.fullscreenChanged(allocated.presentationId, true) != PolicyDecision.Eligible)
+            val fullscreenResult = policy.fullscreenChanged(allocated.presentationId, true)
+            if (fullscreenResult != PolicyDecision.Eligible) {
+                note("Fullscreen policy rejected presentation: $fullscreenResult")
                 return LearnInterstitialResult.SKIPPED
+            }
             if (!current()) return LearnInterstitialResult.SKIPPED
             val terminal = CompletableDeferred<Unit>()
             terminalSignal = terminal
@@ -241,8 +273,10 @@ class LearnInterstitialProcess(
                                     producer !is DurableInterstitialSequenceProducer || producer.recordTerminal(allocated)
                                 } catch (_: Exception) { false }
                                 val result = policy.presentationTerminated(committed)
-                                if (recorded && result == PolicyDecision.Eligible && producer is DurableInterstitialSequenceProducer)
-                                    producer.acknowledge(allocated)
+                                if (recorded && result == PolicyDecision.Eligible) {
+                                    if (producer is DurableInterstitialSequenceProducer) producer.acknowledge(allocated)
+                                    gateway.presentationResolved()
+                                }
                             }
                         }
                     } finally { livePresentation.value = false; terminal.complete(Unit) }
@@ -281,17 +315,20 @@ class LearnInterstitialProcess(
             catch (_: Exception) { LearnInvocation.AMBIGUOUS }
             finally { invocationWindow.value = false }
             if (invocation == LearnInvocation.NEVER_INVOKED) {
+                note("Final SDK authorization refused before invocation")
                 livePresentation.value = false
                 invocationAttempted = false
                 return LearnInterstitialResult.SKIPPED
             }
             // A missing callback remains unresolved; no timeout fabricates a terminal fact.
             terminal.await()
+            note("Presentation terminated")
             fullscreenStarted = false
             permit = null
             return LearnInterstitialResult.TERMINATED
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) {
+            note("Interstitial operation failed; accounting may require recovery")
             if (invocationAttempted) {
                 // An exception after entering the gateway is ambiguous until its real callback.
                 terminalSignal?.await() ?: throw IllegalStateException("Missing terminal owner")

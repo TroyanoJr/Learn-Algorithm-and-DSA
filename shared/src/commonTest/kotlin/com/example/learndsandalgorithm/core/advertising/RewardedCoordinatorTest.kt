@@ -121,6 +121,24 @@ class RewardedCoordinatorTest {
         suspend fun waitFor(predicate: (RewardedState) -> Boolean) = withTimeout(10_000) { coordinator.state.first(predicate) }
     }
 
+    @Test fun commercialPreloadDoesNotReserveAndIsReused(): Unit = runBlocking {
+        val f = Fixture()
+        f.prepare()
+        var loads = 0
+        f.gateway.onLoad = { loads++ }
+        f.coordinator.prepareAd()
+        assertEquals(1, loads)
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertEquals(0, f.repo.progress(f.target).earned)
+        assertTrue(f.gateway.callbacks.isEmpty())
+        assertEquals(RewardedPhase.PRESENTING, f.coordinator.acquire(f.target).phase)
+        assertEquals(1, loads)
+        f.gateway.callbacks.single().second(PresentationTerminal.DISMISSED)
+        withTimeout(10_000) { while (loads < 2) yield() }
+        assertNull(f.repo.rewardRecoverySnapshot().sessionId)
+        assertEquals(0, f.repo.progress(f.target).earned)
+    }
+
     @Test fun authorizesAndBindsBeforeShowAndSettlesTwoRewards() = runBlocking {
         val f = Fixture(); f.prepare()
         assertEquals(RewardedPhase.PRESENTING, f.coordinator.acquire(f.target).phase)
@@ -1425,6 +1443,9 @@ class RewardedCoordinatorTest {
         assertTrue(f.gateway.callbacks.isEmpty())
         assertNull(f.repo.rewardRecoverySnapshot().sessionId)
         assertTrue(f.graph.fullscreen.isAvailable())
+        f.gateway.loadBarrier = null
+        assertEquals(RewardedPhase.PRESENTING, f.coordinator.acquire(f.target).phase)
+        assertEquals(1, f.gateway.callbacks.size)
     }
 
     @Test fun cancellationDuringEligibilityDoesNotStartSdkLoad() = runBlocking {

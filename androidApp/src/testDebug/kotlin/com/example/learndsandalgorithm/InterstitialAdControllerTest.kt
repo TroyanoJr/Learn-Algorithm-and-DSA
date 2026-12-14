@@ -7,6 +7,63 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InterstitialAdControllerTest {
+    @Test fun policyLoadRequiresStartupAndVerifiedEntitlementAtInvocation(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val graph = AdvertisingFoundation()
+            graph.requestPermission.update(AdvertisingConsent.GRANTED)
+            val startup = AdvertisingStartupAdmission()
+            val host = Any()
+            val authority = AndroidAdInvocationAuthority(graph, { null }, { true }, { host }, { true }, startup)
+            val ads = AdvertisingCoordinator(AdvertisingConfiguration.ENABLED, AdvertisingPlatform.SUPPORTED,
+                AdvertisingConsent.UNKNOWN, authority.entitlementProvider, graph.fullscreen, graph.requestPermission)
+            var loads = 0
+            val backend = object : FullscreenAdBackend<Any, Any> {
+                override fun load(callback: (Result<Any>) -> Unit) { loads++; callback(Result.success(Any())) }
+                override fun show(ad: Any, host: Any, reward: (String) -> Unit, terminal: (String) -> Unit) = Unit
+            }
+            val controller = FullscreenAdController(ads, graph.fullscreen, { true }, { host }, backend, scope,
+                { 0L }, AdFormat.INTERSTITIAL, authorizeLoad = { action -> authority.runRewarded(host, { true }, action) })
+            controller.load()
+            assertEquals(0, loads)
+            authority.updateVerifiedEntitlement(CommercialEntitlement.VERIFIED_NON_PREMIUM)
+            controller.load()
+            assertEquals(0, loads)
+            startup.ready()
+            controller.load()
+            assertEquals(1, loads)
+        } finally { scope.cancel() }
+    }
+
+    @Test fun expiredPolicyAdReloadsOnceWithoutShowing(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val graph = AdvertisingFoundation()
+            graph.requestPermission.update(AdvertisingConsent.GRANTED)
+            val ads = AdvertisingCoordinator(AdvertisingConfiguration.ENABLED, AdvertisingPlatform.SUPPORTED,
+                AdvertisingConsent.UNKNOWN, CommercialEntitlementProvider { CommercialEntitlement.VERIFIED_NON_PREMIUM },
+                graph.fullscreen, graph.requestPermission)
+            var now = 0L
+            var loads = 0
+            var shows = 0
+            val expiry = CompletableDeferred<Unit>()
+            val backend = object : FullscreenAdBackend<Any, Any> {
+                override fun load(callback: (Result<Any>) -> Unit) { loads++; callback(Result.success(Any())) }
+                override fun show(ad: Any, host: Any, reward: (String) -> Unit, terminal: (String) -> Unit) { shows++ }
+            }
+            val controller = FullscreenAdController(ads, graph.fullscreen, { true }, { Any() }, backend,
+                scope, { now }, AdFormat.INTERSTITIAL, autoReload = { true }, waitForExpiry = { expiry.await() })
+            controller.load()
+            assertEquals(1, loads)
+            now = 3_600_000L
+            expiry.complete(Unit)
+            assertEquals(2, loads)
+            assertEquals(0, shows)
+            assertNotNull(controller.policyReadyToken())
+            assertTrue(graph.fullscreen.isAvailable())
+        } finally { scope.cancel() }
+    }
+
     @Test fun isolatedLoadRechecksActualConsentAtSdkBoundary() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -18,6 +75,7 @@ class InterstitialAdControllerTest {
             val host = Any()
             var consent = true
             var revoke = true
+            var modeActive = true
             var loads = 0
             val backend = object : FullscreenAdBackend<Any, Any> {
                 override fun load(callback: (Result<Any>) -> Unit) { loads++; callback(Result.success(Any())) }
@@ -28,13 +86,16 @@ class InterstitialAdControllerTest {
             val controller = FullscreenAdController(coordinator, graph.fullscreen, { true }, { host }, backend,
                 scope, { 0L }, AdFormat.INTERSTITIAL, authorizeLoad = { action ->
                     if (revoke) consent = false
-                    authority.runRewarded(host, { true }, action)
+                    modeActive && authority.runRewarded(host, { modeActive }, action)
                 })
             controller.load()
             assertEquals(0, loads)
             assertEquals(AdAvailability.UNAVAILABLE, controller.state.value.availability)
             assertTrue(graph.fullscreen.isAvailable())
-            revoke = false; consent = true
+            revoke = false; consent = true; modeActive = false
+            controller.load()
+            assertEquals(0, loads)
+            modeActive = true
             controller.load()
             assertEquals(1, loads)
             assertEquals(AdAvailability.READY, controller.state.value.availability)

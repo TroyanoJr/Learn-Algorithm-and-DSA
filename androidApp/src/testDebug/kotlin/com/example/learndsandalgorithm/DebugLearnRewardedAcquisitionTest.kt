@@ -25,10 +25,11 @@ class DebugLearnRewardedAcquisitionTest {
         override val provenance = RewardProvenance.GOOGLE_OFFICIAL_TEST_AD
         var ready = true
         var failLoad = false
+        var loads = 0
         var throwOnShow = false
         val callbacks = mutableListOf<Pair<() -> Unit, (PresentationTerminal) -> Unit>>()
         override fun initialized() = ready
-        override suspend fun load(): Any? = if (failLoad) null else Any()
+        override suspend fun load(): Any? { loads++; return if (failLoad) null else Any() }
         override fun usable(ad: Any) = true
         override fun show(ad: Any, host: Any, earned: () -> Unit, terminal: (PresentationTerminal) -> Unit) {
             callbacks += earned to terminal
@@ -66,6 +67,25 @@ class DebugLearnRewardedAcquisitionTest {
     private fun exercise(block: suspend Fixture.() -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try { Fixture(scope).block() } finally { scope.cancel() }
+    }
+
+    @Test fun preloadDoesNotReserveAndIsReusedByExplicitRequest(): Unit = exercise {
+        prepare()
+        assertTrue(adapter.setEnabled(true))
+        adapter.prepare(env.lesson.id)
+        withTimeout(5_000) { while (gateway.loads == 0) yield() }
+        assertNull(env.repository.rewardRecoverySnapshot().sessionId)
+        assertEquals(0, env.repository.progress(env.lesson).earned)
+        assertTrue(gateway.callbacks.isEmpty())
+        start()
+        assertEquals(1, gateway.loads)
+        earned()
+        await { it.settlementConfirmed }
+        terminal()
+        await { it.phase == RewardedPhase.COMPLETED && !it.sessionUnresolved }
+        withTimeout(5_000) { while (gateway.loads < 2) yield() }
+        assertEquals(1, env.repository.progress(env.lesson).earned)
+        assertNull(env.repository.rewardRecoverySnapshot().sessionId)
     }
 
     @Test fun dismissalTrackingUsesOriginalIdentityBeforeFullscreenRelease() = runBlocking {

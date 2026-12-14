@@ -1,5 +1,13 @@
 # Monetization debug environment
 
+Batch 4.5R source changes and focused tests are unvalidated. For a smoke
+check, use partial Arrays Lesson 4 progress, open Lesson 5, review the switch on
+the first action, cancel and verify the original progress, then reopen and
+confirm. Ad readiness should not be required to review the switch.
+
+Normal Debug policy advertising uses its own authorized Interstitial controller;
+manual SDK controls remain separate from policy presentation.
+
 Android debug builds expose **Monetization Debug** in Settings. Release builds
 do not include the debug screen, scenarios, clock, storage, or Premium simulator.
 Select a scenario and apply it, then return to the existing app screens. Disable
@@ -59,19 +67,16 @@ then **Load Interstitial test ad** and wait for READY. These controls use offici
 Google test identifiers. The manual **Show Interstitial test ad** action is an
 isolated SDK test and does not demonstrate educational policy accounting.
 
-The first session is suppressed. Background the app for at least 30 minutes,
-return to the foreground, and accumulate the policy's randomly selected 20–30
-minutes of active use and at least two qualifying educational activities. Use a
+Accumulate 15 minutes of active use, including in the first session. Use a
 supported post-completion continuation after a newly recorded lesson completion,
 or a qualifying completed Practice transition. Practice has its own attempt and
-question-set eligibility rules. A recent Rewarded dismissal adds a 20-minute
-cooldown; the three-per-session and five-per-UTC-day limits also apply. Navigation
+completion rules. A recent Rewarded dismissal adds a 10-minute
+cooldown; the five-per-UTC-day limit also applies. Navigation
 continues immediately if authorization or the ad is unavailable. No ordinary
 navigation, launch, exit, or unlock should show an Interstitial.
 
-The controller consumes the loaded ad when shown and does not automatically
-reload it. Return to Settings and load another test Interstitial before testing a
-later eligible transition. Consent, host, readiness, accounting and entitlement
+The controller consumes the loaded ad when shown and requests another after
+resolved terminal accounting. Consent, host, readiness, accounting and entitlement
 are rechecked at invocation, so satisfying the timing conditions does not promise
 a presentation. This runtime procedure does not validate commercial ads or
 commercial purchase verification. Automated commercial coordinator tests cover
@@ -107,7 +112,8 @@ different boundaries and must be run separately by the developer.
    expiration** to check expiry. Apply **Lifetime Premium** or toggle Premium
    verification failure to check that test acquisition is suppressed. Restore
    **Free user** for further test rewards.
-7. Disable integrated test ads, or choose **Disable validation**, after any
+7. Disable integrated test ads, or choose **Disable validation** under advanced
+   diagnostics, after any
    presentation or recovery completes. Reset, mode changes and simulated rewards
    are disabled while an operation is unresolved. If a storage failure occurs,
    restore storage availability and choose **Retry test reward recovery**; it
@@ -115,11 +121,10 @@ different boundaries and must be run separately by the developer.
    remains blocked until a definitive terminal callback; a timeout does not free
    the fullscreen gate.
 
-Rewarded loading remains request-driven. The separate manual SDK controller has
-its own single-ad cache and manual show action; it is not the educational
-acquisition owner and is not reused for educational Rewarded presentation.
-Network and SDK latency can therefore remain noticeable. No background retry or
-preload is implied by opening a lesson.
+Eligible unlock opportunities prepare one Rewarded ad per acquisition environment.
+Presentation still requires an explicit request and final authorization. Loading
+can fail or expire; no preload creates a reward session. The separate manual SDK
+controller remains isolated from educational acquisition.
 
 Newly activated passes consume their pending target when no earned progress or
 unapplied evidence needs it. Existing V4/V5 records can contain an expired pass
@@ -147,18 +152,15 @@ records. Normal observation resumes with a fresh time anchor on exit. No
 simulated policy records are written to commercial stores.
 
 Initialize test advertising and grant actual UMP request permission first. Enable
-integrated test ads in Monetization Debug, then use **Load integrated Interstitial
-test ad**. The policy display shows its real session, randomly chosen active-use
-threshold, counted activities, Rewarded cooldown and policy-accounted presentation counts. These counters include policy reservations and are not AdMob-confirmed impression metrics. Its
-general policy status is diagnostic; a real, valid educational transition and
+integrated test ads in Monetization Debug, then use **Prepare Interstitial test**.
+The status shows readiness or the current blocking reason. It is diagnostic; a real, valid educational transition and
 the final host, consent and entitlement checks are still required.
 
 Complete actual eligible educational activities in the app. Use the simulated
 foreground-time and 30-minute background-interval controls to exercise the real
 policy thresholds and session separation. The UTC-day control advances the same
 isolated wall and monotonic clock; elapsed time while the simulated policy is
-foreground may also count as active use. Practice question eligibility and its
-minimum real active duration are not simulated. A test Rewarded dismissal starts
+foreground may also count as active use. Practice completion must be genuine, with every assigned question answered. A test Rewarded dismissal starts
 the policy's ordinary cooldown. An unloaded or unavailable Interstitial must
 leave the educational continuation available.
 
@@ -177,34 +179,26 @@ correction and device verification before relying on them.
 
 For device validation, use unused lessons and real Practice attempts: resetting
 the isolated policy does not erase completed lesson history or create new
-educational completions. Reload the integrated test ad after each presentation.
-The general diagnostic can report an earlier suppression reason before a later
-one, so satisfy earlier conditions before checking the next reason.
+educational completions. A resolved presentation requests a reload. The general
+diagnostic can report an earlier suppression reason before a later one.
 
-1. Reset the isolated policy, enable integrated test ads, load an ad and complete
-   a real lesson. Its continuation should suppress the ad in the first session.
-2. Simulate a 30-minute background interval. Check the displayed active-use
-   amount and threshold; a new session does not necessarily reset active use.
-3. If active use is below the threshold, check time suppression and advance it
-   until the displayed threshold is reached. With only the first qualifying
-   activity, check activity suppression.
-4. Complete enough real activities, finish a new lesson and use its continuation.
-   An eligible transition should present the loaded official test ad; dismiss it
-   and verify the session and UTC-day counts increase once.
-5. Reload, advance to the new threshold and complete real activities including a
-   valid eight-question Practice attempt with all questions answered and at least
-   one minute of actual active time. Leave through its eligible results transition.
-   Reusing the same question set inside 30 minutes does not qualify again.
+1. Reset the isolated policy and enable integrated test ads. Complete a real
+   lesson before 15 minutes and verify its continuation does not show an ad.
+2. Use preparation to advance isolated active time and request a test ad.
+3. Complete a fresh lesson and use its continuation in the first session.
+4. Check that an eligible transition can present the loaded official test ad; dismiss it
+   and verify the presentation is accounted once.
+5. Advance to the new threshold and complete a Practice quiz with all assigned
+   questions answered. Leave through either results exit. Practice advertising
+   eligibility does not require eight questions or a minimum duration.
+   A new completed attempt can reuse the same question set; the exact attempt cannot be counted twice.
 6. Navigate through ordinary screens without completing an activity. No
-   Interstitial should be requested or shown.
+   Interstitial should be shown.
 7. Dismiss an integrated test Rewarded ad, then satisfy the other conditions.
-   Verify the displayed 20-minute cooldown suppresses Interstitials until the
+   Verify the displayed 10-minute cooldown suppresses Interstitials until the
    simulated foreground-time control advances it to zero.
-8. For each subsequent Interstitial, reload and meet the newly displayed time
-   threshold and two fresh qualifying activities. After three in one session,
-   another eligible continuation should be suppressed by the session limit.
-9. Simulate another 30-minute background interval, then meet the real activity
-   and time requirements for two further Interstitials. After five on one UTC
+8. Prepare again for each immediate retest and use a fresh qualifying completion.
+9. After five Interstitials on one UTC
    day, check daily suppression; advance to the next simulated UTC day and
    verify the daily count rolls over while other conditions still apply.
 10. Select simulated Premium, then simulated verification failure, and verify

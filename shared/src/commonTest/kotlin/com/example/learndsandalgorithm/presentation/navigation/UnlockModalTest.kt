@@ -71,6 +71,39 @@ class UnlockModalTest {
         owner.close()
     }
 
+    @Test fun firstSwitchConfirmationSurvivesRefreshWithoutAdReadiness(): Unit = runBlocking {
+        val base = data()
+        val option = base.options.getValue(PassKind.LESSON)
+        val conflicting = option.copy(preview = option.preview.copy(conflictingProgress = mapOf("other" to 1), rewardEventCount = 7))
+        var current = base.copy(options = base.options + (PassKind.LESSON to conflicting))
+        var availabilityChecks = 0
+        var confirmations = 0
+        val owner = UnlockModalState(this, load = { current }, resolveTitles = { mapOf("other" to "Other lesson") },
+            now = { 1_000L }, onPremium = {}, rewardAvailable = { availabilityChecks++; false },
+            confirmTarget = { _, discard, events ->
+                assertEquals(mapOf("other" to 1), discard)
+                assertEquals(7, events)
+                confirmations++
+                current = data(lessonPending = true)
+                PendingSelectionResult.SELECTED
+            })
+        owner.refresh()!!.join()
+        owner.continueChoice(UnlockChoice.LESSON)!!.join()
+        assertNotNull(owner.conflict)
+        owner.refresh()!!.join()
+        assertNotNull(owner.conflict)
+        assertEquals(0, availabilityChecks)
+        owner.clearConflict()
+        assertEquals(mapOf("other" to 1), current.options.getValue(PassKind.LESSON).preview.conflictingProgress)
+        assertEquals(0, confirmations)
+        owner.continueChoice(UnlockChoice.LESSON)!!.join()
+        owner.confirmConflict()!!.join()
+        assertEquals(1, confirmations)
+        assertTrue(current.options.getValue(PassKind.LESSON).preview.matchesPendingTarget)
+        assertEquals(0, availabilityChecks)
+        owner.close()
+    }
+
     @Test fun staleSwitchConfirmationRefreshesWithoutRequestingReward() = runBlocking {
         val base = data(); val option = base.options.getValue(PassKind.LESSON)
         val conflict = option.copy(preview = option.preview.copy(conflictingProgress = mapOf("other" to 1)))
@@ -82,6 +115,33 @@ class UnlockModalTest {
         val priorReads = reads
         owner.confirmConflict()!!.join()
         assertTrue(reads > priorReads); assertNotNull(owner.notice); assertEquals(0, requests); assertNull(owner.conflict)
+        owner.close()
+    }
+
+    @Test fun refreshedConflictStillConfirmsOriginalSnapshot(): Unit = runBlocking {
+        val base = data()
+        val option = base.options.getValue(PassKind.LESSON)
+        fun withConflict(count: Int, events: Int): UnlockData {
+            val updated = option.copy(preview = option.preview.copy(
+                conflictingProgress = mapOf("other" to count), rewardEventCount = events))
+            return base.copy(options = base.options + (PassKind.LESSON to updated))
+        }
+        var current = withConflict(1, 7)
+        var requested = 0
+        val owner = UnlockModalState(this, load = { current }, resolveTitles = { emptyMap() },
+            now = { 1_000L }, onPremium = {}, confirmTarget = { _, discard, events ->
+                assertEquals(mapOf("other" to 1), discard)
+                assertEquals(7, events)
+                PendingSelectionResult.CONFLICT
+            }, requestReward = { requested++; true })
+        owner.refresh()!!.join()
+        owner.continueChoice(UnlockChoice.LESSON)!!.join()
+        current = withConflict(2, 8)
+        owner.refresh()!!.join()
+        owner.confirmConflict()!!.join()
+        assertNotNull(owner.notice)
+        assertEquals(mapOf("other" to 2), owner.data!!.options.getValue(PassKind.LESSON).preview.conflictingProgress)
+        assertEquals(0, requested)
         owner.close()
     }
 

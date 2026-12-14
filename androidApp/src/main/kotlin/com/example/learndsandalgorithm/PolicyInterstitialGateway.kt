@@ -22,8 +22,10 @@ internal interface PolicyInterstitialController<H : Any, A : Any> {
 internal class PolicyInterstitialGateway<H : Any, A : Any>(
     private val controller: PolicyInterstitialController<H, A>,
     private val authorization: PolicyInvocationAuthorization,
-    private val onOwnerDispatcher: () -> Boolean
+    private val onOwnerDispatcher: () -> Boolean,
+    private val onResolved: () -> Unit = {}
 ) : LearnInterstitialGateway {
+    override fun presentationResolved() = onResolved()
     override fun ready(): Boolean = onOwnerDispatcher() && controller.policyReadyToken() != null
     override fun supportsPractice(): Boolean = true
     override fun requiresAtomicPracticeAuthorization(): Boolean = true

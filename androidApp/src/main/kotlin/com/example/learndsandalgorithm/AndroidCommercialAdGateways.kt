@@ -2,8 +2,12 @@ package com.example.learndsandalgorithm
 
 import com.example.learndsandalgorithm.core.advertising.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
@@ -48,6 +52,8 @@ internal class CommercialAdLoader<A : Any>(
         val now = clock()
         return !ad.consumed.get() && now >= ad.requestedAt && now - ad.requestedAt < 3_600_000L
     }
+    fun remaining(ad: LoadedCommercialAd<A>): Long =
+        (3_600_000L - (clock() - ad.requestedAt)).coerceIn(0L, 3_600_000L)
 }
 
 internal class LoadedCommercialAd<A : Any>(val ad: A, val requestedAt: Long) {
@@ -100,11 +106,14 @@ internal class CommercialInterstitialController<H : Any, A : Any>(
     private val onOwner: () -> Boolean,
     private val host: () -> H?,
     private val present: (A, H, () -> Unit) -> Unit,
-    private val dispatchTerminal: (() -> Unit) -> Unit
+    private val dispatchTerminal: (() -> Unit) -> Unit,
+    private val reloadScope: CoroutineScope? = null,
+    private val waitForExpiry: suspend (Long) -> Unit = { delay(it) }
 ) : PolicyInterstitialController<H, A> {
     private var ready: LoadedCommercialAd<A>? = null
     private var loading = false
     private var presenting = false
+    private var expiryJob: Job? = null
     private fun expire() { if (ready?.let(loader::usable) == false) ready = null }
     suspend fun load() {
         if (!onOwner() || !initialized()) return
@@ -113,7 +122,17 @@ internal class CommercialInterstitialController<H : Any, A : Any>(
         loading = true
         try {
             val loaded = loader.load()
-            if (onOwner() && initialized() && loaded != null && loader.usable(loaded)) ready = loaded
+            if (onOwner() && initialized() && loaded != null && loader.usable(loaded)) {
+                ready = loaded
+                expiryJob?.cancel()
+                expiryJob = reloadScope?.launch {
+                    waitForExpiry(loader.remaining(loaded))
+                    if (ready === loaded) {
+                        expire()
+                        if (ready == null) load()
+                    }
+                }
+            }
         } finally { loading = false }
     }
     override fun policyReadyToken(): Any? {
@@ -130,6 +149,8 @@ internal class CommercialInterstitialController<H : Any, A : Any>(
             !loader.usable(loaded) || !loaded.consumed.compareAndSet(false, true)) return LearnInvocation.NEVER_INVOKED
         presenting = true
         ready = null
+        expiryJob?.cancel()
+        expiryJob = null
         val terminalOnce = AtomicBoolean(false)
         return try {
             present(loaded.ad, initialHost) {

@@ -383,7 +383,7 @@ class AndroidBillingEntitlementIntegrationTest {
             val confirmed = candidate.copy(confirmed = true)
             withContext(Dispatchers.Default) {
                 assertEquals(true, verifier.verifiesOriginal(candidate))
-                assertEquals(false, verifier.verifiesOriginal(candidate.copy(activeMillis = 59_999L)))
+                assertEquals(true, verifier.verifiesOriginal(candidate.copy(activeMillis = 59_999L)))
             }
             f.now = 200L
             assertEquals(false, verifier.runIfAuthorized(confirmed) { error("Expired authorization") })

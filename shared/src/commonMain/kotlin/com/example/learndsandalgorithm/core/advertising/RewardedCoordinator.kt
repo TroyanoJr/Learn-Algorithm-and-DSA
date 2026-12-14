@@ -111,6 +111,11 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
         var progress: RewardProgress? = null
     }
     private val lock = Mutex()
+    private val adCache = RewardedAdCache(scope, gateway::load, gateway::usable)
+    suspend fun prepareAd() {
+        if (gateway.commercial && gateway.provenance != RewardProvenance.GOOGLE_OFFICIAL_TEST_AD &&
+            gateway.initialized() && advertising.eligibility() == AdvertisingEligibility.PERMITTED) adCache.prepare()
+    }
     private var operation: Operation? = null
     // Callback delivery is process-owned. Keep the exact evidence until at least one durable
     // repository write is confirmed; the producer is a second recovery source when available.
@@ -227,10 +232,15 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
             }
             update(RewardedPhase.LOADING)
             val ad = try {
-                if (intent == null) gateway.load() else intent.loadWhileActive { gateway.load() }
-            } catch (e: CancellationException) { throw e }
+                val load: suspend () -> A? = { adCache.prepare(); adCache.take() }
+                if (intent == null) load() else intent.loadWhileActive(load)
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { adCache.clear() }
+                throw e
+            }
               catch (_: Exception) { null }
             if (ad == null) {
+                if (!presentationCurrent()) adCache.clear()
                 update(RewardedPhase.BLOCKED, reason = if (presentationCurrent()) "Ad unavailable" else "Presentation cancelled")
                 return@withLock mutableState.value
             }
@@ -437,7 +447,7 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
         }
         if (operation !== op) return@withLock
         if (!trackingResolved) { update(RewardedPhase.RECOVERY_REQUIRED, op, "Rewarded terminal tracking unresolved"); return@withLock }
-        if (op.confirmed && op.progress != null) { update(RewardedPhase.COMPLETED, op, "$result", op.progress); operation = null }
+        if (op.confirmed && op.progress != null) { update(RewardedPhase.COMPLETED, op, "$result", op.progress); operation = null; scope.launch { prepareAd() } }
         else if (op.evidence == null && !op.earnedObserved) {
             archiveTerminal(op)
         } else update(if (op.evidence == null && !op.earnedObserved) RewardedPhase.AWAITING_REWARD else RewardedPhase.RECOVERY_REQUIRED, op, "$result")
@@ -458,6 +468,7 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
             if (operation === op) {
                 operation = null
                 update(RewardedPhase.IDLE, null, "${op.terminalResult}")
+                scope.launch { prepareAd() }
             }
         } catch (e: Exception) {
             update(RewardedPhase.RECOVERY_REQUIRED, op, "Dismissed authorization unresolved: ${e.message}")
@@ -569,7 +580,7 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
             if (op.terminal && op.trackingAttempted) {
                 update(RewardedPhase.RECOVERY_REQUIRED, op, "Rewarded terminal tracking unresolved"); return
             }
-            if (op.terminal) { update(RewardedPhase.COMPLETED, op, progress = progress); operation = null }
+            if (op.terminal) { update(RewardedPhase.COMPLETED, op, progress = progress); operation = null; scope.launch { prepareAd() } }
             else update(RewardedPhase.PRESENTING, op, progress = progress)
         } catch (e: CancellationException) { update(RewardedPhase.RECOVERY_REQUIRED, op, "Settlement cancelled"); throw e }
         catch (e: Exception) { update(RewardedPhase.RECOVERY_REQUIRED, op,

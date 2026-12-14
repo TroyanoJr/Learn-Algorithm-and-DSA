@@ -51,6 +51,7 @@ class DebugInterstitialIntegrationTest {
         val terminalSignal = CompletableDeferred<() -> Unit>()
         val expectedReadyToken = Any()
         var shows = 0
+        var expectNoShow = true
         val gateway = object : LearnInterstitialGateway {
             override fun ready() = true
             override fun supportsPractice() = true
@@ -61,18 +62,17 @@ class DebugInterstitialIntegrationTest {
                 current: () -> Boolean, terminal: () -> Unit): LearnInvocation {
                 if (readyToken !== expectedReadyToken || !current()) return LearnInvocation.NEVER_INVOKED
                 shows++
-                terminalSignal.complete(terminal)
+                if (expectNoShow) terminal() else terminalSignal.complete(terminal)
                 return LearnInvocation.STARTED
             }
         }
-        val process = LearnInterstitialProcess(scope, access, learn, accounting.policy, gateway, accounting.interstitialSequences)
+        var decision = ""
+        val process = LearnInterstitialProcess(scope, access, learn, accounting.policy, gateway, accounting.interstitialSequences,
+            practiceDiagnostic = { decision = it })
         try {
             accounting.policy.foregroundChanged(true)
-            policyClock.advance(1_200_000L)
+            policyClock.advance(900_000L)
             accounting.policy.lessonCompleted(CompletionResult.Completed("qualifying-lesson", 0))
-            accounting.policy.foregroundChanged(false)
-            policyClock.advance(1_800_000L)
-            accounting.policy.foregroundChanged(true)
             dispatcher.environmentChanged(true, false)
             val owner = Any()
             val invalid = requireNotNull(accounting.practiceJournal.next())
@@ -83,8 +83,11 @@ class DebugInterstitialIntegrationTest {
             assertTrue(dispatcher.awaitPreviousEvents())
             assertFalse(practice.isLatestCounted(invalid))
             assertEquals(1, requireNotNull(accounting.policy.snapshot()).validActivities)
-            assertEquals(LearnInterstitialResult.SKIPPED, process.continueFromPractice(invalid, LearnRouteLease(), practice).await())
+            assertEquals(LearnInterstitialResult.SKIPPED, withTimeout(5_000L) {
+                process.continueFromPractice(invalid, LearnRouteLease(), practice).await()
+            })
             assertEquals(0, shows)
+            assertTrue(decision.startsWith("Practice completion not eligible; accounting result:"))
             assertTrue(accounting.practiceJournal.noUnresolvedRecords())
 
             val validAttempt = requireNotNull(accounting.practiceJournal.next())
@@ -95,17 +98,24 @@ class DebugInterstitialIntegrationTest {
             dispatcher.completed(validAttempt, nextOwner)
             assertTrue(dispatcher.awaitPreviousEvents())
             assertTrue(practice.isLatestCounted(validAttempt))
+            expectNoShow = false
             val result = process.continueFromPractice(validAttempt, LearnRouteLease(), practice)
             val terminal = withTimeout(5_000L) { terminalSignal.await() }
             terminal(); terminal()
-            assertEquals(LearnInterstitialResult.TERMINATED, result.await())
+            assertEquals(LearnInterstitialResult.TERMINATED, withTimeout(5_000L) { result.await() })
             assertEquals(1, shows)
-            assertEquals(1, requireNotNull(accounting.policy.snapshot()).dailyCount)
+            assertEquals("Presentation terminated", decision)
+            val snapshot = requireNotNull(accounting.policy.snapshot())
+            assertEquals(1L, snapshot.session)
+            assertEquals(1, snapshot.sessionCount)
+            assertEquals(1, snapshot.dailyCount)
+            assertNull(snapshot.unresolvedPresentation)
+            assertNull(accounting.interstitialSequences.pending())
             assertTrue(foundation.fullscreen.isAvailable())
         } finally { access.close(); scope.cancel() }
     }
 
-    @Test fun actualLessonBridgeSuppressesFirstSessionThenSettlesOneIsolatedPresentation() = runBlocking {
+    @Test fun actualLessonBridgeSuppressesBeforeThresholdThenSettlesOneIsolatedPresentation(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val foundation = AdvertisingFoundation()
         foundation.requestPermission.update(AdvertisingConsent.GRANTED)
@@ -141,44 +151,54 @@ class DebugInterstitialIntegrationTest {
         val presented = CompletableDeferred<() -> Unit>()
         var showCount = 0
         var adReady = true
+        var expectNoShow = true
         val gateway = object : LearnInterstitialGateway {
             override fun ready() = adReady
             override fun invokeIfCurrent(permit: InterstitialPermit, lease: LearnRouteLease, terminal: () -> Unit): LearnInvocation {
                 showCount++
-                presented.complete(terminal)
+                if (expectNoShow) terminal() else presented.complete(terminal)
                 return LearnInvocation.STARTED
             }
         }
         val process = LearnInterstitialProcess(scope, access, bridge, accounting.policy, gateway, accounting.interstitialSequences)
         try {
             assertEquals(PolicyDecision.Eligible, accounting.policy.foregroundChanged(true))
-            clock.advance(1_200_000L)
+            clock.advance(899_999L)
             val first = (LessonRouteAuthorizer(access).request("first") as LessonRouteResult.Opened).session
             bridge.submit(first, CompletionResult.Completed("first", 10))
             assertTrue(bridge.awaitPreviousEvents())
-            assertEquals(LearnInterstitialResult.SKIPPED, process.continueFrom("first", null, LearnRouteLease()).await())
+            assertEquals(LearnInterstitialResult.SKIPPED, withTimeout(5_000L) {
+                process.continueFrom("first", null, LearnRouteLease()).await()
+            })
             assertEquals(0, showCount)
-            assertEquals(PolicyDecision.Eligible, accounting.policy.foregroundChanged(false))
-            clock.advance(1_800_000L)
-            assertEquals(PolicyDecision.Eligible, accounting.policy.foregroundChanged(true))
+            val beforeThreshold = requireNotNull(accounting.policy.snapshot())
+            assertEquals(1L, beforeThreshold.session)
+            assertEquals(899_999L, beforeThreshold.activeMillis)
+            assertEquals(0, beforeThreshold.sessionCount)
+            assertEquals(0, beforeThreshold.dailyCount)
+            clock.advance(1L)
             val second = (LessonRouteAuthorizer(access).request("second") as LessonRouteResult.Opened).session
             bridge.submit(second, CompletionResult.Completed("second", 10))
             assertTrue(bridge.awaitPreviousEvents())
             adReady = false
-            assertEquals(LearnInterstitialResult.SKIPPED, process.continueFrom("second", null, LearnRouteLease()).await())
+            assertEquals(LearnInterstitialResult.SKIPPED, withTimeout(5_000L) {
+                process.continueFrom("second", null, LearnRouteLease()).await()
+            })
             var navigations = 0
             assertTrue(process.continueNavigationIfIdle { navigations++ })
             assertEquals(1, navigations)
             assertEquals(0, showCount)
             adReady = true
+            expectNoShow = false
             val result = process.continueFrom("second", null, LearnRouteLease())
             val terminal = withTimeout(5_000L) { presented.await() }
             assertFalse(foundation.fullscreen.isAvailable())
             terminal(); terminal()
-            assertEquals(LearnInterstitialResult.TERMINATED, result.await())
+            assertEquals(LearnInterstitialResult.TERMINATED, withTimeout(5_000L) { result.await() })
             assertTrue(foundation.fullscreen.isAvailable())
             assertEquals(1, showCount)
             val snapshot = requireNotNull(accounting.policy.snapshot())
+            assertEquals(1L, snapshot.session)
             assertEquals(1, snapshot.sessionCount)
             assertEquals(1, snapshot.dailyCount)
             assertNull(snapshot.unresolvedPresentation)

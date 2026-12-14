@@ -45,6 +45,7 @@ internal class DebugLearnRewardedAcquisition<H : Any, A : Any>(
     private var generation = 0L
     private var current: Operation? = null
     private var enabled = false
+    private val adCache = RewardedAdCache(scope, gateway::load, gateway::usable)
     private var working = false
     private var pendingSelectionCleanup: RewardedPresentationIntent? = null
     val integratedEnabled get() = enabled
@@ -99,6 +100,12 @@ internal class DebugLearnRewardedAcquisition<H : Any, A : Any>(
             eligible(PassTarget(PassKind.LESSON, lessonId), false)
     } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
 
+    override fun prepare(lessonId: String) {
+        if (canRequest(lessonId)) scope.launch {
+            if (verifyAvailability(lessonId)) adCache.prepare()
+        }
+    }
+
     override fun request(lessonId: String): Boolean = request(lessonId, RewardedPresentationIntent())
 
     override fun request(lessonId: String, intent: RewardedPresentationIntent): Boolean {
@@ -120,8 +127,11 @@ internal class DebugLearnRewardedAcquisition<H : Any, A : Any>(
                 !eligible(op.target, true)) return block(op, "Test advertisement unavailable")
             if (!intent.isActive()) return block(op, "Test advertisement cancelled")
             mutableState.value = mutableState.value.copy(phase = RewardedPhase.LOADING)
-            val ad = intent.loadWhileActive { gateway.load() }
-                ?: return block(op, if (intent.isActive()) "Test advertisement failed to load" else "Test advertisement cancelled")
+            val ad = intent.loadWhileActive { adCache.prepare(); adCache.take() }
+            if (ad == null) {
+                if (!intent.isActive()) adCache.clear()
+                return block(op, if (intent.isActive()) "Test advertisement failed to load" else "Test advertisement cancelled")
+            }
             if (!intent.isActive()) return block(op, "Test advertisement cancelled")
             withContext(NonCancellable) { op.token = gate.tryAcquire(FullscreenOperation.REWARDED) }
             if (op.token == null) return block(op, "Another fullscreen operation is active")
@@ -157,6 +167,7 @@ internal class DebugLearnRewardedAcquisition<H : Any, A : Any>(
             }
         } catch (e: CancellationException) {
             if (!entered) {
+                withContext(NonCancellable) { adCache.clear() }
                 if (releaseBeforeShow(op)) block(op, "Test advertisement cancelled")
             } else {
                 mutableState.value = mutableState.value.copy(phase = RewardedPhase.RECOVERY_REQUIRED,
@@ -261,6 +272,7 @@ internal class DebugLearnRewardedAcquisition<H : Any, A : Any>(
             phase = if (op.failed || op.trackingFailed) RewardedPhase.RECOVERY_REQUIRED else if (op.settling) RewardedPhase.PERSISTING else RewardedPhase.COMPLETED,
             sessionUnresolved = op.failed || op.trackingFailed,
             reason = if (op.trackingFailed) "Test advertisement policy tracking unresolved" else if (result == PresentationTerminal.FAILED) "Test advertisement failed" else null)
+        if (!op.failed && !op.trackingFailed && !op.settling) scope.launch { yield(); prepare(op.target.id) }
         trackingCancellation?.let { throw it }
     }
     private fun earned(op: Operation) {
@@ -327,6 +339,7 @@ internal class DebugLearnRewardedAcquisition<H : Any, A : Any>(
             sessionUnresolved = op.trackingFailed, evidenceAcknowledged = true, settlementConfirmed = true,
             rewardRevision = mutableState.value.rewardRevision + 1,
             reason = if (op.trackingFailed) "Test advertisement policy tracking unresolved" else null)
+        if (op.terminal && !op.trackingFailed) scope.launch { yield(); prepare(op.target.id) }
     }
     override fun recover(): Boolean {
         val op = current ?: return false

@@ -8,6 +8,30 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 
 class PracticeAttemptTrackerTest {
+    @Test fun moreThan128DistinctAnsweredQuestionsRemainEligible() {
+        val output = mutableListOf<PracticeCompletion>()
+        val tracker = tracker(output)
+        val assigned = (1..129).map { "q$it" }
+        tracker.environment(0, true, false)
+        assertTrue(tracker.started(0, "large", assigned))
+        assertTrue(tracker.visible(0, "large"))
+        assigned.forEach { assertTrue(tracker.answered(1, "large", it)) }
+        assertTrue(tracker.completed(2, "large"))
+        assertEquals(assigned, output.single().answeredIds)
+    }
+    @Test fun fiveQuestionCompletionDoesNotRequireOneMinute() {
+        val output = mutableListOf<PracticeCompletion>()
+        val tracker = tracker(output)
+        val five = questions.take(5)
+        tracker.environment(0, true, false)
+        assertTrue(tracker.started(0, "five", five))
+        assertTrue(tracker.visible(0, "five"))
+        five.forEach { assertTrue(tracker.answered(1, "five", it)) }
+        assertTrue(tracker.completed(2, "five"))
+        assertEquals(five, output.single().answeredIds)
+        assertEquals(2L, output.single().activeMillis)
+        assertFalse(tracker.completed(3, "five"))
+    }
     private val questions = (1..8).map { "q$it" }
     private fun tracker(output: MutableList<PracticeCompletion>) =
         PracticeAttemptTracker({ it.startsWith("q") }, PracticeCandidateSink { output.add(it) })
@@ -112,7 +136,7 @@ class PracticeAttemptTrackerTest {
         tracker.started(0, "original", questions)
         tracker.visible(0, "original", owner)
         questions.forEach { tracker.answered(1, "original", it, owner) }
-        assertFalse(tracker.started(2, "bad", questions.dropLast(1), "original", owner))
+        assertFalse(tracker.started(2, "bad", emptyList(), "original", owner))
         assertFalse(tracker.started(3, "new", questions, "original", Any()))
         assertFalse(tracker.started(4, "new", questions))
         tracker.completed(60_000, "original", owner)
@@ -189,7 +213,7 @@ class PracticeAttemptTrackerTest {
         assertFalse(output.single().confirmed)
     }
 
-    @Test fun shortIncompleteInvalidAndAbandonedAttemptsDoNotProduceCandidates() {
+    @Test fun shortCompletionIsAcceptedButIncompleteInvalidAndAbandonedAttemptsAreRejected() {
         val output = mutableListOf<PracticeCompletion>()
         val tracker = tracker(output)
         tracker.environment(0, foreground = true, fullscreen = false)
@@ -204,7 +228,7 @@ class PracticeAttemptTrackerTest {
         tracker.started(120_000, "duplicate", questions.dropLast(1) + questions.first())
         questions.forEach { tracker.answered(120_001, "duplicate", it) }
         tracker.completed(180_000, "duplicate")
-        tracker.started(180_000, "too-many", questions + "q9")
+        tracker.started(180_000, "too-many", emptyList())
         tracker.completed(240_000, "too-many")
         tracker.started(240_000, "invalid", questions.dropLast(1) + "invalid")
         tracker.completed(300_000, "invalid")
@@ -216,7 +240,8 @@ class PracticeAttemptTrackerTest {
         tracker.started(360_000, "x".repeat(129), questions)
         questions.forEach { tracker.answered(360_001, "x".repeat(129), it) }
         tracker.completed(420_000, "x".repeat(129))
-        assertTrue(output.isEmpty())
+        assertEquals(listOf("short"), output.map { it.attemptId })
+        assertEquals(59_999L, output.single().activeMillis)
     }
 
     @Test fun backgroundFullscreenRestorationAndLostObservationExcludeUnprovenTime() {

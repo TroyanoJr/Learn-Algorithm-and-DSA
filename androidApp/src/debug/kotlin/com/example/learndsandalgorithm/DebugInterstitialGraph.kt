@@ -15,11 +15,26 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** Advances only the supplied isolated clock and leaves authorization to the real loader. */
+internal suspend fun prepareDebugInterstitial(
+    policy: InterstitialPolicy,
+    advance: suspend (Long) -> Boolean,
+    load: suspend () -> Unit
+): Boolean {
+    val snapshot = policy.snapshot() ?: return false
+    val amount = maxOf((snapshot.intervalMillis - snapshot.activeMillis).coerceAtLeast(0L),
+        snapshot.rewardedCooldownRemainingMillis)
+    if (!advance(amount)) return false
+    load()
+    return true
+}
 
 /** Process-local test graph. It does not use Billing or normal advertising storage. */
 internal class DebugInterstitialGraph(context: Context, environment: MonetizationDebugEnvironment) {
@@ -29,6 +44,7 @@ internal class DebugInterstitialGraph(context: Context, environment: Monetizatio
     private val foundation = DebugConsentProcess.foundation
     private val sdk = debugAdvertisingProcess(app)
     private val onMain = { Looper.myLooper() == Looper.getMainLooper() }
+    private val mutableActive = MutableStateFlow(false)
     private var policyReference: InterstitialPolicy? = null
     val clock = DebugInterstitialClock()
     val container = AppContainer(environment.storage, true, environment.clock, environment.premium,
@@ -47,10 +63,12 @@ internal class DebugInterstitialGraph(context: Context, environment: Monetizatio
         DebugConsentProcess::host, GoogleInterstitialBackend(), main, SystemClock::elapsedRealtime, AdFormat.INTERSTITIAL,
         authorizeLoad = { action ->
             val host = DebugConsentProcess.host()
-            host != null && authority.runRewarded(host, { DebugConsentProcess.host() === host }, action)
-        })
+            host != null && mutableActive.value && authority.runRewarded(host,
+                { mutableActive.value && DebugConsentProcess.host() === host }, action)
+        }, autoReload = { mutableActive.value })
     val adState = controller.state
-    private val gateway = PolicyInterstitialGateway(controller, authority, onMain)
+    private val gateway = PolicyInterstitialGateway(controller, authority, onMain,
+        onResolved = { main.launch { controller.load() } })
     private val lessonIds = MutableStateFlow<Set<String>>(emptySet())
     private val questionCatalog = MutableStateFlow<Map<String, Question>>(emptyMap())
     private val questionValid: (String) -> Boolean = { it in questionCatalog.value }
@@ -61,8 +79,10 @@ internal class DebugInterstitialGraph(context: Context, environment: Monetizatio
     val policy = accounting.policy
     val rewardedTracking = accounting.rewardedTracking
     val lessons = LearnCompletionBridge(container.lessonAccessService, policy, worker)
+    private val mutablePracticeDecision = MutableStateFlow("No Practice decision yet")
+    val practiceDecision = mutablePracticeDecision.asStateFlow()
     val interstitial = LearnInterstitialProcess(main, container.lessonAccessService, lessons, policy, gateway,
-        accounting.interstitialSequences)
+        accounting.interstitialSequences, practiceDiagnostic = { mutablePracticeDecision.value = it })
     val practiceBridge = PracticeCompletionBridge(policy, accounting.practiceJournal)
     private val tracker = accounting.practiceJournal.newTracker(questionValid)
     val practiceDispatcher = PracticeAttemptDispatcher(worker, accounting.practiceJournal.eventDelegate(questionValid),
@@ -75,7 +95,6 @@ internal class DebugInterstitialGraph(context: Context, environment: Monetizatio
         onObservationLost = { mutableObservationReliable.value = false })
     private val mutableCatalogReady = MutableStateFlow(false)
     val catalogReady = mutableCatalogReady.asStateFlow()
-    private val mutableActive = MutableStateFlow(false)
     val active = mutableActive.asStateFlow()
     private var activationAttempted = false
     val needsDeactivation get() = mutableActive.value || activationAttempted
@@ -83,6 +102,11 @@ internal class DebugInterstitialGraph(context: Context, environment: Monetizatio
 
     init {
         policyReference = policy
+        main.launch {
+            sdk.initializer.observedState.collect { state ->
+                if (mutableActive.value && state == SdkInitializationState.COMPLETION_CALLBACK_RECEIVED) controller.load()
+            }
+        }
         worker.launch {
             try {
                 val content = container.contentRepository
@@ -108,6 +132,7 @@ internal class DebugInterstitialGraph(context: Context, environment: Monetizatio
         if (boundaries.activate() != LifecycleActivation.READY) return false
         mutableActive.value = true
         activationAttempted = false
+        main.launch { controller.load() }
         return true
     }
 
@@ -162,6 +187,12 @@ internal class DebugInterstitialGraph(context: Context, environment: Monetizatio
     }
 
     fun loadInterstitial() { main.launch { controller.load() } }
+
+    /** Only simulated time advances; policy caps and completion evidence remain untouched. */
+    suspend fun prepareInterstitialTest(): Boolean {
+        if (!mutableActive.value || !onMain()) return false
+        return prepareDebugInterstitial(policy, ::advancePolicyTime, controller::load)
+    }
 
     /** Only a verified idle mode transition may discard this process-local test graph. */
     fun close() {

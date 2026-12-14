@@ -74,5 +74,6 @@ internal class ReleaseGoogleAdvertisingAdapters(
                 override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) = terminal()
             }
             ad.show(activity)
-        }, dispatchTerminal = { terminal -> scope.launch(NonCancellable + Dispatchers.Main.immediate) { terminal() }; Unit })
+        }, dispatchTerminal = { terminal -> scope.launch(NonCancellable + Dispatchers.Main.immediate) { terminal() }; Unit },
+        reloadScope = scope)
 }

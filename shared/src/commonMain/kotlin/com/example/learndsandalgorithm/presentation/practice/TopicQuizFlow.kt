@@ -168,6 +168,11 @@ internal fun sameQuizNavigation(expected: QuizNavigationSnapshot, current: QuizN
     expected.attemptId == current.attemptId && expected.owner === current.owner && expected.state == current.state &&
         expected.loading == current.loading && expected.generation == current.generation
 
+internal fun dispatchCompletedQuizExit(attemptId: String?, current: () -> Boolean, pending: () -> Boolean,
+    request: (String?, () -> Unit) -> Unit, navigate: () -> Unit) {
+    if (!pending() && current()) request(attemptId) { if (current()) navigate() }
+}
+
 internal fun newPracticeAttemptId(previous: String?, random: Random = Random.Default): String {
     var id: String
     do { id = "practice-${random.nextLong().toString(16)}-${random.nextLong().toString(16)}" } while (id == previous)
@@ -450,7 +455,7 @@ fun TopicQuizFlow(
                         QuizTopicState(topic.id, topic.title, if (topic.category == TopicCategory.DATA_STRUCTURES) "Data Structures" else "Algorithms", restored.size, restored)
                     } ?: error("The quiz topic is unavailable.")
                 val nextId = choosePracticeAttemptId(practiceAttemptIdentitySource, previousId,
-                    practiceAttemptEvents != null && restored.size == 8 && restored.map { it.id }.toSet().size == 8)
+                    practiceAttemptEvents != null && restored.isNotEmpty() && restored.map { it.id }.toSet().size == restored.size)
                 currentCoroutineContext().ensureActive()
                 resetAttempt()
                 selectedTopicId = retryId
@@ -519,7 +524,7 @@ fun TopicQuizFlow(
                         topic.copy(questions = shuffleQuizQuestionOrder(topic.questions))
                     }
                     val nextId = choosePracticeAttemptId(practiceAttemptIdentitySource, null,
-                        practiceAttemptEvents != null && selected.questions.size == 8 && selected.questions.map { it.id }.toSet().size == 8)
+                        practiceAttemptEvents != null && selected.questions.isNotEmpty() && selected.questions.map { it.id }.toSet().size == selected.questions.size)
                     currentCoroutineContext().ensureActive()
                     resetAttempt()
                     selectedTopicId = selected.id
@@ -714,17 +719,14 @@ fun TopicQuizFlow(
                         }
                     },
                     onBackToTopicSelection = {
-                        if (resultsStillCurrent()) handleBack()
+                        dispatchCompletedQuizExit(resultAttemptId, ::resultsStillCurrent, isResultsNavigationPending,
+                            onResultsBackToPractice) { handleBack() }
                     },
                     onBackToPractice = {
-                        val expectedId = resultAttemptId
-                        if (!isResultsNavigationPending() && resultsStillCurrent()) {
-                            onResultsBackToPractice(expectedId) {
-                                if (resultsStillCurrent()) {
-                                    resetAttempt()
-                                    onBackToPractice()
-                                }
-                            }
+                        dispatchCompletedQuizExit(resultAttemptId, ::resultsStillCurrent, isResultsNavigationPending,
+                            onResultsBackToPractice) {
+                            resetAttempt()
+                            onBackToPractice()
                         }
                     }
                 )

@@ -212,7 +212,6 @@ internal class UnlockModalState(
                 val fresh = load()
                 if (requests.isCurrent(this)) {
                     applyData(fresh)
-                    conflict = null
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (requests.isCurrent(this)) verificationFailed() }
@@ -386,6 +385,11 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
     var deferredNotice by remember(lessonId) { mutableStateOf<String?>(null) }
     val rewardState = rewarded?.state?.collectAsState()?.value
     val rewardTarget = rewarded?.targetLessonId?.collectAsState()?.value
+    LaunchedEffect(rewarded, lessonId, state.data, rewardState?.phase, rewardState?.sessionUnresolved) {
+        val option = state.data?.options?.get(PassKind.LESSON)
+        if (option != null && option.preview.conflictingProgress.isEmpty() &&
+            option.preview.status.eligibility == AcquisitionEligibility.ELIGIBLE) rewarded?.prepare(lessonId)
+    }
     val rewardBusy = rewardState?.let { it.phase !in setOf(RewardedPhase.IDLE, RewardedPhase.BLOCKED, RewardedPhase.COMPLETED) ||
         it.presentationActive || it.sessionUnresolved || it.progressPending } == true
     LaunchedEffect(state, rewardState?.phase, rewardState?.settlementConfirmed, rewardState?.progressPending, rewardState?.evidenceAcknowledged, rewardState?.lessonId, rewardState?.rewardRevision, rewardTarget, state.busy) {

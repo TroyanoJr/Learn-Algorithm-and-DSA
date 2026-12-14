@@ -85,7 +85,7 @@ class PracticeAttemptTracker(
 
     fun started(now: Long, id: String, questions: List<String>, replacesId: String? = null, replacementOwner: Any? = null): Boolean {
         if (pendingCandidate != null) return false
-        if (id.isBlank() || id != id.trim() || id.length > MAX_ID_LENGTH || questions.size != 8 || questions.toSet().size != 8 ||
+        if (id.isBlank() || id != id.trim() || id.length > MAX_ID_LENGTH || questions.isEmpty() || questions.toSet().size != questions.size ||
             questions.any { it.isBlank() || it != it.trim() || it.length > MAX_ID_LENGTH || !questionValid(it) }) return false
         val current = attempt
         if (current != null && current.id == id) {
@@ -198,7 +198,7 @@ class PracticeAttemptTracker(
         tick(now, false)
         val elapsed = current.time.freeze()
         attempt = null
-        if (current.answered.size == 8 && elapsed >= 60_000L && current.questions.all { questionValid(it) }) {
+        if (observationsReliable && foreground && !fullscreen && current.answered.size == current.questions.size && current.questions.all { questionValid(it) }) {
             pendingCandidate = PracticeCompletion(id, current.questions.toList(), current.questions.filter { it in current.answered },
                 elapsed, completed = true, confirmed = false)
             retryPending()
