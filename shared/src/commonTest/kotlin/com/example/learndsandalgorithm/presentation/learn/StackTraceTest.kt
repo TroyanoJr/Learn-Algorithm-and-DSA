@@ -8,6 +8,12 @@ import kotlin.test.assertTrue
 
 class StackTraceTest {
     @Test
+    fun implementationSelectorRetainsBothRepresentations() {
+        assertEquals(listOf("Array", "Linked list"), stackImplementationViews)
+        val scenes = StackSceneBuilder.buildScenes(StackTrace.stepsFor(StackDemonstration.IMPLEMENTATIONS))
+        assertTrue(scenes.all { scene -> scene.subScenes.map { it.subPaneId }.toSet() == setOf("stack_array", "stack_linked") })
+    }
+    @Test
     fun noStepExceedsSixDataElementsInAnyStackDemonstration() {
         StackDemonstration.entries.forEach { demonstration ->
             val steps = StackTrace.stepsFor(demonstration)

@@ -7,6 +7,19 @@ import kotlin.test.assertTrue
 
 class StackSceneBuilderTest {
     @Test
+    fun adjacentPushPeekAndPopExposeOnlyTheChangingElementIdentity() {
+        val steps = StackTrace.stepsFor(StackDemonstration.IMPLEMENTATIONS)
+        val scenes = StackSceneBuilder.buildScenes(steps)
+        fun ids(index: Int) = scenes[index].subScenes.single { it.subPaneId == "stack_linked" }.entities.map { it.elementId }.toSet()
+        val push = steps.indexOfFirst { it.event == StackTraceEvent.PUSH }
+        val peek = steps.indexOfFirst { it.event == StackTraceEvent.PEEK }
+        val pop = steps.indexOfFirst { it.event == StackTraceEvent.POP }
+        val inserted = ids(push) - ids(push - 1)
+        assertEquals(1, inserted.size)
+        assertEquals(ids(peek - 1), ids(peek))
+        assertEquals(inserted, ids(pop - 1) - ids(pop))
+    }
+    @Test
     fun mapsAllThirtyFourSnapshotsWithoutDroppingExplanations() {
         val all = StackDemonstration.entries.flatMap { StackTrace.stepsFor(it) }
         assertEquals(34, all.size)

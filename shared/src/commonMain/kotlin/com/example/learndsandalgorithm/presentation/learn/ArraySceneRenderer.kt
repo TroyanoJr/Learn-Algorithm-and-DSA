@@ -1,11 +1,16 @@
 package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -90,6 +95,23 @@ internal fun ArraySceneRenderer(
             continuationTextHeightDp = metrics[7]
         )
     }
+    // Keep each value's composition keyed by its stable element identity, rather than by slot.
+    // A jump such as reset snaps directly; adjacent forward/backward steps interpolate.
+    val previousIndex = remember(sequence) { intArrayOf(frame.snapshotIndex) }
+    val adjacent = remember(sequence, frame.snapshotIndex) {
+        val result = kotlin.math.abs(frame.snapshotIndex - previousIndex[0]) == 1
+        previousIndex[0] = frame.snapshotIndex
+        result
+    }
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val valuePositions = arrayValueTargets(frame, layout).map { target ->
+        key(target.entity.elementId) {
+            val spec = if (adjacent) tween<Float>(durationMillis = playbackDelay(280L, speed).toInt()) else snap()
+            val left by animateFloatAsState(target.bounds.left, spec)
+            val top by animateFloatAsState(target.bounds.top, spec)
+            target.copy(bounds = target.bounds.copy(left = left, top = top))
+        }
+    }
     val defaultState = rememberVisualizerCanvasState(key = viewportKey)
     val state = viewportState ?: defaultState
     val viewportModifier = if (naturalHeight) {
@@ -168,14 +190,10 @@ internal fun ArraySceneRenderer(
                     val entity = entitiesByIndex[index]
                     val highlighted = index in region.highlightedIndices || entity?.visualState == EntityVisualState.ACTIVE
                     drawCell(cellBounds, highlighted, entity == null)
-                    drawTextIn(
-                        entity?.dataValue ?: "·",
+                    if (entity == null) drawTextIn(
+                        "·",
                         cellBounds.copy(left = cellBounds.left + 2f, top = cellBounds.top + 2f, width = cellBounds.width - 4f, height = cellBounds.height - 4f),
-                        when {
-                            highlighted -> ArrayCanvasOrange
-                            entity == null -> ArrayCanvasSecondary
-                            else -> ArrayCanvasPrimary
-                        },
+                        if (highlighted) ArrayCanvasOrange else ArrayCanvasSecondary,
                         15,
                         bold = true,
                         noWrap = true
@@ -190,6 +208,15 @@ internal fun ArraySceneRenderer(
                         noWrap = true
                     )
                 }
+            }
+            valuePositions.forEach { target ->
+                val bounds = target.bounds
+                drawTextIn(
+                    target.entity.dataValue,
+                    bounds.copy(left = bounds.left + 2f, top = bounds.top + 2f, width = bounds.width - 4f, height = bounds.height - 4f),
+                    if (target.highlighted) ArrayCanvasOrange else ArrayCanvasPrimary,
+                    15, bold = true, noWrap = true
+                )
             }
         }
     }

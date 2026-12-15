@@ -5,6 +5,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class MultidimensionalArrayTraceTest {
+    @Test fun everyScenarioPreservesBothExplanationAndCurrentOperation() {
+        MatrixScenario.entries.forEach { scenario ->
+            val steps = MultidimensionalArrayTrace.steps(scenario)
+            assertTrue(steps.isNotEmpty())
+            assertTrue(steps.all { it.explanation.isNotBlank() && it.operation.isNotBlank() })
+            assertTrue(steps.last().completed)
+        }
+    }
+
     @Test fun traversalAndOffsets() {
         val row = MultidimensionalArrayTrace.steps(MatrixScenario.ROW_TRAVERSAL).last()
         val column = MultidimensionalArrayTrace.steps(MatrixScenario.COLUMN_TRAVERSAL).last()

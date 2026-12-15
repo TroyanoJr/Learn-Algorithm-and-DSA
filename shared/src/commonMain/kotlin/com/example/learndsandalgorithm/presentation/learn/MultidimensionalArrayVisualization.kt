@@ -2,8 +2,6 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,16 +57,20 @@ internal fun MultidimensionalArrayVisualizationCard() {
         visualContent = { MultidimensionalArraySceneRenderer(frame, viewport) },
         detailsScrollable = false,
         detailsContent = {
-            BoxWithConstraints(Modifier.fillMaxSize()) { val detailsHeight = maxHeight; Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
                 Text("Steps", color = Color(0xFFFA6E13), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                androidx.compose.runtime.key(scenario, index) { Column(Modifier.fillMaxWidth().height((detailsHeight * 0.48f).coerceAtLeast(36.dp)).verticalScroll(rememberScrollState())) {
+                androidx.compose.runtime.key(scenario, index) { Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                     Text(frame.step.explanation, color = Color.White, fontSize = 13.sp)
                     Text("Orange: active · Green: visited · Neutral: unvisited", color = Color(0xFF9CA3AF), fontSize = 10.sp)
                     Text("${frame.step.visited.size} / ${if (scenario == MatrixScenario.ACCESS || scenario == MatrixScenario.UPDATE) 1 else 6} visited", color = Color(0xFF9CA3AF), fontSize = 10.sp)
                 } }
                 Text("CURRENT OPERATION", color = Color(0xFF9CA3AF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(frame.step.operation, color = Color.White, fontSize = 12.sp)
-            } }
+                androidx.compose.runtime.key(scenario, index) {
+                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                        Text(frame.step.operation, color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
         }
     )
 }

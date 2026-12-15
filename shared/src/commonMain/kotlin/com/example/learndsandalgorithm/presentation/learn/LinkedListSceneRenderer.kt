@@ -1,11 +1,18 @@
 package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,6 +50,7 @@ internal fun LinkedListSceneRenderer(
     sequence: List<VisualizationScene> = listOf(scene)
 ) {
     val textMeasurer = rememberTextMeasurer()
+    val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val widthDp = maxWidth.value
@@ -54,13 +62,34 @@ internal fun LinkedListSceneRenderer(
         val entities = subScene?.entities ?: emptyList()
         val connections = subScene?.connections ?: emptyList()
 
-        val layout = LinkedListSceneLayout.calculateLayout(
+        val reservedSlots = remember(sequence) { LinkedListSceneLayout.reservedSlots(sequence) }
+        val targetLayout = LinkedListSceneLayout.calculateLayout(
             subScene = subScene,
             availableWidthDp = widthDp,
-            availableHeightDp = heightDp
+            availableHeightDp = heightDp,
+            fontScale = textScale,
+            reservedSlots = reservedSlots
+        )
+        val previousIndex = remember(sequence) { intArrayOf(scene.stepIndex) }
+        val adjacent = remember(sequence, scene.stepIndex) {
+            val result = kotlin.math.abs(scene.stepIndex - previousIndex[0]) == 1
+            previousIndex[0] = scene.stepIndex
+            result
+        }
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val animatedTops = entities.mapNotNull { entity ->
+            val target = targetLayout.nodeBounds[entity.slotKey] ?: return@mapNotNull null
+            key(entity.elementId) {
+                val spec = if (adjacent) tween<Float>(durationMillis = playbackDelay(280L, speed).toInt()) else snap()
+                val top by animateFloatAsState(target.top, spec)
+                entity.elementId to top
+            }
+        }.toMap()
+        val layout = LinkedListSceneLayout.calculateLayout(
+            subScene, widthDp, heightDp, textScale, reservedSlots, animatedTops
         )
 
-        val sequenceBounds = LinkedListSceneLayout.sequenceBounds(sequence, widthDp, heightDp)
+        val sequenceBounds = LinkedListSceneLayout.sequenceBounds(sequence, widthDp, heightDp, textScale, reservedSlots)
         val canvasWidthDp = maxOf(widthDp, sequenceBounds.first)
         val canvasHeightDp = maxOf(heightDp, sequenceBounds.second)
 
@@ -225,11 +254,11 @@ internal fun LinkedListSceneRenderer(
                                     val dataCenterX = dataRect.left.dp.toPx() + (dataRect.width.dp.toPx()) / 2f
                                     drawText(
                                         textLayoutResult = dataLabel,
-                                        topLeft = Offset(dataCenterX - dataLabel.size.width / 2f, topPx + 3.dp.toPx())
+                                        topLeft = Offset(dataCenterX - dataLabel.size.width / 2f, topPx + (3 * textScale).dp.toPx())
                                     )
                                     drawText(
                                         textLayoutResult = dataVal,
-                                        topLeft = Offset(dataCenterX - dataVal.size.width / 2f, topPx + 15.dp.toPx())
+                                        topLeft = Offset(dataCenterX - dataVal.size.width / 2f, topPx + (15 * textScale).dp.toPx())
                                     )
 
                                     // NEXT Field Text
@@ -244,11 +273,11 @@ internal fun LinkedListSceneRenderer(
                                     val nextCenterX = nextRect.left.dp.toPx() + (nextRect.width.dp.toPx()) / 2f
                                     drawText(
                                         textLayoutResult = nextLabel,
-                                        topLeft = Offset(nextCenterX - nextLabel.size.width / 2f, topPx + 3.dp.toPx())
+                                        topLeft = Offset(nextCenterX - nextLabel.size.width / 2f, topPx + (3 * textScale).dp.toPx())
                                     )
                                     drawText(
                                         textLayoutResult = nextText,
-                                        topLeft = Offset(nextCenterX - nextText.size.width / 2f, topPx + 14.dp.toPx())
+                                        topLeft = Offset(nextCenterX - nextText.size.width / 2f, topPx + (14 * textScale).dp.toPx())
                                     )
                                 }
 

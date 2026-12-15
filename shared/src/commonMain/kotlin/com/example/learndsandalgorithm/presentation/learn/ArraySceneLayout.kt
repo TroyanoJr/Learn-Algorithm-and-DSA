@@ -15,6 +15,20 @@ internal data class ArraySceneLayoutResult(
     val requiredSceneHeight: Float
 )
 
+internal data class ArrayValueTarget(val entity: VisualEntity, val bounds: Rect2D, val highlighted: Boolean)
+
+/** Resolve positions by element identity, independently of its current slot. */
+internal fun arrayValueTargets(frame: ArraySceneFrame, layout: ArraySceneLayoutResult): List<ArrayValueTarget> =
+    frame.regions.filter { it.visible }.flatMap { region ->
+        val regionLayout = layout.regionLayouts[region.key]
+        val entities = frame.scene.subScenes.firstOrNull { it.subPaneId == region.key }?.entities.orEmpty()
+        entities.mapNotNull { entity ->
+            val index = entity.slotKey.substringAfterLast(':').toIntOrNull() ?: return@mapNotNull null
+            val bounds = regionLayout?.cellBounds?.get(index) ?: return@mapNotNull null
+            ArrayValueTarget(entity, bounds, index in region.highlightedIndices || entity.visualState == EntityVisualState.ACTIVE)
+        }
+    }
+
 internal object ArraySceneLayout {
     private const val HORIZONTAL_MARGIN = 12f
     private const val VERTICAL_MARGIN = 10f

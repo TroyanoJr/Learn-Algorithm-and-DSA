@@ -37,12 +37,14 @@ internal object StackSceneLayout {
         headLabelHeightDp: Float = 16f,
         indexLabelWidthDp: Float = 24f,
         nullLabelWidthDp: Float = 48f,
-        nullLabelHeightDp: Float = 16f
+        nullLabelHeightDp: Float = 16f,
+        pointerWidthDp: Float = 15f,
+        topMarkerWidthDp: Float = 42f
     ): StackSceneLayoutResult {
         val depth = maxDepth.coerceAtLeast(0)
         val cellWidth = maxOf(CELL_WIDTH, maxValueWidthDp + 24f)
         val cellHeight = maxOf(CELL_HEIGHT, maxValueHeightDp + 8f)
-        val nodeWidth = maxOf(NODE_WIDTH, maxValueWidthDp + 10f)
+        val nodeWidth = maxOf(NODE_WIDTH, maxValueWidthDp + pointerWidthDp + 4f)
         val nodeHeight = maxOf(NODE_HEIGHT, maxValueHeightDp + 10f)
         val indexWidth = maxOf(24f, indexLabelWidthDp)
         val cellLeft = MARGIN + indexWidth + 6f
@@ -73,12 +75,29 @@ internal object StackSceneLayout {
         val linkedY = MARGIN + labelHeight + 8f + (nodeHeight - headHeight) / 2f
         val head = Rect2D(MARGIN, linkedY, headWidth, headHeight)
         val nullBounds = Rect2D(linkedLeft + depth * (nodeWidth + LINK_GAP), linkedY, maxOf(NULL_WIDTH, nullLabelWidthDp), headHeight)
-        val arrayTopLabelWidth = cellLeft + cellWidth + 6f + 42f + MARGIN
+        // Keep the moving cell and its TOP marker inside the scene during transitions.
+        val arrayTopLabelWidth = cellLeft + cellWidth + 6f + topMarkerWidthDp + 16f + MARGIN
         val width = maxOf(arrayTopLabelWidth, topLabel.right + MARGIN, bottomLabel.right + MARGIN, if (includeLinked) nullBounds.right + MARGIN else 0f)
-        val height = if (includeLinked) maxOf(arrayHeight, MARGIN + labelHeight + 8f + nodeHeight + MARGIN) else arrayHeight
+        // The linked view does not draw the vertical array or its bottom label.
+        val height = if (includeLinked) maxOf(MARGIN + labelHeight + 8f + nodeHeight + 16f + MARGIN, head.bottom + MARGIN, nullBounds.bottom + MARGIN) else arrayHeight
         return StackSceneLayoutResult(array, arrayIndices, linked, linkedLines, emptyBounds, topLabel, bottomLabel, head, nullBounds, width, height)
     }
 
     fun initialFitScale(layout: StackSceneLayoutResult, viewportWidth: Float, viewportHeight: Float): Float =
         minOf(1f, viewportWidth / layout.requiredSceneWidth, viewportHeight / layout.requiredSceneHeight)
+}
+
+/** Align linked nodes to their depth from the bottom, reserving space for future pushes. */
+internal fun stackLinkedReservedSlot(slotKey: String, currentDepth: Int, maxDepth: Int): String {
+    val index = slotKey.substringAfterLast(':').toIntOrNull() ?: return slotKey
+    return "stack_linked:${index + (maxDepth - currentDepth).coerceAtLeast(0)}"
+}
+
+internal data class StackTransitionPose(val bounds: Rect2D, val alpha: Float)
+
+internal fun stackTransitionPose(bounds: Rect2D, progress: Float, entering: Boolean, linked: Boolean): StackTransitionPose {
+    val fraction = progress.coerceIn(0f, 1f)
+    val offset = 16f * if (entering) 1f - fraction else fraction
+    val moved = if (linked) bounds.copy(top = bounds.top + offset) else bounds.copy(left = bounds.left + offset)
+    return StackTransitionPose(moved, if (entering) fraction else 1f - fraction)
 }

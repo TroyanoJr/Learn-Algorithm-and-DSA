@@ -16,10 +16,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,8 +50,9 @@ private val GreenAccent = Color(0xFF10B981)
 private val RedAccent = Color(0xFFEF4444)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
+internal val linkedTraversalOptions = listOf("TRAVERSE" to "Traversal", "ACCESS" to "Access index 3", "FOUND" to "Search 45", "MISSING" to "Search 99")
+internal val linkedOperationOptions = listOf("HEAD" to "At Head O(1)", "TAIL" to "At Tail O(n)", "MIDDLE" to "In Middle")
 
-/** Tarjeta "Steps" que utiliza el componente compartido StepsCard. */
 @Composable
 private fun LinkedListStepsCard(
     label: String,
@@ -57,14 +62,23 @@ private fun LinkedListStepsCard(
     isCompleted: Boolean,
     footer: String? = null
 ) {
-    StepsCard(
-        label = label,
-        explanation = explanation,
-        stepIndex = stepIndex,
-        totalSteps = totalSteps,
-        isCompleted = isCompleted,
-        footer = footer
-    )
+    Surface(color = Color(0xFF161622), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(8.dp)) {
+            Text("Steps · ${stepIndex + 1} / $totalSteps", color = if (isCompleted) GreenAccent else OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            androidx.compose.runtime.key(stepIndex, label) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                    Text(label, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    footer?.let { Text(it, color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+            Text("CURRENT OPERATION", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            androidx.compose.runtime.key(stepIndex, label) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                    Text(explanation, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -254,6 +268,7 @@ internal fun LinkedListIntroductionVisualizationCard() {
         VisualizerModal(
             title = "LINKED LIST INTRODUCTION",
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusText = when (stepIndex) {
                 0 -> "START AT HEAD"
                 1 -> "FOLLOW NEXT"
@@ -445,6 +460,7 @@ internal fun LinkedListTraversalSearchAccessVisualizationCard() {
         VisualizerModal(
             title = "LINKED LIST SEARCH & ACCESS",
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusText = if (isCompleted) "COMPLETE" else "STEP ${stepIndex + 1} / $totalSteps",
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -461,7 +477,7 @@ internal fun LinkedListTraversalSearchAccessVisualizationCard() {
             },
             topContent = {
                 LinkedListScenarioSelector(
-                    options = listOf("TRAVERSE" to "Traversal", "ACCESS" to "Access index 3", "FOUND" to "Search 45", "MISSING" to "Search 99"),
+                    options = linkedTraversalOptions,
                     selected = scenario,
                     onSelected = { newScenario: String ->
                         scenario = newScenario
@@ -520,6 +536,7 @@ internal fun LinkedListInsertionVisualizationCard() {
         VisualizerModal(
             title = "LINKED LIST INSERTION",
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusText = if (isCompleted) "COMPLETE" else "STEP ${stepIndex + 1} / $totalSteps",
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -536,7 +553,7 @@ internal fun LinkedListInsertionVisualizationCard() {
             },
             topContent = {
                 LinkedListScenarioSelector(
-                    options = listOf("HEAD" to "At Head O(1)", "TAIL" to "At Tail O(n)", "MIDDLE" to "In Middle"),
+                    options = linkedOperationOptions,
                     selected = scenario,
                     onSelected = { newScenario: String ->
                         scenario = newScenario
@@ -601,6 +618,7 @@ internal fun LinkedListRemovalVisualizationCard() {
         VisualizerModal(
             title = "LINKED LIST REMOVAL",
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusText = if (isCompleted) "COMPLETE" else "STEP ${stepIndex + 1} / $totalSteps",
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -617,7 +635,7 @@ internal fun LinkedListRemovalVisualizationCard() {
             },
             topContent = {
                 LinkedListScenarioSelector(
-                    options = listOf("HEAD" to "At Head O(1)", "TAIL" to "At Tail O(n)", "MIDDLE" to "In Middle"),
+                    options = linkedOperationOptions,
                     selected = scenario,
                     onSelected = { newScenario: String ->
                         scenario = newScenario
@@ -707,7 +725,7 @@ internal fun LinkedListTypeCard(title: String, description: String, doubly: Bool
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(title, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (doubly) Text("←", color = BlueAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Surface(color = DarkCardBgColor, shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CardBorderColor)) {
                     Row(
@@ -732,7 +750,7 @@ internal fun LinkedListTypeCard(title: String, description: String, doubly: Bool
 internal fun LinkedListNodeField(label: String, value: String) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(36.dp).height(38.dp)
+        modifier = Modifier.widthIn(min = 36.dp)
     ) {
         Text(label, color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         Text(value, color = BlueAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -774,24 +792,13 @@ internal fun LinkedListScenarioSelector(
     selected: String,
     onSelected: (String) -> Unit
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEach { (value, label) ->
-            val isSelected = value == selected
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier.weight(1f).clickable { onSelected(value) }
-            ) {
-                Box(Modifier.padding(horizontal = 4.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                }
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        Text((options.firstOrNull { it.first == selected }?.second ?: selected) + " ▾",
+            color = OrangeAccent, modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            options.forEach { (value, label) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; onSelected(value) })
             }
         }
     }

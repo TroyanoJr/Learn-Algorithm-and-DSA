@@ -2,6 +2,8 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,10 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +42,7 @@ private val GreenAccent = Color(0xFF10B981)
 private val RedAccent = Color(0xFFEF4444)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
+internal val stackImplementationViews = listOf("Array", "Linked list")
 
 @Composable
 internal fun StackVisualizationCard(
@@ -141,6 +145,7 @@ internal fun StackVisualizationCard(
             stepCount = steps.size,
             isPlaying = activeIsPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
             onReset = { updateActiveIsPlaying(false); updateActiveStepIndex(0); viewportState.reset() },
             onPrevious = { updateActiveIsPlaying(false); if (activeStepIndex > 0) updateActiveStepIndex(activeStepIndex - 1) },
@@ -187,32 +192,12 @@ private fun StackImplementationSelector(
     selectedView: String,
     onViewSelected: (String) -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 6.dp)
-    ) {
-        listOf("Array" to "Array", "Linked list" to "Linked list").forEach { (viewKey, label) ->
-            val isSelected = selectedView == viewKey
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .clickable { onViewSelected(viewKey) }
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        Text("$selectedView ▾", color = OrangeAccent, modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            stackImplementationViews.forEach { view ->
+                DropdownMenuItem(text = { Text(view) }, onClick = { menuOpen = false; onViewSelected(view) })
             }
         }
     }
@@ -338,31 +323,31 @@ private fun StackVisualizationContent(
 
 @Composable
 private fun StackDetailsAndStepsContent(step: StackTraceStep, stepIndex: Int, totalSteps: Int, scale: Float) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
-            Text("OPERATION RESULT", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(
-                step.returnedValue ?: "—",
-                color = if (step.returnedValue != null) GreenAccent else TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
+    Surface(color = Color(0xFF161622), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+            Text("Steps · ${stepIndex + 1} / $totalSteps", color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            androidx.compose.runtime.key(stepIndex) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
+                    Text("OPERATION RESULT", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        step.returnedValue ?: "—",
+                        color = if (step.returnedValue != null) GreenAccent else TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Bottom → top: ${step.values.joinToString(prefix = "[", postfix = "]")}",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            Text("CURRENT OPERATION", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            androidx.compose.runtime.key(stepIndex) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                    Text(step.explanation, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
+                }
+            }
         }
-        Text(
-            "Bottom → top: ${step.values.joinToString(prefix = "[", postfix = "]")}",
-            color = TextSecondary,
-            fontSize = 12.sp
-        )
-
-        StepsCard(
-            label = "Steps",
-            explanation = step.explanation,
-            stepIndex = stepIndex,
-            totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
-        )
     }
 }

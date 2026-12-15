@@ -110,7 +110,7 @@ internal object ArraySceneBuilder {
     fun buildTraversalFrames(steps: List<ArrayTraversalStep>): List<ArraySceneFrame> =
         steps.mapIndexed { index, step ->
             val values = step.arrayData
-            val region = ArraySceneRegion("array", values.size, values.size, values.size, columnGapDp = 14f)
+            val region = ArraySceneRegion("array", values.size, values.size, values.size, columnGapDp = 4f)
             val highlighted = if (step.currentIndex in values.indices) setOf(step.currentIndex) else emptySet()
             val status = when {
                 step.badgeText == "READY" -> "READY"
@@ -159,7 +159,7 @@ internal object ArraySceneBuilder {
             require(slots.indices.filter { !slots[it].isBlank() }.all { identities[it] != null }) {
                 "Array identity mapping is incomplete for $operationMode snapshot $index"
             }
-            val region = ArraySceneRegion("array", slots.size, maximumSlots, maximumSlots, columnGapDp = 14f)
+            val region = ArraySceneRegion("array", slots.size, maximumSlots, maximumSlots, columnGapDp = 4f)
             frame(
                 stepIndex = index,
                 explanation = step.explanationText,

@@ -6,6 +6,43 @@ import kotlin.test.assertTrue
 
 class StackSceneLayoutTest {
     @Test
+    fun enteringAndExitingElementsMoveWithinReservedSceneBounds() {
+        listOf(false, true).forEach { linked ->
+            val layout = StackSceneLayout.calculate(maxDepth = 6, includeLinked = linked)
+            val bounds = if (linked) layout.linkedNodeBounds.getValue("stack_linked:0") else layout.arrayBounds.getValue("stack_array:5")
+            val enteringStart = stackTransitionPose(bounds, 0f, entering = true, linked = linked)
+            val enteringEnd = stackTransitionPose(bounds, 1f, entering = true, linked = linked)
+            val exitingStart = stackTransitionPose(bounds, 0f, entering = false, linked = linked)
+            val exitingEnd = stackTransitionPose(bounds, 1f, entering = false, linked = linked)
+            assertEquals(0f, enteringStart.alpha)
+            assertEquals(bounds, enteringEnd.bounds)
+            assertEquals(1f, enteringEnd.alpha)
+            assertEquals(bounds, exitingStart.bounds)
+            assertEquals(0f, exitingEnd.alpha)
+            listOf(enteringStart.bounds, enteringEnd.bounds, exitingStart.bounds, exitingEnd.bounds).forEach { rect ->
+                assertTrue(rect.left >= 0f && rect.top >= 0f && rect.right <= layout.requiredSceneWidth && rect.bottom <= layout.requiredSceneHeight)
+            }
+        }
+    }
+
+    @Test
+    fun linkedPushAndPopKeepExistingIdentitiesInTheSameReservedColumns() {
+        val steps = StackTrace.stepsFor(StackDemonstration.IMPLEMENTATIONS)
+        val scenes = StackSceneBuilder.buildScenes(steps)
+        val maxDepth = steps.maxOf { it.values.size }
+        val columnsById = mutableMapOf<String, String>()
+        scenes.forEach { scene ->
+            val entities = scene.subScenes.single { it.subPaneId == "stack_linked" }.entities
+            entities.forEach { entity ->
+                val column = stackLinkedReservedSlot(entity.slotKey, entities.size, maxDepth)
+                val prior = columnsById[entity.elementId]
+                if (prior != null) assertEquals(prior, column)
+                columnsById[entity.elementId] = column
+            }
+        }
+    }
+
+    @Test
     fun sequenceLayoutsAreStableAndContainStackCellsAndLabels() {
         val sequence = StackTrace.stepsFor(StackDemonstration.FUNDAMENTALS)
         val maxDepth = sequence.maxOf { it.values.size }
@@ -36,6 +73,7 @@ class StackSceneLayoutTest {
         assertTrue(nodes.last().right < layout.nullBounds.left)
         val all = nodes + layout.headLabelBounds + layout.nullBounds
         assertTrue(all.all { it.left >= 0f && it.top >= 0f && it.right <= layout.requiredSceneWidth && it.bottom <= layout.requiredSceneHeight })
+        assertTrue(layout.requiredSceneHeight < StackSceneLayout.calculate(maxDepth).requiredSceneHeight)
         layout.linkedConnectionLines.values.forEach { line ->
             assertTrue(line.start.x >= 0f && line.end.x <= layout.requiredSceneWidth)
             assertTrue(line.start.y >= 0f && line.start.y <= layout.requiredSceneHeight)
@@ -77,5 +115,13 @@ class StackSceneLayoutTest {
         assertTrue(layout.topLabelBounds.right < layout.requiredSceneWidth)
         assertTrue(layout.nullBounds.right < layout.requiredSceneWidth)
         assertTrue(layout.nullBounds.bottom <= layout.requiredSceneHeight)
+    }
+
+    @Test
+    fun longValuesAndPointerFieldsReserveIndependentSpace() {
+        val layout = StackSceneLayout.calculate(maxDepth = 3, includeLinked = true,
+            maxValueWidthDp = 60f, pointerWidthDp = 25f, topMarkerWidthDp = 70f)
+        assertTrue(layout.linkedNodeBounds.values.all { it.width >= 60f + 25f + 4f })
+        assertTrue(layout.requiredSceneWidth >= layout.arrayBounds.values.first().right + 6f + 70f + 8f)
     }
 }

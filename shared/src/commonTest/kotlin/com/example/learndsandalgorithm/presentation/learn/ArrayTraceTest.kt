@@ -196,4 +196,12 @@ class ArrayTraceTest {
         assertFailsWith<IllegalArgumentException> { ArrayTrace.insertDeleteSteps("UNKNOWN", input) }
     }
 
+    @Test
+    fun insertDeleteSelectorRetainsBothTraceModes() {
+        assertEquals(listOf("INSERT", "DELETE"), ArrayInsertDeleteModes)
+        ArrayInsertDeleteModes.forEach { mode ->
+            assertTrue(ArrayTrace.insertDeleteSteps(mode).isNotEmpty())
+        }
+    }
+
 }

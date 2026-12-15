@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -24,13 +26,16 @@ import kotlin.math.sin
 @Composable
 internal fun CircularLinkedListSceneRenderer(scene: VisualizationScene, slots: List<String>, modifier: Modifier = Modifier, viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()) {
     val measurer = rememberTextMeasurer()
+    val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val sub = scene.subScenes.single()
     val layout = CircularLinkedListSceneLayout.calculate(scene, slots)
+    val canvasSize = linkedVariantCanvasSize(layout.width, layout.height, textScale)
     VisualizerCanvasViewport(modifier = modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID, state = viewportState) {
-        Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+        Canvas(Modifier.size(canvasSize.first.dp, canvasSize.second.dp)) {
+          scale(textScale, textScale, pivot = Offset.Zero) {
             fun point(p: Point2D) = Offset(p.x.dp.toPx(), p.y.dp.toPx())
             fun text(value: String, x: Float, y: Float, size: Int, color: Color, bold: Boolean = false) {
-                val measured = measurer.measure(value, style = TextStyle(color = color, fontSize = size.sp,
+                val measured = measurer.measure(value, style = TextStyle(color = color, fontSize = (size / textScale).sp,
                     fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
                 drawText(measured, topLeft = Offset(x.dp.toPx() - measured.size.width / 2f, y.dp.toPx()))
             }
@@ -78,6 +83,7 @@ internal fun CircularLinkedListSceneRenderer(scene: VisualizationScene, slots: L
                     text(badge, badgeRect.center.x, badgeRect.top, 9, when (entity.badgeLabel) { null -> Color.LightGray; "Detached" -> Color(0xFFEF4444); else -> orange })
                 }
             }
+          }
         }
     }
 }

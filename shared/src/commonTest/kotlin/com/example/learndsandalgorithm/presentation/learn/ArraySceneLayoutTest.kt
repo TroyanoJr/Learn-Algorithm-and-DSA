@@ -6,6 +6,38 @@ import kotlin.test.assertTrue
 
 class ArraySceneLayoutTest {
     @Test
+    fun shiftTargetsFollowElementIdentityForBothDirectionsAndDuplicateValues() {
+        val values = listOf("10", "20", "30", "40", "50", "60", "70", "80", "100", "100")
+        val frames = ArraySceneBuilder.buildInsertDeleteFrames(ArrayTrace.insertDeleteSteps("INSERT", values), "INSERT")
+        val layout = ArraySceneLayout.calculate(frames)
+        val before = arrayValueTargets(frames[1], layout).associateBy { it.entity.elementId }
+        val after = arrayValueTargets(frames[2], layout).associateBy { it.entity.elementId }
+        val moved = "array:item:initial:9"
+        val otherDuplicate = "array:item:initial:8"
+        assertEquals("100", before.getValue(moved).entity.dataValue)
+        assertEquals("100", before.getValue(otherDuplicate).entity.dataValue)
+        assertEquals(layout.regionLayouts.getValue("array").cellBounds.getValue(9), before.getValue(moved).bounds)
+        assertEquals(layout.regionLayouts.getValue("array").cellBounds.getValue(10), after.getValue(moved).bounds)
+        assertEquals(before.getValue(otherDuplicate).bounds, after.getValue(otherDuplicate).bounds)
+        // Reversing the same pair restores the original target for the same identity.
+        assertEquals(before.getValue(moved).bounds, arrayValueTargets(frames[1], layout).first { it.entity.elementId == moved }.bounds)
+    }
+
+    @Test
+    fun resizeCopyRetainsEachIdentityBetweenTheOldAndNewStorage() {
+        val frames = ArraySceneBuilder.buildResizeFrames(ArrayTrace.resizeSteps())
+        val layout = ArraySceneLayout.calculate(frames)
+        val old = arrayValueTargets(frames[2], layout).associateBy { it.entity.elementId }
+        val copied = arrayValueTargets(frames[3], layout).associateBy { it.entity.elementId }
+        assertEquals(old.keys, copied.keys)
+        old.forEach { (id, source) ->
+            val destination = copied.getValue(id)
+            assertEquals(source.entity.dataValue, destination.entity.dataValue)
+            assertTrue(source.bounds.top < destination.bounds.top)
+        }
+    }
+
+    @Test
     fun resizeSceneContainsBothArraysInReadableSingleRowsWithoutOverlap() {
         val frames = ArraySceneBuilder.buildResizeFrames(ArrayTrace.resizeSteps())
         val layout = ArraySceneLayout.calculate(frames)
@@ -50,6 +82,10 @@ class ArraySceneLayoutTest {
             assertTrue(all.all { it.left >= 0f && it.top >= 0f && it.right <= layout.requiredSceneWidth && it.bottom <= layout.requiredSceneHeight })
             assertTrue(region.cellBounds.keys.all { it in region.indexBounds.keys })
             assertEquals(0, region.continuationBounds.size)
+            region.cellBounds.values.sortedBy { it.left }.zipWithNext().forEach { (left, right) ->
+                assertEquals(4f, right.left - left.right)
+            }
+            assertTrue(layout.requiredSceneWidth <= 24f + region.cellBounds.size * 36f + (region.cellBounds.size - 1) * 4f)
         }
     }
 

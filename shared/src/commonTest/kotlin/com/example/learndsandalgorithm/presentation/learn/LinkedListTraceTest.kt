@@ -7,6 +7,18 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class LinkedListTraceTest {
+    @Test
+    fun unifiedSelectorsRetainEveryExistingLinkedListScenario() {
+        assertEquals(setOf("TRAVERSE", "ACCESS", "FOUND", "MISSING"), linkedTraversalOptions.map { it.first }.toSet())
+        assertEquals(setOf("HEAD", "TAIL", "MIDDLE"), linkedOperationOptions.map { it.first }.toSet())
+        linkedTraversalOptions.forEach { (id, _) -> assertTrue(LinkedListTrace.traversalSteps(id).isNotEmpty()) }
+        linkedOperationOptions.forEach { (id, _) ->
+            assertTrue(LinkedListTrace.insertionSteps(id).isNotEmpty())
+            assertTrue(LinkedListTrace.removalSteps(id).isNotEmpty())
+        }
+        assertEquals(DoublyLinkedListTrace.scenarios.toSet(), linkedVariantOptions(doublyScenarioCategories).map { it.first }.toSet())
+        assertEquals(CircularLinkedListTrace.scenarios.toSet(), linkedVariantOptions(circularScenarioCategories).map { it.first }.toSet())
+    }
 
     @Test
     fun traversalStepsFollowExpectedScenarios() {

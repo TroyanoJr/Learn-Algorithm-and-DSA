@@ -1,9 +1,12 @@
 package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -81,19 +84,37 @@ internal fun StackSceneRenderer(
             size.width.toDp().value + 8f to size.height.toDp().value
         }
     }
+    val pointerWidth = with(density) {
+        maxOf(15f, measurer.measure("•", TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)).size.width.toDp().value + 4f)
+    }
+    val topMarkerWidth = with(density) {
+        maxOf(42f, measurer.measure("TOP", TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)).size.width.toDp().value + 4f)
+    }
     val maxDepth = sequence.maxOfOrNull { it.values.size } ?: step.values.size
     val linked = step.representation == StackRepresentation.ARRAY_AND_LINKED && selectedView == "Linked list"
+    val scenes = remember(sequence) { StackSceneBuilder.buildScenes(sequence) }
+    val previousIndex = remember(sequence, selectedView) { intArrayOf(scene.stepIndex) }
+    val fromIndex = remember(sequence, selectedView, scene.stepIndex) {
+        val old = previousIndex[0]
+        previousIndex[0] = scene.stepIndex
+        old.takeIf { kotlin.math.abs(scene.stepIndex - it) == 1 }
+    }
+    val progress = remember(sequence, selectedView, scene.stepIndex) { Animatable(if (fromIndex == null) 1f else 0f) }
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    LaunchedEffect(progress, speed) {
+        if (fromIndex != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt()))
+    }
     val includeEmpty = !linked && sequence.any { it.values.isEmpty() }
     val layout = StackSceneLayout.calculate(
         maxDepth, maxValueWidth, maxValueHeight, linked, includeEmpty, titleWidth, headerHeight,
-        headTextWidth, headTextHeight, indexLabelWidth, nullLabelSize.first, nullLabelSize.second
+        headTextWidth, headTextHeight, indexLabelWidth, nullLabelSize.first, nullLabelSize.second, pointerWidth, topMarkerWidth
     )
     VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
-            fun drawTextIn(text: String, bounds: Rect2D, color: Color, fontSize: Int, bold: Boolean = false) {
+            fun drawTextIn(text: String, bounds: Rect2D, color: Color, fontSize: Int, bold: Boolean = false, alpha: Float = 1f) {
                 val result = measurer.measure(
                     text,
-                    TextStyle(color = color, fontSize = fontSize.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal),
+                    TextStyle(color = color.copy(alpha = color.alpha * alpha), fontSize = fontSize.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal),
                     constraints = Constraints(maxWidth = bounds.width.dp.roundToPx().coerceAtLeast(1))
                 )
                 drawText(textLayoutResult = result, topLeft = Offset(
@@ -110,7 +131,7 @@ internal fun StackSceneRenderer(
                 val p2 = Offset(to.x - length * cos(angle + spread), to.y - length * sin(angle + spread))
                 drawPath(Path().apply { moveTo(to.x, to.y); lineTo(p1.x, p1.y); lineTo(p2.x, p2.y); close() }, color)
             }
-            fun cell(bounds: Rect2D, state: EntityVisualState, radius: Float = 7f) {
+            fun cell(bounds: Rect2D, state: EntityVisualState, radius: Float = 7f, alpha: Float = 1f) {
                 val fill = when (state) {
                     EntityVisualState.ACTIVE -> Color(0xFF2A1C12)
                     EntityVisualState.VISITED -> Color(0xFF161F1A)
@@ -125,14 +146,24 @@ internal fun StackSceneRenderer(
                     EntityVisualState.TARGET -> StackCanvasBlue
                     EntityVisualState.DEFAULT -> StackCanvasBorder
                 }
-                drawRoundRect(fill, Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx()), Size(bounds.width.dp.toPx(), bounds.height.dp.toPx()), CornerRadius(radius.dp.toPx()))
-                drawRoundRect(border, Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx()), Size(bounds.width.dp.toPx(), bounds.height.dp.toPx()), CornerRadius(radius.dp.toPx()), style = Stroke(1.3.dp.toPx()))
+                drawRoundRect(fill.copy(alpha = fill.alpha * alpha), Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx()), Size(bounds.width.dp.toPx(), bounds.height.dp.toPx()), CornerRadius(radius.dp.toPx()))
+                drawRoundRect(border.copy(alpha = border.alpha * alpha), Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx()), Size(bounds.width.dp.toPx(), bounds.height.dp.toPx()), CornerRadius(radius.dp.toPx()), style = Stroke(1.3.dp.toPx()))
             }
 
             val pane = scene.subScenes.firstOrNull { it.subPaneId == if (linked) "stack_linked" else "stack_array" }
             val entities = pane?.entities.orEmpty()
-            val bySlot = entities.associateBy { it.slotKey }
+            val previousPane = fromIndex?.let { scenes.getOrNull(it) }?.subScenes?.firstOrNull { it.subPaneId == if (linked) "stack_linked" else "stack_array" }
+            val previousEntities = previousPane?.entities.orEmpty()
+            val previousIds = previousEntities.map { it.elementId }.toSet()
+            val currentIds = entities.map { it.elementId }.toSet()
+            val incoming = if (fromIndex == null) emptySet() else currentIds - previousIds
+            val outgoing = if (fromIndex == null) emptyList() else previousEntities.filter { it.elementId !in currentIds }
+            val fraction = progress.value
             if (linked) {
+                fun nodeBounds(entity: VisualEntity, depth: Int = entities.size, entering: Boolean = entity.elementId in incoming): Rect2D? {
+                    val bounds = layout.linkedNodeBounds[stackLinkedReservedSlot(entity.slotKey, depth, maxDepth)] ?: return null
+                    return if (entering) stackTransitionPose(bounds, fraction, entering = true, linked = true).bounds else bounds
+                }
                 drawTextIn("LINKED - TOP = HEAD", layout.topLabelBounds.copy(width = layout.requiredSceneWidth - 24f), StackCanvasBlue, 12, true)
                 val head = layout.headLabelBounds
                 drawRoundRect(Color(0xFF2A1C12), Offset(head.left.dp.toPx(), head.top.dp.toPx()), Size(head.width.dp.toPx(), head.height.dp.toPx()), CornerRadius(6.dp.toPx()))
@@ -140,26 +171,35 @@ internal fun StackSceneRenderer(
                 drawTextIn(if (step.values.isEmpty()) "HEAD = null" else "HEAD →", head, StackCanvasOrange, 11, true)
                 val ordered = entities.sortedBy { it.slotKey.substringAfterLast(':').toIntOrNull() ?: 0 }
                 ordered.firstOrNull()?.let { first ->
-                    val firstBounds = layout.linkedNodeBounds[first.slotKey]
+                    val firstBounds = nodeBounds(first)
                     if (firstBounds != null) drawArrow(Offset(head.right.dp.toPx(), head.center.y.dp.toPx()), Offset(firstBounds.left.dp.toPx(), firstBounds.center.y.dp.toPx()), StackCanvasOrange)
                 }
                 ordered.forEach { entity ->
-                    val bounds = layout.linkedNodeBounds[entity.slotKey] ?: return@forEach
-                    cell(bounds, entity.visualState, 6f)
-                    drawTextIn(entity.dataValue, Rect2D(bounds.left + 2f, bounds.top + 2f, bounds.width - 17f, bounds.height - 4f), StackCanvasText, 12, true)
-                    drawLine(StackCanvasBorder, Offset((bounds.right - 15f).dp.toPx(), bounds.top.dp.toPx()), Offset((bounds.right - 15f).dp.toPx(), bounds.bottom.dp.toPx()), 1.dp.toPx())
-                    drawTextIn("•", Rect2D(bounds.right - 15f, bounds.top + 2f, 15f, bounds.height - 4f), StackCanvasBlue, 13, true)
+                    val bounds = nodeBounds(entity) ?: return@forEach
+                    val alpha = if (entity.elementId in incoming) fraction else 1f
+                    cell(bounds, entity.visualState, 6f, alpha)
+                    drawTextIn(entity.dataValue, Rect2D(bounds.left + 2f, bounds.top + 2f, bounds.width - pointerWidth - 4f, bounds.height - 4f), StackCanvasText, 12, true, alpha)
+                    drawLine(StackCanvasBorder.copy(alpha = alpha), Offset((bounds.right - pointerWidth).dp.toPx(), bounds.top.dp.toPx()), Offset((bounds.right - pointerWidth).dp.toPx(), bounds.bottom.dp.toPx()), 1.dp.toPx())
+                    drawTextIn("•", Rect2D(bounds.right - pointerWidth, bounds.top + 2f, pointerWidth, bounds.height - 4f), StackCanvasBlue, 13, true, alpha)
+                }
+                outgoing.forEach { entity ->
+                    val base = nodeBounds(entity, previousEntities.size, entering = false) ?: return@forEach
+                    val pose = stackTransitionPose(base, fraction, entering = false, linked = true)
+                    cell(pose.bounds, entity.visualState, 6f, pose.alpha)
+                    drawTextIn(entity.dataValue, Rect2D(pose.bounds.left + 2f, pose.bounds.top + 2f, pose.bounds.width - pointerWidth - 4f, pose.bounds.height - 4f), StackCanvasText, 12, true, pose.alpha)
+                    drawLine(StackCanvasBorder.copy(alpha = pose.alpha), Offset((pose.bounds.right - pointerWidth).dp.toPx(), pose.bounds.top.dp.toPx()), Offset((pose.bounds.right - pointerWidth).dp.toPx(), pose.bounds.bottom.dp.toPx()), 1.dp.toPx())
+                    drawTextIn("•", Rect2D(pose.bounds.right - pointerWidth, pose.bounds.top + 2f, pointerWidth, pose.bounds.height - 4f), StackCanvasBlue, 13, true, pose.alpha)
                 }
                 val entityByKey = entities.associateBy { it.visualKey }
                 pane?.connections.orEmpty().forEach { connection ->
-                    val from = entityByKey[connection.fromVisualKey]?.let { layout.linkedNodeBounds[it.slotKey] }
-                    val to = entityByKey[connection.toVisualKey]?.let { layout.linkedNodeBounds[it.slotKey] }
+                    val from = entityByKey[connection.fromVisualKey]?.let { nodeBounds(it) }
+                    val to = entityByKey[connection.toVisualKey]?.let { nodeBounds(it) }
                     if (from != null && to != null) {
                         val color = if (connection.visualState == ConnectionVisualState.HIGHLIGHTED) StackCanvasOrange else StackCanvasBlue
                         drawArrow(Offset(from.right.dp.toPx(), from.center.y.dp.toPx()), Offset(to.left.dp.toPx(), to.center.y.dp.toPx()), color)
                     }
                 }
-                val last = ordered.lastOrNull()?.let { layout.linkedNodeBounds[it.slotKey] }
+                val last = ordered.lastOrNull()?.let { nodeBounds(it) }
                 if (last != null) {
                     drawArrow(Offset(last.right.dp.toPx(), last.center.y.dp.toPx()), Offset(layout.nullBounds.left.dp.toPx(), layout.nullBounds.center.y.dp.toPx()))
                 }
@@ -172,20 +212,29 @@ internal fun StackSceneRenderer(
                 drawTextIn(title, layout.topLabelBounds.copy(width = layout.requiredSceneWidth - 24f), StackCanvasOrange, 12, true)
                 if (step.values.isEmpty()) {
                     val empty = layout.emptyStateBounds
-                    cell(empty, EntityVisualState.DEFAULT)
-                    drawTextIn("EMPTY", empty, StackCanvasSecondary, 12, true)
+                    val emptyAlpha = if (outgoing.isEmpty()) 1f else fraction
+                    cell(empty, EntityVisualState.DEFAULT, alpha = emptyAlpha)
+                    drawTextIn("EMPTY", empty, StackCanvasSecondary, 12, true, emptyAlpha)
                 }
                 entities.forEach { entity ->
-                    val bounds = layout.arrayBounds[entity.slotKey] ?: return@forEach
-                    cell(bounds, entity.visualState)
-                    drawTextIn(entity.dataValue, bounds, if (entity.visualState == EntityVisualState.ACTIVE) StackCanvasOrange else StackCanvasText, 13, true)
+                    val base = layout.arrayBounds[entity.slotKey] ?: return@forEach
+                    val pose = if (entity.elementId in incoming) stackTransitionPose(base, fraction, entering = true, linked = false) else StackTransitionPose(base, 1f)
+                    val bounds = pose.bounds
+                    cell(bounds, entity.visualState, alpha = pose.alpha)
+                    drawTextIn(entity.dataValue, bounds, if (entity.visualState == EntityVisualState.ACTIVE) StackCanvasOrange else StackCanvasText, 13, true, pose.alpha)
                     if (step.representation == StackRepresentation.ARRAY_AND_LINKED) {
                         val indexBounds = layout.arrayIndexBounds[entity.slotKey] ?: return@forEach
                         drawTextIn(entity.slotKey.substringAfterLast(':') , indexBounds, StackCanvasSecondary, 11)
                         if (entity.slotKey.endsWith(":${step.values.lastIndex}")) {
-                            drawTextIn("TOP", Rect2D(bounds.right + 6f, bounds.top, 42f, bounds.height), StackCanvasOrange, 11, true)
+                            drawTextIn("TOP", Rect2D(bounds.right + 6f, bounds.top, topMarkerWidth, bounds.height), StackCanvasOrange, 11, true)
                         }
                     }
+                }
+                outgoing.forEach { entity ->
+                    val base = layout.arrayBounds[entity.slotKey] ?: return@forEach
+                    val pose = stackTransitionPose(base, fraction, entering = false, linked = false)
+                    cell(pose.bounds, entity.visualState, alpha = pose.alpha)
+                    drawTextIn(entity.dataValue, pose.bounds, if (entity.visualState == EntityVisualState.ACTIVE) StackCanvasOrange else StackCanvasText, 13, true, pose.alpha)
                 }
                 drawTextIn("BOTTOM", layout.bottomLabelBounds.copy(width = layout.requiredSceneWidth - 24f), StackCanvasSecondary, 11, true)
             }

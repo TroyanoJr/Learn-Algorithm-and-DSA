@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +45,27 @@ private val BlueAccent = Color(0xFF38BDF8)
 private val GreenAccent = Color(0xFF10B981)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
+
+@Composable
+private fun ArrayStepsAndOperation(frame: ArraySceneFrame) {
+    Surface(color = Color(0xFF161622), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(8.dp)) {
+            Text("Steps · ${frame.snapshotIndex + 1} / ${frame.snapshotCount}", color = if (frame.isCompleted) GreenAccent else OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            androidx.compose.runtime.key(frame.snapshotIndex, frame.detailsLabel) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                    Text(frame.detailsLabel, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    frame.footer?.let { Text(it, color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+            Text("CURRENT OPERATION", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            androidx.compose.runtime.key(frame.snapshotIndex, frame.detailsLabel) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                    Text(frame.explanation, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun ArrayVisualizationCard() {
@@ -271,16 +296,8 @@ internal fun ArrayResizeExpandedDialog(
         visualContent = {
             ArraySceneRenderer(frame, sequence, modifier = Modifier.fillMaxSize(), viewportKey = "array_resize", viewportState = viewportState)
         },
-        detailsContent = {
-            StepsCard(
-                label = frame.detailsLabel,
-                explanation = frame.explanation,
-                stepIndex = frame.snapshotIndex,
-                totalSteps = frame.snapshotCount,
-                isCompleted = isCompleted,
-                footer = frame.footer
-            )
-        }
+        detailsScrollable = false,
+        detailsContent = { ArrayStepsAndOperation(frame) }
     )
 }
 
@@ -355,18 +372,12 @@ internal fun ArrayTraversalExpandedDialog(
         visualContent = {
             ArraySceneRenderer(frame, sequence, modifier = Modifier.fillMaxSize(), viewportKey = "array_traversal", viewportState = viewportState)
         },
-        detailsContent = {
-            StepsCard(
-                label = frame.detailsLabel,
-                explanation = frame.explanation,
-                stepIndex = frame.snapshotIndex,
-                totalSteps = frame.snapshotCount,
-                isCompleted = frame.isCompleted,
-                footer = frame.footer
-            )
-        }
+        detailsScrollable = false,
+        detailsContent = { ArrayStepsAndOperation(frame) }
     )
 }
+
+internal val ArrayInsertDeleteModes = listOf("INSERT", "DELETE")
 
 @Composable
 internal fun ArrayInsertDeleteVisualizationCard() {
@@ -449,23 +460,18 @@ internal fun ArrayInsertDeleteExpandedDialog(
         onNext = onNext,
         onClose = onClose,
         topContent = {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                listOf("INSERT", "DELETE").forEach { mode ->
-                    val isSelected = operationMode == mode
-                    Surface(
-                        color = if (isSelected) OrangeAccent else Color(0xFF22222E),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.clickable { onOperationModeChange(mode) }
-                    ) {
-                        Text(
-                            text = mode.lowercase().replaceFirstChar { it.uppercase() },
-                            color = if (isSelected) DarkBgColor else TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            var menuExpanded by remember { mutableStateOf(false) }
+            Box {
+                Text(
+                    text = operationMode.lowercase().replaceFirstChar { it.uppercase() } + " ▾",
+                    color = OrangeAccent,
+                    modifier = Modifier.clickable { menuExpanded = true }.padding(6.dp)
+                )
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    ArrayInsertDeleteModes.forEach { mode ->
+                        DropdownMenuItem(
+                            text = { Text(mode.lowercase().replaceFirstChar { it.uppercase() }) },
+                            onClick = { onOperationModeChange(mode); menuExpanded = false }
                         )
                     }
                 }
@@ -474,15 +480,8 @@ internal fun ArrayInsertDeleteExpandedDialog(
         visualContent = {
             ArraySceneRenderer(frame, sequence, modifier = Modifier.fillMaxSize(), viewportKey = operationMode, viewportState = viewportState)
         },
-        detailsContent = {
-            StepsCard(
-                label = frame.detailsLabel,
-                explanation = frame.explanation,
-                stepIndex = frame.snapshotIndex,
-                totalSteps = frame.snapshotCount,
-                isCompleted = frame.isCompleted
-            )
-        }
+        detailsScrollable = false,
+        detailsContent = { ArrayStepsAndOperation(frame) }
     )
 }
 
