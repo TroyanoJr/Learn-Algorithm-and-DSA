@@ -30,10 +30,11 @@ private val AppCard = Color(0xFF13131C)
 internal fun HashTableApplicationsSceneRenderer(
     scene: VisualizationScene,
     step: ApplicationsTraceStep,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
     val layout = HashTableApplicationsSceneLayout.calculate(step.scenario)
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID) {
+    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
         ApplicationsCanvas(scene, step, layout)
     }
 }
@@ -99,7 +100,7 @@ private fun ApplicationsCanvas(scene: VisualizationScene, step: ApplicationsTrac
             ApplicationScenario.RANGE_QUERY_COMPARISON -> {
                 card(layout.primaryCard); card(layout.secondaryCard!!)
                 label("HASH TABLE (UNORDERED):", layout.annotationBounds.getValue("hash_title"), AppOrange, 10, true)
-                label("Range [10..25] requires O(N) full scan", layout.annotationBounds.getValue("hash_complexity"), AppSecondary, 9)
+                label("Full scan O(capacity + N)", layout.annotationBounds.getValue("hash_complexity"), AppSecondary, 9)
                 step.hashBucketKeys.orEmpty().forEachIndexed { index, value ->
                     val visited = index in step.hashVisitedBuckets
                     val inRange = value != null && value in (step.rangeMin ?: 0)..(step.rangeMax ?: 0)
@@ -108,8 +109,12 @@ private fun ApplicationsCanvas(scene: VisualizationScene, step: ApplicationsTrac
                 label("BALANCED BST (SORTED):", layout.annotationBounds.getValue("bst_title"), AppBlue, 10, true)
                 label("Range [10..25] O(log N + k) tree traversal", layout.annotationBounds.getValue("bst_complexity"), AppSecondary, 9)
                 step.bstKeys.orEmpty().forEachIndexed { index, value ->
-                    val matched = value in step.bstVisitedKeys
-                    cell(layout.bstBounds.getValue(index), value.toString(), if (matched) Color(0xFF123820) else Color(0xFF181824), if (matched) AppGreen else AppBorder, if (matched) AppGreen else AppSecondary)
+                    val matched = value in step.bstMatchedKeys
+                    val visited = value in step.bstVisitedKeys
+                    cell(layout.bstBounds.getValue(index), value.toString(),
+                        if (matched) Color(0xFF123820) else if (visited) Color(0xFF2A1C12) else Color(0xFF181824),
+                        if (matched) AppGreen else if (visited) AppOrange else AppBorder,
+                        if (matched) AppGreen else if (visited) AppOrange else AppSecondary)
                 }
             }
             ApplicationScenario.MUTABLE_KEY_PITFALL -> {

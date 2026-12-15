@@ -65,6 +65,7 @@ internal fun StackVisualizationCard(
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable(demonstration) { mutableStateOf(autoExpand) }
 
+    val viewportState = rememberVisualizerCanvasState(key = demonstration to selectedView)
     val isArrayAndLinked = demonstration == StackDemonstration.IMPLEMENTATIONS
 
     val activeStepIndex = when {
@@ -121,12 +122,12 @@ internal fun StackVisualizationCard(
             StackTraceEvent.DELIMITER_MATCH -> "MATCH ${step.operationValue}"
             StackTraceEvent.DELIMITER_MISMATCH, StackTraceEvent.UNMATCHED_CLOSER -> "INVALID CLOSER ${step.operationValue}"
             StackTraceEvent.OVERFLOW -> "FULL"
-            StackTraceEvent.COMPLETE -> if (step.isValid == false) "UNBALANCED" else "COMPLETE"
+            StackTraceEvent.COMPLETE -> if (step.validationIncomplete) "VALIDATION INCOMPLETE" else if (step.isValid == false) "UNBALANCED" else "COMPLETE"
         }
 
         val statusColor = when (step.event) {
             StackTraceEvent.UNDERFLOW, StackTraceEvent.OVERFLOW, StackTraceEvent.DELIMITER_MISMATCH, StackTraceEvent.UNMATCHED_CLOSER -> RedAccent
-            StackTraceEvent.COMPLETE -> if (step.isValid == false) RedAccent else GreenAccent
+            StackTraceEvent.COMPLETE -> if (step.validationIncomplete || step.isValid == false) RedAccent else GreenAccent
             else -> BlueAccent
         }
 
@@ -141,11 +142,11 @@ internal fun StackVisualizationCard(
             isPlaying = activeIsPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             statusColor = statusColor,
-            onReset = { updateActiveIsPlaying(false); updateActiveStepIndex(0) },
+            onReset = { updateActiveIsPlaying(false); updateActiveStepIndex(0); viewportState.reset() },
             onPrevious = { updateActiveIsPlaying(false); if (activeStepIndex > 0) updateActiveStepIndex(activeStepIndex - 1) },
             onTogglePlayback = { updateActiveIsPlaying(!activeIsPlaying) },
             onNext = { updateActiveIsPlaying(false); if (activeStepIndex < steps.lastIndex) updateActiveStepIndex(activeStepIndex + 1) },
-            onClose = { updateActiveIsPlaying(false); isExpanded = false },
+            onClose = { updateActiveIsPlaying(false); viewportState.reset(); isExpanded = false },
             topContent = if (isArrayAndLinked) {
                 {
                     StackImplementationSelector(
@@ -165,7 +166,8 @@ internal fun StackVisualizationCard(
                     step = step,
                     sequence = steps,
                     selectedView = selectedView,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    viewportState = viewportState
                 )
             },
             detailsContent = {

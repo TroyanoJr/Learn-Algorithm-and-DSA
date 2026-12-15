@@ -64,9 +64,9 @@ def insert_min_heap(heap, value):
         i = parent
 ```
 
-The C++ version needs `<vector>` and `<utility>`; the Java version needs `java.util.*` and a mutable `List<Integer>`.
+The C++ version needs `<vector>` and `<utility>`; the Java version needs `java.util.*` and a mutable random-access `List<Integer>`, such as `ArrayList`. All versions assume the input already satisfies min-heap order. Empty input produces a one-item heap; equal values do not need to swap.
 
-The same loop applies to a max-heap by changing the comparison to `heap[parent] >= heap[i]`. In the worst case the new value travels from a leaf to the root. A complete binary heap has height `O(log n)`, so insertion takes `O(log n)` time; appending alone is `O(1)` amortized for a dynamic array.
+The same loop applies to a max-heap by changing the comparison to `heap[parent] >= heap[i]`. In the worst case the new value travels from a leaf to the root. A complete binary heap has height `O(log n)`, so sifting takes `O(log n)` worst-case time and `O(1)` auxiliary space. A geometrically growing dynamic array gives `O(log n)` amortized insertion, but one append can cost `O(n)` if it reallocates and copies the array.
 
 ## Summary
 

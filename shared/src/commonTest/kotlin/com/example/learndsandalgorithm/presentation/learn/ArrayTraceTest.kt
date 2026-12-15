@@ -2,6 +2,7 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -168,4 +169,31 @@ class ArrayTraceTest {
         assertEquals("COMPLETED", finalStep.badgeText)
         assertTrue(finalStep.isCompleted)
     }
+    @Test
+    fun customResizeDescriptionsMatchActualStates() {
+        val steps = ArrayTrace.resizeSteps(listOf("A", "B"))
+        assertEquals(listOf("A", "B", "50"), steps[1].storageSlots)
+        assertEquals(6, steps.last().storageSlots.size)
+        assertTrue(steps[0].explanationText.contains("2 of 3 slots"))
+        assertTrue(steps.last().explanationText.contains("index 3. Size is 4 and capacity is 6"))
+        assertEquals(listOf("50", "60"), ArrayTrace.resizeSteps(emptyList()).last().storageSlots)
+        assertFailsWith<IllegalArgumentException> { ArrayTrace.resizeSteps(listOf(null)) }
+    }
+
+    @Test
+    fun customInsertDeleteTracesUseActualValuesAndBounds() {
+        val input = listOf("A", "B", "C", "D")
+        val insert = ArrayTrace.insertDeleteSteps("INSERT", input)
+        val delete = ArrayTrace.insertDeleteSteps("DELETE", input)
+        assertEquals(listOf("A", "B", "25", "C", "D"), insert.last().displayItems)
+        assertEquals(listOf("A", "C", "D"), delete.last().displayItems)
+        assertTrue(insert[2].explanationText.contains("Shift D from index 3 to 4"))
+        assertTrue(delete[1].explanationText.contains("Remove B"))
+        assertEquals(listOf("A", "B", "25"), ArrayTrace.insertDeleteSteps("INSERT", listOf("A", "B")).last().displayItems)
+        assertEquals(listOf("A"), ArrayTrace.insertDeleteSteps("DELETE", listOf("A", "B")).last().displayItems)
+        assertFailsWith<IllegalArgumentException> { ArrayTrace.insertDeleteSteps("INSERT", emptyList()) }
+        assertFailsWith<IllegalArgumentException> { ArrayTrace.insertDeleteSteps("DELETE", listOf("A")) }
+        assertFailsWith<IllegalArgumentException> { ArrayTrace.insertDeleteSteps("UNKNOWN", input) }
+    }
+
 }

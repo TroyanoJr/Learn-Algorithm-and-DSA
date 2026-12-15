@@ -45,6 +45,7 @@ internal fun DijkstraVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    val viewportState = rememberVisualizerCanvasState()
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -82,19 +83,21 @@ internal fun DijkstraVisualizationCard(
             fullWidthVisualWeight = 1.22f,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             visualContent = {
                 GraphSceneRenderer(
                     scene = scene,
                     nodeClearanceDp = 36f,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    viewportState = viewportState
                 )
             },
             detailsContent = {
@@ -226,7 +229,7 @@ private fun DijkstraHeaderContent(
         Text("CURRENT STEP", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         Text(badgeText, color = badgeColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Non-negative Weights: O((V+E) log V)",
+            "Non-negative weights; indexed-heap model: O((V+E) log V)",
             color = GreenAccent,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold

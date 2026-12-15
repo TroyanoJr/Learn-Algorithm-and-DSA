@@ -1,6 +1,6 @@
 # Best-First Search and Priority Queues
 
-While basic backtracking typically explores state-space trees using Depth-First Search (DFS) or Breadth-First Search (BFS), **Branch and Bound** frequently employs **Best-First Search** backed by a **priority queue** (min-heap or max-heap).
+While backtracking commonly explores state-space trees using Depth-First Search (DFS), **Branch and Bound** frequently employs **Best-First Search** backed by a **priority queue** (min-heap or max-heap).
 
 ## Best-First Node Selection
 
@@ -91,4 +91,4 @@ print(f"Next node ID: {best_node} with bound: {best_bound}")
 
 ## Summary
 
-Priority queues enable Best-First Branch and Bound, prioritizing nodes with superior bounds to discover optimal solutions rapidly and prune effectively.
+Priority queues enable Best-First Branch and Bound, prioritizing nodes with promising bounds; the resulting speed and memory use depend on the instance and frontier size.

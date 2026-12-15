@@ -12,9 +12,11 @@ A **Binary Search Tree (BST)** organizes data for efficient searching, insertion
 
 ## Time and Space Complexity
 
-- **Search (`search`)** — Average case (balanced): O(log N); worst case (skewed): O(N). It eliminates half the remaining nodes per level if balanced and degenerates to a linear linked list if skewed.
-- **Insertion (`insert`)** — Average case (balanced): O(log N); worst case (skewed): O(N). It traverses down one path from root to a leaf.
-- **Deletion (`remove`)** — Average case (balanced): O(log N); worst case (skewed): O(N). It finds the node and handles child restructuring.
+- **Search (`search`)** — Logarithmic-height tree: O(log N); worst case (skewed): O(N). A logarithmic-height tree bounds the path length; a skewed tree can degenerate into a linear chain.
+- **Insertion (`insert`)** — Logarithmic-height tree: O(log N); worst case (skewed): O(N). It traverses down one path from root to a leaf.
+- **Deletion (`remove`)** — Logarithmic-height tree: O(log N); worst case (skewed): O(N). It finds the node and handles child restructuring.
+
+For a tree of height h in edges, search, insertion, and deletion take O(h + 1) time along a path, including successor or predecessor search. This is O(log N) in a logarithmic-height tree and O(N) in a skewed tree; an arbitrary unbalanced BST has no logarithmic guarantee. Recursive implementations use O(h + 1) call-stack space, while iterative search uses O(1) auxiliary space. Empty searches return null; deleting the root updates the root reference. The strict-key insertion in the preceding lesson ignores duplicates.
 
 ## Balanced vs. Skewed Trees
 
@@ -124,10 +126,10 @@ if found:
 
 ## Remember
 
-- BST operations run in **O(log N) average time** when the tree remains balanced.
+- BST operations take **O(log N) worst-case time** when the tree maintains logarithmic height.
 - In a **skewed** BST (e.g., inserted sorted data), height becomes O(N), degrading operations to O(N) linear time.
-- Deletion has three cases: leaf, single child, and two children (requiring an in-order successor).
+- Deletion has three cases: leaf, single child, and two children (using an in-order successor or predecessor).
 
 ## Summary
 
-Binary Search Trees provide efficient hierarchical search and modification in O(log N) average time. Tree balance is critical: skewed trees lose their logarithmic efficiency and perform like linked lists.
+Binary Search Trees provide hierarchical search and modification in O(h + 1) time for height h. Tree balance is critical: skewed trees lose their logarithmic efficiency and perform like linked lists.

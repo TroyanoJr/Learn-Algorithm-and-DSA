@@ -63,7 +63,7 @@ internal object GraphRepresentationsTrace {
         )
 
         steps.add(snapshot(null, false, "Adjacency List: Maps each vertex to a list of its direct neighbors. O(V + E) space complexity.", "READY · ADJACENCY LIST"))
-        steps.add(snapshot("A", false, "Vertex A neighbors: [B, C]. Stores 2 pointers.", "VERTEX A: [B, C]"))
+        steps.add(snapshot("A", false, "Vertex A neighbors: [B, C]. Stores 2 neighbor entries.", "VERTEX A: [B, C]"))
         steps.add(snapshot("D", true, "Vertex D neighbors: [B, C, E]. Ideal for sparse graphs and iterating over neighbors.", "VERTEX D: [B, C, E]"))
 
         return steps

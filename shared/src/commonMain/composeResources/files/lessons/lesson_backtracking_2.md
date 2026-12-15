@@ -16,11 +16,11 @@ An alternative to element swapping is maintaining a `visited` or `used` boolean 
 
 ### Code Example: Generating All Permutations
 
-The following code generates all permutations of `[1, 2]` using element swapping and backtracking.
+The following code generates all permutations of `[1, 2]` using element swapping and backtracking. It prints one empty arrangement for an empty input. If values repeat, treating positions as distinct can print the same value arrangement multiple times; per-level duplicate skipping is needed for unique value permutations. Printing N! permutations of length N takes O(N * N!) output time and O(N) recursion space, excluding output storage.
 
 ```pseudocode
 function permute(arr, start)
-    if start == length(arr) - 1 then
+    if start == length(arr) then
         print(arr)
         return
     end if
@@ -40,8 +40,11 @@ permute(arr, 0)
 #include <algorithm>
 
 void permute(std::vector<int>& arr, int start) {
-    if (start == arr.size() - 1) {
-        std::cout << "[" << arr[0] << "," << arr[1] << "] ";
+    if (start == static_cast<int>(arr.size())) {
+        std::cout << "[";
+        for (size_t i = 0; i < arr.size(); ++i)
+            std::cout << arr[i] << (i + 1 == arr.size() ? "" : ",");
+        std::cout << "] ";
         return;
     }
     for (size_t i = start; i < arr.size(); ++i) {
@@ -62,7 +65,7 @@ import java.util.Arrays;
 
 class PermutationExample {
     static void permute(int[] arr, int start) {
-        if (start == arr.length - 1) {
+        if (start == arr.length) {
             System.out.print(Arrays.toString(arr) + " ");
             return;
         }
@@ -86,7 +89,7 @@ class PermutationExample {
 ```
 ```python
 def permute(arr, start=0):
-    if start == len(arr) - 1:
+    if start == len(arr):
         print(arr, end=" ")
         return
     for i in range(start, len(arr)):

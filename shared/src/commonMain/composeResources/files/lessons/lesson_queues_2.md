@@ -6,7 +6,7 @@ The queue interface centers on adding at one end and removing at the other. `enq
 
 - Enqueue and dequeue preserve FIFO order.
 - `dequeue` and `front` require a non-empty queue; a fixed-capacity queue may reject enqueue when full.
-- With a linked queue or a circular array tracking front and size, enqueue, dequeue, and front are O(1).
+- With a linked queue or a fixed circular array tracking front and size, enqueue, dequeue, and front are O(1) when the operation is allowed. A resizable array can copy elements during growth.
 
 ## Operations and edge cases
 
@@ -55,10 +55,10 @@ removed = values.popleft()
 
 ## Complexity
 
-When front and rear positions are maintained, enqueue and dequeue take **O(1)** time; front, isEmpty, and size are also O(1). In a circular array, indices wrap rather than shifting elements. In a linked queue, a rear pointer makes insertion O(1) and a front pointer makes removal O(1). Without these maintained positions, traversal or shifting can make an operation O(n).
+For a fixed circular array with free capacity or a linked queue with direct end references, enqueue and dequeue take **O(1)** time; front, isEmpty, and size are also O(1) when their state is maintained. A resizable array may occasionally copy O(n) items when it grows. In a circular array, indices wrap rather than shifting elements. In a linked queue, a rear pointer makes insertion O(1) and a front pointer makes removal O(1). Without these maintained positions, traversal or shifting can make an operation O(n).
 
-The queue stores n items, so space is **O(n)**. A fixed-capacity queue has bounded allocated storage; a linked queue allocates nodes as needed.
+A linked queue stores n nodes using **O(n)** space. A fixed-capacity circular array allocates **O(capacity)** space even when fewer items are present.
 
 ## Summary
 
-Efficient queues maintain both ends. Enqueue, dequeue, and front are O(1) with a circular array or linked queue; empty and full behavior must be defined.
+Efficient queues maintain both ends. Enqueue, dequeue, and front are O(1) with a fixed circular array or linked queue under the conditions above; empty and full behavior must be defined.

@@ -46,6 +46,24 @@ internal object TreeTraversalSceneBuilder {
             }
         }
 
+        // A tree cannot contain a shared child, cycle or disconnected component.
+        // Reject invalid custom definitions before the renderer recursively lays them out.
+        if (nodes.isNotEmpty()) {
+            val childIds = nodes.flatMap { listOfNotNull(it.leftId, it.rightId) }
+            require(childIds.size == childIds.toSet().size) { "Tree nodes cannot have multiple incoming branches" }
+            val roots = nodeIds.filter { it !in childIds }
+            require(roots.size == 1) { "Tree definition must have exactly one root" }
+            val reachable = mutableSetOf<String>()
+            fun visit(id: String) {
+                require(reachable.add(id)) { "Tree definition contains a cycle" }
+                val node = nodeMap.getValue(id)
+                node.leftId?.let(::visit)
+                node.rightId?.let(::visit)
+            }
+            visit(roots.single())
+            require(reachable.size == nodes.size) { "Tree definition must be connected and acyclic" }
+        }
+
         // 4. Validate steps consistency with node map
         steps.forEachIndexed { stepIdx, step ->
             step.currentNodeId?.let { currId ->

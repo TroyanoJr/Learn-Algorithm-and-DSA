@@ -14,7 +14,7 @@ A static array has a fixed capacity that is declared when created. Its size cann
 
 A dynamic array can automatically grow or shrink its size as elements are added or removed.
 
-When a dynamic array reaches its capacity, it automatically:
+When an insertion requires capacity beyond the current allocation, a dynamic array typically:
 1. Allocates a new, larger memory block (typically doubling its capacity).
 2. Copies all existing elements to the new memory block.
 3. Frees the old memory block.
@@ -27,7 +27,7 @@ Different programming languages provide static and dynamic array implementations
 
 - **C++**: Fixed-size static array (`int arr[5]`) vs. dynamic array (`std::vector<int>`).
 - **Java**: Fixed-size static array (`int[] arr = new int[5]`) vs. dynamic array (`ArrayList<Integer>`).
-- **Python**: Python's built-in `list` is implemented as a dynamic array under the hood.
+- **Python**: Python's built-in `list` is commonly implemented as a dynamic array, including in CPython.
 
 ### Code Example
 

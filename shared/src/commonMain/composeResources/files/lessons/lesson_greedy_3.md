@@ -1,6 +1,6 @@
 # Activity Selection
 
-The **activity selection problem** asks us to choose the largest possible number of non-overlapping activities that share one resource. Each activity has a start time and a finish time. This lesson treats intervals as half-open: an activity finishing at time `t` is compatible with another starting at `t`.
+The **activity selection problem** asks us to choose the largest possible number of non-overlapping activities that share one resource. Each activity has a start time and a finish time. This lesson assumes positive-duration intervals (`start < finish`) and treats them as half-open: an activity finishing at time `t` is compatible with another starting at `t`.
 
 ## Earliest-Finish-Time Rule
 
@@ -33,7 +33,7 @@ The selected activities are A, D, G, and J. Their intervals do not overlap under
 
 ### Code Example
 
-Each version sorts by finish time and scans once. It prints the selected activity names `A D G J`.
+Each version sorts by finish time and scans once. It prints the selected activity names `A D G J`. The language examples initialize `lastFinish` to -1 and therefore assume every start is at least -1; for arbitrary valid negative start times, use a first-activity flag or a lower bound outside the input domain. Empty input selects nothing. Ties in finish time can produce different optimal selections.
 
 ```pseudocode
 activities = [("A", 1, 4), ("B", 3, 5), ("C", 0, 6),

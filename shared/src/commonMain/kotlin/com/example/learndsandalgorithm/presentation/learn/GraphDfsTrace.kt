@@ -28,6 +28,7 @@ internal object GraphDfsTrace {
     )
 
     fun stepsForDfs(start: String = "A"): List<GraphDfsTraceStep> {
+        require(start == "A") { "This fixed DFS demonstration starts at A" }
         val steps = mutableListOf<GraphDfsTraceStep>()
         val callStack = mutableListOf<String>()
         val visited = mutableListOf<String>()
@@ -62,7 +63,7 @@ internal object GraphDfsTrace {
             Triple("A", false, "EXPLORE A: Push A onto Call Stack. Mark A visited. Alphabetical neighbor: B."),
             Triple("B", false, "EXPLORE B: Push B onto Call Stack. Mark B visited. Alphabetical neighbor: D."),
             Triple("D", false, "EXPLORE D: Push D onto Call Stack. Mark D visited. Alphabetical neighbor: C."),
-            Triple("C", false, "EXPLORE C: Push C onto Call Stack. Mark C visited. All neighbors of C (A, D) are already visited! Backtrack to D."),
+            Triple("C", false, "EXPLORE C: Push C onto Call Stack. Mark C visited. All neighbors of C (A, D) are already visited! Next, return to D."),
             Triple("D", true, "BACKTRACK to D: Pop C. Unvisited neighbor of D remains: E!"),
             Triple("E", false, "EXPLORE E: Push E onto Call Stack. Mark E visited. All neighbors visited.")
         )
@@ -92,12 +93,14 @@ internal object GraphDfsTrace {
             }
         }
 
+        // All remaining recursive calls return before traversal is complete.
+        callStack.clear()
         // Complete
         steps.add(
             snapshot(
                 event = DfsStepEvent.DFS_COMPLETE,
                 isTerminal = true,
-                explanation = "DFS Complete! Visited order: [${visited.joinToString(", ")}]. Time: O(V + E), Space: O(V) stack depth.",
+                explanation = "DFS Complete! All recursive calls have returned. Visited order: [${visited.joinToString(", ")}]. Time: O(V + E), Space: O(V) stack depth.",
                 badgeText = "DFS COMPLETE: [${visited.joinToString(", ")}]"
             )
         )

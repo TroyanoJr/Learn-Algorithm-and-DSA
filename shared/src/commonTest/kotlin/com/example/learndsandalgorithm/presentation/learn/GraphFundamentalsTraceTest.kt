@@ -24,4 +24,12 @@ class GraphFundamentalsTraceTest {
         val lastStep = steps.last()
         assertEquals(3, lastStep.degreeVal)
     }
+    @Test
+    fun cycleDescriptionAllowsTheRepeatedStartingVertex() {
+        val step = GraphFundamentalsTrace.stepsForTopic(GraphConceptTopic.PATHS_AND_CYCLES).last()
+        assertEquals(step.pathSequence!!.first(), step.pathSequence!!.last())
+        assertTrue(step.explanation.contains("starting vertex"))
+        assertTrue(step.explanation.contains("other vertices"))
+    }
+
 }

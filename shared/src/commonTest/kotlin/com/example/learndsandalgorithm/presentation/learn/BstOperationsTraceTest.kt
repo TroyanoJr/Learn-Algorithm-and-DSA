@@ -73,4 +73,16 @@ class BstOperationsTraceTest {
         assertTrue(lastStep.isTerminal)
         assertEquals(12, lastStep.nodes.first().value)
     }
+    @Test
+    fun searchAndDeletionExplainHeightAndRewiringCosts() {
+        val search = BstOperationsTrace.stepsForOperation(BstOpType.SEARCH)
+        assertTrue(search.first().explanation.contains("O(h + 1)"))
+        assertTrue(search.last().explanation.contains("10, 15 and 12"))
+        val leaf = BstOperationsTrace.stepsForOperation(BstOpType.DELETE_CASE_1_LEAF)
+        assertTrue(leaf.last().explanation.contains("O(1) after locating"))
+        assertTrue(leaf.last().explanation.contains("O(h + 1)"))
+        val twoChildren = BstOperationsTrace.stepsForOperation(BstOpType.DELETE_CASE_3_TWO_CHILDREN)
+        assertTrue(twoChildren.first().explanation.contains("This method finds"))
+    }
+
 }

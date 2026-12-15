@@ -6,22 +6,24 @@ Hash tables are among the most versatile data structures in software engineering
 
 - **Dictionaries / Associated Maps**: Storing key-value pairs (e.g., user profiles mapped by user ID).
 - **Frequency Counting**: Counting occurrences of elements (e.g. word frequency in a document).
-- **Caching (LRU Cache)**: Storing expensive database query results for instant `O(1)` retrieval.
+- **Caching (LRU Cache)**: Using a hash map to locate cached entries in expected `O(1)` table work under suitable assumptions; an LRU cache also needs an ordering structure for eviction.
 - **Set Operations & Duplicate Detection**: Checking if an item has been seen before in `O(1)` average time.
 
 ## Data Structure Comparisons
 
-| Property / Operation | Hash Table | Array | Unsorted Linked List | Balanced BST (Tree) |
+| Property / Operation | Hash Table | Unsorted Array | Unsorted Linked List | Balanced BST (Tree) |
 |---|---|---|---|---|
 | **Lookup by Key** | `O(1)` average | `O(N)` | `O(N)` | `O(log N)` |
-| **Insertion** | `O(1)` amortized | `O(1)` at end / `O(N)` middle | `O(1)` at head | `O(log N)` |
+| **Insertion** | expected `O(1)` amortized | `O(1)` amortized at dynamic-array end / `O(N)` middle | `O(1)` at head | `O(log N)` |
 | **Key Ordering** | Unordered | Unordered | Unordered | **Sorted** |
-| **Range Queries** | Inefficient (`O(N)`) | Inefficient (`O(N)`) | Inefficient (`O(N)`) | Efficient (`O(log N + k)`) |
+| **Range Queries** | Full bucket scan `O(capacity + N)` | Inefficient (`O(N)`) | Inefficient (`O(N)`) | Efficient (`O(log N + k)`) |
+
+Here `N` is the number of entries and `k` is the number of reported keys. A hash-table range scan depends on its representation; a full bucket scan can inspect capacity as well as entries. Expected hash-table costs assume suitable distribution and constant-cost hashing and equality.
 
 ## Key Trade-offs & Common Pitfalls
 
-1. **Unordered Keys**: Hash tables do not maintain keys in sorted order. If you need range queries (e.g. "find all items between 10 and 20") or finding min/max, a **Balanced Binary Search Tree** (or Binary Heap) is more appropriate.
-2. **Mutable Keys**: Modifying a key after insertion changes its hash code, making the entry unfindable in its original bucket. Keys should always be immutable (e.g. strings or primitive integers).
+1. **Unordered Keys**: Hash tables do not maintain keys in sorted order. For range queries (e.g. "find all items between 10 and 20"), a balanced binary search tree is more appropriate. A binary heap efficiently exposes one extreme (min or max, depending on heap type), but does not provide efficient general range queries.
+2. **Mutable Keys**: Changing fields used by hashing or equality while a key is stored can make it unfindable or violate the map's contract. Prefer immutable keys, or keep those fields unchanged until the key is removed.
 3. **Worst-case Degradation**: If a malicious user supplies keys that all hash to the same bucket (hash collision attack), performance degrades from `O(1)` to `O(N)`. Modern runtimes use randomized seed hashing to mitigate this risk.
 
 ### Code Example: Frequency Counting with a Hash Map
@@ -87,9 +89,9 @@ print(counts['a'])
 
 ## Remember
 
-- Hash tables excel at `O(1)` average-case key lookup and frequency counting.
+- Under those assumptions, hash tables support expected `O(1)` work per key lookup or frequency update; counting `n` input items takes expected `O(n)` total work.
 - Hash tables do not keep keys sorted; use balanced trees for range queries or ordered iterations.
-- Keys must be immutable so their hash codes and bucket positions remain stable.
+- Keep each stored key's hash and equality behavior stable; immutable keys are a simple way to do that. Rehashing can still move an entry to a different bucket.
 
 ## Summary
 

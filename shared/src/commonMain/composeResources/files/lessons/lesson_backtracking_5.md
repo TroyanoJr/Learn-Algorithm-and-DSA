@@ -13,7 +13,7 @@ When exploring a 2D grid from cell `(r, c)`:
 
 ### Code Example: Grid Path Existence Search
 
-The following code checks if a valid path exists from `(0, 0)` to `(1, 1)` in a `2 x 2` grid with open cells `1` and wall `0`.
+The following code checks if a valid path exists from `(0, 0)` to `(1, 1)` in a `2 x 2` grid with open cells `1` and wall `0`. Its bounds are hard-coded for exactly 2 x 2; callers must supply that shape. A blocked start or target returns false, while an open start that is also the target returns true. Short-circuit evaluation still restores each previously marked cell before returning.
 
 ```pseudocode
 function hasPath(grid, r, c, targetR, targetC)
@@ -118,4 +118,4 @@ print(has_path(grid, 0, 0, 1, 1))
 
 ## Summary
 
-2D grid backtracking explores paths directionally while temporarily marking cells to prevent cycles and restoring them upon backtracking.
+2D grid backtracking explores paths directionally while temporarily marking cells to prevent cycles and restoring them upon backtracking. For general path enumeration the number of simple paths can be exponential and stack depth O(R*C); for existence alone, a graph DFS with a persistent visited set can run in O(R*C) time and space.

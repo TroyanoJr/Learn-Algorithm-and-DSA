@@ -7,11 +7,11 @@ The **0/1 Knapsack Problem** is a classic optimization task: given items with we
 To estimate the maximum possible value achievable down any subtree in a maximization problem:
 - **Fractional Relaxation**: Allow items to be divided into fractions. This can be solved greedily in `O(N log N)` time by sorting items by value-to-weight ratio.
 - **Optimistic Bound**: The fractional knapsack value serves as an upper bound for the 0/1 integer knapsack problem. For integer-valued values, prune when its exact integer floor is less than or equal to the feasible incumbent; do not compare a rounded display value to the incumbent.
-- **Preconditions and arithmetic**: Every item weight must be positive, and the fractional calculation must use real-number division. For example, with 3 units of capacity and an item of weight 5 and value 18, the relaxation contributes `18 * (3.0 / 5.0) = 10.8`, not integer-divided `10`.
+- **Preconditions and arithmetic**: Every item weight must be positive, values must be non-negative, capacity must be non-negative, and the current partial selection must be feasible. The remaining items must be sorted by nonincreasing value-to-weight ratio. The fractional calculation must use real-number division. For example, with 3 units of capacity and an item of weight 5 and value 18, the relaxation contributes `18 * (3.0 / 5.0) = 10.8`, not integer-divided `10`.
 
 ### Code Example: 0/1 Knapsack Branch and Bound Upper Bound
 
-The following code calculates the fractional knapsack upper bound for remaining items given current weight and value.
+The following code calculates the fractional knapsack upper bound for remaining items given current weight and value. It assumes the stated preconditions and does not validate them. When current weight exceeds capacity, handle that node as infeasible instead of using this formula. The examples use floating-point arithmetic for illustration: rounding can underestimate the mathematical bound, so production pruning must use an exact rational bound or a conservatively rounded upper bound, not a potentially underestimated double.
 
 ```pseudocode
 function fractionalUpperBound(capacity, currentWeight, currentValue, sortedItems, currentIndex)

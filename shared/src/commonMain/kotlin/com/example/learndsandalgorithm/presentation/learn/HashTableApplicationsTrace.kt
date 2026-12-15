@@ -21,6 +21,7 @@ internal data class ApplicationsTraceStep(
     val rangeMax: Int? = null,
     val bstKeys: List<Int>? = null,
     val bstVisitedKeys: Set<Int> = emptySet(),
+    val bstMatchedKeys: Set<Int> = emptySet(),
     val hashBucketKeys: List<Int?>? = null,
     val hashVisitedBuckets: Set<Int> = emptySet(),
     val originalKeyId: Int? = null,
@@ -32,6 +33,17 @@ internal data class ApplicationsTraceStep(
     val badgeText: String,
     val isTerminal: Boolean = false
 )
+
+internal fun hashApplicationStatus(step: ApplicationsTraceStep): String = when (step.scenario) {
+    ApplicationScenario.FREQUENCY_COUNTER -> "FREQUENCY COUNTER"
+    ApplicationScenario.RANGE_QUERY_COMPARISON -> "HASH MAP vs BST (RANGE QUERY)"
+    ApplicationScenario.MUTABLE_KEY_PITFALL -> when {
+        step.isTerminal -> "LOOKUP FAILED"
+        step.searchedSlotIndex != null -> "LOOKUP IN PROGRESS"
+        step.keyMutated -> "KEY MUTATED"
+        else -> "MUTABLE KEY PITFALL"
+    }
+}
 
 internal object HashTableApplicationsTrace {
 
@@ -67,7 +79,7 @@ internal object HashTableApplicationsTrace {
 
         steps.add(
             snapshot(
-                explanation = "Frequency Counter: Processes text '$text' character by character, updating character counts in O(1) average time.",
+                explanation = "Frequency Counter: Processes text '$text' character by character, updating each character count in expected O(1) table work with suitable hashing.",
                 badgeText = "READY · INPUT: \"$text\""
             )
         )
@@ -91,7 +103,7 @@ internal object HashTableApplicationsTrace {
         steps.add(
             snapshot(
                 isTerminal = true,
-                explanation = "Frequency counter complete! Result map: {'a': 2, 'b': 1, 'c': 2}. All updates executed in O(1) average time.",
+                explanation = "Frequency counter complete! Result map: {'a': 2, 'b': 1, 'c': 2}. Each update takes expected O(1) table work under suitable hashing, so processing n characters takes expected O(n) total.",
                 badgeText = "COMPLETE"
             )
         )
@@ -109,6 +121,7 @@ internal object HashTableApplicationsTrace {
         fun snapshot(
             hashVisited: Set<Int> = emptySet(),
             bstVisited: Set<Int> = emptySet(),
+            bstMatched: Set<Int> = emptySet(),
             isTerminal: Boolean = false,
             explanation: String,
             badgeText: String
@@ -120,6 +133,7 @@ internal object HashTableApplicationsTrace {
             hashVisitedBuckets = hashVisited,
             bstKeys = bstSortedKeys,
             bstVisitedKeys = bstVisited,
+            bstMatchedKeys = bstMatched,
             isTerminal = isTerminal,
             explanation = explanation,
             badgeText = badgeText
@@ -141,20 +155,33 @@ internal object HashTableApplicationsTrace {
             steps.add(
                 snapshot(
                     hashVisited = matchingHash.toSet(),
-                    explanation = "Hash Table: Bucket [$idx] contains value $valAtIdx. ${if (inRange) "$valAtIdx is IN RANGE [10..25]!" else "$valAtIdx is outside range."} Must scan all N buckets (O(N) cost) because keys are unordered.",
+                    explanation = "Hash Table: Bucket [$idx] contains value $valAtIdx. ${if (inRange) "$valAtIdx is IN RANGE [10..25]!" else "$valAtIdx is outside range."} A full scan examines capacity buckets and their N entries: O(capacity + N).",
                     badgeText = "HASH TABLE SCAN: [$idx] = $valAtIdx"
                 )
             )
         }
 
         // BST Range Query Scan
-        val matchingBst = bstSortedKeys.filter { it in rangeMin..rangeMax }.toSet()
+        // Use a specific balanced BST obtained by choosing the midpoint of each sorted range.
+        // Visit boundary ancestors as well as matches, pruning only impossible subtrees.
+        val visitedBst = linkedSetOf<Int>()
+        fun visit(low: Int, high: Int) {
+            if (low > high) return
+            val mid = low + (high - low) / 2
+            val key = bstSortedKeys[mid]
+            visitedBst.add(key)
+            if (key > rangeMin) visit(low, mid - 1)
+            if (key < rangeMax) visit(mid + 1, high)
+        }
+        visit(0, bstSortedKeys.lastIndex)
+        val matchingBst = visitedBst.filter { it in rangeMin..rangeMax }.toSet()
         steps.add(
             snapshot(
                 hashVisited = hashBuckets.indices.toSet(),
-                bstVisited = matchingBst,
+                bstVisited = visitedBst,
+                bstMatched = matchingBst,
                 isTerminal = true,
-                explanation = "BST Range Query: Balanced BST traverses only keys in range [10..25] ({15, 18, 22}) in O(log N + k) time. Conclusion: Use BST when key ordering or range queries are required!",
+                explanation = "BST Range Query: A balanced midpoint tree visits boundary keys 7 and 42 as well as matches {15, 18, 22}. Green marks matches; orange marks other visited keys. An appropriate traversal takes O(log N + k). Conclusion: Use BST when key ordering or range queries are required!",
                 badgeText = "BST RANGE MATCH: {15, 18, 22}"
             )
         )
@@ -190,7 +217,7 @@ internal object HashTableApplicationsTrace {
 
         steps.add(
             snapshot(
-                explanation = "Mutable Key Pitfall: Demonstrates why keys stored in a hash table MUST be immutable.",
+                explanation = "Mutable Key Pitfall: Fields used by hash and equality must remain stable while the key is stored.",
                 badgeText = "READY · MUTABLE KEY PITFALL"
             )
         )
@@ -228,7 +255,7 @@ internal object HashTableApplicationsTrace {
                 keyMutated = true,
                 searchedSlot = mutatedSlot,
                 isTerminal = true,
-                explanation = "LOOKUP FAILED! Bucket [$mutatedSlot] is empty. The entry remains trapped in bucket [$originalSlot] under the old hash code. Lesson: Always use immutable keys!",
+                explanation = "LOOKUP FAILED! Bucket [$mutatedSlot] is empty. The entry remains trapped in bucket [$originalSlot] under the old hash code. Lesson: Keep hash- and equality-relevant key fields stable while stored.",
                 badgeText = "ENTRY UNFINDABLE! (TRAPPED AT [$originalSlot])"
             )
         )

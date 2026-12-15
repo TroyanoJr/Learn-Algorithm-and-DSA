@@ -4,7 +4,7 @@ While permutations focus on element order, **combinations** and **subsets** focu
 
 ## Avoiding Duplicate Combinations
 
-To generate unique combinations without duplicates:
+To avoid different orderings of the same index choices:
 - Pass a `startIndex` parameter into the recursive function.
 - In each recursive call, only consider candidates at index `i >= startIndex`. This enforces that elements are selected in left-to-right order, preventing duplicate arrangements (like `[1, 2]` and `[2, 1]`).
 
@@ -17,7 +17,7 @@ To generate unique combinations without duplicates:
 
 ### Code Example: Combination Sum with Pruning
 
-The following code finds combinations of `[2, 3]` that sum to target `5`, pruning branches whenever the sum exceeds `5`.
+The following code finds combinations of `[2, 3]` that sum to target `5`, pruning branches whenever the sum exceeds `5`. It assumes distinct positive integer candidate values, a non-negative target, unlimited reuse, an initially empty list and sum 0. Positivity ensures exceeding the target cannot be reversed and recursion progresses; zero or negative values invalidate those guarantees. Repeated candidate values at distinct indices can produce duplicate value combinations; deduplicate candidates first if unique value combinations are required. Target 0 yields the empty combination. C++ and Java sums must fit their integer type.
 
 ```pseudocode
 function findCombinations(candidates, target, startIndex, currentList, currentSum)
@@ -120,4 +120,4 @@ print()
 
 ## Summary
 
-Combinations explore element subsets. Using `startIndex` avoids duplicate arrangements, and pruning invalid sums dramatically reduces state-space search time.
+Combinations explore element subsets. Using `startIndex` avoids duplicate orderings of index choices, and pruning invalid sums dramatically reduces state-space search time.

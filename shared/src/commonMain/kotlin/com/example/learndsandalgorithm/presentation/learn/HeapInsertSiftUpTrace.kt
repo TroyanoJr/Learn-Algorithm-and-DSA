@@ -26,6 +26,9 @@ internal object HeapInsertSiftUpTrace {
         initialHeap: List<Int> = listOf(2, 5, 3, 9, 7, 8),
         valueToInsert: Int = 1
     ): List<InsertSiftUpTraceStep> {
+        require((1 until initialHeap.size).all { initialHeap[(it - 1) / 2] <= initialHeap[it] }) {
+            "Initial values must form a min-heap"
+        }
         val steps = mutableListOf<InsertSiftUpTraceStep>()
         val heap = initialHeap.toMutableList()
 
@@ -83,8 +86,12 @@ internal object HeapInsertSiftUpTrace {
                     currIdx = i,
                     parentIdx = parentIdx,
                     event = InsertSiftUpEvent.COMPARE_PARENT,
-                    explanation = "COMPARE: Node[$i] ($currVal) < Parent[$parentIdx] ($parentVal)? Since $currVal < $parentVal, swap is required!",
-                    badgeText = "COMPARE $currVal < PARENT $parentVal"
+                    explanation = if (currVal < parentVal) {
+                        "COMPARE: $currVal < parent $parentVal, so swap is required."
+                    } else {
+                        "COMPARE: $currVal >= parent $parentVal, so the heap order holds and no swap is needed."
+                    },
+                    badgeText = "COMPARE $currVal ${if (currVal < parentVal) "<" else ">="} PARENT $parentVal"
                 )
             )
 
@@ -116,7 +123,9 @@ internal object HeapInsertSiftUpTrace {
                 currIdx = i,
                 event = InsertSiftUpEvent.SIFT_UP_COMPLETE,
                 isTerminal = true,
-                explanation = "SIFT UP COMPLETE! Reached root (index 0). Min-heap property fully restored: [${heap.joinToString(", ")}] in O(log N) time.",
+                explanation = "SIFT UP COMPLETE! " +
+                    (if (i == 0) "Reached the root." else "Stopped at index $i because parent order holds.") +
+                    " Min-heap: [${heap.joinToString(", ")}]. Sift-up takes O(log N); appending may resize the backing array.",
                 badgeText = "INSERT COMPLETE [${heap.joinToString(", ")}]"
             )
         )

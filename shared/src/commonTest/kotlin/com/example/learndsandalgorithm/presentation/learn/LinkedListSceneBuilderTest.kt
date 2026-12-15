@@ -59,4 +59,30 @@ class LinkedListSceneBuilderTest {
         assertTrue(lastSub.entities.any { it.badgeLabel == "REMOVED" })
         assertTrue(lastSub.connections.isNotEmpty())
     }
+    @Test
+    fun emptyIntroductionAndTraversalRenderHeadPointingToNull() {
+        val traversal = LinkedListTraversalStep(0, emptySet(), "Empty", "List is empty", "No nodes")
+        val scenes = LinkedListSceneBuilder.buildIntroductionScenes(emptyList()) +
+            LinkedListSceneBuilder.buildTraversalScenes(listOf(traversal), emptyList())
+        assertEquals(4, scenes.size)
+        scenes.forEach { scene ->
+            val pane = scene.subScenes.single()
+            assertEquals(setOf("head_ptr", "null_ptr"), pane.entities.map { it.elementId }.toSet())
+            val connection = pane.connections.single()
+            assertEquals("linked_list:head_ptr", connection.fromVisualKey)
+            assertEquals("linked_list:null_ptr", connection.toVisualKey)
+        }
+    }
+
+    @Test
+    fun tailInsertionKeepsAllocatedNodeVisibleWhileSearchingForTail() {
+        val scenes = LinkedListSceneBuilder.buildInsertionScenes(LinkedListTrace.insertionSteps("TAIL"))
+        val first = scenes[0].subScenes.single().entities.single { it.dataValue == "55" }
+        val duringTraversal = scenes[1].subScenes.single().entities.single { it.dataValue == "55" }
+        val connected = scenes[2].subScenes.single().entities.single { it.dataValue == "55" }
+        assertEquals(first.elementId, duringTraversal.elementId)
+        assertEquals(first.elementId, connected.elementId)
+        assertEquals("NEW", duringTraversal.badgeLabel)
+    }
+
 }

@@ -32,7 +32,9 @@ The first insertion wraps front backward from 0 to 4; inserting B wraps rear for
 The examples insert A at the front, B at the rear, inspect both ends, then remove both. They print `A B A B`.
 
 ```pseudocode
-create(capacity): data = array[capacity]; front = 0; size = 0
+create(capacity):
+    if capacity <= 0: error "capacity must be positive"
+    data = array[capacity]; front = 0; size = 0
 insertFront(x):
     if size == capacity: error "full"
     front = (front - 1 + capacity) mod capacity

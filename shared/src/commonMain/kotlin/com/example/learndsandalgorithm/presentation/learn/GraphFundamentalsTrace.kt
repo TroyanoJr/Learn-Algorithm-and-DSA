@@ -129,7 +129,7 @@ internal object GraphFundamentalsTrace {
         )
 
         steps.add(snapshot(setOf("A", "C", "D", "E"), setOf("A" to "C", "C" to "D", "D" to "E"), listOf("A", "C", "D", "E"), false, "PATH: A sequence of connected edges A-C-D-E (length 3 edges).", "PATH: A-C-D-E"))
-        steps.add(snapshot(setOf("A", "B", "D", "C"), setOf("A" to "B", "B" to "D", "C" to "D", "A" to "C"), listOf("A", "B", "D", "C", "A"), true, "CYCLE: A closed path returning to start vertex without repeating vertices A-B-D-C-A.", "CYCLE: A-B-D-C-A"))
+        steps.add(snapshot(setOf("A", "B", "D", "C"), setOf("A" to "B", "B" to "D", "C" to "D", "A" to "C"), listOf("A", "B", "D", "C", "A"), true, "CYCLE: A cycle returns to its starting vertex; all other vertices in A-B-D-C-A are distinct.", "CYCLE: A-B-D-C-A"))
 
         return steps
     }

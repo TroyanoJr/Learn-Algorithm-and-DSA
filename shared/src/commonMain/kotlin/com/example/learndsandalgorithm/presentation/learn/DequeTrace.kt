@@ -18,9 +18,9 @@ internal data class DequeStep(
     val rejection: DequeRejection? = null
 ) {
     val capacity get() = slots.size
-    val rearIndex: Int? get() = if (size == 0) null else (frontIndex + size - 1) % capacity
-    val nextRearIndex get() = (frontIndex + size) % capacity
-    val logical: List<DequeItem> get() = List(size) { slots[(frontIndex + it) % capacity]!! }
+    val rearIndex: Int? get() = if (size == 0) null else circularQueueIndex(frontIndex, size - 1, capacity)
+    val nextRearIndex get() = circularQueueIndex(frontIndex, size, capacity)
+    val logical: List<DequeItem> get() = List(size) { slots[circularQueueIndex(frontIndex, it, capacity)]!! }
 }
 
 internal object DequeTrace {
@@ -67,10 +67,10 @@ internal object DequeTrace {
                     add(snapshot(name, null, null, if (inserting) "Overflow: deque is full; operation rejected." else "Empty deque: operation rejected; no value returned.", true, rejection = rejection))
                 } else {
                     val target = when (op) {
-                        is DequeOperation.InsertFront -> (front - 1 + capacity) % capacity
-                        is DequeOperation.InsertRear -> (front + size) % capacity
+                        is DequeOperation.InsertFront -> circularQueueIndex(front, capacity - 1, capacity)
+                        is DequeOperation.InsertRear -> circularQueueIndex(front, size, capacity)
                         DequeOperation.RemoveFront, DequeOperation.PeekFront -> front
-                        else -> (front + size - 1) % capacity
+                        else -> circularQueueIndex(front, size - 1, capacity)
                     }
                     val calculation = when (op) {
                         is DequeOperation.InsertFront -> "($front - 1 + $capacity) mod $capacity"
@@ -90,7 +90,7 @@ internal object DequeTrace {
                     add(snapshot(name, target, result, "$name at slot $target. Size is now $size." + (result?.let { " Returned $it." } ?: "")))
                 }
             }
-            add(snapshot("Complete", null, null, "Complete. Logical order: ${List(size) { slots[(front + it) % capacity]!!.value }.joinToString(", ")}", completed = true))
+            add(snapshot("Complete", null, null, "Complete. Logical order: ${List(size) { slots[circularQueueIndex(front, it, capacity)]!!.value }.joinToString(", ")}", completed = true))
         }
     }
 }

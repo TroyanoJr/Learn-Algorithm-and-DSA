@@ -67,7 +67,8 @@ internal object TreeSceneLayout {
                     // Left child only
                     val leftChildPos = leftLayout.nodePositions[node.leftId!!]!!
                     val childX = leftChildPos.x
-                    val parentX = childX
+                    // Keep a sole left child visibly left of its parent.
+                    val parentX = childX + nodeWidth / 2f
                     layout.nodePositions[node.id] = Point2D(parentX, 0f)
 
                     layout.leftContour[0] = parentX
@@ -82,7 +83,8 @@ internal object TreeSceneLayout {
                     // Right child only
                     val rightChildPos = rightLayout.nodePositions[node.rightId!!]!!
                     val childX = rightChildPos.x
-                    val parentX = childX
+                    // Keep a sole right child visibly right of its parent.
+                    val parentX = childX - nodeWidth / 2f
                     layout.nodePositions[node.id] = Point2D(parentX, 0f)
 
                     layout.leftContour[0] = parentX

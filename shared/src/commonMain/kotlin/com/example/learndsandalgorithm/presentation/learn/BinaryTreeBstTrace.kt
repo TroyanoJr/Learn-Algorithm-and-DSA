@@ -184,7 +184,7 @@ internal object BinaryTreeBstTrace {
 
         steps.add(
             snapshot(
-                explanation = "Balanced vs Skewed BST: Inserting sorted data (1, 2, 3, 4, 5) creates a skewed tree.",
+                explanation = "Balanced vs Skewed BST: Inserting sorted data (1, 2, 3, 4, 5) into an empty ordinary BST without balancing creates a skewed tree.",
                 badgeText = "SKEWED TREE DEGENERATION"
             )
         )

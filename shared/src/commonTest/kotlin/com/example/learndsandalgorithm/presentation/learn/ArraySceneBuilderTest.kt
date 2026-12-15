@@ -160,4 +160,26 @@ class ArraySceneBuilderTest {
 
     private fun highlightedIndices(frame: ArraySceneFrame, regionKey: String): Set<Int> =
         frame.regions.first { it.key == regionKey }.highlightedIndices
+    @Test
+    fun customLengthInsertDeleteKeepIdentitiesThroughShifts() {
+        val values = listOf("A", "B", "C", "D")
+        for (mode in listOf("INSERT", "DELETE")) {
+            val trace = ArrayTrace.insertDeleteSteps(mode, values)
+            val frames = ArraySceneBuilder.buildInsertDeleteFrames(trace, mode)
+            assertEquals(trace.size, frames.size)
+            assertEquals(trace.last().displayItems.filterNot { it.isBlank() },
+                frames.last().scene.subScenes.flatMap { it.entities }.map { it.dataValue })
+            assertEquals("array:item:initial:2", entityAt(frames.last(), "array", if (mode == "INSERT") 3 else 1).elementId)
+        }
+    }
+
+    @Test
+    fun resizeHeadersTrackLogicalSizeAfterCopyAndAppend() {
+        val frames = ArraySceneBuilder.buildResizeFrames(ArrayTrace.resizeSteps())
+        val headers = frames.map { frame -> frame.regions.first { it.key == "secondary" }.headerText }
+        assertTrue(headers[2]!!.contains("size 5"))
+        assertTrue(headers[3]!!.contains("size 5"))
+        assertTrue(headers[4]!!.contains("size 6"))
+    }
+
 }

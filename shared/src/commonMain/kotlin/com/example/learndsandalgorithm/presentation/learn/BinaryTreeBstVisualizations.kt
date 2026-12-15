@@ -68,6 +68,7 @@ internal fun BinaryTreeBstVisualizationCard(
         initialStep = 0,
         key = selectedScenario
     )
+    val viewportState = rememberVisualizerCanvasState(key = selectedScenario)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -110,12 +111,13 @@ internal fun BinaryTreeBstVisualizationCard(
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             topContent = {
@@ -134,7 +136,8 @@ internal fun BinaryTreeBstVisualizationCard(
                 if (currentScene != null) {
                     TreeSceneRenderer(
                         scene = currentScene,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        viewportState = viewportState
                     )
                 } else {
                     FitToPane(modifier = Modifier.fillMaxSize()) {
@@ -229,7 +232,7 @@ private fun BinaryTreeBstVisualizationContent(step: BinaryTreeBstTraceStep, scal
                             fontWeight = FontWeight.Bold
                         )
                     } else {
-                        Text("Every node strictly satisfies left < node < right.", color = TextSecondary, fontSize = 10.sp)
+                        Text("Check whether each subtree satisfies the ordering rule.", color = TextSecondary, fontSize = 10.sp)
                     }
                 }
 

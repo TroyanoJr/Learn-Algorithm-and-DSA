@@ -38,7 +38,9 @@ private val TextSecondary = Color(0xFF9CA3AF)
 @Composable
 internal fun LinkedListSceneRenderer(
     scene: VisualizationScene,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(),
+    sequence: List<VisualizationScene> = listOf(scene)
 ) {
     val textMeasurer = rememberTextMeasurer()
 
@@ -58,12 +60,14 @@ internal fun LinkedListSceneRenderer(
             availableHeightDp = heightDp
         )
 
-        val canvasWidthDp = maxOf(widthDp, layout.requiredSceneWidth)
-        val canvasHeightDp = maxOf(heightDp, layout.requiredSceneHeight)
+        val sequenceBounds = LinkedListSceneLayout.sequenceBounds(sequence, widthDp, heightDp)
+        val canvasWidthDp = maxOf(widthDp, sequenceBounds.first)
+        val canvasHeightDp = maxOf(heightDp, sequenceBounds.second)
 
         VisualizerCanvasViewport(
             modifier = modifier.fillMaxSize(),
-            mode = VisualizerCanvasMode.HYBRID
+            mode = VisualizerCanvasMode.HYBRID,
+            state = viewportState
         ) {
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, canvasHeightDp.dp)
@@ -72,34 +76,22 @@ internal fun LinkedListSceneRenderer(
                 // 1. DRAW CONNECTIONS & ARROWHEADS
                 // ==========================================
                 connections.forEach { conn ->
-                    val line = layout.connectionLines[conn.connectionKey]
-                    if (line != null) {
-                        val startPx = Offset(line.start.x.dp.toPx(), line.start.y.dp.toPx())
-                        val endPx = Offset(line.end.x.dp.toPx(), line.end.y.dp.toPx())
+                    val route = layout.connectionRoutes[conn.connectionKey]
+                    if (route != null && route.size >= 2) {
                         val isHigh = conn.visualState == ConnectionVisualState.HIGHLIGHTED
                         val strokeW = if (isHigh) 2.5.dp.toPx() else 1.5.dp.toPx()
                         val color = if (isHigh) OrangeAccent else BlueAccent.copy(alpha = 0.7f)
-
-                        drawLine(
-                            color = color,
-                            start = startPx,
-                            end = endPx,
-                            strokeWidth = strokeW,
-                            cap = StrokeCap.Round
-                        )
-
-                        // Arrowhead
-                        val angle = atan2(endPx.y - startPx.y, endPx.x - startPx.x)
+                        fun point(p: Point2D) = Offset(p.x.dp.toPx(), p.y.dp.toPx())
+                        route.zipWithNext().forEach { (from, to) ->
+                            drawLine(color = color, start = point(from), end = point(to), strokeWidth = strokeW, cap = StrokeCap.Round)
+                        }
+                        val endPx = point(route.last())
+                        val before = point(route[route.lastIndex - 1])
+                        val angle = atan2(endPx.y - before.y, endPx.x - before.x)
                         val arrowLen = 8.dp.toPx()
                         val arrowAngle = 0.523599f
-                        val p1 = Offset(
-                            x = endPx.x - arrowLen * cos(angle - arrowAngle),
-                            y = endPx.y - arrowLen * sin(angle - arrowAngle)
-                        )
-                        val p2 = Offset(
-                            x = endPx.x - arrowLen * cos(angle + arrowAngle),
-                            y = endPx.y - arrowLen * sin(angle + arrowAngle)
-                        )
+                        val p1 = Offset(endPx.x - arrowLen * cos(angle - arrowAngle), endPx.y - arrowLen * sin(angle - arrowAngle))
+                        val p2 = Offset(endPx.x - arrowLen * cos(angle + arrowAngle), endPx.y - arrowLen * sin(angle + arrowAngle))
                         val arrowPath = Path().apply {
                             moveTo(endPx.x, endPx.y)
                             lineTo(p1.x, p1.y)

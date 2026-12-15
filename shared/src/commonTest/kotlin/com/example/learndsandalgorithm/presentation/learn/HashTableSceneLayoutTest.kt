@@ -283,7 +283,7 @@ class HashTableSceneLayoutTest {
             mode = HashTableSceneMode.COLLISION_STRUCTURE
         )
         assertEquals(original, requested)
-        assertEquals(105f, requested.hashCardBounds.height)
+        assertEquals(110f, requested.hashCardBounds.height)
     }
 
     @Test
@@ -328,6 +328,9 @@ class HashTableSceneLayoutTest {
         if (bDown != null) {
             assertTrue(bDown.left >= card.left)
         }
+
+        assertTrue(layout.sumBounds!!.bottom <= card.bottom)
+        assertTrue(layout.moduloBounds!!.bottom <= card.bottom)
 
         // Check hash card does not overlap with buckets region
         val firstArrow = layout.targetArrowBounds["bucket_slot:0"]!!

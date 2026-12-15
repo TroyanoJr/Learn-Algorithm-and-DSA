@@ -82,9 +82,9 @@ def extract_min(heap):
     return result
 ```
 
-These function examples assume a non-empty heap; production code should handle the empty case. The C++ version needs `<vector>` and `<utility>`; Java needs `java.util.*`.
+These function examples assume a non-empty valid heap; production code should handle the empty case before indexing. For a singleton, the sole value is returned and the resulting heap is empty. Equal values need no swap. The C++ version needs `<vector>` and `<utility>`; Java needs `java.util.*` and a random-access list such as `ArrayList`.
 
-Each step moves down at most one level, so extraction takes `O(log n)` worst-case time. Peeking at the root without removing it takes `O(1)`. A max-heap uses the same procedure with comparisons reversed.
+Each step moves down at most one level, so extraction takes `O(log n)` worst-case time and `O(1)` auxiliary space for these iterative implementations, assuming constant-time indexed access and end removal without copying. A shrinking dynamic array can occasionally copy its storage. Peeking at the root without removing it takes `O(1)`. A max-heap uses the same procedure with comparisons reversed.
 
 ## Summary
 

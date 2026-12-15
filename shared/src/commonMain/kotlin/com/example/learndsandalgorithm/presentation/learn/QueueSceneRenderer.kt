@@ -38,7 +38,8 @@ internal fun QueueSceneRenderer(
     scene: VisualizationScene,
     step: QueueTraceStep,
     sequence: List<QueueTraceStep>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(key = step.representation)
 ) {
     val measurer = rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -46,20 +47,22 @@ internal fun QueueSceneRenderer(
     val maxValueWidth = with(density) {
         maxOf(
             values.maxOfOrNull { value -> measurer.measure(value, TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)).size.width.toDp().value } ?: 28f,
-            measurer.measure("FRONT/REAR", TextStyle(fontSize = 8.sp, fontWeight = FontWeight.Bold)).size.width.toDp().value
+            listOf("CURSOR/NEXT", "FRONT/NEXT", "NEXT REAR", "FRONT").maxOf {
+                measurer.measure(it, TextStyle(fontSize = 8.sp, fontWeight = FontWeight.Bold)).size.width.toDp().value
+            }
         )
     }
     val frontLabelWidth = with(density) {
         measurer.measure("FRONT / REAR = null", TextStyle(fontSize = 10.sp)).size.width.toDp().value + 8f
     }
     val terminalLabelWidth = with(density) {
-        measurer.measure("→ null · REAR", TextStyle(fontSize = 8.sp, fontWeight = FontWeight.Bold)).size.width.toDp().value + 8f
+        measurer.measure("null (after REAR)", TextStyle(fontSize = 8.sp, fontWeight = FontWeight.Bold)).size.width.toDp().value + 8f
     }
     val frontTextHeight = with(density) {
         measurer.measure("FRONT / REAR = null", TextStyle(fontSize = 10.sp)).size.height.toDp().value
     }
     val pointerTextHeight = with(density) {
-        measurer.measure("FRONT/REAR", TextStyle(fontSize = 8.sp, fontWeight = FontWeight.Bold)).size.height.toDp().value
+        measurer.measure("CURSOR/NEXT", TextStyle(fontSize = 8.sp, fontWeight = FontWeight.Bold)).size.height.toDp().value
     }
     val valueTextHeight = with(density) {
         values.maxOfOrNull { measurer.measure(it, TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)).size.height.toDp().value } ?: 24f
@@ -102,9 +105,7 @@ internal fun QueueSceneRenderer(
         } ?: 14f
     }
     val layout = QueueSceneLayout.calculate(layoutArgs.copy(linkedHeadingHeightDp = linkedHeadingHeight))
-    val state = rememberVisualizerCanvasState(key = step.representation)
-
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, state) {
+    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun drawTextIn(text: String, bounds: Rect2D, color: Color, fontSize: Int, bold: Boolean = false) {
                 val result = measurer.measure(
@@ -142,12 +143,7 @@ internal fun QueueSceneRenderer(
                     when { isHighlighted -> Color(0xFF2A1C12); isOccupied -> Color(0xFF13233A); else -> QueueCanvasBg },
                     if (isHighlighted) QueueCanvasOrange else QueueCanvasBorder,
                     9f)
-                val marker = when {
-                    step.frontIndex == index && step.nextRearIndex == index -> "FRONT/REAR"
-                    step.frontIndex == index -> "FRONT"
-                    step.nextRearIndex == index -> "REAR"
-                    else -> ""
-                }
+                val marker = queueSlotMarker(step, index)
                 if (marker.isNotEmpty()) drawTextIn(marker, layout.frontRearLabelBounds.getValue(index), if (step.frontIndex == index) QueueCanvasOrange else QueueCanvasBlue, 8, true)
                 drawTextIn(value ?: "·", layout.arrayValueBounds.getValue(index), if (isHighlighted) QueueCanvasOrange else QueueCanvasText, 16, true)
                 drawTextIn(index.toString(), layout.arrayIndexBounds.getValue(index), QueueCanvasSecondary, 9)
@@ -176,7 +172,7 @@ internal fun QueueSceneRenderer(
                         val color = if (connection?.visualState == ConnectionVisualState.HIGHLIGHTED) QueueCanvasOrange else QueueCanvasBlue
                         arrow(Offset(bounds.right.dp.toPx(), bounds.center.y.dp.toPx()), Offset(endpoint, bounds.center.y.dp.toPx()), color)
                     }
-                    drawTextIn("→ null · REAR", layout.linkedNullBounds, QueueCanvasBlue, 8, true)
+                    drawTextIn("null (after REAR)", layout.linkedNullBounds, QueueCanvasBlue, 8, true)
                 }
             }
         }

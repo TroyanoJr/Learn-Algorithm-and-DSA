@@ -9,6 +9,57 @@ import kotlin.test.assertTrue
 class HeapSceneBuilderTest {
 
     @Test
+    fun buildComparisonHighlightsOnlyTheComparedChildBranch() {
+        val steps = HeapBuildTrace.stepsForBuild()
+        val scenes = HeapSceneBuilder.buildScenes(steps)
+        steps.forEachIndexed { index, step ->
+            if (step.event == BuildHeapEvent.COMPARE_CHILDREN) {
+                val expected = "branch:tree_slot:${step.currentSiftIndex}->tree_slot:${step.smallerChildIndex}"
+                val highlighted = scenes[index].subScenes.first { it.subPaneId == "heap_tree" }
+                    .connections.filter { it.visualState == ConnectionVisualState.HIGHLIGHTED }
+                assertEquals(listOf(expected), highlighted.map { it.connectionKey })
+            }
+        }
+    }
+
+    @Test
+    fun sortTracksDuplicateIdentitiesThroughBuildAndEverySwap() {
+        val input = listOf(1, 5, 5, 5)
+        val steps = HeapSortTrace.stepsForHeapSort(input)
+        val scenes = HeapSceneBuilder.buildSortScenes(steps)
+        val ids = input.indices.map { "elem:$it" }.toMutableList()
+        val values = input.toMutableList()
+        steps.forEachIndexed { index, step ->
+            val swaps = if (step.event == HeapSortEvent.BUILD_MAX_HEAP) step.buildSwaps
+                else listOfNotNull(step.swappedIndices)
+            swaps.forEach { (a, b) ->
+                val id = ids[a]; ids[a] = ids[b]; ids[b] = id
+                val value = values[a]; values[a] = values[b]; values[b] = value
+            }
+            assertEquals(values, step.array)
+            val array = scenes[index].subScenes.first { it.subPaneId == "heap_array" }.entities
+            assertEquals(ids, array.map { it.elementId })
+            assertEquals(values, array.map { it.dataValue.toInt() })
+        }
+        assertEquals(listOf(0 to 1, 1 to 3), steps.first { it.event == HeapSortEvent.BUILD_MAX_HEAP }.buildSwaps)
+        assertTrue(scenes.last().subScenes.first { it.subPaneId == "heap_array" }.entities.all { it.visualState == EntityVisualState.VISITED })
+        assertTrue(HeapSceneBuilder.buildSortScenes(HeapSortTrace.stepsForHeapSort(emptyList())).last().subScenes.all { it.entities.isEmpty() })
+    }
+
+    @Test
+    fun insertionAndExtractionPreserveDuplicateElementIdentities() {
+        val insert = HeapInsertSiftUpTrace.stepsForInsert(listOf(2, 2, 3), 1)
+        val insertScenes = HeapSceneBuilder.buildInsertScenes(insert)
+        assertEquals("elem:3", insertScenes.last().subScenes.first { it.subPaneId == "heap_array" }.entities.first().elementId)
+        val extract = HeapExtractSiftDownTrace.stepsForExtract(listOf(1, 2, 2))
+        val extractScenes = HeapSceneBuilder.buildExtractScenes(extract)
+        val finalIds = extractScenes.last().subScenes.first { it.subPaneId == "heap_array" }.entities.map { it.elementId }
+        assertEquals(listOf("elem:2", "elem:1"), finalIds)
+        assertTrue("elem:0" !in finalIds)
+        assertTrue(HeapSceneBuilder.buildExtractScenes(HeapExtractSiftDownTrace.stepsForExtract(listOf(7))).last().subScenes.all { it.entities.isEmpty() })
+    }
+
+    @Test
     fun testEmptyTraceReturnsEmptySceneList() {
         val emptyScenes = HeapSceneBuilder.buildScenes(emptyList())
         assertTrue(emptyScenes.isEmpty())

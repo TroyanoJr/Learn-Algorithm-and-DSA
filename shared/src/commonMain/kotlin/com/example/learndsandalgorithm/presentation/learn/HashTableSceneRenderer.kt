@@ -108,7 +108,8 @@ internal fun HashTableSceneRenderer(
     modifier: Modifier = Modifier,
     mode: HashTableSceneMode = HashTableSceneMode.COMPLETE,
     sequenceEntities: List<VisualEntity> = emptyList(),
-    sequence: List<VisualizationScene> = emptyList()
+    sequence: List<VisualizationScene> = emptyList(),
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -683,7 +684,7 @@ internal fun HashTableSceneRenderer(
                 }
             }
         }
-        VisualizerCanvasViewport(modifier = modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID) {
+        VisualizerCanvasViewport(modifier = modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID, state = viewportState) {
             if (sequence.isEmpty()) diagram() else {
                 val envelope = remember(sequence, widthDp, metrics) {
                     sequence.map { snapshot ->

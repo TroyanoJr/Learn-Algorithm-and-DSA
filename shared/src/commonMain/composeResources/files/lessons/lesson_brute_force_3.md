@@ -102,11 +102,11 @@ def naive_match(text, pattern):
 print(naive_match("ABABA", "ABA"))
 ```
 
-The examples use the convention that an empty pattern matches at every boundary in the text, producing indices from 0 through the text length. If the pattern is longer than the text, there are no alignments and the result is empty.
+The examples use the convention that an empty pattern matches at every boundary in the text, producing indices from 0 through the text length. The ASCII example has the same indices in all languages; for other text, C++ `std::string` indexes bytes, Java indexes UTF-16 code units, and Python indexes Unicode code points, so positions and character comparisons need not agree. If the pattern is longer than the text, there are no alignments and the result is empty.
 
 ## Complexity
 
-For text length `n` and pattern length `m`, there are at most `n - m + 1` alignments when `m <= n`. Each alignment may compare up to `m` characters, so worst-case time is `O((n - m + 1)m)`, commonly written `O(nm)`. This worst case occurs when many alignments match for a long prefix before failing, or when the whole pattern matches repeatedly. The extra working space is `O(1)`, excluding the list of result indices, which uses `O(r)` space for `r` matches.
+For text length `n` and pattern length `m`, there are at most `n - m + 1` alignments when `m <= n`. For `1 <= m <= n`, each alignment may compare up to `m` characters, so worst-case time is `O((n - m + 1)m)`, commonly written `O(nm)`. If `m = 0`, this implementation visits `n + 1` boundaries and returns them in `O(n + 1)` time; if `m > n`, it visits no alignments. This worst case occurs when many alignments match for a long prefix before failing, or when the whole pattern matches repeatedly. The extra working space is `O(1)`, excluding the list of result indices, which uses `O(r)` space for `r` matches.
 
 ## Summary
 

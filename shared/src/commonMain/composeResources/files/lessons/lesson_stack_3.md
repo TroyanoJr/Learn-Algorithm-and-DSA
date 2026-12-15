@@ -6,7 +6,7 @@ A stack is an abstract behavior; arrays and linked lists are two ways to store i
 
 - An array stack commonly keeps its top at the last occupied index.
 - A linked stack can keep its top at the head node.
-- Both can push and pop in O(1) at a directly addressed top; arrays offer compact storage, while linked nodes need link and allocation overhead.
+- At a directly addressed top, a linked stack or fixed array with space can push and pop in O(1). A dynamic-array push is amortized O(1) and may take O(n) on resize; a shrinking pop may also copy. Arrays offer compact storage, while linked nodes need link and allocation overhead.
 
 ## Array-backed stack
 

@@ -30,7 +30,8 @@ private val CanvasBranchHighlightColor = Color(0xFFFA6E13)
 @Composable
 internal fun HeapSceneRenderer(
     scene: VisualizationScene,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
     val textMeasurer = rememberTextMeasurer()
 
@@ -56,7 +57,8 @@ internal fun HeapSceneRenderer(
 
         VisualizerCanvasViewport(
             modifier = modifier.fillMaxSize(),
-            mode = VisualizerCanvasMode.HYBRID
+            mode = VisualizerCanvasMode.HYBRID,
+            state = viewportState
         ) {
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, canvasHeightDp.dp)

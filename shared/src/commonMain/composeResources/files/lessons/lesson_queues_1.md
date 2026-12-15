@@ -23,7 +23,7 @@ A **queue** stores items in arrival order. New items join the **rear** and leave
 | enqueue F | `[B, C, D, E, F]` | — |
 | dequeue | `[C, D, E, F]` | `B` |
 
-Items leave in arrival order. Removing the newest item first would be stack behavior, not queue behavior.
+Items leave in arrival order. Removing the newest item first would be stack behavior. A priority queue instead removes according to priority and need not follow FIFO across different priorities; ties depend on its policy.
 
 ### Code Example
 

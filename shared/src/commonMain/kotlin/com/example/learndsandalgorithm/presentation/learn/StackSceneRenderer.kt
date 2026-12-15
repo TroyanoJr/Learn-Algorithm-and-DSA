@@ -39,7 +39,8 @@ internal fun StackSceneRenderer(
     step: StackTraceStep,
     sequence: List<StackTraceStep>,
     selectedView: String = "Array",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(key = selectedView)
 ) {
     val measurer = rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -87,9 +88,7 @@ internal fun StackSceneRenderer(
         maxDepth, maxValueWidth, maxValueHeight, linked, includeEmpty, titleWidth, headerHeight,
         headTextWidth, headTextHeight, indexLabelWidth, nullLabelSize.first, nullLabelSize.second
     )
-    val state = rememberVisualizerCanvasState(key = selectedView)
-
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, state) {
+    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun drawTextIn(text: String, bounds: Rect2D, color: Color, fontSize: Int, bold: Boolean = false) {
                 val result = measurer.measure(

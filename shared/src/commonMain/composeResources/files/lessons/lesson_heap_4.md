@@ -76,7 +76,7 @@ The C++ example needs `<vector>` and `<utility>`. All three implementations muta
 
 ### Why the Cost Is O(n)
 
-Although one sift-down can take `O(log n)`, most nodes are near the leaves and can move only a short distance. Fewer than `n/2` nodes can move one level, fewer than `n/4` can move two levels, and so on. The total work is bounded by `n(1/2 + 2/4 + 3/8 + ...)`, a convergent series, so bottom-up construction is `O(n)`, not `O(n log n)`. Building by repeated insertion does not have this advantage.
+Although one sift-down can take `O(log n)`, most nodes are near the leaves and can move only a short distance. At most about `n/2` nodes have height at least one, at most about `n/4` have height at least two, and so on. Summing these height bounds gives a geometric series of `O(n)` total work, so bottom-up construction is `O(n)`, not `O(n log n)`. Empty and single-item arrays need no sift-down; the iterative implementations use `O(1)` auxiliary space. Building by repeated insertion does not have this advantage.
 
 ## Summary
 

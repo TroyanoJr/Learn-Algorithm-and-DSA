@@ -17,4 +17,4 @@ Appending to a dynamic array is typically amortized `O(1)`: most appends use an 
 
 ## Summary
 
-Arrays excel at direct index access (O(1)), but operations that alter array size or inspect all items scale linearly (O(n)) with array length.
+Arrays excel at direct index access (O(1)). Traversing all items takes O(n), while insertion and deletion may take O(n) in the worst case; appending to a dynamic array is typically amortized O(1).

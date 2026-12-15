@@ -21,7 +21,7 @@ internal fun isFundamentalsGeneralTreeScene(scene: VisualizationScene): Boolean 
     scene.subScenes.any { it.subPaneId == "tree_fundamentals_tree" }
 
 @Composable
-internal fun GeneralTreeSceneRenderer(scene: VisualizationScene, modifier: Modifier = Modifier) {
+internal fun GeneralTreeSceneRenderer(scene: VisualizationScene, modifier: Modifier = Modifier, viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()) {
     val subScene = scene.subScenes.firstOrNull { it.subPaneId == "tree_fundamentals_tree" }
         ?: error("GeneralTreeSceneRenderer requires tree_fundamentals_tree")
     val layout = GeneralTreeSceneLayout.calculateLayout(subScene)
@@ -31,7 +31,7 @@ internal fun GeneralTreeSceneRenderer(scene: VisualizationScene, modifier: Modif
         val badgeSafetyMargin = 32f
         val canvasWidth = maxOf(maxWidth.value, layout.requiredWidth + badgeSafetyMargin * 2)
         val canvasHeight = maxOf(maxHeight.value, layout.requiredHeight + badgeSafetyMargin)
-        VisualizerCanvasViewport(modifier = modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID) {
+        VisualizerCanvasViewport(modifier = modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID, state = viewportState) {
             Canvas(Modifier.size(canvasWidth.dp, canvasHeight.dp)) {
                 val offsetX = badgeSafetyMargin.dp.toPx()
                 val offsetY = 0f

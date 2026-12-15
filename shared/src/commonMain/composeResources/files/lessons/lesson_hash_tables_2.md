@@ -7,7 +7,7 @@ A **collision** occurs when two distinct keys produce the exact same bucket inde
 - **Collision**: Two different keys hashing to the same bucket index in the table array.
 - **Separate Chaining**: A collision resolution technique where each array bucket holds a linked list (or chain) of key-value pairs.
 - **Open Addressing**: A collision resolution technique where all entries are stored directly in the array itself.
-- **Linear Probing**: An open addressing method where, upon collision at index `h`, consecutive slots `h + 1, h + 2, ...` are inspected until an empty slot is found.
+- **Linear Probing**: An open addressing method where, upon collision at index `h`, consecutive slots `h + 1, h + 2, ...` are inspected with wraparound until an appropriate slot is found or one full cycle is exhausted.
 
 ## Collision Resolution Strategies
 
@@ -15,7 +15,7 @@ A **collision** occurs when two distinct keys produce the exact same bucket inde
 
 In **separate chaining**, each array bucket contains a pointer to a linked list.
 - When inserting `("CAT", 10)` and `("DOG", 20)`, if both hash to bucket `3`, `"DOG"` is appended to the linked list at bucket `3`.
-- Searching for `"DOG"` hashes to bucket `3`, then traverses the short linked list at index `3` until `"DOG"` is matched.
+- Searching for `"DOG"` hashes to bucket `3`, then traverses the linked list at index `3` until `"DOG"` is matched.
 - **Advantage**: Degrades gracefully as the table fills; can store more items than table capacity.
 - **Disadvantage**: Requires extra memory overhead for node pointers (`next` references).
 
@@ -23,7 +23,7 @@ In **separate chaining**, each array bucket contains a pointer to a linked list.
 
 In **linear probing**, no extra data structures (like linked lists) are used.
 - If slot `index = hash(key) % capacity` is already occupied, check `(index + 1) % capacity`.
-- Repeat probing sequentially until an empty slot is found for insertion.
+- Probe at most `capacity` slots, wrapping around. An insertion must also check for an existing equal key; a tombstone can be reused only after ruling out an existing copy. If no usable slot exists, report a full table or resize.
 - **Advantage**: Uses memory compactly in a single contiguous array.
 - **Disadvantage**: Vulnerable to **primary clustering** (long contiguous blocks of occupied slots that increase search times).
 
@@ -117,7 +117,7 @@ print(found_value)
 
 - Collisions are inevitable due to the Pigeonhole Principle when the number of possible keys exceeds table capacity.
 - **Separate Chaining** uses a linked list at each bucket.
-- **Linear Probing** searches consecutive array slots until an open slot is located.
+- **Linear Probing** searches consecutive array slots, wrapping at the end; limit the search to one full cycle when no never-used slot exists.
 
 ## Summary
 

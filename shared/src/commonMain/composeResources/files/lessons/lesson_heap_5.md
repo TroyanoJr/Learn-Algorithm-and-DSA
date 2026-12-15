@@ -4,9 +4,9 @@ A **priority queue** removes the item with highest priority, not necessarily the
 
 Typical binary-heap costs are:
 
-- Insert an item: `O(log n)`.
-- Peek at the highest-priority item: `O(1)`.
-- Extract that item: `O(log n)`.
+- Insert an item: `O(log n)` heap work, or amortized `O(log n)` with a geometrically growing backing array; a resize can make one insertion `O(n)`.
+- Peek at the highest-priority item: `O(1)` for a non-empty heap.
+- Extract that item: `O(log n)` heap work, assuming end removal does not copy storage. Empty-queue behavior and equal-priority tie order depend on the implementation.
 
 ## Heap Sort with a Max-Heap
 

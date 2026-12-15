@@ -71,4 +71,15 @@ class StackSceneBuilderTest {
         val invalidScenes = StackSceneBuilder.buildScenes(invalidSteps)
         assertTrue(invalidScenes.any { it.globalMessage?.contains("does not match") == true })
     }
+    @Test
+    fun boundedDelimiterOverflowLeavesSceneAndTraceInSync() {
+        val steps = StackTrace.generate(listOf(StackOperation.OpenDelimiter("("), StackOperation.OpenDelimiter("[")), capacity = 1)
+        val scenes = StackSceneBuilder.buildScenes(steps)
+        val index = steps.indexOfFirst { it.event == StackTraceEvent.OVERFLOW }
+        assertTrue(index > 0)
+        assertEquals(listOf("("), scenes[index].subScenes.single().entities.map { it.dataValue })
+        assertTrue(scenes.last().globalMessage!!.contains("incomplete"))
+        assertTrue(steps.last().validationIncomplete)
+    }
+
 }

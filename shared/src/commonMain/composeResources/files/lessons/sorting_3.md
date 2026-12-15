@@ -7,7 +7,7 @@ Imagine picking the smallest card from an unsorted pile in your hand and placing
 ## Key Concepts
 
 - **Minimum Selection**: Scans the remaining unsorted subarray to find the minimum value.
-- **Single Swap Per Pass**: Performs at most 1 swap per outer pass (`N - 1` swaps total).
+- **Single Swap Per Pass**: Performs one swap operation per outer pass (`N - 1` total for N >= 1) in these examples, including self-swaps when the minimum is already in place. Skipping self-swaps reduces actual exchanges.
 - **Unconditional O(N²) Comparisons**: Always scans the entire unsorted region regardless of whether the array is already sorted.
 - **Unstable Sort**: Selection Sort is generally **unstable** because swapping a minimum element over long distances can jump over duplicate keys and disrupt their relative order (e.g. sorting `[5a, 5b, 2]` swaps `5a` with `2`, placing `5a` after `5b`).
 - **Complexity**:
@@ -89,4 +89,4 @@ def selection_sort(arr):
 
 ## Summary
 
-Selection Sort minimizes memory writes (`O(N)` total swaps max) but unconditionally performs `O(N²)` comparisons and is generally unstable.
+Selection Sort uses `O(N)` swap operations at most but unconditionally performs `O(N²)` comparisons and is generally unstable.

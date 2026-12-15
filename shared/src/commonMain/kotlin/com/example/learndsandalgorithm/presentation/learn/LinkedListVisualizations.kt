@@ -240,6 +240,7 @@ internal fun LinkedListIntroductionVisualizationCard() {
 
     val totalSteps = 3
     val playback = rememberVisualizerPlaybackState(stepCount = totalSteps, initialStep = 0)
+    val viewportState = rememberVisualizerCanvasState()
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -262,17 +263,18 @@ internal fun LinkedListIntroductionVisualizationCard() {
             stepIndex = stepIndex,
             stepCount = totalSteps,
             isPlaying = isPlaying,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             visualContent = {
                 if (currentScene != null) {
-                    LinkedListSceneRenderer(scene = currentScene, modifier = Modifier.fillMaxSize())
+                    LinkedListSceneRenderer(scene = currentScene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes)
                 } else {
                     LinkedListIntroductionVisual(stepIndex = stepIndex, nodeValues = nodeValues)
                 }
@@ -428,6 +430,7 @@ internal fun LinkedListTraversalSearchAccessVisualizationCard() {
 
     val totalSteps = steps.size
     val playback = rememberVisualizerPlaybackState(stepCount = totalSteps, initialStep = 0, key = scenario)
+    val viewportState = rememberVisualizerCanvasState(key = scenario)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -447,12 +450,13 @@ internal fun LinkedListTraversalSearchAccessVisualizationCard() {
             stepIndex = stepIndex,
             stepCount = totalSteps,
             isPlaying = isPlaying,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             topContent = {
@@ -466,7 +470,7 @@ internal fun LinkedListTraversalSearchAccessVisualizationCard() {
             },
             visualContent = {
                 if (currentScene != null) {
-                    LinkedListSceneRenderer(scene = currentScene, modifier = Modifier.fillMaxSize())
+                    LinkedListSceneRenderer(scene = currentScene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes)
                 } else {
                     LinkedListTraversalVisual(
                         nodeValues = nodeValues,
@@ -501,6 +505,7 @@ internal fun LinkedListInsertionVisualizationCard() {
 
     val totalSteps = steps.size
     val playback = rememberVisualizerPlaybackState(stepCount = totalSteps, initialStep = 0, key = scenario)
+    val viewportState = rememberVisualizerCanvasState(key = scenario)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -520,12 +525,13 @@ internal fun LinkedListInsertionVisualizationCard() {
             stepIndex = stepIndex,
             stepCount = totalSteps,
             isPlaying = isPlaying,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             topContent = {
@@ -539,7 +545,7 @@ internal fun LinkedListInsertionVisualizationCard() {
             },
             visualContent = {
                 if (currentScene != null) {
-                    LinkedListSceneRenderer(scene = currentScene, modifier = Modifier.fillMaxSize())
+                    LinkedListSceneRenderer(scene = currentScene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes)
                 } else {
                     FitToPane(modifier = Modifier.fillMaxSize(), fitFillFraction = 0.95f, fitMaxScale = 1.1f) {
                         LinkedListOperationDiagram(
@@ -580,6 +586,7 @@ internal fun LinkedListRemovalVisualizationCard() {
 
     val totalSteps = steps.size
     val playback = rememberVisualizerPlaybackState(stepCount = totalSteps, initialStep = 0, key = scenario)
+    val viewportState = rememberVisualizerCanvasState(key = scenario)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -599,12 +606,13 @@ internal fun LinkedListRemovalVisualizationCard() {
             stepIndex = stepIndex,
             stepCount = totalSteps,
             isPlaying = isPlaying,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             topContent = {
@@ -618,7 +626,7 @@ internal fun LinkedListRemovalVisualizationCard() {
             },
             visualContent = {
                 if (currentScene != null) {
-                    LinkedListSceneRenderer(scene = currentScene, modifier = Modifier.fillMaxSize())
+                    LinkedListSceneRenderer(scene = currentScene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes)
                 } else {
                     FitToPane(modifier = Modifier.fillMaxSize(), fitFillFraction = 0.95f, fitMaxScale = 1.1f) {
                         LinkedListOperationDiagram(
@@ -648,6 +656,13 @@ internal fun LinkedListRemovalVisualizationCard() {
     }
 }
 
+internal val linkedListComplexityRows = listOf(
+    Triple("Access by Index", "Array O(1)", "O(n) traversal required"),
+    Triple("Insert / Delete at Head", "Array O(n) shift", "O(1) pointer rewire"),
+    Triple("Insert at Tail", "Array O(1) amortized", "O(1) with tail; O(n) without"),
+    Triple("Delete at Tail", "Array O(1) amortized", "O(n) to find predecessor")
+)
+
 @Composable
 internal fun LinkedListPerformanceComparisonVisualizationCard() {
     Surface(
@@ -670,9 +685,9 @@ internal fun LinkedListPerformanceComparisonVisualizationCard() {
             Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Time Complexity Summary", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    LinkedListComplexityRow("Access by Index", "Array O(1)", "O(n) traversal required")
-                    LinkedListComplexityRow("Insert / Delete at Head", "Array O(n) shift", "O(1) pointer rewire")
-                    LinkedListComplexityRow("Insert / Delete at Tail", "Array O(1) amortized", "O(n) without tail ptr")
+                    linkedListComplexityRows.forEach { (operation, arrayCost, listCost) ->
+                        LinkedListComplexityRow(operation, arrayCost, listCost)
+                    }
                 }
             }
         }

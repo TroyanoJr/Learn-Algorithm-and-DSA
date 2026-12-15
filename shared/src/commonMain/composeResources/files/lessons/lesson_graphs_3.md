@@ -95,7 +95,7 @@ graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"],
 print(bfs(graph, "A"))  # ['A', 'B', 'C', 'D', 'E']
 ```
 
-With adjacency lists, each vertex is enqueued once and each edge is examined at most twice for an undirected graph, so time is `O(V + E)` and auxiliary space is `O(V)`.
+With adjacency lists, each reachable vertex is enqueued once and each reachable edge is examined at most twice for an undirected graph, so time is `O(V + E)` and auxiliary space is `O(V)`. A single start visits only reachable vertices; to cover disconnected components, restart at each unvisited vertex. A matrix implementation scanning a row per visited vertex takes up to `O(V²)` time. The examples assume a valid start and adjacency entries for every vertex.
 
 ## Summary
 

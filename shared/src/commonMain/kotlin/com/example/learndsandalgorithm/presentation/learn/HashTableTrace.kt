@@ -30,11 +30,15 @@ internal data class HashTableTraceStep(
     val isTerminal: Boolean = false
 )
 
+internal fun characterSumBucketIndex(key: String, capacity: Int): Int {
+    require(capacity > 0) { "Capacity must be positive" }
+    return (key.sumOf { it.code.toLong() } % capacity.toLong()).toInt()
+}
+
 internal object HashTableTrace {
 
     fun hashKey(key: String, capacity: Int): Int {
-        require(capacity > 0) { "Capacity must be positive" }
-        return key.sumOf { it.code } % capacity
+        return characterSumBucketIndex(key, capacity)
     }
 
     fun charCodes(key: String): List<Pair<Char, Int>> {
@@ -42,6 +46,7 @@ internal object HashTableTrace {
     }
 
     fun stepsForFundamentals(capacity: Int = 8): List<HashTableTraceStep> {
+        require(capacity == 8) { "This fixed collision-free demonstration uses capacity 8." }
         val steps = mutableListOf<HashTableTraceStep>()
         val emptyBuckets = List<HashTableEntry?>(capacity) { null }
 
@@ -175,7 +180,7 @@ internal object HashTableTrace {
                 capacity = capacity,
                 event = HashTableEvent.COMPLETE,
                 isTerminal = true,
-                explanation = "Sequence complete. The hash function mapped 4 keys to distinct array bucket indices in average O(1) time.",
+                explanation = "Sequence complete. These four keys map to distinct buckets. Computing this character-sum hash takes O(m) for a key of length m; expected O(1) table work also needs suitable distribution and load.",
                 badgeText = "COMPLETE"
             )
         )

@@ -11,7 +11,7 @@
 
 ### Code Example: Recursive Binary Search
 
-The following code implements binary search recursively using divide and conquer.
+The following code implements binary search recursively using divide and conquer. For an initial non-empty range, require valid non-negative inclusive indices inside the ascending array; an empty range returns -1 before indexing. Equal keys can yield any matching index. The recursion uses O(log N) stack space in the worst case; an iterative implementation can use O(1) auxiliary space.
 
 ```pseudocode
 function binarySearch(arr, target, left, right)
@@ -48,7 +48,7 @@ int binarySearch(const std::vector<int>& arr, int target, int left, int right) {
 
 int main() {
     std::vector<int> arr = {2, 5, 8, 12, 16};
-    std::cout << binarySearch(arr, 12, 0, arr.size() - 1) << '\n';
+    std::cout << binarySearch(arr, 12, 0, static_cast<int>(arr.size()) - 1) << '\n';
 }
 ```
 ```java

@@ -43,7 +43,8 @@ internal data class StackTraceStep(
     val explanation: String,
     val representation: StackRepresentation = StackRepresentation.ABSTRACT,
     val operationValue: String? = null,
-    val isValid: Boolean? = null
+    val isValid: Boolean? = null,
+    val validationIncomplete: Boolean = false
 )
 
 internal object StackTrace {
@@ -102,6 +103,8 @@ internal object StackTrace {
         val values = initialValues.toMutableList()
         var valid: Boolean? = null
         var delimiterFailure = false
+        var delimiterCapacityFailure = false
+        val hasDelimiterOperations = operations.any { it is StackOperation.OpenDelimiter || it is StackOperation.CloseDelimiter }
         return buildList {
             fun snapshot(
                 event: StackTraceEvent,
@@ -114,7 +117,8 @@ internal object StackTrace {
                 values = values.toList(), capacity = capacity, event = event,
                 highlightedIndex = highlightedIndex, returnedValue = returnedValue,
                 isTerminal = isTerminal, explanation = explanationPrefix + explanation,
-                representation = representation, operationValue = operationValue, isValid = valid
+                representation = representation, operationValue = operationValue, isValid = valid,
+                validationIncomplete = delimiterCapacityFailure
             )
 
             add(snapshot(
@@ -124,7 +128,7 @@ internal object StackTrace {
             ))
 
             operations.forEach { operation ->
-                if (delimiterFailure) return@forEach
+                if (delimiterFailure || delimiterCapacityFailure) return@forEach
                 when (operation) {
                     is StackOperation.Push -> {
                         if (capacity != null && values.size == capacity) {
@@ -156,9 +160,15 @@ internal object StackTrace {
                         }
                     }
                     is StackOperation.OpenDelimiter -> {
-                        values.add(operation.value)
-                        add(snapshot(StackTraceEvent.PUSH, operationValue = operation.value,
-                            explanation = "Push opening delimiter ${operation.value}; it must be closed by a matching delimiter."))
+                        if (capacity != null && values.size == capacity) {
+                            delimiterCapacityFailure = true
+                            add(snapshot(StackTraceEvent.OVERFLOW, highlightedIndex = null, operationValue = operation.value,
+                                explanation = "Cannot push opening delimiter ${operation.value}: the stack is full at capacity $capacity; validation is incomplete."))
+                        } else {
+                            values.add(operation.value)
+                            add(snapshot(StackTraceEvent.PUSH, operationValue = operation.value,
+                                explanation = "Push opening delimiter ${operation.value}; it must be closed by a matching delimiter."))
+                        }
                     }
                     is StackOperation.CloseDelimiter -> {
                         if (values.isEmpty()) {
@@ -183,8 +193,8 @@ internal object StackTrace {
                 }
             }
 
-            if (valid == null) valid = values.isEmpty().takeIf { explanationPrefix.isNotEmpty() }
-            val completionText = when (valid) {
+            if (valid == null && hasDelimiterOperations && !delimiterCapacityFailure) valid = values.isEmpty()
+            val completionText = if (delimiterCapacityFailure) "Delimiter validation is incomplete because the stack reached capacity." else when (valid) {
                 true -> "Delimiter sequence is balanced: every closer matched the latest opener and no opener remains."
                 false -> if (delimiterFailure) "Delimiter sequence is invalid." else "Delimiter sequence is invalid: an opener remains unmatched."
                 null -> if (values.isEmpty()) "Sequence complete. The stack is empty." else

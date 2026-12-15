@@ -10,14 +10,16 @@ A queue can use a circular array or linked nodes. Both store the front and rear 
 
 ## Circular-array queue
 
-Track `front` (the next slot to remove) and `size`. The rear insertion slot is `(front + size) mod capacity`. Dequeue advances front modulo capacity and decreases size. A fixed-capacity queue must handle full and empty conditions explicitly.
+Track `front` (the next slot to remove) and `size`. The rear insertion slot is `(front + size) mod capacity`. In the Java example, assume `head + size` fits in an `int`; for larger capacities use widened arithmetic before taking the modulo. Dequeue advances front modulo capacity and decreases size. A fixed-capacity queue must handle full and empty conditions explicitly.
 
 ### Code Example
 
 **Illustrative trace:** For a queue with capacity five, start with 10 and 20, enqueue 8, 5, and 6, dequeue 10, then enqueue 9. The front remains 20 and the queue uses all five slots.
 
 ```pseudocode
-create(capacity): data = new array[capacity]; front = 0; size = 0
+create(capacity):
+    if capacity <= 0: error "capacity must be positive"
+    data = new array[capacity]; front = 0; size = 0
 enqueue(x):
     if size == capacity: error "full queue"
     rear = (front + size) mod capacity
@@ -171,7 +173,7 @@ class LinkedQueue:
 
 ## Choosing
 
-A circular array offers compact storage and known capacity but needs a full-queue policy. A linked queue grows as nodes are allocated and has link overhead. Both use O(n) space and provide O(1) operations at maintained ends.
+A circular array offers compact storage and known capacity but needs a full-queue policy. A linked queue grows as nodes are allocated and has link overhead. The fixed circular array uses O(capacity) allocated space, while the linked queue uses O(n) space for n nodes. Both provide O(1) operations at maintained ends.
 
 ## Summary
 

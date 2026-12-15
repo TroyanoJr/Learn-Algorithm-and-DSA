@@ -51,6 +51,7 @@ internal fun GraphFundamentalsVisualizationCard(
         initialStep = 0,
         key = selectedTopic
     )
+    val viewportState = rememberVisualizerCanvasState(key = selectedTopic)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -89,12 +90,13 @@ internal fun GraphFundamentalsVisualizationCard(
             fullWidthVisualWeight = 0.65f,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             topContent = {
@@ -109,7 +111,7 @@ internal fun GraphFundamentalsVisualizationCard(
                 )
             },
             visualContent = {
-                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize())
+                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportKey = selectedTopic, viewportState = viewportState)
             },
             detailsContent = {
                 GraphFundamentalsDetailsAndStepsContent(

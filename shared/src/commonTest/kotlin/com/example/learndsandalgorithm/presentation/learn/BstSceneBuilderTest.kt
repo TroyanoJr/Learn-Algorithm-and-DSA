@@ -31,6 +31,11 @@ class BstSceneBuilderTest {
 
         assertEquals(steps.size, scenes.size)
 
+        scenes.dropLast(1).forEach { scene ->
+            val undiscovered = scene.subScenes.first().entities.first { it.elementId == "node:N4_bad" }
+            assertEquals(EntityVisualState.DEFAULT, undiscovered.visualState)
+        }
+
         // Terminal scene should contain VIOLATION state for N4_bad
         val terminalScene = scenes.last()
         val treeSub = terminalScene.subScenes.first()

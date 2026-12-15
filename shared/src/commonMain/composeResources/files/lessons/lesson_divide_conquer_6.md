@@ -5,7 +5,7 @@ Comparing divide-and-conquer sorting algorithms like **Merge Sort** and **Quick 
 ## Complexity Comparison
 
 - **Merge Sort** — Best case: O(N log N); average case: O(N log N); worst case: O(N log N); auxiliary space: O(N); stable: yes.
-- **Quick Sort** — Best case: O(N log N); average case: O(N log N); worst case: O(N²); auxiliary space: O(log N) typical/average with reasonably balanced partitions and O(N) worst case (call stack); stable: no.
+- **Quick Sort** — Best case: O(N log N); expected/average case: O(N log N) under a suitable random-input or randomized-pivot model (with distinct keys); worst case: O(N²); auxiliary space: O(log N) typical/average with reasonably balanced partitions and O(N) worst case (call stack); stable: no.
 
 ## Key Trade-offs
 
@@ -21,7 +21,7 @@ Comparing divide-and-conquer sorting algorithms like **Merge Sort** and **Quick 
 
 ### Code Example: Comparing Partition Splits
 
-The following code traces how partition sizes differ between balanced and unbalanced divides.
+The following code compares abstract two-way divide sizes for n >= 2. It is an illustration, not the exact recursive subarray sizes of the Lomuto quicksort above: once its pivot is excluded, those two subarrays total n - 1 rather than n.
 
 ```pseudocode
 function evaluatePartition(n)

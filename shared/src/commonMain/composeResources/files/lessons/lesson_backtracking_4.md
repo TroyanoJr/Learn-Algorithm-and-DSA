@@ -16,7 +16,7 @@ The **N-Queens problem** is a classic constraint satisfaction problem: place `N`
 
 ### Code Example: N-Queens Solution Count (N = 4)
 
-The following code calculates the total number of valid solutions for placing `N = 4` queens on a `4 x 4` chessboard.
+The following code calculates the total number of valid solutions for placing `N = 4` queens on a `4 x 4` chessboard. Assume N is non-negative and the arrays have the shown sizes, initially false. N=0 returns one empty placement; N=1 returns one, and N=2 or 3 returns zero. Fixed-width solution counters can overflow for larger inputs.
 
 ```pseudocode
 function solveNQueens(row, n, cols, diag1, diag2)
@@ -40,7 +40,10 @@ function solveNQueens(row, n, cols, diag1, diag2)
     return count
 end function
 
-print(solveNQueens(0, 4, empty, empty, empty))
+cols = array of 4 false values
+diag1 = array of 8 false values
+diag2 = array of 8 false values
+print(solveNQueens(0, 4, cols, diag1, diag2))
 ```
 ```cpp
 #include <iostream>

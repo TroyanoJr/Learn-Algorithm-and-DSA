@@ -74,4 +74,10 @@ class BinaryTreeBstTraceTest {
         assertFalse(violationStep.isValidBst)
         assertEquals("N4_bad", violationStep.inspectedNodeId)
     }
+    @Test
+    fun skewedExampleSpecifiesTheInsertionAssumptions() {
+        val first = BinaryTreeBstTrace.stepsForScenario(BstComparisonScenario.BALANCED_VS_SKEWED).first()
+        assertTrue(first.explanation.contains("empty ordinary BST without balancing"))
+    }
+
 }

@@ -9,12 +9,12 @@ Building upon the split-and-merge concept, a complete **Merge Sort** implementat
   - *Explanation*: The array is divided in half log N times (recursion tree depth). At each level of recursion, merging all sublists requires O(N) total work. Multiplying depth (log N) by work per level (O(N)) yields O(N \log N).
 - **Space Complexity**: 
   - **Auxiliary Space**: O(N).
-  - *Explanation*: Merge sort requires temporary arrays or buffers during the merge step to store combined elements, making it an *out-of-place* sorting algorithm.
-- **Stability**: Merge sort is a **stable** sorting algorithm because equal elements retain their relative input order during the merge step.
+  - *Explanation*: These implementations use temporary arrays or buffers and return a separate result, so they are out-of-place; other merge-sort implementations can use different storage strategies. The O(N) bound includes the O(log N) recursion stack for these balanced calls.
+- **Stability**: These implementations are **stable** because the merge takes the left element first when keys compare equal.
 
 ### Code Example: Full Merge Sort Implementation
 
-The following code implements the complete recursive Merge Sort algorithm.
+The following code implements recursive Merge Sort. It handles empty and single-element input. Java list indexing is assumed O(1), as with the ArrayList inputs created in the example.
 
 ```pseudocode
 function mergeSort(arr)

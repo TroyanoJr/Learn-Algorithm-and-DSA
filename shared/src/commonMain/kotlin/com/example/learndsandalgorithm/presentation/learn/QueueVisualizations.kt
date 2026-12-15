@@ -49,6 +49,7 @@ internal fun QueueVisualizationCard(
     var isExpanded by rememberSaveable(demonstration) { mutableStateOf(autoExpand) }
 
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0, key = demonstration)
+    val viewportState = rememberVisualizerCanvasState(key = demonstration)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -86,12 +87,13 @@ internal fun QueueVisualizationCard(
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             visualContent = {
@@ -99,7 +101,8 @@ internal fun QueueVisualizationCard(
                     scene = scenes[stepIndex],
                     step = step,
                     sequence = steps,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    viewportState = viewportState
                 )
             },
             detailsContent = {

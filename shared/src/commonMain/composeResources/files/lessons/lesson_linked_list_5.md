@@ -10,7 +10,7 @@ In a **doubly linked list**, each node contains two pointer references:
 - **`next`**: Points to the subsequent node.
 - **`prev`**: Points to the preceding node.
 
-The doubly linked list also maintains both a **`head`** reference (pointing to the first node) and a **`tail`** reference (pointing to the last node).
+The doubly linked list described here also maintains both a **`head`** reference (pointing to the first node) and a **`tail`** reference (pointing to the last node).
 
 ### Advantages of Doubly Linked Lists
 - **Bidirectional Traversal:** You can traverse forward from `head` or backward from `tail`.
@@ -42,7 +42,7 @@ Comparing time complexity clarifies why algorithm selection depends on operation
 
 1. **Nodes and the Head:** Nodes store data and a `next` reference; `head` points to the start and `null` marks the tail.
 2. **Traversal, Search, and Access:** Sequential pointer navigation from `head` takes O(n) time for search and position access.
-3. **Inserting Nodes:** Safe pointer updates require setting `newNode.next = prev.next` before `prev.next = newNode`.
+3. **Inserting Nodes:** One safe pointer-update sequence sets `newNode.next = prev.next` before `prev.next = newNode`; alternatively, save the old successor in a separate reference first.
 4. **Removing Nodes:** Removing `head` takes O(1) time; removing interior nodes requires bypassing via a predecessor (`prev.next = curr.next`).
 5. **Performance & Doubly Linked Lists:** Doubly linked lists add a `prev` reference for O(1) predecessor access at the cost of higher memory overhead per node.
 

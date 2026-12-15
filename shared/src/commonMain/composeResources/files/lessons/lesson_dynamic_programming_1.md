@@ -4,7 +4,7 @@
 
 ## When to Use Dynamic Programming
 
-A problem can be efficiently solved using Dynamic Programming if it exhibits two key properties:
+For optimization problems, two useful properties are:
 
 1. **Optimal Substructure**: An optimal solution to the overall problem can be constructed from optimal solutions to its subproblems.
 2. **Overlapping Subproblems**: The recursive solution solves the exact same subproblems repeatedly rather than generating unique subproblems at every step.
@@ -12,14 +12,14 @@ A problem can be efficiently solved using Dynamic Programming if it exhibits two
 ## Top-Down DP (Memoization)
 
 **Memoization** (Top-Down) retains a recursive problem-solving approach while using a lookup table (such as an array or hash map) to cache previously computed subproblem results:
-- **Before computing**: Check if the result for the current subproblem state is already in the lookup table (cache). If present, return it immediately in `O(1)` time.
+- **Before computing**: Check if the result for the current subproblem state is already in the lookup table (cache). An array lookup is `O(1)` for a valid index; hash-map lookup is expected `O(1)` under suitable hashing assumptions.
 - **After computing**: Store the computed result in the lookup table before returning it.
 
 ### Code Example: Fibonacci with Top-Down Memoization
 
-The standard recursive Fibonacci calculation takes exponential `O(2ⁿ)` time because it recomputes `Fib(N-2)` repeatedly. Memoization stores computed values, reducing time complexity to linear `O(N)`.
+The standard recursive Fibonacci calculation takes exponential `O(2ⁿ)` time because it recomputes `Fib(N-2)` repeatedly. Memoization stores computed values, reducing time complexity to linear `O(N)` under constant-cost arithmetic, with O(N) cache and call-stack space.
 
-*Note on Integer Overflow*: Standard 32-bit signed integers overflow for `N >= 47` (`Fib(47) = 2,971,215,073`). We use 64-bit integers (`long long` in C++, `long` in Java) to safely support large Fibonacci numbers up to `N = 47` and beyond.
+*Note on Integer Overflow*: Standard 32-bit signed integers overflow for `N >= 47` (`Fib(47) = 2,971,215,073`). The C++ and Java examples use 64-bit signed integers, which hold Fibonacci values only through `N = 92`; `N = 93` overflows. Assume non-negative integer N and sufficient recursion depth. Python integers are arbitrary precision, so arithmetic is not constant-cost as N grows.
 
 ```pseudocode
 function fibMemo(n, memo)
@@ -97,7 +97,7 @@ print(fib_memo(47))
 
 ## Remember
 
-- DP requires **optimal substructure** and **overlapping subproblems**.
+- DP is useful when subproblem results can be reused and the state captures needed information. Optimization problems commonly use optimal substructure; counting problems such as Fibonacci are not themselves optimization problems.
 - **Memoization (Top-Down)** caches recursive function calls to eliminate redundant operations.
 - Memoizing Fibonacci reduces execution time from exponential `O(2ⁿ)` to linear `O(N)`.
 

@@ -86,7 +86,7 @@ internal object TopologicalSortTrace {
             snapshot(
                 curr = "B",
                 event = TopoSortEvent.DEQUEUE_ZERO_INDEGREE,
-                explanation = "Dequeue B (in-degree 0). Add B to output. Decrease neighbors C (2→0, enqueue C) and D (1→0, enqueue D). Queue = [C, D].",
+                explanation = "Dequeue B (in-degree 0). Add B to output. Decrease neighbors C (1→0, enqueue C) and D (1→0, enqueue D). Queue = [C, D].",
                 badgeText = "SCHEDULED: B (ENQUEUED C, D)"
             )
         )

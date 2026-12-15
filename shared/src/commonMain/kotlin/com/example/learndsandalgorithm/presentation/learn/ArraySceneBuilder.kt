@@ -79,7 +79,7 @@ internal object ArraySceneBuilder {
             val topRegion = region("primary", topSlots, initialCapacity, topLabel, topVisible, cellHeightDp = 44f)
             val bottomRegion = region(
                 "secondary", bottomSlots, newCapacity, bottomLabel, bottomVisible,
-                logicalSize = if (index >= 2) topSlots.count { !it.isNullOrBlank() } else bottomSlots.count { !it.isNullOrBlank() },
+                logicalSize = if (hasPreserved) topSlots.count { !it.isNullOrBlank() } else bottomSlots.count { !it.isNullOrBlank() },
                 cellHeightDp = 44f
             )
             val regionList = listOf(topRegion, bottomRegion)
@@ -143,13 +143,13 @@ internal object ArraySceneBuilder {
         return steps.mapIndexed { index, step ->
             if (index > 0) {
                 when {
-                    insertion && index in 2..9 -> {
-                        val source = 11 - index
+                    insertion && index in 2 until steps.lastIndex -> {
+                        val source = steps.first().displayItems.lastIndex - (index - 2)
                         identities.remove(source)?.let { identities[source + 1] = it }
                     }
                     insertion && index == steps.lastIndex -> identities[2] = "array:item:inserted:25"
                     !insertion && index == 1 -> identities.remove(1)
-                    !insertion && index in 2..9 -> {
+                    !insertion && index in 2 until steps.lastIndex -> {
                         val source = index
                         identities.remove(source)?.let { identities[source - 1] = it }
                     }

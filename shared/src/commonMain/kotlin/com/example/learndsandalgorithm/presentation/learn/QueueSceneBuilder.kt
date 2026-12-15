@@ -15,7 +15,7 @@ internal object QueueSceneBuilder {
             require(items.map { it.value } == step.values) { "Queue trace is inconsistent at step $stepIndex" }
 
             val arrayEntities = items.mapIndexed { offset, item ->
-                val physicalSlot = (step.frontIndex + offset) % step.capacity
+                val physicalSlot = circularQueueIndex(step.frontIndex, offset, step.capacity)
                 item.entity("queue_array:$physicalSlot", if (step.highlightedSlot == physicalSlot) stateFor(step.event) else EntityVisualState.VISITED)
             }
             val linkedEntities = items.mapIndexed { index, item ->

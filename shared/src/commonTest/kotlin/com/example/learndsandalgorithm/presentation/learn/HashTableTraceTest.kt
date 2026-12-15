@@ -2,6 +2,7 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -75,4 +76,20 @@ class HashTableTraceTest {
         assertEquals("FOX", lastStep.buckets[5]?.key)
         assertEquals("S102", lastStep.buckets[6]?.key)
     }
+    @Test
+    fun fixedDemonstrationRejectsUnsupportedCapacitiesAndExplainsHashWork() {
+        assertFailsWith<IllegalArgumentException> { HashTableTrace.stepsForFundamentals(2) }
+        assertFailsWith<IllegalArgumentException> { HashTableTrace.stepsForFundamentals(9) }
+        assertTrue(HashTableTrace.stepsForFundamentals().last().explanation.contains("O(m)"))
+    }
+
+    @Test
+    fun longCharacterSumDoesNotOverflowBeforeModulo() {
+        val key = "\uFFFF".repeat(40000)
+        val expected = ((65535L * 40000L) % 97L).toInt()
+        assertEquals(expected, HashTableTrace.hashKey(key, 97))
+        assertEquals(expected, HashTableCollisionTrace.hashKey(key, 97))
+        assertEquals(expected, HashTableOperationsTrace.hashKey(key, 97))
+    }
+
 }

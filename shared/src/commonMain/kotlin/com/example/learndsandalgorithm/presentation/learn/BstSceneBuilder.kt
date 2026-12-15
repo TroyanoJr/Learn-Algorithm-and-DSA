@@ -29,7 +29,7 @@ internal object BstSceneBuilder {
             val entities = allNodes.map { nodeDef ->
                 val stepNode = stepNodeMap[nodeDef.id]
                 val isActive = stepNode != null && stepNode.id == step.inspectedNodeId
-                val isViolation = stepNode != null && stepNode.isViolation
+                val isViolation = stepNode != null && stepNode.isViolation && !step.isValidBst
                 val isPresent = stepNode != null
 
                 // State Priority: VIOLATION > ACTIVE > DEFAULT

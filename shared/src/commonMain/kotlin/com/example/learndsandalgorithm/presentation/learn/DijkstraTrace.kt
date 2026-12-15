@@ -38,6 +38,7 @@ internal object DijkstraTrace {
     )
 
     fun stepsForDijkstra(source: String = "A", target: String = "D"): List<DijkstraTraceStep> {
+        require(source == "A" && target == "D") { "This fixed Dijkstra demonstration runs from A to D" }
         val steps = mutableListOf<DijkstraTraceStep>()
         val dist = mutableMapOf("A" to null as Int?, "B" to null, "C" to null, "D" to null)
         val pred = mutableMapOf("A" to null as String?, "B" to null, "C" to null, "D" to null)
@@ -74,7 +75,7 @@ internal object DijkstraTrace {
             snapshot(
                 curr = source,
                 event = DijkstraStepEvent.START,
-                explanation = "Dijkstra's Algorithm: Finding shortest weighted paths from $source to all vertices using non-negative edge weights.",
+                explanation = "Dijkstra's Algorithm: Find shortest paths from $source using non-negative edge weights. This trace replaces older queued entries; other implementations may retain and skip stale entries.",
                 badgeText = "READY · SOURCE $source"
             )
         )

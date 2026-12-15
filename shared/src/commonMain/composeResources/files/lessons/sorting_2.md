@@ -12,6 +12,7 @@ Imagine bubbles rising in water. Larger elements gradually "bubble up" to their 
 - **Stability**: Bubble Sort is **stable** because equal elements are never swapped (`arr[j] > arr[j + 1]` strict comparison).
 - **Complexity**:
   - **Best Case**: `O(N)` with early exit optimization on pre-sorted data.
+  - **Average Case**: `O(N²)` for randomly ordered distinct elements.
   - **Worst Case**: `O(N²)` on reverse-ordered data.
   - **Auxiliary Space**: `O(1)` in-place.
 

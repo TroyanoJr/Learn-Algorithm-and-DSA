@@ -15,9 +15,9 @@ Because computing row `r` only requires values from row `r` (left) and row `r-1`
 
 ### Code Example: Grid Unique Paths
 
-The following code calculates unique paths in an `R x C` grid. 
+The following code calculates unique paths in an obstacle-free `R x C` grid. Assume rows and columns are positive integers: the code does not validate zero or negative dimensions. For one row or column there is exactly one path. Row-major updating uses the previous-row value at `dp[c]` and the current-row left neighbor at `dp[c-1]`.
 
-*Note on Integer Overflow*: For larger grids (such as a `20 x 20` grid), the number of unique paths is `35,345,263,800`, which exceeds 32-bit signed integer limits. We use 64-bit integers (`long long` in C++, `long` in Java) to safely support large grid path counts up to `20 x 20` and beyond.
+*Note on Integer Overflow*: For larger grids (such as a `20 x 20` grid), the number of unique paths is `35,345,263,800`, which exceeds 32-bit signed integer limits. The C++ and Java examples use 64-bit signed integers, which fit 20 x 20 but can overflow for larger grids. Python integers grow dynamically; constant-cost arithmetic is an assumption of the stated time bound.
 
 ```pseudocode
 function uniquePaths(rows, cols)

@@ -2,6 +2,7 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -132,4 +133,24 @@ class HashTableOperationsTraceTest {
         assertEquals(0.37, deletion.loadFactor)
         assertEquals(setOf("CAT", "FOX", "RAT"), steps.last().buckets.filterNotNull().map { it.key }.toSet())
     }
+    @Test
+    fun fixedTeachingSequenceRejectsMisleadingParameters() {
+        assertFailsWith<IllegalArgumentException> { HashTableOperationsTrace.stepsForOperations(2, 0.75) }
+        assertFailsWith<IllegalArgumentException> { HashTableOperationsTrace.stepsForOperations(4, 0.5) }
+        assertTrue(HashTableOperationsTrace.stepsForOperations().last().explanation.contains("suitable hash distribution"))
+    }
+
+    @Test
+    fun terminalStatusDoesNotDescribeAnotherInsertion() {
+        val steps = HashTableOperationsTrace.stepsForOperations()
+        assertEquals("INSERT: READY", hashOperationsStatus(steps.first()))
+        assertEquals("COMPLETE", hashOperationsStatus(steps.last()))
+    }
+
+    @Test
+    fun rehashComplexityIsNotAnUnconditionalLinearGuarantee() {
+        assertEquals("Expected O(N + k) rehash", hashOperationsComplexity(HashOpType.RESIZE_REHASH))
+        assertEquals("Expected O(1) amortized", hashOperationsComplexity(HashOpType.INSERT))
+    }
+
 }

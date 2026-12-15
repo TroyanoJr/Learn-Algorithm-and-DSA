@@ -8,10 +8,11 @@ Imagine sorting cards in your hand: you take one card at a time and slide it int
 
 - **Sorted Subarray**: Maintains a growing sorted region on the left (`0` to `i - 1`).
 - **Shifting Elements**: Rather than swapping repeatedly like Bubble Sort, Insertion Sort shifts larger elements one position to the right to create an open slot for `key`.
-- **Adaptive Performance**: Highly efficient (`O(N)` best case) on nearly sorted data because few or no element shifts are required.
+- **Adaptive Performance**: The work is `O(N + I)` for `I` inversions, because shifts correspond to inverted pairs. Already sorted input has `I = 0` and takes `O(N)`; nearly sorted inputs with few inversions need few shifts.
 - **Stability**: Insertion Sort is **stable** because items are only shifted when strictly greater than `key` (`arr[j] > key`).
 - **Complexity**:
   - **Best Case**: `O(N)` on pre-sorted data (1 comparison per item, 0 shifts).
+  - **Average Case**: `O(N²)` for randomly ordered distinct elements.
   - **Worst Case**: `O(N²)` on reverse-ordered data.
   - **Auxiliary Space**: `O(1)` in-place.
 
@@ -84,4 +85,4 @@ def insertion_sort(arr):
 
 ## Summary
 
-Insertion Sort is adaptive, stable, and highly efficient (`O(N)` best-case time) for small or nearly sorted datasets.
+Insertion Sort is adaptive and stable: it takes `O(N)` time on sorted input and `O(N + I)` for `I` inversions, making it useful for small inputs or those with few inversions.

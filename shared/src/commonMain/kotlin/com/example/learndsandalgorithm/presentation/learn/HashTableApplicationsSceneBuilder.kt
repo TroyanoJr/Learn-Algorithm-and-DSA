@@ -75,7 +75,11 @@ internal object HashTableApplicationsSceneBuilder {
                     elementId = "range:value:$value",
                     dataValue = value.toString(),
                     slotKey = "bst:$index",
-                    visualState = if (value in step.bstVisitedKeys) EntityVisualState.TARGET else EntityVisualState.DEFAULT
+                    visualState = when {
+                        value in step.bstMatchedKeys -> EntityVisualState.TARGET
+                        value in step.bstVisitedKeys -> EntityVisualState.ACTIVE
+                        else -> EntityVisualState.DEFAULT
+                    }
                 )
             )
         }

@@ -21,7 +21,7 @@ Stability is crucial when sorting complex objects by multiple fields (such as so
 
 ### Code Example: Conceptual Comparison & Swap Procedure
 
-Sorting algorithms rely on comparing pairs of elements and swapping their positions if they are out of order.
+This example compares two adjacent elements and swaps them if out of order. Other sorting algorithms can shift or merge elements instead, and some use methods other than comparisons.
 
 ```pseudocode
 // Swap two elements in an array

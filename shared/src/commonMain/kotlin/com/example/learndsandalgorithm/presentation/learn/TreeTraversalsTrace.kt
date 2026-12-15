@@ -103,7 +103,7 @@ internal object TreeTraversalsTrace {
             isTerminal = isTerminal
         )
 
-        steps.add(snapshot(null, false, "In-order Traversal (Left → Root → Right): Visits BST keys in strictly SORTED ASCENDING order!", "READY · IN-ORDER"))
+        steps.add(snapshot(null, false, "In-order Traversal (Left → Root → Right): Visits this BST’s distinct keys in strictly SORTED ASCENDING order!", "READY · IN-ORDER"))
 
         val sequence = listOf(
             "N2" to "Go deepest Left: Visit Leaf [2]",

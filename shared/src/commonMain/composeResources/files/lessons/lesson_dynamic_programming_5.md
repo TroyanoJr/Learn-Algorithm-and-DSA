@@ -9,7 +9,7 @@ The **0/1 Knapsack Problem** is a classic optimization problem: given a set of i
   1. **Exclude Item `i`**: Value remains `dp[i - 1][w]`.
   2. **Include Item `i`** (if `weight[i] <= w`): Value becomes `value[i] + dp[i - 1][w - weight[i]]`.
 - **Recurrence Relation**:
-  `dp[i][w] = max(dp[i-1][w], value[i] + dp[i-1][w - weight[i]])`
+  If the item fits, `dp[i][w] = max(dp[i-1][w], value[i] + dp[i-1][w - weight[i]])`; otherwise `dp[i][w] = dp[i-1][w]`. Here item i is numbered from 1; the examples use zero-based arrays, so item i corresponds to index i-1. The base `dp[0][w] = 0` permits selecting no items.
 
 ## Space Optimization (`O(N * W) -> O(W)`)
 
@@ -17,7 +17,7 @@ Since row `i` only depends on row `i-1`, we can optimize 2D space down to a sing
 
 ### Code Example: 0/1 Knapsack Problem
 
-The following code calculates the maximum knapsack value for weights `[2, 3, 4, 5]` and values `[3, 4, 5, 6]` with capacity `5`.
+The following code calculates the maximum knapsack value for weights `[2, 3]` and values `[3, 4]` with capacity `5`; the result is 7. Assume matching array lengths, non-negative integer capacity, positive integer weights and values whose sums fit the numeric type. These examples do not validate inputs. Descending capacities prevent reusing the current item. The one-dimensional table gives the optimal value, not the selected items; reconstruction needs additional information.
 
 ```pseudocode
 function knapsack(weights, values, capacity)
@@ -94,8 +94,8 @@ print(knapsack([2, 3], [3, 4], 5))
 
 ## Complexity Analysis
 
-- **Time Complexity**: `O(N * W)`, where `N` is the number of items and `W` is knapsack capacity.
-- **Space Complexity**: Optimized to `O(W)` auxiliary space using a 1D backward-iterating table.
+- **Time Complexity**: `O(W + N * (W + 1))`, including initialization and item iteration; usually written `O(N * W)` for positive N and W. This is pseudopolynomial in the numerical capacity, not necessarily polynomial in its encoded bit length.
+- **Space Complexity**: `O(W + 1)` auxiliary space using a 1D backward-iterating table.
 
 ## Summary
 

@@ -94,7 +94,7 @@ internal object HashTableSceneLayout {
         val minimumWidth = if (structureOnly) metrics.bucketWidth else MIN_BUCKET_WIDTH_DP
 
         // Stable hash card height across all snapshots for collision strategies
-        val hashCardHeight = if (isSeparateChaining || isLinearProbing) 120f else 105f
+        val hashCardHeight = if (isSeparateChaining || isLinearProbing) 120f else 110f
 
         val totalPaddingWidth = HORIZONTAL_MARGIN_DP * 2 + (capacity - 1) * GAP_DP
         val targetWidth = max(availableWidthDp, totalPaddingWidth + capacity * minimumWidth)

@@ -14,6 +14,7 @@ internal data class HeapSortTraceStep(
     val currentRootIndex: Int? = null,
     val largerChildIndex: Int? = null,
     val swappedIndices: Pair<Int, Int>? = null,
+    val buildSwaps: List<Pair<Int, Int>> = emptyList(),
     val event: HeapSortEvent,
     val explanation: String,
     val badgeText: String,
@@ -34,6 +35,7 @@ internal object HeapSortTrace {
             rootIdx: Int? = null,
             childIdx: Int? = null,
             swapped: Pair<Int, Int>? = null,
+            buildSwaps: List<Pair<Int, Int>> = emptyList(),
             event: HeapSortEvent,
             isTerminal: Boolean = false,
             explanation: String,
@@ -44,6 +46,7 @@ internal object HeapSortTrace {
             currentRootIndex = rootIdx,
             largerChildIndex = childIdx,
             swappedIndices = swapped,
+            buildSwaps = buildSwaps.toList(),
             event = event,
             explanation = explanation,
             badgeText = badgeText,
@@ -60,17 +63,30 @@ internal object HeapSortTrace {
             )
         )
 
+        if (n == 0) {
+            steps.add(snapshot(
+                boundary = -1,
+                event = HeapSortEvent.SORT_COMPLETE,
+                isTerminal = true,
+                explanation = "HEAP SORT COMPLETE! The input is empty, so the sorted result is empty.",
+                badgeText = "SORTED: []"
+            ))
+            return steps
+        }
+
         // Step 1: Build Max-Heap
         // For [4, 1, 3, 2] -> Max-Heap is [4, 2, 3, 1]
         // Simple bottom-up max heapify
+        val buildSwaps = mutableListOf<Pair<Int, Int>>()
         for (i in (n / 2 - 1) downTo 0) {
-            siftDownMax(a, i, n)
+            siftDownMax(a, i, n, buildSwaps)
         }
 
         steps.add(
             snapshot(
                 boundary = n - 1,
                 event = HeapSortEvent.BUILD_MAX_HEAP,
+                buildSwaps = buildSwaps,
                 explanation = "BUILD MAX-HEAP: Reconfigured array into Max-Heap [${a.joinToString(", ")}]. Maximum element ${a[0]} is now at root index 0.",
                 badgeText = "MAX-HEAP BUILT [${a.joinToString(", ")}]"
             )
@@ -99,7 +115,7 @@ internal object HeapSortTrace {
             // Sift down new root within shrinking boundary
             val activeBoundary = boundary
             var i = 0
-            while (2 * i + 1 < activeBoundary) {
+            while (activeBoundary >= 2 && i <= (activeBoundary - 2) / 2) {
                 var child = 2 * i + 1
                 if (child + 1 < activeBoundary && a[child + 1] > a[child]) {
                     child++
@@ -145,9 +161,9 @@ internal object HeapSortTrace {
         return steps
     }
 
-    private fun siftDownMax(a: MutableList<Int>, iStart: Int, size: Int) {
+    private fun siftDownMax(a: MutableList<Int>, iStart: Int, size: Int, swaps: MutableList<Pair<Int, Int>>) {
         var i = iStart
-        while (2 * i + 1 < size) {
+        while (size >= 2 && i <= (size - 2) / 2) {
             var child = 2 * i + 1
             if (child + 1 < size && a[child + 1] > a[child]) {
                 child++
@@ -156,6 +172,7 @@ internal object HeapSortTrace {
             val temp = a[i]
             a[i] = a[child]
             a[child] = temp
+            swaps.add(i to child)
             i = child
         }
     }

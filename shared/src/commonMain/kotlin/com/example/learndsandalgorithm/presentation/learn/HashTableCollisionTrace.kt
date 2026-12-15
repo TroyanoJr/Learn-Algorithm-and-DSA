@@ -46,8 +46,7 @@ internal data class CollisionTraceStep(
 internal object HashTableCollisionTrace {
 
     fun hashKey(key: String, capacity: Int): Int {
-        require(capacity > 0) { "Capacity must be positive" }
-        return key.sumOf { it.code } % capacity
+        return characterSumBucketIndex(key, capacity)
     }
 
     fun stepsForStrategy(strategy: CollisionStrategy, capacity: Int = 7): List<CollisionTraceStep> {
@@ -183,7 +182,9 @@ internal object HashTableCollisionTrace {
             snapshot(
                 event = CollisionTraceEvent.COMPLETE,
                 isTerminal = true,
-                explanation = "Separate Chaining complete. Colliding keys ('CAT' & 'FOX' at index 6) reside cleanly in the same bucket chain.",
+                explanation = "Separate Chaining complete. " + buckets.mapIndexedNotNull { index, chain ->
+                    if (chain.size > 1) "Bucket [$index]: ${chain.joinToString { it.key }}" else null
+                }.let { collisions -> if (collisions.isEmpty()) "No collisions occurred for these keys." else "Colliding keys share chains: ${collisions.joinToString("; ")}." },
                 badgeText = "COMPLETE"
             )
         )

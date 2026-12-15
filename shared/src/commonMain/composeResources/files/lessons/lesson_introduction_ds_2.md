@@ -13,7 +13,7 @@ These are conceptual descriptions. The same structure can be implemented in diff
 
 ## Choosing for a Waiting Line
 
-Imagine an office that serves students in the order they arrive. A queue is a natural fit: each arriving student joins the back, and the next student to arrive is served from the front. A stack would serve the newest arrival first, reversing the intended order. An array or linked list could store the students too, but the program would still need to enforce the same front-to-back rule.
+Imagine an office that serves students in the order they arrive. A queue is a natural fit: each arriving student joins the back, and the earliest waiting student is served from the front. A stack would serve the newest arrival first, reversing the intended order. An array or linked list could store the students too, but the program would still need to enforce the same front-to-back rule.
 
 The choice depends on the required behavior. If the program instead needed to jump to a student by a known position, an array might be more convenient. If it needed to undo the most recent action, a stack would fit better. No one structure is best for every situation.
 

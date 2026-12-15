@@ -24,7 +24,7 @@ The return values combine as `1 + 0 = 1`, `2 + 1 = 3`, and `3 + 3 = 6`.
 
 ### Code Example
 
-Each implementation returns the sum from 1 to `n`; the base case returns zero for `n == 0`.
+Each implementation returns the sum from 1 to `n`; the base case returns zero for `n == 0`. Assume `n` is a non-negative integer and the sum fits the numeric type. Negative inputs do not reach this base case; fixed-width arithmetic can overflow and deep recursion can exhaust the stack.
 
 ```pseudocode
 function sumTo(n):
@@ -60,7 +60,7 @@ def sum_to(n):
 print(sum_to(3))
 ```
 
-Each version prints `6`. For nonnegative n, this function takes O(n) time and O(n) call-stack space because it makes n recursive calls before returning.
+Each version prints `6`. For nonnegative n, this function takes O(n + 1) time and O(n + 1) call-stack space: n recursive calls plus the initial call remain active at the deepest point, including one call when n = 0.
 
 ## Summary
 

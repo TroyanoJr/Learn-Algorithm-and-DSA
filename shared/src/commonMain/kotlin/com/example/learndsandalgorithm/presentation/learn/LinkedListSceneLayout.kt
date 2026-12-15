@@ -9,7 +9,8 @@ internal data class LinkedListSceneLayoutResult(
     val nodeBounds: Map<String, Rect2D>,               // slotKey -> Rect2D
     val dataFieldBounds: Map<String, Rect2D>,          // slotKey -> Rect2D
     val nextFieldBounds: Map<String, Rect2D>,          // slotKey -> Rect2D
-    val connectionLines: Map<String, LineSegment2D>,   // connectionKey -> LineSegment2D
+    val connectionLines: Map<String, LineSegment2D>,   // connectionKey -> direct endpoint pair
+    val connectionRoutes: Map<String, List<Point2D>>,  // routed around intervening nodes
     val badgeBounds: Map<String, Rect2D>,              // slotKey -> Rect2D
     val requiredSceneWidth: Float,
     val requiredSceneHeight: Float
@@ -155,6 +156,7 @@ internal object LinkedListSceneLayout {
 
         // 5. Calculate Connection Lines based explicitly on subScene.connections
         val connectionLines = mutableMapOf<String, LineSegment2D>()
+        val connectionRoutes = mutableMapOf<String, List<Point2D>>()
         connections.forEach { conn ->
             val fromEntity = entities.firstOrNull { it.visualKey == conn.fromVisualKey || it.elementId == conn.fromVisualKey.substringAfter("linked_list:") }
             val toEntity = entities.firstOrNull { it.visualKey == conn.toVisualKey || it.elementId == conn.toVisualKey.substringAfter("linked_list:") }
@@ -187,6 +189,17 @@ internal object LinkedListSceneLayout {
 
                 if (startPoint != null && endPoint != null) {
                     connectionLines[conn.connectionKey] = LineSegment2D(startPoint, endPoint)
+                    val fromRect = nodeBounds[fromSlot]!!
+                    val toRect = nodeBounds[toSlot]!!
+                    val needsDetour = fromSlot.startsWith("slot:detached") || toSlot.startsWith("slot:detached") ||
+                        toRect.left - fromRect.right > GAP_BETWEEN_NODES_DP + 1f
+                    connectionRoutes[conn.connectionKey] = if (needsDetour && toRect.left > fromRect.right) {
+                        val laneY = maxOf(fromRect.bottom, toRect.bottom) + 12f
+                        val exitX = fromRect.right + 8f
+                        val entryX = toRect.left - 8f
+                        listOf(startPoint, Point2D(exitX, startPoint.y), Point2D(exitX, laneY),
+                            Point2D(entryX, laneY), Point2D(entryX, endPoint.y), endPoint)
+                    } else listOf(startPoint, endPoint)
                 }
             }
         }
@@ -203,10 +216,20 @@ internal object LinkedListSceneLayout {
             dataFieldBounds = dataFieldBounds,
             nextFieldBounds = nextFieldBounds,
             connectionLines = connectionLines,
+            connectionRoutes = connectionRoutes,
             badgeBounds = badgeBounds,
             requiredSceneWidth = requiredSceneWidth,
             requiredSceneHeight = requiredSceneHeight
         )
+    }
+
+    /** Reserve the largest scene throughout playback so fit and zoom do not jump between steps. */
+    fun sequenceBounds(scenes: List<VisualizationScene>, availableWidthDp: Float, availableHeightDp: Float): Pair<Float, Float> {
+        val layouts = scenes.map { scene ->
+            calculateLayout(scene.subScenes.firstOrNull { it.subPaneId == "linked_list_pane" } ?: scene.subScenes.firstOrNull(), availableWidthDp, availableHeightDp)
+        }
+        return (layouts.maxOfOrNull { it.requiredSceneWidth } ?: availableWidthDp) to
+            (layouts.maxOfOrNull { it.requiredSceneHeight } ?: availableHeightDp)
     }
 
     // Backward compatibility helper if needed

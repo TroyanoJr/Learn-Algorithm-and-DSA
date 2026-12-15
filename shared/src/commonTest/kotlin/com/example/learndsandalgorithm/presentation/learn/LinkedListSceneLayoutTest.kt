@@ -65,4 +65,39 @@ class LinkedListSceneLayoutTest {
             assertTrue(rect.top >= 0f)
         }
     }
+    @Test
+    fun sequenceBoundsCoverEveryInsertionAndRemovalFrame() {
+        val sequences = listOf(
+            LinkedListSceneBuilder.buildInsertionScenes(LinkedListTrace.insertionSteps("MIDDLE")),
+            LinkedListSceneBuilder.buildRemovalScenes(LinkedListTrace.removalSteps("HEAD"))
+        )
+        sequences.forEach { scenes ->
+            val bounds = LinkedListSceneLayout.sequenceBounds(scenes, 320f, 150f)
+            scenes.forEach { scene ->
+                val layout = LinkedListSceneLayout.calculateLayout(scene.subScenes.single(), 320f, 150f)
+                assertTrue(bounds.first >= layout.requiredSceneWidth)
+                assertTrue(bounds.second >= layout.requiredSceneHeight)
+            }
+        }
+    }
+
+    @Test
+    fun middleRemovalBypassRouteDoesNotPassThroughRemovedNode() {
+        val scene = LinkedListSceneBuilder.buildRemovalScenes(LinkedListTrace.removalSteps("MIDDLE"))[1]
+        val pane = scene.subScenes.single()
+        val source = pane.entities.single { it.dataValue == "7" }
+        val removed = pane.entities.single { it.dataValue == "19" }
+        val target = pane.entities.single { it.dataValue == "45" }
+        val edge = pane.connections.single { it.fromVisualKey == source.visualKey && it.toVisualKey == target.visualKey }
+        val layout = LinkedListSceneLayout.calculateLayout(pane)
+        val route = layout.connectionRoutes.getValue(edge.connectionKey)
+        val obstacle = layout.nodeBounds.getValue(removed.slotKey)
+        assertTrue(route.size > 2)
+        route.zipWithNext().forEach { (a, b) ->
+            if (a.x == b.x) assertTrue(a.x <= obstacle.left || a.x >= obstacle.right || maxOf(a.y, b.y) <= obstacle.top || minOf(a.y, b.y) >= obstacle.bottom)
+            else assertTrue(a.y <= obstacle.top || a.y >= obstacle.bottom || maxOf(a.x, b.x) <= obstacle.left || minOf(a.x, b.x) >= obstacle.right)
+        }
+        assertTrue(route.all { it.x in 0f..layout.requiredSceneWidth && it.y in 0f..layout.requiredSceneHeight })
+    }
+
 }

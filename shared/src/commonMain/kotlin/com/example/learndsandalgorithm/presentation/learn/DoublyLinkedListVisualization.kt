@@ -19,17 +19,18 @@ internal fun DoublyLinkedListVisualizationCard() {
     val scenes = remember(steps) { DoublyLinkedListSceneBuilder.build(steps) }
     val slots = remember(steps) { DoublyLinkedListSceneLayout.slots(steps) }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0, key = scenario)
+    val viewport = rememberVisualizerCanvasState(key = scenario)
     val index = playback.safeStepIndex.coerceIn(0, steps.lastIndex)
     val step = steps[index]
     if (!autoExpand) ArrayWindowButton(text = "Open doubly linked list visualizer") { expanded = true }
     if (expanded) VisualizerModal(
         title = "Doubly linked lists", statusText = if (playback.isCompleted) "COMPLETE" else "STEP ${index + 1} / ${steps.size}",
         isCompleted = playback.isCompleted, stepIndex = index, stepCount = steps.size, isPlaying = playback.isPlaying,
-        onReset = { playback.reset() }, onPrevious = { playback.previous() }, onNext = { playback.next() },
-        onTogglePlayback = { playback.togglePlayback() }, onClose = { playback.reset(); expanded = false },
+        onReset = { playback.reset(); viewport.reset() }, onPrevious = { playback.previous() }, onNext = { playback.next() },
+        onTogglePlayback = { playback.togglePlayback() }, onClose = { playback.reset(); viewport.reset(); expanded = false },
         layoutMode = VisualizerLayoutMode.FULL_WIDTH, detailsScrollable = false,
         topContent = { VariantScenarioSelector(doublyScenarioCategories, scenario) { scenario = it } },
-        visualContent = { key(scenario) { DoublyLinkedListSceneRenderer(scenes[index], slots, Modifier.fillMaxSize()) } },
+        visualContent = { key(scenario) { DoublyLinkedListSceneRenderer(scenes[index], slots, Modifier.fillMaxSize(), viewport) } },
         detailsContent = { VariantLinkedDetails(scenario, index, step.title, step.explanation, "• = reference · ∅ = null · blue NEXT · purple PREV · orange active · green visited") }
     )
 }

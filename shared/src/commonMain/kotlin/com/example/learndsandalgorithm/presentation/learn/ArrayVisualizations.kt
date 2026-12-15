@@ -233,6 +233,7 @@ internal fun ArrayResizeVisualizationCard() {
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             }
         )

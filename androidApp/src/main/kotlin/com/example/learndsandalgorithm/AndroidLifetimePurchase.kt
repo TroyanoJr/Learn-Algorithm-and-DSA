@@ -37,7 +37,7 @@ internal enum class CommercialActivationProfile(val configuration: CommercialAct
 
 internal object AndroidCommercialActivation {
     // Change explicitly for a controlled validation build; never ship validation diagnostics.
-    val profile = CommercialActivationProfile.BILLING_VALIDATION
+    val profile = CommercialActivationProfile.DEVELOPMENT
     val purchasesEnabled get() = profile.configuration.purchasesEnabled
     val advertisingEnabled get() = profile.configuration.advertisingEnabled
     val accessEnforcementEnabled get() = profile.configuration.accessEnforcementEnabled

@@ -183,4 +183,13 @@ class HashTableCollisionTraceTest {
             HashTableCollisionTrace.stepsForStrategy(CollisionStrategy.SEPARATE_CHAINING, capacity = -5)
         }
     }
+    @Test
+    fun chainingSummaryReportsActualCollisionsForEachCapacity() {
+        val one = HashTableCollisionTrace.stepsForStrategy(CollisionStrategy.SEPARATE_CHAINING, 1).last()
+        assertTrue(one.explanation.contains("Bucket [0]"))
+        assertTrue(one.explanation.contains("CAT, DOG, FOX, RAT"))
+        val eight = HashTableCollisionTrace.stepsForStrategy(CollisionStrategy.SEPARATE_CHAINING, 8).last()
+        assertTrue(eight.explanation.contains("No collisions occurred"))
+    }
+
 }

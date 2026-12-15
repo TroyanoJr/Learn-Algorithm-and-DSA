@@ -105,6 +105,23 @@ class TreeSceneLayoutTest {
     }
 
     @Test
+    fun singleChildDirectionRemainsVisibleAcrossLevels() {
+        val nodes = listOf(
+            TraversalNode("root", 5, rightId = "right"),
+            TraversalNode("right", 7, leftId = "left"),
+            TraversalNode("left", 6)
+        )
+        val layout = TreeSceneLayout.calculateLayout(nodes)
+        val root = layout.nodeBounds.getValue("tree_slot:root")
+        val right = layout.nodeBounds.getValue("tree_slot:right")
+        val left = layout.nodeBounds.getValue("tree_slot:left")
+        assertTrue(right.center.x > root.center.x)
+        assertTrue(left.center.x < right.center.x)
+        verifyAllPairsNoOverlap(layout)
+        verifySceneBounds(layout)
+    }
+
+    @Test
     fun testDeepLeftSubtreeShallowRightSubtree() {
         val nodes = listOf(
             TraversalNode("Root", 10, leftId = "L1", rightId = "R1"),

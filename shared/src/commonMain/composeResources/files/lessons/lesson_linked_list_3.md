@@ -6,12 +6,12 @@ Unlike arrays, which require shifting existing elements to create an open spot, 
 
 ## Safe Order of Pointer Updates
 
-When inserting a new node after an existing node `prevNode`, pointer updates **must** occur in a specific order:
+When inserting a new node after an existing node `prevNode`, the following pointer-update order preserves the successor without a separate temporary reference:
 
 1. **Step 1:** Set `newNode.next = prevNode.next` (connect the new node to the rest of the list).
 2. **Step 2:** Set `prevNode.next = newNode` (point the preceding node to the new node).
 
-**Critical Pitfall:** If you update `prevNode.next = newNode` first, you overwrite the only pointer referencing the rest of the list, permanently losing access to all subsequent nodes!
+**Critical Pitfall:** If you update `prevNode.next = newNode` first without saving the old successor, you lose the link from `prevNode` to the rest of the list. Those nodes may become unreachable unless another reference to them was retained.
 
 ## 1. Inserting at the Head
 
@@ -61,7 +61,7 @@ Goal: Insert value `25` at the tail.
 
 ## Code Example: Node Insertion Operations
 
-The following code demonstrates inserting at the head, inserting after a node, and inserting at the tail.
+The following code demonstrates inserting at the head, inserting after a node, and inserting at the tail. In the pseudocode, `NEW Node(val)` initializes `data` to `val` and `next` to `NULL`, as the language examples do.
 
 ```pseudocode
 CLASS Node

@@ -2,6 +2,7 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -68,6 +69,8 @@ class LinkedListTraceTest {
         val step2 = steps[1]
         assertEquals("19", step2.activeNode)
         assertEquals(setOf("19"), step2.highlighted)
+        assertEquals(listOf("55"), step2.detachedNodes)
+        assertEquals("NEW", step2.badges["55"])
 
         val step3 = steps[2]
         assertEquals(listOf("12", "7", "19", "55"), step3.order)
@@ -150,4 +153,27 @@ class LinkedListTraceTest {
         assertEquals(listOf("19"), step3.detachedNodes)
         assertEquals(mapOf("19" to "REMOVED"), step3.badges)
     }
+    @Test
+    fun headRemovalDescribesUnlinkingWithoutClaimingImmediateReclamation() {
+        val terminal = LinkedListTrace.removalSteps("HEAD").last()
+        assertTrue(terminal.explanation.contains("detached from the list"))
+        assertTrue(terminal.explanation.contains("Other references may still exist"))
+        assertFalse(terminal.explanation.contains("freed from memory"))
+    }
+
+    @Test
+    fun comparisonDistinguishesTailAppendFromSinglyLinkedTailRemoval() {
+        val rows = linkedListComplexityRows.associateBy { it.first }
+        assertTrue(rows.getValue("Insert at Tail").third.contains("O(1) with tail"))
+        assertTrue(rows.getValue("Delete at Tail").third.contains("O(n) to find predecessor"))
+        assertFalse(rows.containsKey("Insert / Delete at Tail"))
+    }
+
+    @Test
+    fun unknownScenarioIsNotSilentlyReplacedByAnotherLesson() {
+        assertFailsWith<IllegalArgumentException> { LinkedListTrace.traversalSteps("UNKNOWN") }
+        assertFailsWith<IllegalArgumentException> { LinkedListTrace.insertionSteps("UNKNOWN") }
+        assertFailsWith<IllegalArgumentException> { LinkedListTrace.removalSteps("UNKNOWN") }
+    }
+
 }

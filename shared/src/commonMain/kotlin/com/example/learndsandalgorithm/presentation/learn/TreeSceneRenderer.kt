@@ -28,10 +28,11 @@ private val TreeCanvasBranchHighlightColor = Color(0xFFFA6E13)
 @Composable
 internal fun TreeSceneRenderer(
     scene: VisualizationScene,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
     if (isFundamentalsGeneralTreeScene(scene)) {
-        GeneralTreeSceneRenderer(scene, modifier)
+        GeneralTreeSceneRenderer(scene, modifier, viewportState)
         return
     }
     val textMeasurer = rememberTextMeasurer()
@@ -61,7 +62,8 @@ internal fun TreeSceneRenderer(
 
         VisualizerCanvasViewport(
             modifier = modifier.fillMaxSize(),
-            mode = VisualizerCanvasMode.HYBRID
+            mode = VisualizerCanvasMode.HYBRID,
+            state = viewportState
         ) {
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, canvasHeightDp.dp)

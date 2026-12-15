@@ -30,6 +30,6 @@ print(result)
 
 The output is `1`, the index where `7` appears. The search checks `4` and then `7`, so it stops after two comparisons. If the target were absent, it would check all three items.
 
-**Big-O** describes how an algorithm's resource use, such as the number of operations, grows as the input size increases. The known-index access takes constant work, written `O(1)`, because it stays at one access as the list grows. The search for an absent value checks every item, so its work grows in proportion to the number of items, written `O(n)`.
+**Big-O** describes an asymptotic upper bound on resource growth, such as the number of operations, as input size increases. It is not necessarily a tight bound: a linear operation count is also O(n²), although O(n) is more informative here. The known-index access takes constant work, written `O(1)`, because it stays at one access as the list grows. The search for an absent value checks every item, so its work grows in proportion to the number of items, written `O(n)`.
 
 Operation counts are a simplified way to reason about growth, not measurements of elapsed time. They do not mean every individual run takes longer whenever the input is larger: the work depends on the input and on what the algorithm has to do. In upcoming Searching and Sorting lessons, you will see how an algorithm's choices affect the work it does as its input grows.

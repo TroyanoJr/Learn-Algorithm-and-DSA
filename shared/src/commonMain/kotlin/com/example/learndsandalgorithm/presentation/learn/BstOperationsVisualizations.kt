@@ -56,6 +56,7 @@ internal fun BstOperationsVisualizationCard(
         initialStep = 0,
         key = selectedOp
     )
+    val viewportState = rememberVisualizerCanvasState(key = selectedOp)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -100,12 +101,13 @@ internal fun BstOperationsVisualizationCard(
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             topContent = {
@@ -124,7 +126,8 @@ internal fun BstOperationsVisualizationCard(
                 if (currentScene != null) {
                     TreeSceneRenderer(
                         scene = currentScene,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        viewportState = viewportState
                     )
                 } else {
                     FitToPane(modifier = Modifier.fillMaxSize()) {
@@ -213,7 +216,7 @@ private fun BstOperationsVisualizationContent(step: BstOperationsTraceStep, scal
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Target Value: ${step.targetVal} | ${if (step.successorVal != null) "In-order Successor: ${step.successorVal}" else "Average Complexity: O(log N)"}",
+                        text = "Target Value: ${step.targetVal} | ${if (step.successorVal != null) "In-order Successor: ${step.successorVal}" else "Path cost: O(h + 1)"}",
                         color = TextSecondary,
                         fontSize = 10.sp
                     )
@@ -225,7 +228,7 @@ private fun BstOperationsVisualizationContent(step: BstOperationsTraceStep, scal
                     border = BorderStroke(1.dp, GreenAccent)
                 ) {
                     Text(
-                        text = "O(log N) AVG",
+                        text = "O(h + 1)",
                         color = GreenAccent,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -266,7 +269,7 @@ private fun BstOperationsDetailsAndStepsContent(
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("AVG O(log N)", modifier = Modifier.weight(0.8f), color = TextSecondary, fontSize = 9.sp, maxLines = 1)
+                    Text("O(h + 1)", modifier = Modifier.weight(0.8f), color = TextSecondary, fontSize = 9.sp, maxLines = 1)
                     Text("BALANCED O(log N) · SKEWED O(N)", modifier = Modifier.weight(1.5f), color = GreenAccent, fontSize = 9.sp, maxLines = 1)
                 }
 

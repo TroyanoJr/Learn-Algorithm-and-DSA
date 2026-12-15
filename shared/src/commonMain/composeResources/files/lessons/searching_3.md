@@ -13,6 +13,8 @@ Imagine opening a dictionary in the middle. If the target word comes alphabetica
 - **Time Complexity O(log N)**: Halves the remaining search range at each step, taking roughly log₂(N) comparisons in the worst case.
 - **Auxiliary Space `O(1)`**: Operates iteratively using only boundary variables.
 
+The inclusive interval is initially empty for an empty array, so the loop returns `-1` without indexing. A singleton is checked once. With duplicates, this implementation returns any matching index it encounters, not necessarily the first or last; finding a boundary requires continuing the search. Counts below refer to inspected array elements; the code may perform both equality and ordering comparisons for one element. For non-negative valid indices within the integer range, the midpoint expression avoids adding the two boundaries directly.
+
 ### Worked Example
 
 The sorted array is `[1, 3, 5, 7, 9, 11, 13, 15, 17, 19]`, and the target is `11`. Indices start at `0`, so the values are at indices `0` through `9`.

@@ -44,6 +44,7 @@ internal fun HeapSortVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    val viewportState = rememberVisualizerCanvasState()
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -60,7 +61,7 @@ internal fun HeapSortVisualizationCard(
         val statusText = when (step.event) {
             HeapSortEvent.START -> "READY · HEAP SORT (IN-PLACE O(N log N))"
             HeapSortEvent.BUILD_MAX_HEAP -> "MAX-HEAP BUILT · ROOT HAS MAXIMUM VALUE"
-            HeapSortEvent.SWAP_ROOT_TO_END -> "SWAPPED ROOT MAX TO END OF UNPRECEDENTED BOUNDARY"
+            HeapSortEvent.SWAP_ROOT_TO_END -> "SWAPPED ROOT MAX TO END OF ACTIVE HEAP"
             HeapSortEvent.SIFT_DOWN_ROOT -> "SIFTING NEW ROOT DOWN IN SHRINKING HEAP"
             HeapSortEvent.SORT_COMPLETE -> "HEAP SORT COMPLETE"
         }
@@ -80,19 +81,21 @@ internal fun HeapSortVisualizationCard(
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             visualContent = {
                 if (useSceneArchitecture && currentScene != null) {
                     HeapSceneRenderer(
                         scene = currentScene,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        viewportState = viewportState
                     )
                 } else {
                     FitToPane(modifier = Modifier.fillMaxSize()) {

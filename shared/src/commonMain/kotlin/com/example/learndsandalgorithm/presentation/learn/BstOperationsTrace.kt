@@ -67,10 +67,10 @@ internal object BstOperationsTrace {
             isTerminal = isTerminal
         )
 
-        steps.add(snapshot(null, false, "SEARCH Target 12: Comparing target with current node value in O(log N) average time.", "READY · SEARCH 12"))
+        steps.add(snapshot(null, false, "SEARCH Target 12: Follow a root-to-node path in O(h + 1) time for height h in edges; balanced trees have logarithmic height and skewed trees can have linear height.", "READY · SEARCH 12"))
         steps.add(snapshot("N10", false, "Inspect Root [10]: 12 > 10. Recurse into Right Subtree.", "12 > 10 → RIGHT"))
         steps.add(snapshot("N15", false, "Inspect Right Node [15]: 12 < 15. Recurse into Left Subtree.", "12 < 15 → LEFT"))
-        steps.add(snapshot("N12", true, "MATCH FOUND! Node [12] == 12. Search successful in O(log N) time.", "FOUND: 12"))
+        steps.add(snapshot("N12", true, "MATCH FOUND! Node [12] == 12 after inspecting nodes 10, 15 and 12. Search follows a path bounded by the tree height.", "FOUND: 12"))
 
         return steps
     }
@@ -152,7 +152,7 @@ internal object BstOperationsTrace {
 
         steps.add(snapshot(before, null, false, "DELETE CASE 1 (LEAF NODE): Node [2] has 0 children.", "DELETE LEAF [2]"))
         steps.add(snapshot(before, "N2", false, "Locate Leaf [2]: Node has no children. Set parent's [5] left link to null.", "LEAF LOCATED"))
-        steps.add(snapshot(after, null, true, "DELETION COMPLETE! Leaf [2] removed directly in O(log N) time.", "REMOVED: [2]"))
+        steps.add(snapshot(after, null, true, "DELETION COMPLETE! Leaf [2] unlinked in O(1) after locating it; finding it from the root takes O(h + 1) in a tree of height h in edges.", "REMOVED: [2]"))
 
         return steps
     }
@@ -245,7 +245,7 @@ internal object BstOperationsTrace {
             isTerminal = isTerminal
         )
 
-        steps.add(snapshot(beforeInitial, null, null, false, "DELETE CASE 3 (TWO CHILDREN): Node [10] has two children. Must find IN-ORDER SUCCESSOR.", "DELETE [10] (2 CHILDREN)"))
+        steps.add(snapshot(beforeInitial, null, null, false, "DELETE CASE 3 (TWO CHILDREN): Node [10] has two children. This method finds the IN-ORDER SUCCESSOR.", "DELETE [10] (2 CHILDREN)"))
         steps.add(snapshot(beforeSuccessor, "N12", 12, false, "In-order Successor: Minimum value in right subtree is Node [12].", "FOUND SUCCESSOR [12]"))
         steps.add(snapshot(stepCopy, "N10", 12, false, "Copy Successor Value: Replace node value 10 with successor value 12.", "COPIED 12 TO ROOT"))
         steps.add(snapshot(finalTree, null, 12, true, "DELETION COMPLETE! Original successor node [12] deleted. BST invariant fully preserved!", "REMOVED SUCCESSOR NODE"))

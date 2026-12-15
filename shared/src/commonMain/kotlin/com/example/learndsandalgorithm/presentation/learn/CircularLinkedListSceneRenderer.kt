@@ -22,11 +22,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-internal fun CircularLinkedListSceneRenderer(scene: VisualizationScene, slots: List<String>, modifier: Modifier = Modifier) {
+internal fun CircularLinkedListSceneRenderer(scene: VisualizationScene, slots: List<String>, modifier: Modifier = Modifier, viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()) {
     val measurer = rememberTextMeasurer()
     val sub = scene.subScenes.single()
     val layout = CircularLinkedListSceneLayout.calculate(scene, slots)
-    VisualizerCanvasViewport(modifier = modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID) {
+    VisualizerCanvasViewport(modifier = modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID, state = viewportState) {
         Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
             fun point(p: Point2D) = Offset(p.x.dp.toPx(), p.y.dp.toPx())
             fun text(value: String, x: Float, y: Float, size: Int, color: Color, bold: Boolean = false) {

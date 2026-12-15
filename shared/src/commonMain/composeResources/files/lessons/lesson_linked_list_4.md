@@ -2,7 +2,7 @@
 
 Removing a node from a singly linked list involves adjusting pointer links to bypass the node being deleted, effectively unlinking it from the chain.
 
-Unlike arrays, which require shifting remaining elements left to fill a gap, removing a linked list node requires only updating pointer references. However, because pointers only flow forward in a singly linked list, removing a non-head node requires finding its **predecessor node**.
+Unlike arrays, which require shifting remaining elements left to fill a gap, removing a linked list node requires only updating pointer references. However, because pointers only flow forward in a singly linked list, unlinking a non-head node uses its **predecessor node**, which may already be known or may require a search.
 
 ## 1. Removing the Head Node
 
@@ -21,7 +21,7 @@ Goal: Remove the head node (`[12]`).
 
 ## 2. Removing an Interior or Tail Node
 
-To remove a node inside or at the end of a singly linked list, you cannot unlink the target node directly using only a pointer to the target node. You must locate its **predecessor** node (`prev`) so you can execute:
+To remove a node inside or at the end of a singly linked list, you cannot unlink the target node directly using only a pointer to the target node. You need its **predecessor** node (`prev`), found by traversal if not already known, so you can execute:
 
 `prev.next = targetNode.next`
 
@@ -263,4 +263,4 @@ print_list(head)                # Output: 19
 
 ## Summary
 
-Removing a node from a singly linked list requires unlinking it from the chain. Removing the head node takes O(1) constant time by advancing `head = head.next`. Removing an interior or tail node requires finding the target's predecessor (`prev`) so you can set `prev.next = target.next`, taking O(n) traversal time.
+Removing a node from a singly linked list requires unlinking it from the chain. Removing the head node takes O(1) constant time by advancing `head = head.next`. Removing an interior or tail node uses its predecessor (`prev`) to set `prev.next = target.next`. Rewiring takes O(1) when the predecessor is already known; finding it by traversal takes O(n) in the worst case.

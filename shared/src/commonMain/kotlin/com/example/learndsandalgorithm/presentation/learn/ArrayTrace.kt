@@ -32,6 +32,7 @@ internal object ArrayTrace {
     val defaultInsertDeleteData = listOf("10", "20", "30", "40", "50", "60", "70", "80", "90", "100")
 
     fun resizeSteps(initialValues: List<String?> = defaultInitialResizeValues): List<ArrayResizeStep> {
+        require(initialValues.none { it.isNullOrBlank() }) { "Initial values must occupy their slots." }
         val initialCapacity = initialValues.size + 1
         val fullArray = initialValues + "50"
         val newCapacity = initialCapacity * 2
@@ -42,35 +43,35 @@ internal object ArrayTrace {
                 storageSlots = initialValues + null,
                 preservedStorageSlots = null,
                 highlightedIndices = setOf(initialValues.size),
-                explanationText = "Four values use four of five slots. Append 50 into the free slot at index 4."
+                explanationText = "${initialValues.size} values use ${initialValues.size} of $initialCapacity slots. Append 50 into the free slot at index ${initialValues.size}."
             ),
             ArrayResizeStep(
                 stageLabel = "CAPACITY FULL",
                 storageSlots = fullArray,
                 preservedStorageSlots = null,
                 highlightedIndices = setOf(initialValues.size),
-                explanationText = "All five slots are occupied. Appending 60 now requires a larger array."
+                explanationText = "All $initialCapacity slots are occupied. Appending 60 now requires a larger array."
             ),
             ArrayResizeStep(
                 stageLabel = "NEW STORAGE",
                 storageSlots = List(newCapacity) { null },
                 preservedStorageSlots = fullArray,
                 highlightedIndices = emptySet(),
-                explanationText = "Allocate new storage with ten slots. The old five-value array is still intact."
+                explanationText = "Allocate new storage with $newCapacity slots. The old $initialCapacity-value array is still intact."
             ),
             ArrayResizeStep(
                 stageLabel = "VALUES COPIED",
                 storageSlots = copiedArray,
                 preservedStorageSlots = null,
                 highlightedIndices = (0 until fullArray.size).toSet(),
-                explanationText = "Copy each of the five existing values to the same index in the new storage."
+                explanationText = "Copy each of the $initialCapacity existing values to the same index in the new storage."
             ),
             ArrayResizeStep(
                 stageLabel = "APPENDED",
                 storageSlots = fullArray + "60" + List(newCapacity - fullArray.size - 1) { null },
                 preservedStorageSlots = null,
                 highlightedIndices = setOf(fullArray.size),
-                explanationText = "Append 60 at index 5. Size is 6 and capacity is 10."
+                explanationText = "Append 60 at index $initialCapacity. Size is ${initialCapacity + 1} and capacity is $newCapacity."
             )
         )
     }
@@ -119,91 +120,65 @@ internal object ArrayTrace {
         operationMode: String = "INSERT",
         baseArray: List<String> = defaultInsertDeleteData
     ): List<ArrayInsertDeleteStep> {
-        val insertionStates = buildList {
-            val states = mutableListOf(baseArray)
-            var working = (baseArray + "  ").toMutableList()
-            states.add(working.toList())
-            for (sourceIndex in baseArray.lastIndex downTo 2) {
-                working = working.toMutableList().apply {
-                    this[sourceIndex + 1] = this[sourceIndex]
-                    this[sourceIndex] = "  "
-                }
-                states.add(working.toList())
+        require(operationMode == "INSERT" || operationMode == "DELETE") { "Unknown array operation: $operationMode" }
+        require(baseArray.size >= 2) { "The demonstration needs at least two elements for indices 1 and 2." }
+        require(baseArray.none { it.isBlank() }) { "Array values must not be blank: blank slots represent gaps." }
+        val insertion = operationMode == "INSERT"
+        val target = if (insertion) 2 else 1
+        val states = mutableListOf(baseArray)
+        val descriptions = mutableListOf<String>()
+        val highlights = mutableListOf<Set<Int>>()
+        descriptions += if (insertion) "Insert 25 at index 2 in the ${baseArray.size}-value array. One free capacity slot is available at index ${baseArray.size}."
+            else "Delete ${baseArray[target]} at index $target. The following values will shift left."
+        highlights += setOf(target)
+        val working = baseArray.toMutableList()
+        if (insertion) {
+            working.add("  ")
+            states += working.toList()
+            descriptions += "Create the free slot at index ${baseArray.size}. Size remains ${baseArray.size}; no values have moved yet."
+            highlights += setOf(baseArray.size)
+            for (source in baseArray.lastIndex downTo target) {
+                val value = working[source]
+                working[source + 1] = value
+                working[source] = "  "
+                states += working.toList()
+                descriptions += "Shift $value from index $source to ${source + 1}; the gap moves to index $source."
+                highlights += setOf(source, source + 1)
             }
-            states.add(working.toMutableList().apply { this[2] = "25" })
-            addAll(states)
+            working[target] = "25"
+            states += working.toList()
+            descriptions += "Place 25 in the gap at index $target. The resulting array contains ${working.size} elements."
+            highlights += setOf(target)
+        } else {
+            working[target] = "  "
+            states += working.toList()
+            descriptions += "Remove ${baseArray[target]} and leave a temporary gap at index $target."
+            highlights += setOf(target)
+            for (source in target + 1..baseArray.lastIndex) {
+                val value = working[source]
+                working[source - 1] = value
+                working[source] = "  "
+                states += working.toList()
+                descriptions += "Shift $value from index $source to ${source - 1}; the gap moves to index $source."
+                highlights += setOf(source - 1, source)
+            }
+            working.removeAt(working.lastIndex)
+            states += working.toList()
+            descriptions += "Drop the unused trailing slot. The resulting array contains ${working.size} elements."
+            highlights += setOf(working.lastIndex)
         }
-
-        val deletionStates = buildList {
-            val states = mutableListOf(baseArray)
-            var working = baseArray.toMutableList().apply { this[1] = "  " }
-            states.add(working.toList())
-            for (gapIndex in 1 until baseArray.lastIndex) {
-                working = working.toMutableList().apply {
-                    this[gapIndex] = this[gapIndex + 1]
-                    this[gapIndex + 1] = "  "
-                }
-                states.add(working.toList())
-            }
-            states.add(working.dropLast(1))
-            addAll(states)
-        }
-
-        val operationStates = if (operationMode == "INSERT") insertionStates else deletionStates
-        val totalSteps = operationStates.lastIndex
-
-        return operationStates.mapIndexed { stepIndex, displayItems ->
-            val explanationText = when (operationMode) {
-                "INSERT" -> when (stepIndex) {
-                    0 -> "Insert 25 at index 2 in the 10-value array. One free capacity slot is available at index 10."
-                    1 -> "Create the free slot at index 10. Size remains 10; no values have moved yet."
-                    in 2..9 -> {
-                        val sourceIndex = 11 - stepIndex
-                        "Shift ${baseArray[sourceIndex]} from index $sourceIndex to ${sourceIndex + 1}; the gap moves to index $sourceIndex."
-                    }
-                    else -> "Place 25 in the gap at index 2. The resulting array contains 11 elements."
-                }
-                else -> when (stepIndex) {
-                    0 -> "Delete 20 at index 1. The following values will shift left."
-                    1 -> "Remove 20 and leave a temporary gap at index 1."
-                    in 2..9 -> {
-                        val sourceIndex = stepIndex
-                        "Shift ${baseArray[sourceIndex]} from index $sourceIndex to ${sourceIndex - 1}; the gap moves to index $sourceIndex."
-                    }
-                    else -> "Drop the unused trailing slot. The resulting array contains 9 elements."
-                }
-            }
-
-            val highlightedIndices = when (operationMode) {
-                "INSERT" -> when (stepIndex) {
-                    0 -> setOf(2)
-                    1 -> setOf(10)
-                    in 2..9 -> {
-                        val sourceIndex = 11 - stepIndex
-                        setOf(sourceIndex, sourceIndex + 1)
-                    }
-                    else -> setOf(2)
-                }
-                else -> when (stepIndex) {
-                    0, 1 -> setOf(1)
-                    in 2..9 -> setOf(stepIndex - 1, stepIndex)
-                    else -> setOf(8)
-                }
-            }
-
-            val badgeText = when (stepIndex) {
-                0 -> "READY"
-                totalSteps -> "COMPLETED"
-                else -> "STEP $stepIndex OF $totalSteps"
-            }
-
+        return states.mapIndexed { index, items ->
             ArrayInsertDeleteStep(
-                stepIndex = stepIndex,
-                displayItems = displayItems,
-                highlightedIndices = highlightedIndices,
-                explanationText = explanationText,
-                badgeText = badgeText,
-                isCompleted = stepIndex >= totalSteps
+                stepIndex = index,
+                displayItems = items,
+                highlightedIndices = highlights[index],
+                explanationText = descriptions[index],
+                badgeText = when (index) {
+                    0 -> "READY"
+                    states.lastIndex -> "COMPLETED"
+                    else -> "STEP $index OF ${states.lastIndex}"
+                },
+                isCompleted = index == states.lastIndex
             )
         }
     }

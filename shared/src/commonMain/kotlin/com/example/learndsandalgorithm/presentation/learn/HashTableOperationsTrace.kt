@@ -30,14 +30,30 @@ internal data class OperationsTraceStep(
     val isTerminal: Boolean = false
 )
 
+internal fun hashOperationsStatus(step: OperationsTraceStep): String = when {
+    step.isTerminal -> "COMPLETE"
+    step.activeOp == HashOpType.INSERT -> "INSERT: ${step.activeKey ?: "READY"}"
+    step.activeOp == HashOpType.LOOKUP -> "LOOKUP: ${step.activeKey}"
+    step.activeOp == HashOpType.DELETE -> "DELETE: ${step.activeKey}"
+    step.oldCapacity != null -> "RESIZE & REHASH (CAP ${step.oldCapacity} → ${step.capacity})"
+    step.isThresholdExceeded -> "RESIZE TRIGGERED · alpha 1.0 > 0.75"
+    else -> "REHASHING"
+}
+
+internal fun hashOperationsComplexity(operation: HashOpType): String = when (operation) {
+    HashOpType.RESIZE_REHASH -> "Expected O(N + k) rehash"
+    HashOpType.INSERT -> "Expected O(1) amortized"
+    HashOpType.LOOKUP, HashOpType.DELETE -> "Expected O(1) table work"
+}
+
 internal object HashTableOperationsTrace {
 
     fun hashKey(key: String, capacity: Int): Int {
-        require(capacity > 0) { "Capacity must be positive" }
-        return key.sumOf { it.code } % capacity
+        return characterSumBucketIndex(key, capacity)
     }
 
     fun stepsForOperations(initialCapacity: Int = 4, threshold: Double = 0.75): List<OperationsTraceStep> {
+        require(initialCapacity == 4 && threshold == 0.75) { "This fixed collision-free teaching sequence uses capacity 4 and threshold 0.75." }
         val steps = mutableListOf<OperationsTraceStep>()
         var currentCapacity = initialCapacity
         var currentBuckets = MutableList<HashOpEntry?>(currentCapacity) { null }
@@ -224,7 +240,7 @@ internal object HashTableOperationsTrace {
             snapshot(
                 activeOp = HashOpType.INSERT,
                 isTerminal = true,
-                explanation = "Operations sequence complete. Load factor control (alpha <= 0.75) preserves O(1) average lookup, insert, and delete complexity.",
+                explanation = "Operations sequence complete. With suitable hash distribution, controlled load and constant-cost keys, table operations can have expected O(1) work; rebuilding may be amortized.",
                 badgeText = "COMPLETE"
             )
         )

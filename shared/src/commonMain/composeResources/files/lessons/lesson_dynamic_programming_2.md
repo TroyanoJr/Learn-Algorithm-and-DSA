@@ -17,12 +17,13 @@ In many 1D DP problems, calculating state `dp[i]` only depends on a fixed number
 
 ### Code Example: Space-Optimized Bottom-Up DP (Climbing Stairs)
 
-Finding the number of ways to climb `N` stairs (where each step takes 1 or 2 stairs) follows `dp[i] = dp[i-1] + dp[i-2]`. The following code computes this iteratively in `O(N)` time and `O(1)` space. 
+For non-negative N, count one way to climb zero stairs (do nothing), one way to climb one stair, and two ways to climb two stairs. For i >= 2, `dp[i] = dp[i-1] + dp[i-2]`. The following code computes this iteratively in `O(N)` time and `O(1)` space.
 
-*Note on Integer Overflow*: For `N >= 46`, the number of ways to climb stairs exceeds 32-bit signed integer limits (`climbStairs(46) = 2,971,215,073`). We use 64-bit integers (`long long` in C++, `long` in Java) to prevent overflow up to `N = 46` and beyond.
+*Note on Integer Overflow*: For `N >= 46`, the number of ways to climb stairs exceeds 32-bit signed integer limits (`climbStairs(46) = 2,971,215,073`). The C++ and Java 64-bit signed examples fit through N = 91; N = 92 overflows. Python integers grow beyond fixed-width limits, so the O(N) time assumes constant-cost arithmetic.
 
 ```pseudocode
 function climbStairs(n)
+    if n == 0 then return 1 end if
     if n <= 2 then
         return n
     end if
@@ -43,6 +44,7 @@ print(climbStairs(46))
 #include <iostream>
 
 long long climbStairs(int n) {
+    if (n == 0) return 1;
     if (n <= 2) {
         return n;
     }
@@ -64,6 +66,7 @@ int main() {
 ```java
 class StairClimbingTabulation {
     static long climbStairs(int n) {
+        if (n == 0) return 1;
         if (n <= 2) {
             return n;
         }
@@ -85,6 +88,8 @@ class StairClimbingTabulation {
 ```
 ```python
 def climb_stairs(n):
+    if n == 0:
+        return 1
     if n <= 2:
         return n
     prev2 = 1

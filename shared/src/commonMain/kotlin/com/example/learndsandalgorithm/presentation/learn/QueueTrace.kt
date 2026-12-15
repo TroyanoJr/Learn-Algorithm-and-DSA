@@ -45,6 +45,19 @@ internal data class QueueTraceStep(
     val representation: QueueRepresentation = QueueRepresentation.CIRCULAR_ARRAY
 )
 
+/** Add offsets without overflowing Int before wrapping a valid circular index. */
+internal fun circularQueueIndex(front: Int, offset: Int, capacity: Int): Int =
+    ((front.toLong() + offset.toLong()) % capacity.toLong()).toInt()
+
+/** The cursor identifies the next insertion slot, not necessarily the last occupied item. */
+internal fun queueSlotMarker(step: QueueTraceStep, index: Int): String = when {
+    step.size == 0 && step.frontIndex == index -> "CURSOR/NEXT"
+    step.frontIndex == index && step.nextRearIndex == index -> "FRONT/NEXT"
+    step.frontIndex == index -> "FRONT"
+    step.nextRearIndex == index -> "NEXT REAR"
+    else -> ""
+}
+
 internal object QueueTrace {
     const val defaultCapacity = 5
     const val lessonCircularCapacity = 4
@@ -112,13 +125,13 @@ internal object QueueTrace {
             isTerminal: Boolean = false,
             explanation: String
         ): QueueTraceStep {
-            val values = List(size) { offset -> slots[(frontIndex + offset) % capacity]!! }
+            val values = List(size) { offset -> slots[circularQueueIndex(frontIndex, offset, capacity)]!! }
             return QueueTraceStep(
                 values = values,
                 slots = slots.toList(),
                 capacity = capacity,
                 frontIndex = frontIndex,
-                nextRearIndex = (frontIndex + size) % capacity,
+                nextRearIndex = circularQueueIndex(frontIndex, size, capacity),
                 size = size,
                 event = event,
                 operationValue = operationValue,
@@ -143,18 +156,18 @@ internal object QueueTrace {
                             add(snapshot(
                                 event = QueueTraceEvent.OVERFLOW,
                                 operationValue = operation.value,
-                                highlightedSlot = (frontIndex + size) % capacity,
+                                highlightedSlot = circularQueueIndex(frontIndex, size, capacity),
                                 explanation = "Cannot enqueue ${operation.value}: the queue is full at capacity $capacity."
                             ))
                         } else {
-                            val rearIndex = (frontIndex + size) % capacity
+                            val rearIndex = circularQueueIndex(frontIndex, size, capacity)
                             slots[rearIndex] = operation.value
                             size++
                             add(snapshot(
                                 event = QueueTraceEvent.ENQUEUE,
                                 operationValue = operation.value,
                                 highlightedSlot = rearIndex,
-                                explanation = "Enqueue ${operation.value} at the rear. Logical queue (front → rear): ${valuesText(List(size) { offset -> slots[(frontIndex + offset) % capacity]!! })}."
+                                explanation = "Enqueue ${operation.value} at the rear. Logical queue (front → rear): ${valuesText(List(size) { offset -> slots[circularQueueIndex(frontIndex, offset, capacity)]!! })}."
                             ))
                         }
                     }
@@ -200,7 +213,7 @@ internal object QueueTrace {
                 event = QueueTraceEvent.COMPLETE,
                 isTerminal = true,
                 explanation = if (size == 0) "Sequence complete. The queue is empty." else
-                    "Sequence complete. Logical queue (front → rear): ${valuesText(List(size) { offset -> slots[(frontIndex + offset) % capacity]!! })}."
+                    "Sequence complete. Logical queue (front → rear): ${valuesText(List(size) { offset -> slots[circularQueueIndex(frontIndex, offset, capacity)]!! })}."
             ))
         }
     }

@@ -82,7 +82,7 @@ internal object LinkedListSceneBuilder {
             }
 
             // 3. NULL pointer entity & terminal connection
-            val lastId = identityAtSlot[n - 1]
+            val lastId = if (n == 0) "head_ptr" else identityAtSlot[n - 1]
             val nullId = "null_ptr"
             entities.add(
                 VisualEntity(
@@ -191,7 +191,7 @@ internal object LinkedListSceneBuilder {
                 }
             }
 
-            val lastId = identityAtSlot[n - 1]
+            val lastId = if (n == 0) "head_ptr" else identityAtSlot[n - 1]
             val nullId = "null_ptr"
             entities.add(
                 VisualEntity(

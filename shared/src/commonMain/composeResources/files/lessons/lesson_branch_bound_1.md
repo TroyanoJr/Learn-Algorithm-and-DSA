@@ -1,6 +1,6 @@
 # Branch and Bound Fundamentals and State-Space Search
 
-**Branch and Bound** is a systematic algorithmic technique used to solve combinatorial optimization problems. While backtracking explores all valid solutions in constraint satisfaction problems, Branch and Bound focuses on finding the **optimal** (minimum or maximum) solution by methodically partitioning the search space into subproblems (**branching**) and using numerical estimates (**bounding**) to eliminate suboptimal subtrees early.
+**Branch and Bound** is a systematic algorithmic technique used to solve combinatorial optimization problems. Backtracking can solve decision problems or enumerate valid solutions, while Branch and Bound focuses on finding the **optimal** (minimum or maximum) solution by methodically partitioning the search space into subproblems (**branching**) and using numerical estimates (**bounding**) to eliminate suboptimal subtrees early.
 
 ## State-Space Search and Exhaustive Baselines
 
@@ -16,7 +16,7 @@ Branch and Bound introduces two critical mechanisms to prune the state-space tre
 
 ### Code Example: Exploring State-Space Nodes
 
-The following code illustrates a basic state-space tree traversal structure for comparing candidate costs against an incumbent best cost.
+The following code illustrates a basic finite minimization tree. Assume every leaf is feasible, branching covers all candidates, every child bound is a valid lower bound, and the initial incumbent is the cost of a known feasible solution (or a suitably handled infinity until one is found). If no feasible solution exists, a sentinel must be distinguished from an actual solution. With these conditions, pruning cannot discard a strictly better solution; worst-case search can still be exponential.
 
 ```pseudocode
 function searchBranchBound(node, incumbentCost)

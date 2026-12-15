@@ -1,10 +1,10 @@
 # Brute Force for Pair Problems
 
-A common brute-force task is to find two different values that satisfy a relationship. For example, given a list and a target, find two elements whose sum equals the target. We do not assume that the list is sorted or that a faster lookup structure has been built.
+A common brute-force task is to find two elements at different positions that satisfy a relationship. For example, given a list and a target, find two elements whose sum equals the target. We do not assume that the list is sorted or that a faster lookup structure has been built.
 
 ## Examine Each Pair Once
 
-Use an outer loop to choose the first index `i`. For each `i`, an inner loop starts at `i + 1` and checks every later index `j`. Starting after `i` avoids pairing an element with itself and avoids checking the same unordered pair twice. For a list of `n` elements, the checks are:
+Use an outer loop to choose the first index `i`. For each `i`, an inner loop starts at `i + 1` and checks every later index `j`. Starting after `i` avoids pairing an element with itself and avoids checking the same unordered pair twice. For the four-element example below, the checks would be:
 
 - `i = 0`: compare index 0 with indices 1, 2, and 3.
 - `i = 1`: compare index 1 with indices 2 and 3.
@@ -15,7 +15,7 @@ For `[2, 7, 11, 15]` and target `9`, the first comparison is `2 + 7 = 9`, so the
 
 ### Code Example
 
-Each version returns the indices of the first matching pair, or an empty result when no pair exists.
+Each version returns the indices of the first matching pair; pseudocode and Python return `NONE`/`None` when absent, while C++ and Java use `(-1, -1)` as a sentinel. The C++ and Java examples assume sums fit in their integer type; production code should use suitable wider arithmetic or check overflow.
 
 ```pseudocode
 function findPair(values, target):

@@ -107,7 +107,7 @@ internal object HeapSceneBuilder {
             val leftChild = 2 * i + 1
             if (leftChild < n) {
                 val leftElemId = identityAtSlot.getOrElse(leftChild) { "elem:$leftChild" }
-                val isLeftBranchActive = (isCurrentSift && isSmallerChild) ||
+                val isLeftBranchActive = (step.event == BuildHeapEvent.COMPARE_CHILDREN && step.currentSiftIndex == i && step.smallerChildIndex == leftChild) ||
                     (swapped != null && ((swapped.first == i && swapped.second == leftChild) || (swapped.first == leftChild && swapped.second == i)))
 
                 treeConnections.add(
@@ -125,7 +125,7 @@ internal object HeapSceneBuilder {
             val rightChild = 2 * i + 2
             if (rightChild < n) {
                 val rightElemId = identityAtSlot.getOrElse(rightChild) { "elem:$rightChild" }
-                val isRightBranchActive = (isCurrentSift && isSmallerChild) ||
+                val isRightBranchActive = (step.event == BuildHeapEvent.COMPARE_CHILDREN && step.currentSiftIndex == i && step.smallerChildIndex == rightChild) ||
                     (swapped != null && ((swapped.first == i && swapped.second == rightChild) || (swapped.first == rightChild && swapped.second == i)))
 
                 treeConnections.add(
@@ -555,30 +555,17 @@ internal object HeapSceneBuilder {
         val initialArr = steps.first().array
         val n = initialArr.size
         val identityAtSlot = Array(n) { i -> "elem:$i" }
-        val elementInitialValues = (0 until n).associate { i -> "elem:$i" to initialArr[i] }
 
         return steps.mapIndexed { stepIndex, step ->
             val arr = step.array
             val boundary = step.heapBoundaryIndex
 
             if (step.event == HeapSortEvent.BUILD_MAX_HEAP) {
-                val availableIds = (0 until n).map { "elem:$it" }.toMutableList()
-                val newIdentityAtSlot = Array(n) { "" }
-
-                for (i in 0 until n) {
-                    val targetVal = arr[i]
-                    val matchIdx = availableIds.indexOfFirst { id -> elementInitialValues[id] == targetVal }
-                    if (matchIdx >= 0) {
-                        newIdentityAtSlot[i] = availableIds.removeAt(matchIdx)
-                    }
-                }
-                for (i in 0 until n) {
-                    if (newIdentityAtSlot[i].isEmpty() && availableIds.isNotEmpty()) {
-                        newIdentityAtSlot[i] = availableIds.removeAt(0)
-                    }
-                }
-                for (i in 0 until n) {
-                    identityAtSlot[i] = newIdentityAtSlot[i]
+                step.buildSwaps.forEach { (from, to) ->
+                    require(from in 0 until n && to in 0 until n) { "Heap build swap is out of bounds" }
+                    val temp = identityAtSlot[from]
+                    identityAtSlot[from] = identityAtSlot[to]
+                    identityAtSlot[to] = temp
                 }
             } else if (step.swappedIndices != null) {
                 val (i, j) = step.swappedIndices
@@ -652,7 +639,7 @@ internal object HeapSceneBuilder {
             for (i in 0 until n) {
                 val elementId = identityAtSlot.getOrElse(i) { "elem:$i" }
                 val valStr = arr[i].toString()
-                val isSortedSuffix = i > boundary
+                val isSortedSuffix = step.isTerminal || i > boundary
                 val isCurr = step.currentRootIndex == i
 
                 val entityState = when {

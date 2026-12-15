@@ -8,7 +8,7 @@ Imagine a row of numbered lockers placed side-by-side in a hallway. Each locker 
 
 - **Contiguous Memory**: Elements are placed side-by-side in adjacent, uninterrupted memory slots.
 - **Index Access**: Every element is assigned a position number called an index.
-- **Zero-Based Indexing**: Indexing starts at `0` for the first element.
+- **Zero-Based Indexing**: In the examples here, indexing starts at `0` for the first element; other languages or array abstractions can use different lower bounds.
 
 ## Memory Address Calculation
 
@@ -21,7 +21,7 @@ Where:
 - **`i`**: The requested zero-based index.
 - **Element Size**: The byte size of each data element (e.g., 4 bytes for a standard integer).
 
-This mathematical calculation allows direct `O(1)` constant-time element access regardless of array length.
+This mathematical calculation allows direct `O(1)` constant-time element access for a valid index, under the usual constant-time address arithmetic model. In CPython, a list stores references in its contiguous array of slots; the objects themselves may be elsewhere.
 
 ### Code Example
 

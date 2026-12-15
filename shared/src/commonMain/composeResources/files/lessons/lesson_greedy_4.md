@@ -2,7 +2,7 @@
 
 In the **knapsack problem**, each item has a weight and a value, and the bag has a maximum capacity. In the fractional version, an item may be divided, so we can take part of it. The greedy rule is to consider items in decreasing value-per-weight ratio and take as much as possible of each.
 
-Assume item weights are positive and values are non-negative. Positive weights make each ratio well-defined; non-negative values mean taking a fitting item does not reduce the total value.
+Assume a non-negative capacity, positive item weights, non-negative values, and a value proportional to the fraction taken. Positive weights make each ratio well-defined; non-negative values mean taking a fitting item does not reduce the total value.
 
 ## Worked Example
 

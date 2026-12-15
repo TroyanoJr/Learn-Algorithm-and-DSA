@@ -11,12 +11,12 @@ Optimization problems require finding a solution that minimizes or maximizes an 
 ## Optimistic Bounds and Pruning Rules
 
 An **optimistic bound** is a mathematical guarantee on the best possible outcome obtainable from any extension of a partial state:
-- **Minimization Problems**: The lower bound estimates the absolute minimum cost achievable down a subtree. If `lowerBound >= incumbentCost`, the subtree is pruned.
-- **Maximization Problems**: The upper bound estimates the absolute maximum value achievable down a subtree. If `upperBound <= incumbentCost`, the subtree is pruned.
+- **Minimization Problems**: The lower bound is no greater than the minimum feasible cost achievable down a subtree; it need not be attainable. If `lowerBound >= incumbentCost`, the subtree can be pruned when only one optimum or its value is needed.
+- **Maximization Problems**: The upper bound is no less than the maximum feasible value achievable down a subtree; it need not be attainable. If `upperBound <= incumbentCost`, the subtree can be pruned under the same one-optimum condition. To enumerate all tied optima, do not prune equality.
 
 ### Code Example: Pruning Decision Function
 
-The following code evaluates whether a partial state node should be pruned based on its lower bound and the current minimum incumbent cost.
+The following code evaluates whether a partial state node should be pruned based on a valid lower bound and the cost of a known feasible incumbent. If no feasible incumbent exists yet, use an appropriately represented infinity and handle the possibility that no feasible solution exists.
 
 ```pseudocode
 function shouldPrune(nodeLowerBound, incumbentCost)

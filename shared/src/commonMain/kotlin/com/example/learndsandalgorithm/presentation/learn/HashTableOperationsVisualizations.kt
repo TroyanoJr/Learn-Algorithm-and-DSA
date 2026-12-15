@@ -50,6 +50,7 @@ internal fun HashTableOperationsVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    val viewportState = rememberVisualizerCanvasState()
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -62,16 +63,7 @@ internal fun HashTableOperationsVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.activeOp) {
-            HashOpType.INSERT -> "INSERT: ${step.activeKey ?: "READY"}"
-            HashOpType.LOOKUP -> "LOOKUP: ${step.activeKey}"
-            HashOpType.DELETE -> "DELETE: ${step.activeKey}"
-            HashOpType.RESIZE_REHASH -> when {
-                step.oldCapacity != null -> "RESIZE & REHASH (CAP ${step.oldCapacity} → ${step.capacity})"
-                step.isThresholdExceeded -> "RESIZE TRIGGERED · alpha 1.0 > 0.75"
-                else -> "REHASHING"
-            }
-        }
+        val statusText = hashOperationsStatus(step)
 
         val statusColor = when (step.activeOp) {
             HashOpType.RESIZE_REHASH -> RedAccent
@@ -91,19 +83,21 @@ internal fun HashTableOperationsVisualizationCard(
             fullWidthVisualWeight = HashTableLessonDetailsLayout.OPERATIONS_VISUAL_WEIGHT,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             visualContent = {
                 HashTableOperationsSceneRenderer(
                     scene = scenes[stepIndex],
                     step = step,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    viewportState = viewportState
                 )
             },
             detailsContent = {
@@ -145,7 +139,7 @@ private fun HashTableOperationsVisualizationContent(step: OperationsTraceStep, s
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Threshold: alpha <= 0.75 ${if (step.isThresholdExceeded) "➔ EXCEEDED! Resizing N → 2N" else "(Collisions Low)"}",
+                        text = "Threshold: alpha <= 0.75 ${if (step.isThresholdExceeded) "➔ EXCEEDED! Resizing N → 2N" else "(within threshold)"}",
                         color = if (step.isThresholdExceeded) RedAccent else TextSecondary,
                         fontSize = 10.sp
                     )
@@ -323,12 +317,7 @@ private fun HashTableOperationsDetailsAndStepsContent(
                     fontWeight = FontWeight.Bold
                 )
                 Text("Size: ${step.size} / ${step.capacity}", color = TextPrimary, fontSize = 11.sp)
-                val complexityStr = when (step.activeOp) {
-                    HashOpType.RESIZE_REHASH -> "Cost: O(N) rehash"
-                    HashOpType.INSERT -> "Complexity: O(1) avg (amortized)"
-                    HashOpType.LOOKUP -> "Complexity: O(1) avg"
-                    HashOpType.DELETE -> "Complexity: O(1) avg"
-                }
+                val complexityStr = hashOperationsComplexity(step.activeOp)
                 Text(complexityStr, color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         },

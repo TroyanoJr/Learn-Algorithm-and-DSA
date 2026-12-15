@@ -9,7 +9,7 @@
 3. Test each candidate against the problem's condition.
 4. Return a valid candidate, or report that none exists.
 
-If the task asks for *any* valid answer, a search may stop as soon as it finds one. To prove that no answer exists, or to find the best answer among all candidates, it must inspect every relevant candidate. The method is only correct when the candidate generation covers all possibilities the problem allows.
+If the task asks for *any* valid answer, a search may stop as soon as it finds one. In a plain exhaustive search without additional bounds or proofs, establishing that no answer exists or finding the best answer requires checking every relevant candidate. Early termination can also be justified if a proven bound establishes that no remaining candidate can improve the result. The method is only correct when the candidate generation covers all possibilities the problem allows.
 
 ## Guided Trace
 

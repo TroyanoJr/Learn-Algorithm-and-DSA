@@ -52,6 +52,7 @@ internal fun HashTableApplicationsVisualizationCard(
         initialStep = 0,
         key = selectedScenario
     )
+    val viewportState = rememberVisualizerCanvasState(key = selectedScenario)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -64,11 +65,7 @@ internal fun HashTableApplicationsVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.scenario) {
-            ApplicationScenario.FREQUENCY_COUNTER -> "FREQUENCY COUNTER"
-            ApplicationScenario.RANGE_QUERY_COMPARISON -> "HASH MAP vs BST (RANGE QUERY)"
-            ApplicationScenario.MUTABLE_KEY_PITFALL -> if (step.keyMutated) "KEY MUTATED (LOOKUP FAILED)" else "MUTABLE KEY PITFALL"
-        }
+        val statusText = hashApplicationStatus(step)
 
         val statusColor = when (step.scenario) {
             ApplicationScenario.MUTABLE_KEY_PITFALL -> if (step.keyMutated) RedAccent else OrangeAccent
@@ -87,12 +84,13 @@ internal fun HashTableApplicationsVisualizationCard(
             fullWidthVisualWeight = HashTableLessonDetailsLayout.APPLICATIONS_VISUAL_WEIGHT,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             topContent = {
@@ -111,7 +109,8 @@ internal fun HashTableApplicationsVisualizationCard(
                     HashTableApplicationsSceneRenderer(
                         scene = scenes[stepIndex],
                         step = step,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        viewportState = viewportState
                     )
                 }
             },
@@ -286,7 +285,7 @@ private fun HashTableApplicationsVisualizationContent(step: ApplicationsTraceSte
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text("Range [10..25] requires O(N) full scan", color = TextSecondary, fontSize = 9.sp)
+                            Text("Full scan O(capacity + N)", color = TextSecondary, fontSize = 9.sp)
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -343,7 +342,7 @@ private fun HashTableApplicationsVisualizationContent(step: ApplicationsTraceSte
                                 horizontalArrangement = Arrangement.SpaceEvenly
                             ) {
                                 step.bstKeys?.forEach { key ->
-                                    val isMatched = key in step.bstVisitedKeys
+                                    val isMatched = key in step.bstMatchedKeys
                                     Surface(
                                         color = if (isMatched) Color(0xFF123820) else Color(0xFF181824),
                                         shape = RoundedCornerShape(6.dp),
@@ -494,9 +493,9 @@ private fun HashTableApplicationsDetailsAndStepsContent(
                     fontWeight = FontWeight.Bold
                 )
                 val recommendation = when (step.scenario) {
-                    ApplicationScenario.FREQUENCY_COUNTER -> "Best for: Fast O(1) frequency counting"
+                    ApplicationScenario.FREQUENCY_COUNTER -> "Expected O(1) per update; O(n) total"
                     ApplicationScenario.RANGE_QUERY_COMPARISON -> "Rule: Use BST for range queries & order"
-                    ApplicationScenario.MUTABLE_KEY_PITFALL -> "Rule: Always use immutable keys"
+                    ApplicationScenario.MUTABLE_KEY_PITFALL -> "Keep hash/equality fields stable"
                 }
                 Text(recommendation, color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }

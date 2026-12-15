@@ -115,7 +115,7 @@ internal object HeapPropertiesTrace {
         )
 
         steps.add(snapshot(null, null, null, null, false, "Max-Heap Property: Every parent node is >= its children. Root [0] holds maximum value 9.", "READY · MAX-HEAP"))
-        steps.add(snapshot(0, null, 1, 2, true, "Inspect Root [0]=9: Left child [1]=7, Right child [2]=8. 9 >= 7 and 9 >= 8. Max-heap property verified!", "MAX-HEAP CONFIRMED"))
+        steps.add(snapshot(0, null, 1, 2, true, "Inspect Root [0]=9: 9 >= 7 and 9 >= 8. The other parents also satisfy 7 >= 5, 2 and 8 >= 3, so this max-heap is valid.", "MAX-HEAP CONFIRMED"))
 
         return steps
     }

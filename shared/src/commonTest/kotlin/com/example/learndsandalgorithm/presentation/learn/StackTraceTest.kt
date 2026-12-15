@@ -99,4 +99,27 @@ class StackTraceTest {
         assertEquals(StackTraceEvent.OVERFLOW, full[1].event)
         assertEquals(listOf("A"), full[1].values)
     }
+    @Test
+    fun boundedDelimiterOverflowDoesNotMutateOrClaimAValidationResult() {
+        val steps = StackTrace.generate(listOf(
+            StackOperation.OpenDelimiter("("), StackOperation.OpenDelimiter("["),
+            StackOperation.CloseDelimiter("]"), StackOperation.CloseDelimiter(")")
+        ), capacity = 1)
+        val overflow = steps.first { it.event == StackTraceEvent.OVERFLOW }
+        assertEquals(listOf("("), overflow.values)
+        assertTrue(steps.none { it.event == StackTraceEvent.DELIMITER_MATCH })
+        assertNull(steps.last().isValid)
+        assertTrue(steps.last().validationIncomplete)
+        assertTrue(steps.last().explanation.contains("incomplete"))
+    }
+
+    @Test
+    fun delimiterValidityDependsOnOperationsNotDescriptionPrefix() {
+        val balanced = StackTrace.generate(listOf(StackOperation.OpenDelimiter("("), StackOperation.CloseDelimiter(")")))
+        assertEquals(true, balanced.last().isValid)
+        val ordinary = StackTrace.generate(listOf(StackOperation.Push("x")), explanationPrefix = "Example: ")
+        assertNull(ordinary.last().isValid)
+        assertTrue(ordinary.last().explanation.contains("remains at the top"))
+    }
+
 }

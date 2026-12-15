@@ -6,7 +6,7 @@
 
 Every divide-and-conquer algorithm operates through three distinct phases:
 
-1. **Divide**: Split the original problem into two or more smaller subproblems that are independent instances of the same problem.
+1. **Divide**: Reduce the original problem to smaller instances of the same problem; some algorithms, such as binary search, need to solve only one remaining subproblem.
 2. **Conquer**: Solve each subproblem recursively. When subproblems become small enough (the base case), solve them directly without further recursion.
 3. **Combine**: Take the solutions of the subproblems and merge or combine them together to form the solution to the original problem.
 
@@ -15,13 +15,13 @@ Every divide-and-conquer algorithm operates through three distinct phases:
 Divide and conquer is exceptionally effective for problems where:
 - A problem can be divided into independent subproblems.
 - Combining subproblem solutions is efficient.
-- Breaking down the problem significantly reduces overall work (such as halving input size at each step, leading to logarithmic or quasilinear time complexity).
+- Breaking down the problem reduces work sufficiently; total complexity depends on the number of subproblems and the cost of combining them, not on halving alone.
 
 ### Code Example: Finding Maximum via Divide and Conquer
 
 The following code finds the maximum value in an array by splitting the array into halves, finding the maximum of each half recursively, and combining the results.
 
-Assume the array is non-empty and `low` and `high` define a valid inclusive range.
+Assume the array is non-empty and `low` and `high` define a valid inclusive range. Each element is examined and combined, so for n elements this example takes O(n) time and O(log n) call-stack space, not O(log n) total time. The singleton base case terminates the recursion.
 
 ```pseudocode
 function findMax(arr, low, high)

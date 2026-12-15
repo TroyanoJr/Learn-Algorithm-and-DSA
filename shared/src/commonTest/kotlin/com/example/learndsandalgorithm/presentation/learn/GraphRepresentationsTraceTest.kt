@@ -26,4 +26,10 @@ class GraphRepresentationsTraceTest {
         // Row D (index 3): B(1), C(2), E(4) = 1
         assertEquals(listOf(0, 1, 1, 0, 1), lastStep.adjMatrix[3])
     }
+    @Test
+    fun adjacencyListDescriptionDoesNotRequirePointerStorage() {
+        val steps = GraphRepresentationsTrace.stepsForView(RepresentationView.ADJACENCY_LIST)
+        assertTrue(steps.first { it.inspectedVertex == "A" }.explanation.contains("2 neighbor entries"))
+    }
+
 }

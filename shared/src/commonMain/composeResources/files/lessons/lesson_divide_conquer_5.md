@@ -6,8 +6,8 @@
 
 1. **Pivot Selection**: Choose an element from the array to act as the **pivot** (e.g. the first element, last element, median, or a random element).
 2. **Partitioning**: Rearrange the array so that:
-   - All elements smaller than the pivot are placed to its left.
-   - All elements greater than the pivot are placed to its right.
+   - All elements less than or equal to the pivot are placed to its left.
+   - All elements greater than the pivot are placed to its right; equal elements may occur on the left.
    - The pivot is placed in its exact final sorted position.
 3. **Conquer**: Recursively apply quick sort to the sub-array of elements to the left of the pivot and the sub-array to the right of the pivot.
 4. **Combine**: No explicit combine step is needed because partitioning places elements into their correct sorted positions in place.
@@ -18,7 +18,7 @@ Partitioning is the heart of Quick Sort. This lesson uses the Lomuto partition s
 
 ### Code Example: Partitioning and Quick Sort
 
-The following code implements Quick Sort using an in-place partition scheme.
+The following code implements Quick Sort using Lomuto partitioning on a valid inclusive range. Empty and singleton ranges need no partition. With all equal keys this last-pivot scheme produces an unbalanced split, O(N²) time and O(N) recursive stack depth. The partition uses O(1) temporary space, but recursion is additional; this implementation is not stable.
 
 ```pseudocode
 function quickSort(arr, low, high)
@@ -70,7 +70,7 @@ void quickSort(std::vector<int>& arr, int low, int high) {
 
 int main() {
     std::vector<int> arr = {10, 7, 8, 9, 1, 5};
-    quickSort(arr, 0, arr.size() - 1);
+    quickSort(arr, 0, static_cast<int>(arr.size()) - 1);
     for (int v : arr) std::cout << v << " ";
     std::cout << '\n';
 }

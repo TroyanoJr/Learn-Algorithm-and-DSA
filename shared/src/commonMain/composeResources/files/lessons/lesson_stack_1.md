@@ -30,7 +30,7 @@ LIFO is useful whenever the most recent unfinished action should be handled firs
 
 ### Code Example: Push and Pop
 
-The following versions perform the same sequence: push two strings, inspect the top, remove it, and inspect the next item. Each prints `second` and then `first`.
+The following versions push two strings and print `second` followed by `first`. The pseudocode pops both values; the language examples inspect the top, remove it, then inspect the next item.
 
 ```pseudocode
 stack = empty stack

@@ -111,4 +111,21 @@ class QueueTraceTest {
         assertFalse(steps[2].isTerminal)
         assertTrue(steps.last().isTerminal)
     }
+    @Test
+    fun arrayMarkersDistinguishEmptyCursorFromFrontAndNextInsertionSlot() {
+        val steps = QueueTrace.generate(listOf(QueueOperation.Enqueue("A"), QueueOperation.Enqueue("B")), capacity = 2)
+        assertEquals("CURSOR/NEXT", queueSlotMarker(steps[0], 0))
+        assertEquals("FRONT", queueSlotMarker(steps[1], 0))
+        assertEquals("NEXT REAR", queueSlotMarker(steps[1], 1))
+        assertEquals("FRONT/NEXT", queueSlotMarker(steps[2], 0))
+        assertEquals("", queueSlotMarker(steps[2], 1))
+    }
+
+    @Test
+    fun circularIndexDoesNotOverflowBeforeModulo() {
+        val capacity = Int.MAX_VALUE
+        assertEquals(capacity - 3, circularQueueIndex(capacity - 2, capacity - 1, capacity))
+        assertEquals(0, circularQueueIndex(capacity - 1, 1, capacity))
+    }
+
 }

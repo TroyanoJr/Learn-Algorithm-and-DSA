@@ -19,6 +19,7 @@ When BFS processes C, D is already discovered through B at distance 2, so its pr
 Each version uses the same undirected adjacency lists, starts at A, marks a vertex when enqueuing it, and records distance and predecessor on first discovery. Distances in A-to-E order are `[0, 1, 1, 2, 3]`; with alphabetical neighbors, the reconstructed path to E is `A-B-D-E`.
 
 ```pseudocode
+initialize all distances as undiscovered and predecessors as none
 distance[start] = 0
 predecessor[start] = none
 queue = [start]
@@ -54,12 +55,16 @@ int main() {
         }
     }
     for (int d : distance) std::cout << d << ' ';
-    std::vector<int> path;
-    for (int v = 4; v != -1; v = predecessor[v]) path.push_back(v);
-    std::reverse(path.begin(), path.end());
-    std::cout << "\nPath: ";
-    for (int i = 0; i < static_cast<int>(path.size()); ++i)
-        std::cout << char('A' + path[i]) << (i + 1 == static_cast<int>(path.size()) ? '\n' : '-');
+    if (distance[4] == -1) {
+        std::cout << "\nE is unreachable\n";
+    } else {
+        std::vector<int> path;
+        for (int v = 4; v != -1; v = predecessor[v]) path.push_back(v);
+        std::reverse(path.begin(), path.end());
+        std::cout << "\nPath: ";
+        for (int i = 0; i < static_cast<int>(path.size()); ++i)
+            std::cout << char('A' + path[i]) << (i + 1 == static_cast<int>(path.size()) ? '\n' : '-');
+    }
 }
 ```
 ```java
@@ -82,12 +87,16 @@ class UnweightedShortestPath {
             }
         }
         System.out.println(Arrays.toString(distance));
-        List<Integer> path = new ArrayList<>();
-        for (int v = 4; v != -1; v = predecessor[v]) path.add(v);
-        Collections.reverse(path);
-        System.out.print("Path: ");
-        for (int i = 0; i < path.size(); i++)
-            System.out.print((char)('A' + path.get(i)) + (i + 1 == path.size() ? "\n" : "-"));
+        if (distance[4] == -1) {
+            System.out.println("E is unreachable");
+        } else {
+            List<Integer> path = new ArrayList<>();
+            for (int v = 4; v != -1; v = predecessor[v]) path.add(v);
+            Collections.reverse(path);
+            System.out.print("Path: ");
+            for (int i = 0; i < path.size(); i++)
+                System.out.print((char)('A' + path.get(i)) + (i + 1 == path.size() ? "\n" : "-"));
+        }
     }
 }
 ```
@@ -108,14 +117,17 @@ while pending:
             predecessor[neighbor] = vertex
             pending.append(neighbor)
 
-path = []
-vertex = "E"
-while vertex is not None:
-    path.append(vertex)
-    vertex = predecessor[vertex]
-path.reverse()
 print([distance[v] for v in graph])  # [0, 1, 1, 2, 3]
-print("Path:", "-".join(path))  # Path: A-B-D-E
+if distance["E"] is None:
+    print("E is unreachable")
+else:
+    path = []
+    vertex = "E"
+    while vertex is not None:
+        path.append(vertex)
+        vertex = predecessor[vertex]
+    path.reverse()
+    print("Path:", "-".join(path))  # Path: A-B-D-E
 ```
 
 If a target has no recorded distance, it is unreachable from the start. Otherwise follow predecessor links from the target to the start and reverse the list. The BFS work with adjacency lists is `O(V + E)` time and `O(V)` space; storing predecessors and distances also uses `O(V)`.

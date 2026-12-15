@@ -44,6 +44,7 @@ internal fun HeapExtractSiftDownVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    val viewportState = rememberVisualizerCanvasState()
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -80,19 +81,21 @@ internal fun HeapExtractSiftDownVisualizationCard(
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             visualContent = {
                 if (useSceneArchitecture && currentScene != null) {
                     HeapSceneRenderer(
                         scene = currentScene,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        viewportState = viewportState
                     )
                 } else {
                     FitToPane(modifier = Modifier.fillMaxSize()) {
@@ -267,7 +270,7 @@ private fun HeapExtractSiftDownDetailsAndStepsContent(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            Text("Extraction Time: O(log N)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Sift-down work: O(log N)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
 
         StepsCard(

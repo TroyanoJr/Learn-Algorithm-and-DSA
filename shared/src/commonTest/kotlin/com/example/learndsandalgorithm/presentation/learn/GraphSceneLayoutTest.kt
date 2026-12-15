@@ -354,4 +354,24 @@ class GraphSceneLayoutTest {
         assertTrue(result.requiredWidth >= maxRight + GraphSceneLayout.MIN_HORIZONTAL_MARGIN_DP)
         assertTrue(result.requiredHeight >= maxBottom + GraphSceneLayout.MIN_VERTICAL_MARGIN_DP)
     }
+    @Test
+    fun viewportKeyIsStableAcrossStepsAndDistinctAcrossSequences() {
+        assertEquals(graphViewportSequenceKey("bfs_step_0"), graphViewportSequenceKey("bfs_step_8"))
+        assertTrue(graphViewportSequenceKey("bfs_step_0") != graphViewportSequenceKey("dfs_step_0"))
+    }
+
+    @Test
+    fun relaxingDijkstraEdgesUseHighlightedRendering() {
+        assertTrue(graphEdgeIsHighlighted(ConnectionVisualState.RELAXING))
+        assertTrue(graphEdgeIsHighlighted(ConnectionVisualState.HIGHLIGHTED))
+        assertFalse(graphEdgeIsHighlighted(ConnectionVisualState.DEFAULT))
+    }
+
+    @Test
+    fun oversizedLabelDoesNotCreateAnInvalidClampRange() {
+        assertEquals(5f, graphLabelOrigin(50f, 20f, 100f, 3f))
+        assertEquals(5f, graphLabelOrigin(-1f, 100f, 20f, 3f))
+        assertEquals(75f, graphLabelOrigin(100f, 100f, 20f, 3f))
+    }
+
 }

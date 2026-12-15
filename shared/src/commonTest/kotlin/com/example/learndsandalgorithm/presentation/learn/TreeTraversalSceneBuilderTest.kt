@@ -286,6 +286,22 @@ class TreeTraversalSceneBuilderTest {
     }
 
     @Test
+    fun cyclicDisconnectedAndSharedChildDefinitionsAreRejected() {
+        val step = TreeTraversalsTraceStep(TraversalOrder.PRE_ORDER, null, emptyList(),
+            explanation = "ready", badgeText = "ready")
+        val definitions = listOf(
+            listOf(TraversalNode("a", 1, leftId = "b"), TraversalNode("b", 2, leftId = "a")),
+            listOf(TraversalNode("root", 1), TraversalNode("a", 2, leftId = "b"), TraversalNode("b", 3, leftId = "a")),
+            listOf(TraversalNode("root", 1, leftId = "child", rightId = "child"), TraversalNode("child", 2))
+        )
+        definitions.forEach { nodes ->
+            assertFailsWith<IllegalArgumentException> {
+                TreeTraversalSceneBuilder.buildTraversalScenes(listOf(step), nodes)
+            }
+        }
+    }
+
+    @Test
     fun testNonExistentQueueOrVisitedValuesRejected() {
         val invalidStep = TreeTraversalsTraceStep(
             order = TraversalOrder.LEVEL_ORDER,

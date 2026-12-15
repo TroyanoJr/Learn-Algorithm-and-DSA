@@ -110,11 +110,25 @@ private fun isWithinCanvas(rect: Rect, canvasWidth: Float, canvasHeight: Float):
  * Draws vertices, edges, arrowheads for directed edges, edge labels, badges, and visual states
  * inside a single Canvas using [GraphSceneAdapter] and [GraphSceneLayout].
  */
+// Oversized text cannot fit, but an inverted clamp range must not crash rendering.
+internal fun graphLabelOrigin(preferred: Float, canvasSize: Float, textSize: Float, padding: Float): Float {
+    val minimum = 2f + padding
+    val maximum = canvasSize - textSize - 2f - padding
+    return if (maximum < minimum) minimum else preferred.coerceIn(minimum, maximum)
+}
+
+internal fun graphEdgeIsHighlighted(state: ConnectionVisualState?): Boolean =
+    state == ConnectionVisualState.HIGHLIGHTED || state == ConnectionVisualState.RELAXING
+
+internal fun graphViewportSequenceKey(sceneId: String): String = sceneId.substringBeforeLast("_step_", sceneId)
+
 @Composable
 internal fun GraphSceneRenderer(
     scene: VisualizationScene,
     nodeClearanceDp: Float = GraphSceneLayout.MIN_CLEARANCE_DP,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewportKey: Any? = graphViewportSequenceKey(scene.sceneId),
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(key = viewportKey)
 ) {
     val textMeasurer = rememberTextMeasurer()
 
@@ -155,7 +169,7 @@ internal fun GraphSceneRenderer(
         VisualizerCanvasViewport(
             modifier = Modifier.fillMaxSize(),
             mode = VisualizerCanvasMode.HYBRID,
-            state = rememberVisualizerCanvasState(key = scene.sceneId)
+            state = viewportState
         ) {
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, canvasHeightDp.dp)
@@ -284,8 +298,8 @@ internal fun GraphSceneRenderer(
                                 )
                             }!!
                         } else {
-                            val clampedX = centerPx.x.coerceIn(2f + padX, canvasW - bw - 2f - padX)
-                            val clampedY = (centerPx.y - radiusPx - bh - 4f).coerceIn(2f + padY, canvasH - bh - 2f - padY)
+                            val clampedX = graphLabelOrigin(centerPx.x, canvasW, bw, padX)
+                            val clampedY = graphLabelOrigin(centerPx.y - radiusPx - bh - 4f, canvasH, bh, padY)
                             Rect(clampedX - padX, clampedY - padY, clampedX + bw + padX, clampedY + bh + padY)
                         }
 
@@ -298,7 +312,7 @@ internal fun GraphSceneRenderer(
                 // ==========================================
                 edgeLines.forEach { (edgeKey, line) ->
                     val conn = edgeMap[edgeKey]
-                    val isHigh = conn?.visualState == ConnectionVisualState.HIGHLIGHTED
+                    val isHigh = graphEdgeIsHighlighted(conn?.visualState)
                     val isPath = conn?.visualState == ConnectionVisualState.PATH
                     val strokeW = if (isHigh || isPath) 3.dp.toPx() else 1.5.dp.toPx()
                     val color = when {
@@ -381,8 +395,8 @@ internal fun GraphSceneRenderer(
                                 )
                             }!!
                         } else {
-                            val clampedX = midPx.x.coerceIn(2f + padX, canvasW - lw - 2f - padX)
-                            val clampedY = midPx.y.coerceIn(2f + padY, canvasH - lh - 2f - padY)
+                            val clampedX = graphLabelOrigin(midPx.x, canvasW, lw, padX)
+                            val clampedY = graphLabelOrigin(midPx.y, canvasH, lh, padY)
                             Rect(clampedX - padX, clampedY - padY, clampedX + lw + padX, clampedY + lh + padY)
                         }
 

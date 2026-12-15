@@ -25,4 +25,10 @@ class TreeTraversalsTraceTest {
         assertTrue(lastStep.isTerminal)
         assertEquals(listOf(5, 3, 7, 2, 4, 6, 8), lastStep.visitedNodes)
     }
+    @Test
+    fun inOrderStrictOrderingIsScopedToDistinctKeysInThisExample() {
+        val first = TreeTraversalsTrace.stepsForOrder(TraversalOrder.IN_ORDER).first()
+        assertTrue(first.explanation.contains("distinct keys"))
+    }
+
 }

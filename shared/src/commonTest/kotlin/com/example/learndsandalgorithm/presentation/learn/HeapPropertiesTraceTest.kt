@@ -27,4 +27,11 @@ class HeapPropertiesTraceTest {
         assertEquals(3, step1.leftChildIndex)
         assertEquals(4, step1.rightChildIndex)
     }
+    @Test
+    fun maxHeapConfirmationAccountsForNonRootParents() {
+        val terminal = HeapPropertiesTrace.stepsForTopic(HeapPropertyTopic.MAX_HEAP_STRUCTURE).last()
+        assertTrue(terminal.explanation.contains("7 >= 5, 2"))
+        assertTrue(terminal.explanation.contains("8 >= 3"))
+    }
+
 }

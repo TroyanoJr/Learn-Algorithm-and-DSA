@@ -5,7 +5,7 @@
 ## Key Concepts
 
 - **Initialization** gives the loop variable its starting value.
-- **Condition** is checked before each pass; a false condition skips or ends the loop.
+- **Condition** in the pre-check loops shown here is checked before each pass; a false condition skips or ends the loop. A post-check loop tests after its body and therefore runs the body at least once.
 - **Body** performs the work for one iteration.
 - **Update** changes the state so the loop can eventually stop.
 

@@ -78,6 +78,18 @@ class HashTableApplicationsSceneTest {
         assertTrue(range.last().explanation.contains("Conclusion: Use BST when key ordering or range queries are required!"))
         val mutable = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL)
         assertEquals("ENTRY UNFINDABLE! (TRAPPED AT [5])", mutable.last().badgeText)
-        assertTrue(mutable.last().explanation.endsWith("Lesson: Always use immutable keys!"))
+        assertTrue(mutable.last().explanation.endsWith("Lesson: Keep hash- and equality-relevant key fields stable while stored."))
     }
+    @Test
+    fun rangeSceneDistinguishesVisitedBoundariesFromMatches() {
+        val step = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON).last()
+        val entities = HashTableApplicationsSceneBuilder.buildScenes(listOf(step)).single().subScenes.single().entities
+        fun state(key: Int) = entities.single { it.elementId == "range:value:$key" }.visualState
+        assertEquals(EntityVisualState.ACTIVE, state(7))
+        assertEquals(EntityVisualState.ACTIVE, state(42))
+        assertEquals(EntityVisualState.TARGET, state(18))
+        assertEquals(EntityVisualState.TARGET, state(22))
+        assertEquals(EntityVisualState.DEFAULT, state(91))
+    }
+
 }

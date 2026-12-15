@@ -48,6 +48,7 @@ internal fun HeapInsertSiftUpVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    val viewportState = rememberVisualizerCanvasState()
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -85,19 +86,21 @@ internal fun HeapInsertSiftUpVisualizationCard(
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             visualContent = {
                 if (useSceneArchitecture && currentScene != null) {
                     HeapSceneRenderer(
                         scene = currentScene,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        viewportState = viewportState
                     )
                 } else {
                     FitToPane(modifier = Modifier.fillMaxSize()) {
@@ -275,7 +278,7 @@ private fun HeapInsertSiftUpDetailsAndStepsContent(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Insertion Time: O(log N)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Sift-up work: O(log N)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
 
         Surface(

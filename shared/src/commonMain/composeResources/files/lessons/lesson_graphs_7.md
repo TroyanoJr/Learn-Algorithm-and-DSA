@@ -191,8 +191,8 @@ else:
 
 ## Complexity Depends on the Implementation
 
-- A simple implementation that scans all unprocessed vertices to choose the smallest tentative distance takes `O(V² + E)`, commonly written `O(V²)`, with adjacency lists and an array of distances.
-- With an adjacency list and a binary min-priority queue, the common bound is `O((V + E) log V)` (often written `O(E log V)` for connected graphs). These implementations use lazy queue entries and skip an entry `(candidateDistance, v)` when `candidateDistance != distance[v]`; a smaller route was recorded after this older entry was added, so it is stale. Their distance and predecessor arrays use `O(V)` space, and the queue may hold `O(E)` entries, for `O(V + E)` auxiliary space in the worst case.
+- A simple implementation that scans all unprocessed vertices to choose the smallest tentative distance takes `O(V² + E)` with adjacency lists and an array of distances; for a simple graph, `E = O(V²)`, so this simplifies to `O(V²)`.
+- With an adjacency list and a binary min-priority queue holding lazy duplicate entries, a general bound is `O(V + E log(E + 1))` time; for a simple graph, `log(E + 1) = O(log(V + 1))`, yielding `O(V + E log(V + 1))`. An indexed heap with decrease-key instead gives `O((V + E) log(V + 1))`. These implementations use lazy queue entries and skip an entry `(candidateDistance, v)` when `candidateDistance != distance[v]`; a smaller route was recorded after this older entry was added, so it is stale. Their distance and predecessor arrays use `O(V)` space, and the queue may hold `O(E)` entries, for `O(V + E)` auxiliary space in the worst case.
 - An adjacency matrix with a simple scan also naturally leads to `O(V²)` time.
 
 These bounds assume non-negative weights and a graph search from one source. Unreachable vertices keep infinite distance.

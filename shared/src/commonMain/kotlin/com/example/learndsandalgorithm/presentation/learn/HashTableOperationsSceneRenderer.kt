@@ -46,10 +46,11 @@ internal fun selectMaximumOperationsLoadCardHeightPx(measuredHeightsPx: List<Int
 internal fun HashTableOperationsSceneRenderer(
     scene: VisualizationScene,
     step: OperationsTraceStep,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
     val sequence = remember { HashTableOperationsTrace.stepsForOperations() }
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID) {
+    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
         SubcomposeLayout { _ ->
             val sceneWidthPx = HashTableOperationsSceneLayout.SCENE_WIDTH_DP.dp.roundToPx()
             val cardWidthDp = HashTableOperationsSceneLayout.SCENE_WIDTH_DP - HashTableOperationsSceneLayout.MARGIN_DP * 2f
@@ -109,7 +110,7 @@ private fun OperationsLoadFactorCard(step: OperationsTraceStep, modifier: Modifi
                     text = if (step.isThresholdExceeded) {
                         "Threshold: alpha <= 0.75 ➔ EXCEEDED!\nTrigger: alpha = ${presentation.triggerSize} / ${presentation.triggerCapacity} = ${presentation.triggerLoadFactor}; N → 2N"
                     } else {
-                        "Threshold: alpha <= 0.75 (Collisions Low)"
+                        "Threshold: alpha <= 0.75 (within threshold)"
                     },
                     color = if (step.isThresholdExceeded) OpsRed else OpsSecondary,
                     fontSize = 10.sp,

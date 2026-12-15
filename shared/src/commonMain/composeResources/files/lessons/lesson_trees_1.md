@@ -6,12 +6,12 @@ A **tree** is a non-linear, hierarchical data structure composed of **nodes** co
 
 - **Node**: An element in the tree that contains data and links (references) to other nodes.
 - **Edge**: The link or connection between two nodes.
-- **Root**: The topmost node in the tree. A tree has exactly one root node, which has no parent.
+- **Root**: The topmost node in the tree. A non-empty rooted tree has exactly one root node, which has no parent; an empty tree has no root.
 - **Parent**: A node that has one or more child nodes connected below it.
 - **Child**: A node connected directly below a parent node.
 - **Siblings**: Nodes that share the exact same parent node.
 - **Leaf (Terminal Node)**: A node that has no children (its child links are null).
-- **Subtree**: A tree structure formed by a child node and all of its descendants.
+- **Subtree**: A node together with all of its descendants; the root itself also roots a subtree.
 
 ## Measuring Trees: Height and Depth
 
@@ -27,7 +27,7 @@ In a **general tree**, a parent node can have an arbitrary number of children (0
 
 ### Code Example: General Tree Node and Child Addition
 
-The following examples demonstrate creating a general tree node and appending child nodes to its collection.
+The following examples demonstrate creating a general tree node and appending child nodes to its collection. To preserve a tree, each non-root node must have exactly one parent, and adding a child must not create a cycle. These snippets assume those conditions rather than checking them.
 
 ```pseudocode
 structure TreeNode
@@ -119,8 +119,8 @@ print(f"{root.data} {len(root.children)}")
 
 ## Remember
 
-- A tree is a **hierarchical** non-linear data structure with one **root** node and 0 or more subtrees.
-- **Depth** measures distance down from the root; **height** measures distance up from a leaf.
+- A non-empty tree is a **hierarchical** non-linear data structure with one **root** node and zero or more subtrees; an empty tree has no root.
+- **Depth** counts edges from the root; **height** counts edges on the longest downward path to a leaf.
 - A leaf node has no children (`children` list is empty or links are null).
 
 ## Summary

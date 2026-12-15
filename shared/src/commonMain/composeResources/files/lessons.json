@@ -658,7 +658,7 @@
   {
     "id": "lesson_dynamic_programming_3",
     "topicId": "dynamic_programming",
-    "title": "Unbounded vs 0/1 Choice: Coin Change",
+    "title": "Unbounded Choice: Coin Change Problem",
     "order": 3,
     "xp": 30,
     "contentPath": "files/lessons/lesson_dynamic_programming_3.md"

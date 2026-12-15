@@ -17,7 +17,7 @@ Backtracking explores a decision space modeled as an implicit **state-space tree
 
 ### Code Example: Generating Binary Strings of Length N
 
-The following code generates all binary strings of length `N` by trying `'0'`, recursing, and then backtracking to try `'1'`.
+The following code generates all binary strings of length `N` by trying `'0'`, recursing, and then backtracking to try `'1'`. Assume N is a non-negative integer and the initial string is no longer than N; otherwise the equality base case may never be reached. For N=0 it prints the empty string. Strings are copied here, so each branch automatically retains its own state rather than explicitly undoing a mutation.
 
 ```pseudocode
 function generateBinary(n, current)

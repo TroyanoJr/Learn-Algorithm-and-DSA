@@ -17,7 +17,7 @@ Depth-first traversals explore as deep as possible down each branch before backt
 
 Instead of going deep immediately, **Level-order traversal** visits nodes level by level from top to bottom, and from left to right across each level.
 - Implemented using a **Queue** data structure.
-- Enqueue the root node, then repeatedly dequeue a node, visit its data, and enqueue its left and right children.
+- If the root is non-null, enqueue it; then repeatedly dequeue a node, visit its data, and enqueue its non-null left and right children. An empty tree produces no visits.
 
 ### Code Example: Recursive In-Order Traversal
 
@@ -104,6 +104,8 @@ root.right = BSTNode(7)
 in_order(root)
 ```
 
+For N nodes and height h measured in edges, these traversals take O(N) time. Recursive DFS uses O(h + 1) call-stack space; level-order traversal uses O(w) queue space for maximum level width w. An explicit stack can replace recursion. Output storage, if retained, is separate.
+
 ## Remember
 
 - **Pre-order**: Root -> Left -> Right.
@@ -113,4 +115,4 @@ in_order(root)
 
 ## Summary
 
-Tree traversals visit every node systematically. DFS uses recursion (pre-order, in-order, post-order), while BFS uses a queue for level-order traversal. In-order traversal uniquely prints BST nodes in sorted order.
+Tree traversals visit every node systematically. DFS uses recursion (pre-order, in-order, post-order), while BFS uses a queue for level-order traversal. In-order traversal prints BST nodes in sorted order; other algorithms can also produce sorted output.

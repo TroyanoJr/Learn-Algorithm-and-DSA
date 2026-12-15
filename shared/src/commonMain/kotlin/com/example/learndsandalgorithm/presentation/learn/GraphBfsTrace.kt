@@ -28,6 +28,7 @@ internal object GraphBfsTrace {
     )
 
     fun stepsForBfs(start: String = "A"): List<GraphBfsTraceStep> {
+        require(start == "A") { "This fixed BFS demonstration starts at A" }
         val steps = mutableListOf<GraphBfsTraceStep>()
         val queue = mutableListOf<String>()
         val visited = mutableListOf<String>()
@@ -75,7 +76,7 @@ internal object GraphBfsTrace {
                 snapshot(
                     v = vertex,
                     event = BfsStepEvent.DEQUEUE_VERTEX,
-                    explanation = "DEQUEUE $vertex. $expl",
+                    explanation = if (newNeighbors.isNotEmpty()) "DEQUEUE $vertex. Next, inspect its undiscovered neighbors: ${newNeighbors.joinToString(", ")}." else "DEQUEUE $vertex. $expl",
                     badgeText = "DEQUEUED: $vertex"
                 )
             )

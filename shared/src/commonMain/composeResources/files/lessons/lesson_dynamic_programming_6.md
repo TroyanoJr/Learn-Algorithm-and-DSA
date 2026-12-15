@@ -14,7 +14,7 @@ String and sequence alignment problems compare two sequences to find similaritie
 
 ### Code Example: Longest Common Subsequence
 
-The following code computes the LCS length for strings `"abcde"` and `"ace"`.
+The following code computes the LCS length for strings `"abcde"` and `"ace"` (3). Either empty sequence yields 0. It returns only the length; reconstructing a subsequence requires tracing compatible choices through the table or other retained information. For non-ASCII text, C++ string bytes, Java UTF-16 code units and Python code points need not represent the same sequence elements.
 
 ```pseudocode
 function longestCommonSubsequence(text1, text2)
@@ -104,8 +104,8 @@ print(longest_common_subsequence("abcde", "ace"))
 
 ## Complexity Analysis
 
-- **Time Complexity**: `O(M * N)`, where `M` and `N` are the lengths of the two strings.
-- **Space Complexity**: `O(M * N)` for the 2D DP grid (can be optimized to `O(min(M, N))` using two rolling rows).
+- **Time Complexity**: `O((M + 1) * (N + 1))`, including table initialization, where `M` and `N` are the lengths of the two strings.
+- **Space Complexity**: `O((M + 1) * (N + 1))` for the 2D DP grid (length alone can use `O(min(M, N) + 1)` with rolling rows). The C++ example also copies the input strings.
 
 ## Summary
 

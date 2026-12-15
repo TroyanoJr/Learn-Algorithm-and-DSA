@@ -15,4 +15,14 @@ class TopologicalSortTraceTest {
         assertTrue(lastStep.isTerminal)
         assertEquals(listOf("A", "B", "C", "D", "E"), lastStep.topoOrder)
     }
+    @Test
+    fun bReducesCFromOneToZero() {
+        val steps = TopologicalSortTrace.stepsForTopoSort()
+        val a = steps.first { it.currentVertex == "A" }
+        val b = steps.first { it.currentVertex == "B" }
+        assertEquals(1, a.inDegrees["C"])
+        assertEquals(0, b.inDegrees["C"])
+        assertTrue(b.explanation.contains("C (1→0"))
+    }
+
 }

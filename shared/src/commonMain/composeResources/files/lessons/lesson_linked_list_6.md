@@ -4,7 +4,7 @@ A singly linked list connects each node to its successor. A **doubly linked list
 
 ## What Is a Doubly Linked List?
 
-Each node stores a value and references to its predecessor and successor. The list maintains references to both ends. Nodes are allocated individually and need not occupy adjacent memory locations; links determine their order.
+This lesson uses a non-circular doubly linked list. Each node stores a value and references to its predecessor and successor. The presented implementation maintains references to both ends. Nodes are allocated individually and need not occupy adjacent memory locations; links determine their order.
 
 ## Anatomy of a Doubly Linked List
 

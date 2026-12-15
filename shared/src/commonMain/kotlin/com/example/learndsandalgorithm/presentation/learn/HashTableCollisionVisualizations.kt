@@ -60,6 +60,7 @@ internal fun HashTableCollisionVisualizationCard(
         initialStep = 0,
         key = selectedStrategy
     )
+    val viewportState = rememberVisualizerCanvasState(key = selectedStrategy)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -99,7 +100,7 @@ internal fun HashTableCollisionVisualizationCard(
 
         if (useSceneArchitecture && currentScene != null) {
             val closeLesson = LocalVisualizerClose.current
-            val close = { playback.reset(); isExpanded = false; closeLesson() }
+            val close = { playback.reset(); viewportState.reset(); isExpanded = false; closeLesson() }
             Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
                 LandscapeOrientationEffect(enabled = true)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -150,7 +151,8 @@ internal fun HashTableCollisionVisualizationCard(
                                             Modifier.fillMaxSize(),
                                             HashTableSceneMode.COLLISION_STRUCTURE,
                                             sequenceEntities,
-                                            scenes
+                                            scenes,
+                                            viewportState
                                         )
                                     }
                                 }
@@ -172,7 +174,13 @@ internal fun HashTableCollisionVisualizationCard(
                             }
 
                             VisualizerPlaybackBar(
-                                playback,
+                                isPlaying = playback.isPlaying,
+                                isCompleted = playback.isCompleted,
+                                canGoPrevious = playback.canGoPrevious,
+                                onReset = { playback.reset(); viewportState.reset() },
+                                onPrevious = { playback.previous() },
+                                onPlayPause = { playback.togglePlayback() },
+                                onNext = { playback.next() },
                                 controlSize = playbackSize,
                                 spacing = if (shortLandscape) 4.dp else 8.dp,
                                 modifier = Modifier.fillMaxWidth()
@@ -194,12 +202,13 @@ internal fun HashTableCollisionVisualizationCard(
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             fullWidthVisualWeight = 1.8f,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             topContent = {
@@ -301,7 +310,8 @@ private fun HashTableCollisionVisualizationContent(step: CollisionTraceStep, sca
                     )
                     if (step.activeKey != null) {
                         Text(
-                            text = "Key: \"${step.activeKey}\" → Value: \"${step.activeValue}\" (Hash Index = ${step.initialHashIndex})",
+                            text = "Key: \"${step.activeKey}\" → Value: \"${step.activeValue}\"" +
+                                (step.initialHashIndex?.let { " (Hash Index = $it)" } ?: ""),
                             color = TextPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold

@@ -25,6 +25,10 @@ internal object HeapExtractSiftDownTrace {
     fun stepsForExtract(
         initialHeap: List<Int> = listOf(1, 5, 2, 9, 7, 8, 3)
     ): List<ExtractSiftDownTraceStep> {
+        require(initialHeap.isNotEmpty()) { "Cannot extract from an empty heap" }
+        require((1 until initialHeap.size).all { initialHeap[(it - 1) / 2] <= initialHeap[it] }) {
+            "Initial values must form a min-heap"
+        }
         val steps = mutableListOf<ExtractSiftDownTraceStep>()
         val heap = initialHeap.toMutableList()
 
@@ -61,6 +65,18 @@ internal object HeapExtractSiftDownTrace {
             )
         )
 
+        if (heap.size == 1) {
+            heap.removeAt(0)
+            steps.add(snapshot(
+                extracted = rootVal,
+                event = ExtractSiftDownEvent.EXTRACT_COMPLETE,
+                isTerminal = true,
+                explanation = "EXTRACT COMPLETE! Removed the only value $rootVal; the heap is empty and no sift-down is needed.",
+                badgeText = "EXTRACTED $rootVal · HEAP []"
+            ))
+            return steps
+        }
+
         // Step 1: Move last item to root & pop last slot
         val lastVal = heap.removeAt(heap.lastIndex)
         heap[0] = lastVal
@@ -77,7 +93,7 @@ internal object HeapExtractSiftDownTrace {
         )
 
         // Sift Down loop
-        while (2 * i + 1 < heap.size) {
+        while (heap.size >= 2 && i <= (heap.size - 2) / 2) {
             var childIdx = 2 * i + 1
             val rightIdx = childIdx + 1
 
@@ -95,8 +111,12 @@ internal object HeapExtractSiftDownTrace {
                     currIdx = i,
                     childIdx = childIdx,
                     event = ExtractSiftDownEvent.COMPARE_CHILDREN,
-                    explanation = "COMPARE: Node[$i] ($currVal) vs Smaller Child[$childIdx] ($childVal). Since $currVal > $childVal, swap is required!",
-                    badgeText = "COMPARE $currVal > CHILD $childVal"
+                    explanation = if (currVal > childVal) {
+                        "COMPARE: Node[$i] ($currVal) > smaller child[$childIdx] ($childVal), so swap is required."
+                    } else {
+                        "COMPARE: Node[$i] ($currVal) <= smaller child[$childIdx] ($childVal), so heap order holds and no swap is needed."
+                    },
+                    badgeText = "COMPARE $currVal ${if (currVal > childVal) ">" else "<="} CHILD $childVal"
                 )
             )
 
@@ -130,7 +150,7 @@ internal object HeapExtractSiftDownTrace {
                 currIdx = i,
                 event = ExtractSiftDownEvent.EXTRACT_COMPLETE,
                 isTerminal = true,
-                explanation = "EXTRACT COMPLETE! Extracted minimum = $rootVal. Min-heap property fully restored: [${heap.joinToString(", ")}] in O(log N) time.",
+                explanation = "EXTRACT COMPLETE! Extracted minimum = $rootVal. Min-heap: [${heap.joinToString(", ")}]. Sift-down takes O(log N); shrinking the backing array may cost more.",
                 badgeText = "EXTRACTED $rootVal · HEAP [${heap.joinToString(", ")}]"
             )
         )

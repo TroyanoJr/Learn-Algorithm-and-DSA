@@ -5,7 +5,7 @@
 ## Key Concepts of Merge Sort
 
 1. **Divide**: Split the unsorted array of size `N` into two halves approximately equal in size (`N/2` each).
-2. **Conquer**: Sort each half recursively by applying merge sort to them repeatedly until subproblems reach size 1 (a single element is inherently sorted).
+2. **Conquer**: Sort each half recursively by applying merge sort to them repeatedly until subproblems reach size 0 or 1 (both are already sorted).
 3. **Combine**: **Merge** the two sorted halves back together into a single, fully sorted array.
 
 ## The Role of the Merge Step
@@ -19,7 +19,7 @@ The power of Merge Sort lies entirely in the **merge** operation. Merging two se
 
 ### Code Example: Merging Two Sorted Halves
 
-The following code illustrates merging two separate sorted arrays into one sorted result.
+The following code illustrates merging two separate sorted arrays into one sorted result. It assumes constant-time indexing (for Java, use a random-access list). Choosing the left item on equal keys preserves their relative order. Empty halves are valid. The returned result holds all input elements and takes linear additional storage.
 
 ```pseudocode
 function mergeArrays(leftArr, rightArr)
@@ -125,7 +125,7 @@ print(merge_arrays(left, right))
 ## Remember
 
 - Merge Sort divides an array in half, sorts recursively, and combines via a linear-time **merge** step.
-- Base cases occur when sublists have length 1 (already sorted).
+- Base cases occur when sublists have length 0 or 1 (already sorted).
 - The merge step preserves all elements and guarantees sorted output.
 
 ## Summary

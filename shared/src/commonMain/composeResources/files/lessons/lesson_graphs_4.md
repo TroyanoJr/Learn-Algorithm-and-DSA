@@ -69,7 +69,7 @@ graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"],
 print(dfs(graph, "A"))  # ['A', 'B', 'D', 'C', 'E']
 ```
 
-With adjacency lists, DFS takes `O(V + E)` time and `O(V)` space for visited state and the recursion/explicit stack. A very deep graph may exceed a language's recursion limit, so an explicit stack can be safer.
+With adjacency lists, DFS takes `O(V + E)` time and `O(V)` space for visited state and the recursion stack. A single start only reaches its reachable vertices; restart at unvisited vertices to cover a disconnected graph. Scanning adjacency-matrix rows takes up to `O(V²)` time. The examples assume a valid start and adjacency entries for every vertex. A very deep graph may exceed a language's recursion limit, so an explicit stack can be safer.
 
 ## Summary
 

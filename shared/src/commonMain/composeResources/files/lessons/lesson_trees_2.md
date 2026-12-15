@@ -7,20 +7,21 @@ A **binary tree** is a specialized type of tree in which every node has at most 
 - **Binary Tree**: A tree where each node has 0, 1, or 2 children (`left` and `right`).
 - **Full Binary Tree**: Every node other than the leaves has exactly two children.
 - **Complete Binary Tree**: All levels except possibly the last are completely filled, and all nodes in the last level are as far left as possible.
-- **Balanced vs. Skewed**: A balanced binary tree has its left and right subtrees roughly equal in height (`O(log N)` height), whereas a skewed binary tree degenerates into a linear chain resembling a linked list (`O(N)` height).
+- **Perfect Binary Tree**: Every internal node has two children and all leaves are at the same depth.
+- **Balanced vs. Skewed**: Balance is defined by a specific rule applied throughout the tree, not just at its root. Common self-balancing BST rules ensure `O(log N)` height; a skewed chain has `O(N)` height.
 
 ## Binary Search Tree (BST) Property
 
 A **Binary Search Tree** is a binary tree that satisfies the strict **BST ordering property**:
 1. For any node `X`, all values in its **left subtree** are strictly less than `X`'s value (`< value`).
 2. For any node `X`, all values in its **right subtree** are strictly greater than `X`'s value (`> value`).
-3. Both the left and right subtrees must also be binary search trees.
+3. Both the left and right subtrees must also be binary search trees. These examples reject duplicate values; other BST designs may define a consistent duplicate policy.
 
 *Important Distinction*: Not every binary tree is a Binary Search Tree! A standard binary tree has no ordering rules between parents and children; a BST enforces strict left-less-than, right-greater-than ordering.
 
 ### Code Example: Binary Search Tree Node Insertion
 
-The following versions demonstrate defining a BST node and inserting values recursively according to the BST property.
+The following versions demonstrate defining a BST node and inserting values recursively according to the BST property. Inserting into an empty tree creates its root; an equal value leaves the tree unchanged. For height h measured in edges, insertion takes O(h + 1) time and O(h + 1) recursion space; a skewed tree can require O(N) of each.
 
 ```pseudocode
 structure BSTNode

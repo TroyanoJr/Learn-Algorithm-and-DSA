@@ -121,7 +121,7 @@ internal object LinkedListTrace {
                 result = "Not found (5 comparisons)"
             )
         )
-        else -> listOf(
+        "TRAVERSE" -> listOf(
             LinkedListTraversalStep(
                 currentNode = 0,
                 visitedNodes = setOf(0),
@@ -158,6 +158,7 @@ internal object LinkedListTrace {
                 result = "Traversal complete (5 nodes)"
             )
         )
+        else -> throw IllegalArgumentException("Unknown traversal scenario: $scenario")
     }
 
     fun insertionSteps(scenario: String = "HEAD"): List<LinkedListOperationStep> = when (scenario) {
@@ -181,7 +182,8 @@ internal object LinkedListTrace {
                 head = "12",
                 highlighted = setOf("19"),
                 activeNode = "19",
-                badges = emptyMap()
+                detachedNodes = listOf("55"),
+                badges = mapOf("55" to "NEW")
             ),
             LinkedListOperationStep(
                 title = "3. Link Tail to New Node",
@@ -228,7 +230,7 @@ internal object LinkedListTrace {
                 badges = emptyMap()
             )
         )
-        else -> listOf(
+        "HEAD" -> listOf(
             LinkedListOperationStep(
                 title = "1. Create New Node (99)",
                 explanation = "Allocate a new node with data 99. Its next pointer starts as unassigned.",
@@ -261,6 +263,7 @@ internal object LinkedListTrace {
                 badges = emptyMap()
             )
         )
+        else -> throw IllegalArgumentException("Unknown insertion scenario: $scenario")
     }
 
     fun removalSteps(scenario: String = "HEAD"): List<LinkedListOperationStep> = when (scenario) {
@@ -334,7 +337,7 @@ internal object LinkedListTrace {
                 badges = mapOf("19" to "REMOVED")
             )
         )
-        else -> listOf(
+        "HEAD" -> listOf(
             LinkedListOperationStep(
                 title = "1. Identify Head Node",
                 explanation = "Locate the current head node (12) to be removed.",
@@ -359,7 +362,7 @@ internal object LinkedListTrace {
             ),
             LinkedListOperationStep(
                 title = "3. Detach Old Head",
-                explanation = "Node 12 is now unreferenced and freed from memory (via garbage collection in Java/Python or explicit deletion in C++). Removal at head is O(1).",
+                explanation = "Node 12 is detached from the list. Other references may still exist; memory reclamation depends on the language and ownership. Removal at head is O(1).",
                 order = listOf("7", "19"),
                 links = setOf("7" to "19"),
                 head = "7",
@@ -369,5 +372,6 @@ internal object LinkedListTrace {
                 badges = mapOf("12" to "REMOVED")
             )
         )
+        else -> throw IllegalArgumentException("Unknown removal scenario: $scenario")
     }
 }

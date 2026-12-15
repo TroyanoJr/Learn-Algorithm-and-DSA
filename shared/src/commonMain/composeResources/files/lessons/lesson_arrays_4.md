@@ -12,7 +12,7 @@ Imagine a row of people sitting together on a bench. To insert a new person in t
 
 - **Right Shift for Insertion**: To insert at index `targetIndex`, elements from `size - 1` down to `targetIndex` must move right by one position.
 - **Left Shift for Deletion**: To delete at index `targetIndex`, elements from `targetIndex + 1` up to `size - 1` must move left by one position.
-- **Worst-Case Cost**: Inserting or deleting at index `0` requires shifting all `N` elements, taking `O(N)` linear time.
+- **Worst-Case Cost**: Inserting at index `0` shifts all `N` elements; deleting there shifts the remaining `N - 1` elements. Both take `O(N)` worst-case time.
 
 In a right shift, work from the last element down toward the insertion point so each value is copied before its old slot is overwritten. In a left shift, work from the element after the deletion point toward the end, copying each value into the gap behind it.
 
@@ -33,7 +33,7 @@ Insertion at index `0` shifts every existing element; insertion at `size` needs 
 
 ### Code Example: Manual Element Shifting
 
-These examples assume the index satisfies the bounds above and insertion has enough capacity. They demonstrate shifting; they do not add bounds checks or grow fixed-capacity storage.
+These examples assume the index satisfies the bounds above and insertion has enough capacity. For the Python functions, `size` must equal `len(arr)` on entry. They demonstrate shifting; they do not add bounds checks or grow fixed-capacity storage.
 
 ```pseudocode
 // Array insertion with explicit element shifting

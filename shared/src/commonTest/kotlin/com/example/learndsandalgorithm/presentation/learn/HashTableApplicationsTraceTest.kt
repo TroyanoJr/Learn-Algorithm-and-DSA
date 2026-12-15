@@ -38,7 +38,8 @@ class HashTableApplicationsTraceTest {
 
         val lastStep = steps.last()
         assertTrue(lastStep.isTerminal)
-        assertEquals(setOf(15, 18, 22), lastStep.bstVisitedKeys)
+        assertEquals(setOf(7, 15, 18, 22, 42), lastStep.bstVisitedKeys)
+        assertEquals(setOf(15, 18, 22), lastStep.bstMatchedKeys)
     }
 
     @Test
@@ -117,7 +118,8 @@ class HashTableApplicationsTraceTest {
         val range = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON)
         assertTrue(range.all { it.hashBucketKeys == listOf(42, 15, 7, 91, 18, 3, 22, 60) })
         assertTrue(range.all { it.bstKeys == listOf(3, 7, 15, 18, 22, 42, 60, 91) })
-        assertEquals(setOf(15, 18, 22), range.last().bstVisitedKeys)
+        assertEquals(setOf(7, 15, 18, 22, 42), range.last().bstVisitedKeys)
+        assertEquals(setOf(15, 18, 22), range.last().bstMatchedKeys)
         assertTrue(range.last().explanation.contains("O(log N + k)"))
 
         val mutable = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL)
@@ -126,4 +128,22 @@ class HashTableApplicationsTraceTest {
         assertTrue(mutable[2].badgeText.contains("101 → 999"))
         assertTrue(mutable.last().explanation.contains("remains trapped in bucket [5]"))
     }
+    @Test
+    fun explanationsSeparateBoundaryVisitsHashWorkAndStableKeyFields() {
+        val frequency = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.FREQUENCY_COUNTER).last()
+        assertTrue(frequency.explanation.contains("O(n) total"))
+        val range = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON).last()
+        assertTrue(range.explanation.contains("boundary keys 7 and 42"))
+        val mutable = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL).last()
+        assertTrue(mutable.explanation.contains("hash- and equality-relevant key fields stable"))
+    }
+
+    @Test
+    fun mutableKeyStatusDoesNotAnnounceFailureBeforeLookup() {
+        val steps = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL)
+        assertEquals("KEY MUTATED", hashApplicationStatus(steps[2]))
+        assertEquals("LOOKUP IN PROGRESS", hashApplicationStatus(steps[3]))
+        assertEquals("LOOKUP FAILED", hashApplicationStatus(steps[4]))
+    }
+
 }

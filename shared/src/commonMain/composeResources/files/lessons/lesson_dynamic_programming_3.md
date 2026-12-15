@@ -1,13 +1,13 @@
 # Unbounded Choice: Coin Change Problem
 
-The **Coin Change Problem** asks for the minimum number of coins needed to make a target amount `W` using a given set of coin denominations. Because each coin denomination can be reused infinitely, this is an **unbounded choice** DP problem.
+The **Coin Change Problem** asks for the minimum number of coins needed to make a target amount `W` using a given set of coin denominations. Because each coin denomination can be reused infinitely, this is an **unbounded choice** DP problem. Assume the target is a non-negative integer and denominations are positive integers. The examples assume valid inputs; they do not check these constraints. In the C++ and Java examples, the fixed sentinel 1,000,000,000 must be greater than any finite optimal coin count, and array sizes and arithmetic must fit their types; the examples do not check those limits.
 
 ## Defining DP States and Recurrence
 
 - **State Definition**: Let `dp[w]` represent the minimum number of coins needed to make amount `w`.
 - **Base Case**: `dp[0] = 0` (0 coins are needed to make amount 0). All other `dp[w]` values are initialized to infinity (`infinity`).
 - **State Transition**: For each amount `w` from 1 to `W`, iterate through every coin `c` in the denomination list:
-  `if w >= c: dp[w] = min(dp[w], 1 + dp[w - c])`
+  `if w >= c and dp[w - c] != infinity: dp[w] = min(dp[w], 1 + dp[w - c])`
 - **Unreachable Amount**: If `dp[W]` remains infinity after evaluating all states, returning `-1` indicates that the amount cannot be formed.
 
 ### Code Example: Minimum Coin Change (Unbounded)
@@ -102,8 +102,8 @@ print(coin_change([1, 2, 5], 11))
 
 ## Complexity Analysis
 
-- **Time Complexity**: `O(W * C)`, where `W` is the target amount and `C` is the number of coin denominations.
-- **Space Complexity**: `O(W)` for the 1D DP table.
+- **Time Complexity**: `O(W * C + W + 1)`, where `W` is the target amount and `C` is the number of coin denominations; this includes initializing the table and also covers an empty denomination list. With at least one denomination, this is `O(W * C + 1)`.
+- **Auxiliary Space Complexity**: `O(W + 1)` for the 1D DP table, including the base case when `W = 0`.
 
 ## Summary
 

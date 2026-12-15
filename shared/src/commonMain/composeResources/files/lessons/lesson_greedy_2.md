@@ -18,7 +18,7 @@ With the same denominations and amount 6, greedy takes 4, then 1, then 1, for th
 
 ### Code Example
 
-The code assumes the denomination list is already sorted from largest to smallest. For amount 11, it prints `[4, 4, 3]`.
+The code assumes a non-negative target, positive denominations in descending order, and unlimited availability of each denomination. Zero or negative denominations can prevent termination. For amount 11, it prints `[4, 4, 3]`.
 
 ```pseudocode
 denominations = [4, 3, 1]  // descending
@@ -80,7 +80,7 @@ print(coins)
 
 ## Complexity and Edge Cases
 
-With `d` denominations already sorted and `k` coins selected, the loop takes `O(d + k)` time and stores `O(k)` coins in the output. If sorting is needed, that adds `O(d log d)`. A zero amount returns no coins. With positive denominations, if no denomination can be selected while the remainder is positive, the amount cannot be formed; a complete implementation should report that instead of claiming success. The examples use a formable amount.
+With `d` denominations already sorted and `k` coins selected, the loop takes `O(d + k)` time and stores `O(k)` coins in the output. If sorting is needed, that adds `O(d log d)`. A zero amount returns no coins. If the greedy scan ends with a positive remainder, its chosen coins have not formed the amount; a complete implementation should report greedy failure. That does not prove the amount is impossible: with denominations 4 and 3 and target 6, greedy takes 4 and gets stuck, but 3 + 3 works. The examples use a formable amount.
 
 Greedy coin change minimizes the coin count only when the denomination system supports that greedy rule. To guarantee a minimum for arbitrary denominations, another method such as dynamic programming may be needed.
 

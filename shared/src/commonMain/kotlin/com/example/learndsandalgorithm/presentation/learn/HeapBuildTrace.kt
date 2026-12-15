@@ -56,7 +56,8 @@ internal object HeapBuildTrace {
         steps.add(
             snapshot(
                 event = BuildHeapEvent.START,
-                explanation = "Bottom-Up Build Heap: Building Min-Heap from array [${initialArr.joinToString(", ")}]. Starts at last non-leaf index $startParentIdx down to 0.",
+                explanation = "Bottom-Up Build Heap: Building Min-Heap from array [${initialArr.joinToString(", ")}]. " +
+                    (if (startParentIdx < 0) "There are no non-leaf nodes to sift." else "Start at last non-leaf index $startParentIdx and work down to 0."),
                 badgeText = "READY · BUILD HEAP (O(N))"
             )
         )
@@ -74,7 +75,7 @@ internal object HeapBuildTrace {
             )
 
             var i = parentIdx
-            while (2 * i + 1 < n) {
+            while (n >= 2 && i <= (n - 2) / 2) {
                 var child = 2 * i + 1
                 if (child + 1 < n && a[child + 1] < a[child]) {
                     child++
