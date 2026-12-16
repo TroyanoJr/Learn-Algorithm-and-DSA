@@ -3,8 +3,31 @@ package com.example.learndsandalgorithm.presentation.learn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import androidx.compose.ui.unit.IntSize
 
 class HashTableApplicationsSceneTest {
+    @Test
+    fun enlargedFontReservesProportionalSceneSpaceForEveryScenario() {
+        ApplicationScenario.entries.forEach { scenario ->
+            val layout = HashTableApplicationsSceneLayout.calculate(scenario)
+            assertEquals(layout.requiredSceneWidth * 1.5f to layout.requiredSceneHeight * 1.5f,
+                HashTableApplicationsSceneLayout.canvasSize(scenario, 1.5f))
+        }
+    }
+    @Test
+    fun adaptiveFitEnlargesOnlyWhenTheEntireApplicationSceneFits() {
+        ApplicationScenario.entries.forEach { scenario ->
+            val layout = HashTableApplicationsSceneLayout.calculate(scenario)
+            val state = VisualizerCanvasState(autoFitMaxScale = 1.25f)
+            state.updateViewportSize(IntSize(520, 260))
+            state.updateContentSize(IntSize(layout.requiredSceneWidth.toInt(), layout.requiredSceneHeight.toInt()))
+            assertEquals(1.25f, state.scale)
+            assertTrue(layout.requiredSceneWidth * state.scale <= 520f)
+            assertTrue(layout.requiredSceneHeight * state.scale <= 260f)
+            state.updateViewportSize(IntSize(320, 180))
+            assertTrue(state.scale < 1f)
+        }
+    }
     @Test
     fun scenarioScenesHaveStableGeometryAndNoPhantomEntities() {
         ApplicationScenario.entries.forEach { scenario ->
@@ -25,9 +48,16 @@ class HashTableApplicationsSceneTest {
                     assertEquals((0..7).map { "range:hash:$it" }, scene.subScenes.first().entities.take(8).map { it.elementId })
                 }
                 if (scenario == ApplicationScenario.MUTABLE_KEY_PITFALL) {
-                    assertEquals(1, scene.subScenes.first().entities.size)
-                    assertEquals("mutable:user", scene.subScenes.first().entities.single().elementId)
-                    assertEquals("mutable:slot:5", scene.subScenes.first().entities.single().slotKey)
+                    val entries = scene.subScenes.first().entities
+                    if (index == 0) {
+                        assertTrue(entries.isEmpty())
+                        assertTrue(!steps[index].keyInserted)
+                    } else {
+                        assertEquals(1, entries.size)
+                        assertEquals("mutable:user", entries.single().elementId)
+                        assertEquals("mutable:slot:5", entries.single().slotKey)
+                        assertTrue(steps[index].keyInserted)
+                    }
                 }
             }
         }

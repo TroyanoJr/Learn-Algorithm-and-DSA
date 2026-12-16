@@ -49,6 +49,7 @@ internal fun HeapPropertiesVisualizationCard(
         initialStep = 0,
         key = selectedTopic
     )
+    var transitionEpoch by remember { mutableStateOf(0) }
     val viewportState = rememberVisualizerCanvasState(key = selectedTopic)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
@@ -83,12 +84,14 @@ internal fun HeapPropertiesVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -98,6 +101,7 @@ internal fun HeapPropertiesVisualizationCard(
                     selectedTopic = selectedTopic,
                     onTopicSelected = { newTopic ->
                         if (newTopic != selectedTopic) {
+                            transitionEpoch++
                             playback.reset()
                             selectedTopic = newTopic
                         }
@@ -108,6 +112,10 @@ internal fun HeapPropertiesVisualizationCard(
                 if (useSceneArchitecture && currentScene != null) {
                     HeapSceneRenderer(
                         scene = currentScene,
+                        sequenceCounts = remember(scenes) { heapSequenceCounts(scenes) },
+                        sequence = scenes,
+                        motionSteps = remember(steps) { emptySet() },
+                        transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState
                     )
@@ -129,44 +137,23 @@ internal fun HeapPropertiesVisualizationCard(
     }
 }
 
+internal val heapTopicOptions = listOf(
+    HeapPropertyTopic.MIN_HEAP_STRUCTURE to "1. Min-Heap Property",
+    HeapPropertyTopic.INDEX_MAPPING to "2. Index Mapping Formulas",
+    HeapPropertyTopic.MAX_HEAP_STRUCTURE to "3. Max-Heap Property"
+)
+
 @Composable
 private fun HeapTopicSelector(
     selectedTopic: HeapPropertyTopic,
     onTopicSelected: (HeapPropertyTopic) -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 6.dp)
-    ) {
-        listOf(
-            HeapPropertyTopic.MIN_HEAP_STRUCTURE to "1. Min-Heap Property",
-            HeapPropertyTopic.INDEX_MAPPING to "2. Index Mapping Formulas",
-            HeapPropertyTopic.MAX_HEAP_STRUCTURE to "3. Max-Heap Property"
-        ).forEach { (topic, label) ->
-            val isSelected = selectedTopic == topic
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clickable { onTopicSelected(topic) }
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
+    val options = heapTopicOptions
+    LinkedListScenarioSelector(
+        options = options.map { it.first.name to it.second },
+        selected = selectedTopic.name,
+        onSelected = { value -> options.firstOrNull { it.first.name == value }?.first?.let(onTopicSelected) }
+    )
 }
 
 @Composable
@@ -265,37 +252,5 @@ private fun HeapPropertiesDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("CURRENT CONCEPT", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    step.badgeText,
-                    color = when (step.topic) {
-                        HeapPropertyTopic.MIN_HEAP_STRUCTURE -> GreenAccent
-                        HeapPropertyTopic.INDEX_MAPPING -> BlueAccent
-                        HeapPropertyTopic.MAX_HEAP_STRUCTURE -> OrangeAccent
-                    },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Text("Root Access: O(1) Constant Time", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        }
-
-        StepsCard(
-            label = "Steps",
-            explanation = step.explanation,
-            stepIndex = stepIndex,
-            totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
-        )
-    }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, listOf(R2SecondaryDetail("Root Access: O(1) Constant Time", GreenAccent)))
 }

@@ -68,6 +68,7 @@ internal fun BinaryTreeBstVisualizationCard(
         initialStep = 0,
         key = selectedScenario
     )
+    var transitionEpoch by remember { mutableStateOf(0) }
     val viewportState = rememberVisualizerCanvasState(key = selectedScenario)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
@@ -110,12 +111,14 @@ internal fun BinaryTreeBstVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -125,6 +128,7 @@ internal fun BinaryTreeBstVisualizationCard(
                     selectedScenario = selectedScenario,
                     onScenarioSelected = { newScenario ->
                         if (newScenario != selectedScenario) {
+                            transitionEpoch++
                             playback.reset()
                             selectedScenario = newScenario
                         }
@@ -136,6 +140,8 @@ internal fun BinaryTreeBstVisualizationCard(
                 if (currentScene != null) {
                     TreeSceneRenderer(
                         scene = currentScene,
+                        sequence = bstScenes,
+                        transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState
                     )
@@ -157,44 +163,23 @@ internal fun BinaryTreeBstVisualizationCard(
     }
 }
 
+internal val bstScenarioOptions = listOf(
+    BstComparisonScenario.VALID_BST to "1. Valid BST Ordering",
+    BstComparisonScenario.INVALID_BST_VIOLATION to "2. BST Invariant Violation",
+    BstComparisonScenario.BALANCED_VS_SKEWED to "3. Balanced vs Skewed Tree"
+)
+
 @Composable
 private fun BstScenarioSelector(
     selectedScenario: BstComparisonScenario,
     onScenarioSelected: (BstComparisonScenario) -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 6.dp)
-    ) {
-        listOf(
-            BstComparisonScenario.VALID_BST to "1. Valid BST Ordering",
-            BstComparisonScenario.INVALID_BST_VIOLATION to "2. BST Invariant Violation",
-            BstComparisonScenario.BALANCED_VS_SKEWED to "3. Balanced vs Skewed Tree"
-        ).forEach { (scenario, label) ->
-            val isSelected = selectedScenario == scenario
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clickable { onScenarioSelected(scenario) }
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
+    val options = bstScenarioOptions
+    LinkedListScenarioSelector(
+        options = options.map { it.first.name to it.second },
+        selected = selectedScenario.name,
+        onSelected = { value -> options.firstOrNull { it.first.name == value }?.first?.let(onScenarioSelected) }
+    )
 }
 
 @Composable
@@ -266,41 +251,17 @@ private fun BinaryTreeBstDetailsAndStepsContent(
     scale: Float
 ) {
     val presentation = bstPresentationState(step)
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("BST ORDERING RULE: left < parent < right", color = OrangeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(presentation.label, color = presentation.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                when (step.scenario) {
-                    BstComparisonScenario.VALID_BST -> Text("Root 5 · < 5 left · > 5 right", color = TextSecondary, fontSize = 9.sp)
-                    BstComparisonScenario.INVALID_BST_VIOLATION -> {
-                        if (step.violationMessage != null) Text(step.violationMessage, color = RedAccent, fontSize = 9.sp)
-                    }
-                    BstComparisonScenario.BALANCED_VS_SKEWED -> {
-                        Text("SKEWED BINARY TREE (SORTED INPUT 1,2,3,4,5):", color = OrangeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Text("↘ right: 1 → 2 → 3 → 4 → 5 · leaf: 5", color = TextPrimary, fontSize = 9.sp)
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("CURRENT CHECK  ", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text(step.badgeText, color = presentation.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp)
-                }
-            }
-        }
-
-        Surface(color = Color(0xFF161622), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Steps", color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("STEP ${stepIndex + 1} / $totalSteps", color = if (stepIndex == totalSteps - 1) GreenAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(step.explanation, color = TextPrimary, fontSize = 12.sp, lineHeight = 15.sp)
-            }
+    val secondary = mutableListOf(
+        R2SecondaryDetail("BST ORDERING RULE: left < parent < right", OrangeAccent),
+        R2SecondaryDetail(presentation.label, presentation.accent)
+    )
+    when (step.scenario) {
+        BstComparisonScenario.VALID_BST -> secondary.add(R2SecondaryDetail("Root 5 · < 5 left · > 5 right", TextSecondary))
+        BstComparisonScenario.INVALID_BST_VIOLATION -> step.violationMessage?.let { secondary.add(R2SecondaryDetail(it, RedAccent)) }
+        BstComparisonScenario.BALANCED_VS_SKEWED -> {
+            secondary.add(R2SecondaryDetail("SKEWED BINARY TREE (SORTED INPUT 1,2,3,4,5):", OrangeAccent))
+            secondary.add(R2SecondaryDetail("↘ right: 1 → 2 → 3 → 4 → 5 · leaf: 5", TextPrimary))
         }
     }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, secondary, presentation.accent)
 }

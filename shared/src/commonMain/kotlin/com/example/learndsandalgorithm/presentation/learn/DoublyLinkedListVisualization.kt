@@ -19,7 +19,7 @@ internal fun DoublyLinkedListVisualizationCard() {
     val scenes = remember(steps) { DoublyLinkedListSceneBuilder.build(steps) }
     val slots = remember(steps) { DoublyLinkedListSceneLayout.slots(steps) }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0, key = scenario)
-    val viewport = rememberVisualizerCanvasState(key = scenario)
+    val viewport = rememberVisualizerCanvasState(key = scenario, autoFitMaxScale = 1.25f)
     val index = playback.safeStepIndex.coerceIn(0, steps.lastIndex)
     val step = steps[index]
     if (!autoExpand) ArrayWindowButton(text = "Open doubly linked list visualizer") { expanded = true }

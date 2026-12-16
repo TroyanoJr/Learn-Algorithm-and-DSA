@@ -63,7 +63,7 @@ internal enum class VisualizerCanvasInitialScale { AUTO_FIT, NATURAL }
  * Coordinate Convention:
  * - Content is measured at natural unconstrained dimensions (cW, cH).
  * - Viewport bounds are (vW, vH).
- * - Initial fit scale s = minOf(vW / cW, vH / cH, 1.0f).
+ * - Initial fit scale s = minOf(vW / cW, vH / cH, autoFitMaxScale); default cap is 1.0f.
  * - Initial placement:
  *   - x = (cW * s <= vW) ? (vW - cW * s) / 2 : 0
  *   - y = (cH * s <= vH) ? (vH - cH * s) / 2 : 0
@@ -78,8 +78,11 @@ internal class VisualizerCanvasState(
     val maxScale: Float = 3.5f,
     val verticalAlignment: VisualizerCanvasVerticalAlignment = VisualizerCanvasVerticalAlignment.CENTER,
     val initialScaleMode: VisualizerCanvasInitialScale = VisualizerCanvasInitialScale.AUTO_FIT,
-    private val topInsetPx: Float = 0f
+    private val topInsetPx: Float = 0f,
+    autoFitMaxScale: Float = 1f
 ) {
+    /** Automatic enlargement is opt-in and is separate from the manual zoom maximum. */
+    val autoFitMaxScale: Float = autoFitMaxScale.takeIf { it.isFinite() && it >= 1f } ?: 1f
     var scale by mutableStateOf(initialScale)
         private set
 
@@ -155,11 +158,11 @@ internal class VisualizerCanvasState(
         if (cW <= 0f || cH <= 0f || vW <= 0f || vH <= 0f) return initialScale
         val fitX = vW / cW
         val fitY = vH / cH
-        return minOf(fitX, fitY, 1.0f)
+        return minOf(fitX, fitY, autoFitMaxScale)
     }
 
     private fun calculateStartingScale(): Float = when (initialScaleMode) {
-        VisualizerCanvasInitialScale.AUTO_FIT -> calculateFitScale().coerceAtMost(maxScale)
+        VisualizerCanvasInitialScale.AUTO_FIT -> if (autoFitMaxScale > 1f) calculateFitScale() else calculateFitScale().coerceAtMost(maxScale)
         VisualizerCanvasInitialScale.NATURAL -> initialScale.coerceAtMost(maxScale)
     }
 
@@ -212,7 +215,8 @@ internal class VisualizerCanvasState(
         hasUserInteracted = true
         val oldScale = scale
         val effectiveMinScale = minOf(minScale, autoFitScale)
-        val newScale = if (allowZoom) (oldScale * zoomFactor).coerceIn(effectiveMinScale, maxScale) else oldScale
+        val effectiveMaxScale = if (initialScaleMode == VisualizerCanvasInitialScale.AUTO_FIT && autoFitMaxScale > 1f) maxOf(maxScale, autoFitScale) else maxScale
+        val newScale = if (allowZoom) (oldScale * zoomFactor).coerceIn(effectiveMinScale, effectiveMaxScale) else oldScale
         val effectiveZoom = if (oldScale > 0f) newScale / oldScale else 1f
 
         val cW = contentSize.width.toFloat()
@@ -290,18 +294,20 @@ internal fun rememberVisualizerCanvasState(
     maxScale: Float = 3.5f,
     key: Any? = Unit,
     verticalAlignment: VisualizerCanvasVerticalAlignment = VisualizerCanvasVerticalAlignment.CENTER,
-    initialScaleMode: VisualizerCanvasInitialScale = VisualizerCanvasInitialScale.AUTO_FIT
+    initialScaleMode: VisualizerCanvasInitialScale = VisualizerCanvasInitialScale.AUTO_FIT,
+    autoFitMaxScale: Float = 1f
 ): VisualizerCanvasState {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val insetPx = with(density) { 12.dp.toPx() }
-    return remember(key, verticalAlignment, insetPx, initialScaleMode) {
+    return remember(key, verticalAlignment, insetPx, initialScaleMode, autoFitMaxScale) {
         VisualizerCanvasState(
             initialScale = initialScale,
             minScale = minScale,
             maxScale = maxScale,
             verticalAlignment = verticalAlignment,
             initialScaleMode = initialScaleMode,
-            topInsetPx = insetPx
+            topInsetPx = insetPx,
+            autoFitMaxScale = autoFitMaxScale
         )
     }
 }

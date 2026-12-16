@@ -167,7 +167,12 @@ internal object QueueTrace {
                                 event = QueueTraceEvent.ENQUEUE,
                                 operationValue = operation.value,
                                 highlightedSlot = rearIndex,
-                                explanation = "Enqueue ${operation.value} at the rear. Logical queue (front → rear): ${valuesText(List(size) { offset -> slots[circularQueueIndex(frontIndex, offset, capacity)]!! })}."
+                                explanation = "Enqueue ${operation.value} at the rear. Logical queue (front → rear): ${valuesText(List(size) { offset -> slots[circularQueueIndex(frontIndex, offset, capacity)]!! })}." +
+                                    when {
+                                        rearIndex == capacity - 1 -> " Next rear wraps to index 0" + if (size == capacity) " (full; unavailable)." else "."
+                                        rearIndex == 0 && frontIndex > 0 -> " The rear has wrapped and reuses slot 0."
+                                        else -> ""
+                                    }
                             ))
                         }
                     }

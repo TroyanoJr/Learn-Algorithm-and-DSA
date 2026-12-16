@@ -139,7 +139,7 @@ internal object HashTableOperationsTrace {
                 activeKey = ratEntry.key,
                 activeValue = ratEntry.value,
                 isThresholdExceeded = true,
-                explanation = "INSERT '${ratEntry.key}': Adding item 4 makes size = $prospectiveSize/$currentCapacity (alpha = $prospectiveLF). alpha > $threshold THRESHOLD EXCEEDED! Resizing triggered.",
+                explanation = "INSERT '${ratEntry.key}': If inserted now, prospective size = $prospectiveSize/$currentCapacity (alpha = $prospectiveLF). alpha > $threshold THRESHOLD EXCEEDED! Resize first; current size remains $currentSize.",
                 badgeText = "RESIZE TRIGGERED (alpha=$prospectiveLF)"
             )
         )

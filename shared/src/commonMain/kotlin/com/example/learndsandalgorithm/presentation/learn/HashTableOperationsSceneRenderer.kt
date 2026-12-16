@@ -2,6 +2,9 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +54,12 @@ internal fun HashTableOperationsSceneRenderer(
     viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
     val sequence = remember { HashTableOperationsTrace.stepsForOperations() }
+    val previousIndex = remember { intArrayOf(scene.stepIndex) }
+    val movingForward = remember(scene.stepIndex) {
+        val forward = scene.stepIndex == previousIndex[0] + 1
+        previousIndex[0] = scene.stepIndex
+        forward
+    }
     VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
         SubcomposeLayout { _ ->
             val sceneWidthPx = HashTableOperationsSceneLayout.SCENE_WIDTH_DP.dp.roundToPx()
@@ -68,7 +78,7 @@ internal fun HashTableOperationsSceneRenderer(
             )
             val sceneHeightPx = layout.requiredSceneHeight.dp.roundToPx()
             val structure = subcompose("operations_structure") {
-                OperationsStructureCanvas(scene, step, layout)
+                OperationsStructureCanvas(scene, step, layout, movingForward)
             }.single().measure(Constraints.fixed(sceneWidthPx, sceneHeightPx))
             val displayedCard = subcompose("displayed_load_card_${scene.stepIndex}") {
                 OperationsLoadFactorCard(
@@ -136,8 +146,13 @@ private fun OperationsLoadFactorCard(step: OperationsTraceStep, modifier: Modifi
 }
 
 @Composable
-private fun OperationsStructureCanvas(scene: VisualizationScene, step: OperationsTraceStep, layout: HashTableOperationsLayoutResult) {
+private fun OperationsStructureCanvas(scene: VisualizationScene, step: OperationsTraceStep, layout: HashTableOperationsLayoutResult, movingForward: Boolean) {
     val measurer = rememberTextMeasurer()
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val progress = remember(scene.stepIndex) { Animatable(if (movingForward && layout.rehashArrow != null) 0f else 1f) }
+    LaunchedEffect(progress, speed) {
+        if (movingForward && layout.rehashArrow != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
+    }
     Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
         fun drawCentered(text: String, bounds: Rect2D, color: Color, sizeSp: Int, bold: Boolean = false) {
             val measured = measurer.measure(text, TextStyle(color = color, fontSize = sizeSp.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
@@ -191,6 +206,10 @@ private fun OperationsStructureCanvas(scene: VisualizationScene, step: Operation
             drawPath(route, OpsOrange, style = Stroke(2.dp.toPx()))
             val path = Path().apply { moveTo(end.x, end.y); lineTo(end.x - 5.dp.toPx(), end.y - 7.dp.toPx()); lineTo(end.x + 5.dp.toPx(), end.y - 7.dp.toPx()); close() }
             drawPath(path, OpsOrange)
+            if (movingForward && progress.value < 1f) {
+                val marker = rehashMarkerPosition(line, layout.rehashRouteY ?: line.end.y, progress.value)
+                drawCircle(OpsOrange, radius = 3.dp.toPx(), center = Offset(marker.x.dp.toPx(), marker.y.dp.toPx()))
+            }
         }
     }
 }

@@ -42,6 +42,14 @@ internal data class HashTableStructuralMetrics(
     val labelHeight: Float = 18f
 )
 
+internal fun hashSceneEntryKeys(scene: VisualizationScene): Set<String> =
+    scene.subScenes.flatMap { it.entities }.mapNotNull { it.entryKey }.toSet()
+
+internal fun hashEntryTransitionAlpha(entering: Boolean, progress: Float): Float {
+    val fraction = progress.coerceIn(0f, 1f)
+    return if (entering) fraction else 1f - fraction
+}
+
 internal object HashTableSceneLayout {
 
     const val MIN_BUCKET_WIDTH_DP = 64f

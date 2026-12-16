@@ -5,6 +5,30 @@ import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 
 class DequeSceneLayoutTest {
+    @Test fun logicalTargetsTrackDistinctOccurrencesAcrossFrontInsertionAndRemoval() {
+        val steps = DequeTrace.generate(listOf(
+            DequeOperation.InsertRear("A"), DequeOperation.InsertRear("A"),
+            DequeOperation.InsertFront("B"), DequeOperation.RemoveFront
+        ), 5)
+        val scenes = DequeSceneBuilder.build(steps)
+        val layout = DequeSceneLayout.calculate(5)
+        val beforeIndex = steps.indexOfFirst { it.logical.size == 2 }
+        val afterIndex = steps.indexOfFirst { it.logical.size == 3 }
+        val before = dequeLogicalTargets(scenes[beforeIndex], layout)
+        val after = dequeLogicalTargets(scenes[afterIndex], layout)
+        val repeatedIds = steps[beforeIndex].logical.map { it.id }
+        assertEquals(2, repeatedIds.toSet().size)
+        repeatedIds.forEach { id -> assertTrue(after.getValue(id).left > before.getValue(id).left) }
+        val removedIndex = steps.indexOfFirst { it.operation == "Remove front" && it.result != null }
+        val afterRemoval = dequeLogicalTargets(scenes[removedIndex], layout)
+        repeatedIds.forEach { id -> assertEquals(before.getValue(id), afterRemoval.getValue(id)) }
+    }
+    @Test fun compactSceneCanUseAdaptiveFitWithoutClipping() {
+        val layout = DequeSceneLayout.calculate(5)
+        val scale = minOf(460f / layout.width, 250f / layout.height, 1.25f)
+        assertEquals(1.25f, scale)
+        assertTrue(layout.width * scale <= 460f && layout.height * scale <= 250f)
+    }
     @Test fun measuredMarkersAndLabelsHaveClearBounds() {
         val layout = DequeSceneLayout.calculate(5, labelWidth = 230f, labelHeight = 14f, markerHeight = 12f)
         val all = layout.physical.values + layout.logical.values + layout.indices.values + layout.markers.values + listOf(layout.physicalHeading, layout.logicalHeading, layout.nextRearLabel)

@@ -8,6 +8,27 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class HashTableCollisionTraceTest {
+    @Test
+    fun insertionExplanationsDescribeTheDisplayedPostInsertionState() {
+        CollisionStrategy.entries.forEach { strategy ->
+            val steps = HashTableCollisionTrace.stepsForStrategy(strategy)
+            val step = steps.first { it.event == CollisionTraceEvent.INSERT_ENTRY }
+            val slot = step.highlightedBucketIndex!!
+            if (strategy == CollisionStrategy.SEPARATE_CHAINING) {
+                assertTrue(step.chainingBuckets[slot].any { it.key == step.activeKey })
+            } else {
+                assertEquals(step.activeKey, step.linearSlots[slot]?.key)
+            }
+            assertTrue(step.explanation.contains("was empty"))
+        }
+    }
+    @Test
+    fun unifiedSelectorRetainsBothCollisionStrategiesAndTheirExplanations() {
+        val options = collisionScenarioOptions.map { it.first }
+        assertEquals(CollisionStrategy.entries.toSet(), options.toSet())
+        assertEquals(CollisionStrategy.entries.size, options.size)
+        options.forEach { strategy -> assertTrue(HashTableCollisionTrace.stepsForStrategy(strategy).all { it.explanation.isNotBlank() }) }
+    }
 
     @Test
     fun hashKeyComputesCorrectIndicesWithCapacitySeven() {

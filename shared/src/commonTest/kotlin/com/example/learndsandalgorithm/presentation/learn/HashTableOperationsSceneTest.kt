@@ -6,6 +6,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class HashTableOperationsSceneTest {
+    @Test
+    fun rehashMarkerFollowsTheDisplayedRouteFromSourceToDestination() {
+        val line = LineSegment2D(Point2D(20f, 20f), Point2D(80f, 80f))
+        assertEquals(line.start, rehashMarkerPosition(line, 60f, 0f))
+        assertEquals(line.end, rehashMarkerPosition(line, 60f, 1f))
+        assertEquals(Point2D(20f, 50f), rehashMarkerPosition(line, 60f, 0.25f))
+        assertEquals(Point2D(40f, 60f), rehashMarkerPosition(line, 60f, 0.5f))
+    }
     private val steps = HashTableOperationsTrace.stepsForOperations()
     private val scenes = HashTableOperationsSceneBuilder.buildScenes(steps)
     private val measuredLoadCardHeightDp = 90f
@@ -224,6 +232,6 @@ class HashTableOperationsSceneTest {
         assertTrue(steps.any { it.explanation == longestExplanation })
         val thresholdExplanation = steps[4].explanation
         assertTrue(thresholdExplanation.contains("THRESHOLD EXCEEDED!"))
-        assertTrue(thresholdExplanation.endsWith("Resizing triggered."))
+        assertEquals("INSERT 'RAT': If inserted now, prospective size = 4/4 (alpha = 1.0). alpha > 0.75 THRESHOLD EXCEEDED! Resize first; current size remains 3.", thresholdExplanation)
     }
 }

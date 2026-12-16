@@ -69,7 +69,11 @@ internal fun StackVisualizationCard(
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable(demonstration) { mutableStateOf(autoExpand) }
 
-    val viewportState = rememberVisualizerCanvasState(key = demonstration to selectedView)
+    val autoFitCap = when (demonstration) {
+        StackDemonstration.OPERATIONS, StackDemonstration.DELIMITER_MATCHING -> 1.25f
+        else -> 1f
+    }
+    val viewportState = rememberVisualizerCanvasState(key = demonstration to selectedView, autoFitMaxScale = autoFitCap)
     val isArrayAndLinked = demonstration == StackDemonstration.IMPLEMENTATIONS
 
     val activeStepIndex = when {

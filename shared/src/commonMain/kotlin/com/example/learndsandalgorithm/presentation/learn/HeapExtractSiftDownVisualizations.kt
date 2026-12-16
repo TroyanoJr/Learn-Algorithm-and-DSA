@@ -44,6 +44,7 @@ internal fun HeapExtractSiftDownVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    var transitionEpoch by remember { mutableStateOf(0) }
     val viewportState = rememberVisualizerCanvasState()
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
@@ -80,12 +81,14 @@ internal fun HeapExtractSiftDownVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -94,6 +97,10 @@ internal fun HeapExtractSiftDownVisualizationCard(
                 if (useSceneArchitecture && currentScene != null) {
                     HeapSceneRenderer(
                         scene = currentScene,
+                        sequenceCounts = remember(scenes) { heapSequenceCounts(scenes) },
+                        sequence = scenes,
+                        motionSteps = remember(steps) { heapExtractMotionSteps(steps) },
+                        transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState
                     )
@@ -248,37 +255,5 @@ private fun HeapExtractSiftDownDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("CURRENT STEP", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    step.badgeText,
-                    color = when (step.event) {
-                        ExtractSiftDownEvent.EXTRACT_COMPLETE -> GreenAccent
-                        ExtractSiftDownEvent.SWAP_DOWN, ExtractSiftDownEvent.SAVE_ROOT_MOVE_LAST -> OrangeAccent
-                        else -> BlueAccent
-                    },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Text("Sift-down work: O(log N)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        }
-
-        StepsCard(
-            label = "Steps",
-            explanation = step.explanation,
-            stepIndex = stepIndex,
-            totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
-        )
-    }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, listOf(R2SecondaryDetail("Sift-down work: O(log N)", GreenAccent)))
 }

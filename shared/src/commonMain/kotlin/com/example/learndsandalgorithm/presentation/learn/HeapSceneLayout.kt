@@ -42,6 +42,10 @@ internal data class HeapSceneLayoutResult(
  * Pure Kotlin Multiplatform layout calculator for Heap scenes.
  * Contains no Compose or Android UI dependencies.
  */
+internal fun heapSequenceCounts(scenes: List<VisualizationScene>): Pair<Int, Int> =
+    (scenes.maxOfOrNull { scene -> scene.subScenes.firstOrNull { it.subPaneId == "heap_tree" }?.entities?.size ?: 0 } ?: 0) to
+        (scenes.maxOfOrNull { scene -> scene.subScenes.firstOrNull { it.subPaneId == "heap_array" }?.entities?.size ?: 0 } ?: 0)
+
 internal object HeapSceneLayout {
 
     const val MIN_NODE_SIZE_DP = 40f

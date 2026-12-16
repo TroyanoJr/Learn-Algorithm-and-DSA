@@ -48,6 +48,7 @@ internal fun HeapInsertSiftUpVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    var transitionEpoch by remember { mutableStateOf(0) }
     val viewportState = rememberVisualizerCanvasState()
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
@@ -86,11 +87,12 @@ internal fun HeapInsertSiftUpVisualizationCard(
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -99,6 +101,10 @@ internal fun HeapInsertSiftUpVisualizationCard(
                 if (useSceneArchitecture && currentScene != null) {
                     HeapSceneRenderer(
                         scene = currentScene,
+                        sequenceCounts = remember(scenes) { heapSequenceCounts(scenes) },
+                        sequence = scenes,
+                        motionSteps = remember(steps) { heapInsertMotionSteps(steps) },
+                        transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState
                     )
@@ -253,64 +259,5 @@ private fun HeapInsertSiftUpDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text("CURRENT STEP", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    step.badgeText,
-                    color = when (step.event) {
-                        InsertSiftUpEvent.SIFT_UP_COMPLETE -> GreenAccent
-                        InsertSiftUpEvent.SWAP_UP, InsertSiftUpEvent.APPEND_VALUE -> OrangeAccent
-                        else -> BlueAccent
-                    },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Sift-up work: O(log N)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        }
-
-        Surface(
-            color = Color(0xFF161622),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Steps", color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "STEP ${stepIndex + 1} / $totalSteps",
-                        color = if (stepIndex == totalSteps - 1) GreenAccent else TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Text(
-                    text = step.explanation,
-                    color = TextPrimary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                )
-            }
-        }
-    }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, listOf(R2SecondaryDetail("Sift-up work: O(log N)", GreenAccent)))
 }

@@ -7,6 +7,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DequeTraceTest {
+    @Test fun unifiedSelectorRetainsEveryScenarioExactlyOnce() {
+        val options = dequeScenarioGroups.flatMap { it.second }
+        assertEquals(DequeScenario.entries.size, options.size)
+        assertEquals(DequeScenario.entries.toSet(), options.toSet())
+        assertEquals(DequeScenario.entries.size, dequeScenarioNames.size)
+        assertTrue(dequeScenarioNames.all { it.isNotBlank() })
+    }
     @Test fun operationsAndPeek() {
         val steps = DequeTrace.generate(listOf(DequeOperation.InsertFront("A"), DequeOperation.InsertRear("B"), DequeOperation.PeekFront, DequeOperation.PeekRear, DequeOperation.RemoveFront, DequeOperation.RemoveRear), 5)
         assertEquals(listOf("A", "B"), steps.first { it.operation == "Peek front" && it.result != null }.logical.map { it.value })

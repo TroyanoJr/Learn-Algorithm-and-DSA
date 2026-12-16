@@ -30,7 +30,7 @@ internal fun MultidimensionalArrayVisualizationCard() {
     val steps = remember(scenario) { MultidimensionalArrayTrace.steps(scenario) }
     val frames = remember(steps) { MultidimensionalArraySceneBuilder.build(steps) }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0, key = scenario)
-    val viewport = rememberVisualizerCanvasState(key = scenario, verticalAlignment = VisualizerCanvasVerticalAlignment.TOP)
+    val viewport = rememberVisualizerCanvasState(key = scenario, verticalAlignment = VisualizerCanvasVerticalAlignment.TOP, autoFitMaxScale = 1.25f)
     val index = playback.safeStepIndex.coerceIn(0, frames.lastIndex)
     val frame = frames[index]
     val labels = listOf("Element Access", "Row Traversal", "Column Traversal", "Element Update", "Row-major Memory Layout", "Column-major Memory Layout")

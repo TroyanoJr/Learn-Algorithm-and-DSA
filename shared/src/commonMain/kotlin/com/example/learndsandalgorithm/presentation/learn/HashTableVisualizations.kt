@@ -81,6 +81,7 @@ internal fun HashTableVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
             onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
@@ -96,7 +97,8 @@ internal fun HashTableVisualizationCard(
                     HashTableSceneRenderer(
                         scene = currentScene,
                         modifier = Modifier.fillMaxSize(),
-                        viewportState = viewportState
+                        viewportState = viewportState,
+                        animationSequence = scenes
                     )
                 } else {
                     FitToPane(modifier = Modifier.fillMaxSize()) {
@@ -322,37 +324,14 @@ private fun HashTableDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("CURRENT OPERATION", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    step.badgeText,
-                    color = if (step.event == HashTableEvent.COMPLETE) GreenAccent else OrangeAccent,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                val occupiedCount = step.buckets.count { it != null }
-                Text("Occupied: $occupiedCount / ${step.capacity} buckets", color = TextPrimary, fontSize = 11.sp)
-                Text("Capacity: ${step.capacity}", color = TextSecondary, fontSize = 10.sp)
-            }
-        }
-
-        StepsCard(
-            label = "Steps",
-            explanation = step.explanation,
-            stepIndex = stepIndex,
-            totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
+    val occupiedCount = step.buckets.count { it != null }
+    R2EducationalDetails(
+        stepKey = stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
+        explanation = step.explanation, operation = step.badgeText,
+        operationColor = if (step.event == HashTableEvent.COMPLETE) GreenAccent else OrangeAccent,
+        secondary = listOf(
+            R2SecondaryDetail("Occupied: $occupiedCount / ${step.capacity} buckets", TextPrimary),
+            R2SecondaryDetail("Capacity: ${step.capacity}", TextSecondary)
         )
-    }
+    )
 }

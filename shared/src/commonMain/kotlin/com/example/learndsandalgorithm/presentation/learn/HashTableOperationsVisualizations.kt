@@ -300,31 +300,19 @@ private fun HashTableOperationsDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    HashTableMeasuredDetailsLayout(
-        modifier = Modifier.fillMaxSize(),
-        header = {
-            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("OPERATION", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    step.badgeText,
-                    color = when (step.activeOp) {
-                        HashOpType.RESIZE_REHASH -> RedAccent
-                        HashOpType.LOOKUP -> GreenAccent
-                        HashOpType.DELETE -> BlueAccent
-                        HashOpType.INSERT -> OrangeAccent
-                    },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text("Size: ${step.size} / ${step.capacity}", color = TextPrimary, fontSize = 11.sp)
-                val complexityStr = hashOperationsComplexity(step.activeOp)
-                Text(complexityStr, color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
+    R2EducationalDetails(
+        stepKey = stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
+        explanation = step.explanation, operation = step.badgeText,
+        operationColor = when (step.activeOp) {
+            HashOpType.RESIZE_REHASH -> RedAccent
+            HashOpType.LOOKUP -> GreenAccent
+            HashOpType.DELETE -> BlueAccent
+            HashOpType.INSERT -> OrangeAccent
         },
-        explanation = step.explanation,
-        stepIndex = stepIndex,
-        totalSteps = totalSteps,
-        isCompleted = stepIndex == totalSteps - 1
+        secondary = listOf(
+            R2SecondaryDetail("Size: ${step.size} / ${step.capacity}", TextPrimary),
+            R2SecondaryDetail(hashOperationsComplexity(step.activeOp), GreenAccent)
+        )
     )
 }
 

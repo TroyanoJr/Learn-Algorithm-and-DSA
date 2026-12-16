@@ -29,6 +29,7 @@ internal data class ApplicationsTraceStep(
     val storedSlotIndex: Int? = null,
     val searchedSlotIndex: Int? = null,
     val keyMutated: Boolean = false,
+    val keyInserted: Boolean = true,
     val explanation: String,
     val badgeText: String,
     val isTerminal: Boolean = false
@@ -199,6 +200,7 @@ internal object HashTableApplicationsTrace {
 
         fun snapshot(
             keyMutated: Boolean = false,
+            keyInserted: Boolean = true,
             searchedSlot: Int? = null,
             isTerminal: Boolean = false,
             explanation: String,
@@ -210,6 +212,7 @@ internal object HashTableApplicationsTrace {
             storedSlotIndex = originalSlot,
             searchedSlotIndex = searchedSlot,
             keyMutated = keyMutated,
+            keyInserted = keyInserted,
             isTerminal = isTerminal,
             explanation = explanation,
             badgeText = badgeText
@@ -217,6 +220,7 @@ internal object HashTableApplicationsTrace {
 
         steps.add(
             snapshot(
+                keyInserted = false,
                 explanation = "Mutable Key Pitfall: Fields used by hash and equality must remain stable while the key is stored.",
                 badgeText = "READY · MUTABLE KEY PITFALL"
             )

@@ -8,6 +8,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class HashTableOperationsTraceTest {
+    @Test
+    fun resizeTriggerExplainsProspectiveAndDisplayedCurrentSize() {
+        val trigger = HashTableOperationsTrace.stepsForOperations().first { it.isThresholdExceeded && it.oldCapacity == null }
+        assertEquals(3, trigger.size)
+        assertTrue(trigger.explanation.contains("prospective size = 4/4"))
+        assertTrue(trigger.explanation.contains("current size remains 3"))
+        assertTrue(trigger.buckets.none { it?.key == "RAT" })
+    }
 
     @Test
     fun hashKeyComputesModuloAccordingToCapacity() {

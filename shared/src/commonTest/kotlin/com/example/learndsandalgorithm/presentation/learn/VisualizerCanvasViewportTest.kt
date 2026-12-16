@@ -10,6 +10,161 @@ import kotlin.test.assertTrue
 class VisualizerCanvasViewportTest {
 
     @Test
+    fun adaptiveFitEnlargesOnlyWhenBothDimensionsAllowAndDefaultRemainsOne() {
+        val cases = listOf(
+            Triple(IntSize(400, 300), IntSize(200, 150), 1.25f),
+            Triple(IntSize(220, 400), IntSize(200, 150), 1.1f),
+            Triple(IntSize(400, 180), IntSize(200, 150), 1.2f),
+            Triple(IntSize(400, 120), IntSize(200, 150), 0.8f),
+            Triple(IntSize(200, 200), IntSize(1000, 1000), 0.2f)
+        )
+        cases.forEach { (viewport, content, expected) ->
+            val state = VisualizerCanvasState(autoFitMaxScale = 1.25f)
+            state.updateViewportSize(viewport)
+            state.updateContentSize(content)
+            assertEquals(expected, state.scale, 0.001f)
+            assertTrue(content.width * state.scale <= viewport.width + 0.001f)
+            assertTrue(content.height * state.scale <= viewport.height + 0.001f)
+        }
+        val default = VisualizerCanvasState()
+        default.updateViewportSize(IntSize(400, 300))
+        default.updateContentSize(IntSize(200, 150))
+        assertEquals(1f, default.scale)
+        val legacyManualCap = VisualizerCanvasState(maxScale = 0.8f)
+        legacyManualCap.updateViewportSize(IntSize(400, 300))
+        legacyManualCap.updateContentSize(IntSize(200, 150))
+        assertEquals(0.8f, legacyManualCap.scale)
+    }
+
+    @Test
+    fun adaptiveFitRecalculatesBeforeInteractionAndResetUsesLatestDimensions() {
+        val state = VisualizerCanvasState(autoFitMaxScale = 1.25f)
+        state.updateViewportSize(IntSize(400, 300))
+        state.updateContentSize(IntSize(200, 150))
+        assertEquals(1.25f, state.scale)
+        state.updateContentSize(IntSize(400, 200))
+        assertEquals(1f, state.scale)
+        state.updateViewportSize(IntSize(300, 300))
+        assertEquals(0.75f, state.scale)
+        state.onTransform(2f, Offset(-20f, 0f), Offset(150f, 150f))
+        val manual = state.scale
+        state.updateContentSize(IntSize(600, 200))
+        assertEquals(manual, state.scale)
+        state.reset()
+        assertEquals(0.5f, state.scale)
+        assertEquals(0f, state.translationX)
+        assertEquals(0f, state.translationY)
+        assertFalse(state.hasUserInteracted)
+    }
+
+    @Test
+    fun adaptiveFitRespectsAlignmentAndIsIndependentOfManualMaximum() {
+        listOf(VisualizerCanvasVerticalAlignment.CENTER, VisualizerCanvasVerticalAlignment.TOP).forEach { alignment ->
+            val state = VisualizerCanvasState(maxScale = 1f, verticalAlignment = alignment, topInsetPx = 12f, autoFitMaxScale = 1.25f)
+            state.updateViewportSize(IntSize(400, 300))
+            state.updateContentSize(IntSize(200, 150))
+            assertEquals(1.25f, state.scale)
+            val visualTop = state.initialY - (state.contentSize.height * state.scale - state.contentSize.height) / 2f
+            assertEquals(if (alignment == VisualizerCanvasVerticalAlignment.TOP) 12f else 56.25f, visualTop, 0.001f)
+            assertTrue(visualTop >= 0f && visualTop + state.contentSize.height * state.scale <= state.viewportSize.height)
+            state.onTransform(1f, Offset(10f, 10f), Offset(200f, 150f))
+            assertEquals(1.25f, state.scale)
+            state.reset()
+            assertEquals(1.25f, state.scale)
+        }
+    }
+
+    @Test
+    fun invalidCapsAndDimensionsAreSafeAndNaturalModeDoesNotEnlarge() {
+        listOf(Float.NaN, Float.POSITIVE_INFINITY, -1f, 0f).forEach { cap ->
+            val state = VisualizerCanvasState(autoFitMaxScale = cap)
+            state.updateViewportSize(IntSize(400, 300))
+            state.updateContentSize(IntSize(200, 150))
+            assertEquals(1f, state.scale)
+        }
+        val missing = VisualizerCanvasState(autoFitMaxScale = 1.25f)
+        missing.updateViewportSize(IntSize.Zero)
+        missing.updateContentSize(IntSize(200, 150))
+        assertEquals(1f, missing.calculateFitScale())
+        missing.reset()
+        assertEquals(1f, missing.scale)
+        missing.updateViewportSize(IntSize(-1, 300))
+        assertEquals(1f, missing.calculateFitScale())
+        val natural = VisualizerCanvasState(initialScale = 0.8f, initialScaleMode = VisualizerCanvasInitialScale.NATURAL, autoFitMaxScale = 1.25f)
+        natural.updateViewportSize(IntSize(400, 300))
+        natural.updateContentSize(IntSize(200, 150))
+        assertEquals(0.8f, natural.scale)
+        natural.reset()
+        assertEquals(0.8f, natural.scale)
+    }
+
+    @Test
+    fun adaptiveFitBelowManualMinimumSurvivesPanZoomAndReset() {
+        val state = VisualizerCanvasState(minScale = 0.5f, autoFitMaxScale = 1.25f)
+        state.updateViewportSize(IntSize(200, 200))
+        state.updateContentSize(IntSize(1000, 1000))
+        assertEquals(0.2f, state.scale, 0.001f)
+        state.onTransform(1f, Offset(10f, 0f), Offset(100f, 100f))
+        assertEquals(0.2f, state.scale, 0.001f)
+        state.onTransform(2f, Offset.Zero, Offset(100f, 100f))
+        state.onTransform(0.1f, Offset.Zero, Offset(100f, 100f))
+        assertEquals(0.2f, state.scale, 0.001f)
+        state.reset()
+        assertEquals(0.2f, state.scale, 0.001f)
+    }
+
+    @Test
+    fun adaptiveZoomKeepsCentroidAndClampsPanThenResets() {
+        val state = VisualizerCanvasState(autoFitMaxScale = 1.25f)
+        state.updateViewportSize(IntSize(400, 300))
+        state.updateContentSize(IntSize(200, 150))
+        val centroid = Offset(200f, 150f)
+        val oldTop = state.initialY - (state.contentSize.height * state.scale - state.contentSize.height) / 2f + state.translationY
+        val point = (centroid.y - oldTop) / state.scale
+        state.onTransform(2f, Offset.Zero, centroid)
+        val newTop = state.initialY - (state.contentSize.height * state.scale - state.contentSize.height) / 2f + state.translationY
+        assertEquals(point, (centroid.y - newTop) / state.scale, 0.01f)
+        state.onTransform(1f, Offset(-5000f, -5000f), centroid)
+        val topAfterPan = state.initialY - (state.contentSize.height * state.scale - state.contentSize.height) / 2f + state.translationY
+        assertTrue(topAfterPan <= 0f && topAfterPan + state.contentSize.height * state.scale >= state.viewportSize.height)
+        state.reset()
+        assertEquals(1.25f, state.scale)
+        assertEquals(0f, state.translationX)
+        assertEquals(0f, state.translationY)
+    }
+
+    @Test
+    fun scrollingGestureStillPansOnlyItsEnabledAxisWithoutZoom() {
+        val state = VisualizerCanvasState(initialScaleMode = VisualizerCanvasInitialScale.NATURAL, autoFitMaxScale = 1.25f)
+        state.updateViewportSize(IntSize(200, 100))
+        state.updateContentSize(IntSize(600, 100))
+        state.onTransform(2f, Offset(-50f, -30f), Offset(100f, 50f), allowZoom = false, allowPanX = true, allowPanY = false)
+        assertEquals(1f, state.scale)
+        assertEquals(-50f, state.translationX)
+        assertEquals(0f, state.translationY)
+        state.reset()
+        assertEquals(0f, state.translationX)
+    }
+
+    @Test
+    fun optedInR1SceneSizesBenefitOnlyWhenSpacePermits() {
+        val matrix = MultidimensionalArraySceneLayout.calculate()
+        val steps = DoublyLinkedListTrace.steps("FORWARD")
+        val doubly = DoublyLinkedListSceneLayout.calculate(DoublyLinkedListSceneBuilder.build(steps).first(), DoublyLinkedListSceneLayout.slots(steps))
+        val stack = StackSceneLayout.calculate(maxDepth = 2, includeEmptyState = true)
+        listOf(matrix.width to matrix.height, doubly.width to doubly.height, stack.requiredSceneWidth to stack.requiredSceneHeight).forEach { (width, height) ->
+            val state = VisualizerCanvasState(autoFitMaxScale = 1.25f)
+            state.updateViewportSize(IntSize(460, 320))
+            state.updateContentSize(IntSize(width.toInt(), height.toInt()))
+            assertEquals(1.25f, state.scale, 0.001f)
+            assertTrue(width * state.scale <= 460f && height * state.scale <= 320f)
+            state.updateViewportSize(IntSize(200, 100))
+            assertTrue(state.scale <= 1f)
+            assertTrue(width * state.scale <= 200f + 0.01f && height * state.scale <= 100f + 0.01f)
+        }
+    }
+
+    @Test
     fun activityTimelineAutoFitsEverySnapshotAtLargestProportionalScale() {
         val viewports = listOf(360 to 224, 460 to 320, 400 to 260)
         val snapshots = ActivitySelectionTrace.createTrace()

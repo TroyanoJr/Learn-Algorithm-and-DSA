@@ -49,7 +49,10 @@ internal fun QueueVisualizationCard(
     var isExpanded by rememberSaveable(demonstration) { mutableStateOf(autoExpand) }
 
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0, key = demonstration)
-    val viewportState = rememberVisualizerCanvasState(key = demonstration)
+    val viewportState = rememberVisualizerCanvasState(
+        key = demonstration,
+        autoFitMaxScale = if (demonstration == QueueDemonstration.IMPLEMENTATIONS) 1f else 1.25f
+    )
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -86,6 +89,7 @@ internal fun QueueVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
             onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
@@ -106,7 +110,7 @@ internal fun QueueVisualizationCard(
                 )
             },
             detailsContent = {
-                QueueDetailsAndStepsContent(step = step, stepIndex = stepIndex, totalSteps = steps.size, scale = 1f)
+                QueueDetailsAndStepsContent(step = step, stepIndex = stepIndex, totalSteps = steps.size, operation = statusText)
             }
         )
     }
@@ -198,33 +202,15 @@ private fun QueueVisualizationContent(step: QueueTraceStep, scale: Float) {
 }
 
 @Composable
-private fun QueueDetailsAndStepsContent(step: QueueTraceStep, stepIndex: Int, totalSteps: Int, scale: Float) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
-            Text("OPERATION RESULT", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text(
-                step.returnedValue ?: "—",
-                color = if (step.returnedValue != null) GreenAccent else TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        Text(
-            "Logical front → rear: ${step.values.joinToString(prefix = "[", postfix = "]")}",
-            color = TextPrimary,
-            fontSize = 11.sp
+private fun QueueDetailsAndStepsContent(step: QueueTraceStep, stepIndex: Int, totalSteps: Int, operation: String) {
+    R2EducationalDetails(
+        stepKey = stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
+        explanation = step.explanation, operation = operation,
+        secondary = listOf(
+            R2SecondaryDetail("OPERATION RESULT", TextSecondary),
+            R2SecondaryDetail(step.returnedValue ?: "—", if (step.returnedValue != null) GreenAccent else TextPrimary, 18.sp),
+            R2SecondaryDetail("Logical front → rear: ${step.values.joinToString(prefix = "[", postfix = "]")}", TextPrimary),
+            R2SecondaryDetail("size ${step.size} / ${step.capacity}", TextSecondary)
         )
-        Text("size ${step.size} / ${step.capacity}", color = TextSecondary, fontSize = 10.sp)
-
-        StepsCard(
-            label = "Steps",
-            explanation = step.explanation,
-            stepIndex = stepIndex,
-            totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
-        )
-    }
+    )
 }

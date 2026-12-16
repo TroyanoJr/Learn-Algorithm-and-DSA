@@ -47,6 +47,7 @@ internal fun TreeTraversalsVisualizationCard(
         initialStep = 0,
         key = selectedOrder
     )
+    var transitionEpoch by remember { mutableStateOf(0) }
     val viewportState = rememberVisualizerCanvasState(key = selectedOrder)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
@@ -89,12 +90,14 @@ internal fun TreeTraversalsVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -104,6 +107,7 @@ internal fun TreeTraversalsVisualizationCard(
                     selectedOrder = selectedOrder,
                     onOrderSelected = { newOrder ->
                         if (newOrder != selectedOrder) {
+                            transitionEpoch++
                             playback.reset()
                             selectedOrder = newOrder
                         }
@@ -115,6 +119,8 @@ internal fun TreeTraversalsVisualizationCard(
                 if (currentScene != null) {
                     TreeSceneRenderer(
                         scene = currentScene,
+                        sequence = traversalScenes,
+                        transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState
                     )
@@ -136,45 +142,24 @@ internal fun TreeTraversalsVisualizationCard(
     }
 }
 
+internal val traversalOrderOptions = listOf(
+    TraversalOrder.IN_ORDER to "In-order",
+    TraversalOrder.PRE_ORDER to "Pre-order",
+    TraversalOrder.POST_ORDER to "Post-order",
+    TraversalOrder.LEVEL_ORDER to "Level-order (BFS)"
+)
+
 @Composable
 private fun TraversalOrderSelector(
     selectedOrder: TraversalOrder,
     onOrderSelected: (TraversalOrder) -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 6.dp)
-    ) {
-        listOf(
-            TraversalOrder.IN_ORDER to "In-order",
-            TraversalOrder.PRE_ORDER to "Pre-order",
-            TraversalOrder.POST_ORDER to "Post-order",
-            TraversalOrder.LEVEL_ORDER to "Level-order (BFS)"
-        ).forEach { (order, label) ->
-            val isSelected = selectedOrder == order
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier
-                    .heightIn(min = 36.dp)
-                    .clickable { onOrderSelected(order) }
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
+    val options = traversalOrderOptions
+    LinkedListScenarioSelector(
+        options = options.map { it.first.name to it.second },
+        selected = selectedOrder.name,
+        onSelected = { value -> options.firstOrNull { it.first.name == value }?.first?.let(onOrderSelected) }
+    )
 }
 
 @Composable
@@ -325,73 +310,13 @@ private fun TreeTraversalsDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Surface(
-            color = Color(0xFF161622),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("CURRENT TRAVERSAL STEP", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Surface(
-                        color = Color(0xFF22222E),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, CardBorderColor)
-                    ) {
-                        Text(
-                            text = "Visited: ${step.visitedNodes.size} / 7",
-                            color = GreenAccent,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = step.badgeText,
-                    color = when (step.order) {
-                        TraversalOrder.IN_ORDER -> GreenAccent
-                        TraversalOrder.LEVEL_ORDER -> BlueAccent
-                        else -> OrangeAccent
-                    },
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 13.sp
-                )
-                if (step.order == TraversalOrder.LEVEL_ORDER) {
-                    Text(
-                        "BFS QUEUE (FRONT → REAR): " + (step.queueValues.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Queue empty"),
-                        color = BlueAccent, fontSize = 10.sp, lineHeight = 12.sp
-                    )
-                }
-                Text(
-                    (if (step.order == TraversalOrder.IN_ORDER) "VISITED SEQUENCE (SORTED ASCENDING): " else "VISITED SEQUENCE OUTPUT: ") +
-                        (step.visitedNodes.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "No nodes visited yet"),
-                    color = GreenAccent, fontSize = 10.sp, lineHeight = 12.sp
-                )
-            }
-        }
-
-        Surface(color = Color(0xFF161622), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Steps", color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("STEP ${stepIndex + 1} / $totalSteps", color = if (stepIndex == totalSteps - 1) GreenAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(step.explanation, color = TextPrimary, fontSize = 12.sp, lineHeight = 15.sp)
-            }
-        }
+    val secondary = mutableListOf(R2SecondaryDetail("Visited: ${step.visitedNodes.size} / 7", GreenAccent))
+    if (step.order == TraversalOrder.LEVEL_ORDER) {
+        secondary.add(R2SecondaryDetail("BFS QUEUE (FRONT → REAR): " +
+            (step.queueValues.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Queue empty"), BlueAccent))
     }
+    secondary.add(R2SecondaryDetail(
+        (if (step.order == TraversalOrder.IN_ORDER) "VISITED SEQUENCE (SORTED ASCENDING): " else "VISITED SEQUENCE OUTPUT: ") +
+            (step.visitedNodes.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "No nodes visited yet"), GreenAccent))
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, secondary)
 }

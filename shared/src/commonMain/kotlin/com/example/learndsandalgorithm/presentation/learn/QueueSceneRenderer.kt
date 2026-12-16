@@ -1,9 +1,17 @@
 package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -105,12 +113,31 @@ internal fun QueueSceneRenderer(
         } ?: 14f
     }
     val layout = QueueSceneLayout.calculate(layoutArgs.copy(linkedHeadingHeightDp = linkedHeadingHeight))
+    val previousIndex = remember(sequence) { intArrayOf(scene.stepIndex) }
+    val fromIndex = remember(sequence, scene.stepIndex) {
+        val old = previousIndex[0]
+        previousIndex[0] = scene.stepIndex
+        old.takeIf { kotlin.math.abs(scene.stepIndex - it) == 1 }
+    }
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val progress = remember(sequence, scene.stepIndex) { Animatable(if (fromIndex == null) 1f else 0f) }
+    LaunchedEffect(progress, speed) {
+        if (fromIndex != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
+    }
+    val previousStep = fromIndex?.let { sequence.getOrNull(it) }
+    val animatedLinkedBounds = queueLinkedTargets(scene, layout).map { (id, target) ->
+        key(id) {
+            val spec = if (fromIndex != null) tween<Float>(durationMillis = playbackDelay(280L, speed).toInt()) else snap()
+            val left by animateFloatAsState(target.left, spec)
+            id to target.copy(left = left)
+        }
+    }.toMap()
     VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
-            fun drawTextIn(text: String, bounds: Rect2D, color: Color, fontSize: Int, bold: Boolean = false) {
+            fun drawTextIn(text: String, bounds: Rect2D, color: Color, fontSize: Int, bold: Boolean = false, alpha: Float = 1f) {
                 val result = measurer.measure(
                     text,
-                    TextStyle(color = color, fontSize = fontSize.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal),
+                    TextStyle(color = color.copy(alpha = color.alpha * alpha), fontSize = fontSize.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal),
                     constraints = Constraints(maxWidth = bounds.width.dp.roundToPx().coerceAtLeast(1))
                 )
                 drawText(textLayoutResult = result, topLeft = Offset(
@@ -145,7 +172,12 @@ internal fun QueueSceneRenderer(
                     9f)
                 val marker = queueSlotMarker(step, index)
                 if (marker.isNotEmpty()) drawTextIn(marker, layout.frontRearLabelBounds.getValue(index), if (step.frontIndex == index) QueueCanvasOrange else QueueCanvasBlue, 8, true)
-                drawTextIn(value ?: "·", layout.arrayValueBounds.getValue(index), if (isHighlighted) QueueCanvasOrange else QueueCanvasText, 16, true)
+                val valueBounds = layout.arrayValueBounds.getValue(index)
+                val oldValue = previousStep?.slots?.getOrNull(index) ?: if (previousStep == null) value else null
+                val valueColor = if (isHighlighted) QueueCanvasOrange else QueueCanvasText
+                queueSlotGlyphs(oldValue, value, progress.value).forEach { glyph ->
+                    drawTextIn(glyph.text, valueBounds.copy(top = valueBounds.top + glyph.verticalOffset), valueColor, 16, true, glyph.alpha)
+                }
                 drawTextIn(index.toString(), layout.arrayIndexBounds.getValue(index), QueueCanvasSecondary, 9)
                 val item = occupiedBySlot[index]
                 if (item != null && item.dataValue != value) error("Queue scene item does not match slot $index")
@@ -160,13 +192,13 @@ internal fun QueueSceneRenderer(
                 } else {
                     drawTextIn("FRONT →", layout.linkedFrontBounds, QueueCanvasOrange, 9, true)
                     entities.forEachIndexed { index, entity ->
-                        val bounds = layout.linkedNodeBounds[entity.slotKey] ?: return@forEachIndexed
+                        val bounds = animatedLinkedBounds[entity.elementId] ?: return@forEachIndexed
                         val active = entity.visualState == EntityVisualState.ACTIVE
                         cell(bounds, if (active) Color(0xFF2A1C12) else Color(0xFF13233A), if (active) QueueCanvasOrange else QueueCanvasBorder, 7f)
                         drawTextIn(entity.dataValue, Rect2D(bounds.left + 2f, bounds.top + 2f, bounds.width - 4f, linkedValueHeight + 2f), QueueCanvasText, 9, true)
                         drawTextIn("NEXT •", Rect2D(bounds.left + 2f, bounds.top + linkedValueHeight + 4f, bounds.width - 4f, linkedNextHeight + 2f), QueueCanvasBlue, 7, true)
                         val nextEntity = entities.getOrNull(index + 1)
-                        val next = nextEntity?.let { layout.linkedNodeBounds[it.slotKey] }
+                        val next = nextEntity?.let { animatedLinkedBounds[it.elementId] }
                         val endpoint = next?.left?.dp?.toPx() ?: layout.linkedNullBounds.left.dp.toPx()
                         val connection = logical?.connections?.firstOrNull { it.fromVisualKey == entity.visualKey && it.toVisualKey == nextEntity?.visualKey }
                         val color = if (connection?.visualState == ConnectionVisualState.HIGHLIGHTED) QueueCanvasOrange else QueueCanvasBlue

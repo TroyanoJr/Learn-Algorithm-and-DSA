@@ -91,6 +91,7 @@ internal fun TreeFundamentalsVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
             onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
@@ -186,110 +187,13 @@ private fun TreeFundamentalsDetailsAndStepsContent(
     scale: Float
 ) {
     val root = step.nodes.first { it.parentId == null }
-    val rootHeight = root.height
-    val treeHeight = step.nodes.maxOf { it.height }
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Surface(
-            color = Color(0xFF161622),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("CURRENT CONCEPT", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Surface(
-                        color = Color(0xFF22222E),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, CardBorderColor)
-                    ) {
-                        Text(
-                            text = treeFundamentalsConceptTitle(step.concept),
-                            color = GreenAccent,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = step.badgeText,
-                    color = when (step.concept) {
-                        TreeConcept.ROOT, TreeConcept.SUBTREE -> OrangeAccent
-                        TreeConcept.LEAVES, TreeConcept.DEPTH_AND_HEIGHT -> GreenAccent
-                        else -> BlueAccent
-                    },
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 13.sp
-                )
-            }
-        }
-
-        Surface(
-            color = Color(0xFF13131C),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, CardBorderColor),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "TREE TERMINOLOGY & MEASUREMENTS",
-                    color = OrangeAccent,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Root Height = $rootHeight | Tree Height = $treeHeight | Total Nodes = ${step.nodes.size}",
-                    color = TextSecondary,
-                    fontSize = 8.sp
-                )
-                step.nodes.chunked(2).forEach { pair ->
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        pair.forEach { node ->
-                            Box(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = buildString {
-                                        append("${node.id}: d${node.depth} · h${node.height}")
-                                        if (node.parentId == null) append(" · Root")
-                                        if (node.isLeaf) append(" · Leaf")
-                                    },
-                                    color = TextPrimary,
-                                    fontSize = 8.sp,
-                                    lineHeight = 9.sp
-                                )
-                            }
-                        }
-                        if (pair.size == 1) Box(Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-        Surface(color = Color(0xFF161622), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Steps", color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("STEP ${stepIndex + 1} / $totalSteps", color = if (stepIndex == totalSteps - 1) GreenAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(step.explanation, color = TextPrimary, fontSize = 12.sp, lineHeight = 15.sp)
-            }
-        }
+    val secondary = listOf(
+        R2SecondaryDetail("CURRENT CONCEPT: ${treeFundamentalsConceptTitle(step.concept)}", GreenAccent),
+        R2SecondaryDetail("TREE TERMINOLOGY & MEASUREMENTS", OrangeAccent),
+        R2SecondaryDetail("Root Height = ${root.height} | Tree Height = ${step.nodes.maxOf { it.height }} | Total Nodes = ${step.nodes.size}", TextSecondary)
+    ) + step.nodes.map { node ->
+        R2SecondaryDetail("${node.id}: d${node.depth} · h${node.height}" +
+            (if (node.parentId == null) " · Root" else "") + (if (node.isLeaf) " · Leaf" else ""), TextPrimary)
     }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, secondary)
 }

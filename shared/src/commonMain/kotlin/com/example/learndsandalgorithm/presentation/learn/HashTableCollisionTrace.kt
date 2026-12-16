@@ -171,7 +171,7 @@ internal object HashTableCollisionTrace {
                         activeValue = value,
                         initialHashIndex = hashIndex,
                         highlightedBucketIndex = hashIndex,
-                        explanation = "Bucket [$hashIndex] is empty. Created head node ('$key' → '$value') at bucket [$hashIndex].",
+                        explanation = "Bucket [$hashIndex] was empty. Created head node ('$key' → '$value') at bucket [$hashIndex].",
                         badgeText = "STORED AT [$hashIndex]"
                     )
                 )
@@ -280,7 +280,7 @@ internal object HashTableCollisionTrace {
                         activeValue = value,
                         initialHashIndex = hashIndex,
                         highlightedBucketIndex = hashIndex,
-                        explanation = "Slot [$hashIndex] is empty. Insert ('$key' → '$value') directly into slot [$hashIndex].",
+                        explanation = "Slot [$hashIndex] was empty. Inserted ('$key' → '$value') directly into slot [$hashIndex].",
                         badgeText = "STORED AT [$hashIndex]"
                     )
                 )

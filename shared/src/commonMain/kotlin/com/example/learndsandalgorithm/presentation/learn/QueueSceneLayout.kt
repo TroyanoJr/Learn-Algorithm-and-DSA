@@ -30,6 +30,24 @@ internal data class QueueSceneLayoutArgs(
     val linkedNextHeightDp: Float = 12f
 )
 
+internal fun queueLinkedTargets(scene: VisualizationScene, layout: QueueSceneLayoutResult): Map<String, Rect2D> =
+    scene.subScenes.firstOrNull { it.subPaneId == "queue_linked" }?.entities.orEmpty().mapNotNull { entity ->
+        layout.linkedNodeBounds[entity.slotKey]?.let { entity.elementId to it }
+    }.toMap()
+
+internal data class QueueSlotGlyph(val text: String, val alpha: Float, val verticalOffset: Float)
+
+internal fun queueSlotGlyphs(previous: String?, current: String?, progress: Float): List<QueueSlotGlyph> {
+    val fraction = progress.coerceIn(0f, 1f)
+    return when {
+        previous == null && current != null -> listOf(QueueSlotGlyph(current, fraction, 3f * (1f - fraction)))
+        previous != null && current == null -> listOf(
+            QueueSlotGlyph(previous, 1f - fraction, 3f * fraction), QueueSlotGlyph("·", fraction, 0f)
+        )
+        else -> listOf(QueueSlotGlyph(current ?: "·", 1f, 0f))
+    }
+}
+
 internal object QueueSceneLayout {
     private const val MARGIN = 12f
     private const val CELL_WIDTH = 58f

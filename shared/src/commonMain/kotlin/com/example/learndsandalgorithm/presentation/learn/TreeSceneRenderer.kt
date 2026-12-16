@@ -1,5 +1,10 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +33,8 @@ private val TreeCanvasBranchHighlightColor = Color(0xFFFA6E13)
 @Composable
 internal fun TreeSceneRenderer(
     scene: VisualizationScene,
+    sequence: List<VisualizationScene> = listOf(scene),
+    transitionEpoch: Int = 0,
     modifier: Modifier = Modifier,
     viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
@@ -36,6 +43,18 @@ internal fun TreeSceneRenderer(
         return
     }
     val textMeasurer = rememberTextMeasurer()
+    val lastIndex = remember(sequence, transitionEpoch) { intArrayOf(scene.stepIndex) }
+    val fromIndex = remember(sequence, transitionEpoch, scene.stepIndex) {
+        val old = lastIndex[0]
+        lastIndex[0] = scene.stepIndex
+        old.takeIf { kotlin.math.abs(scene.stepIndex - it) == 1 }
+    }
+    val previousScene = fromIndex?.let { sequence.getOrNull(it) }
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val progress = remember(sequence, transitionEpoch, scene.stepIndex) { Animatable(if (previousScene == null) 1f else 0f) }
+    LaunchedEffect(progress, speed) {
+        if (previousScene != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val widthDp = maxWidth.value
@@ -57,8 +76,14 @@ internal fun TreeSceneRenderer(
             availableHeightDp = heightDp
         )
 
-        val canvasWidthDp = maxOf(widthDp, layout.requiredWidth)
-        val canvasHeightDp = maxOf(heightDp, layout.requiredHeight)
+        val oldSubScene = previousScene?.subScenes?.firstOrNull { it.subPaneId == "tree_traversal_tree" || it.type == StructureType.TREE }
+        val oldLayoutSubScene = oldSubScene?.let { if (it.referenceConnections.isNotEmpty()) it.copy(connections = it.referenceConnections) else it }
+        val oldLayout = if (oldLayoutSubScene != null) TreeSceneLayout.calculateLayout(
+            nodes = extractTraversalNodes(oldLayoutSubScene), availableWidthDp = widthDp, availableHeightDp = heightDp
+        ) else layout
+
+        val canvasWidthDp = maxOf(widthDp, layout.requiredWidth, oldLayout.requiredWidth)
+        val canvasHeightDp = maxOf(heightDp, layout.requiredHeight, oldLayout.requiredHeight)
 
         VisualizerCanvasViewport(
             modifier = modifier.fillMaxSize(),
@@ -68,54 +93,27 @@ internal fun TreeSceneRenderer(
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, canvasHeightDp.dp)
             ) {
-                val entityMap = treeSubScene?.entities?.associateBy { it.visualKey } ?: emptyMap()
-
-                // ==========================================
-                // A. DRAW PARENT-CHILD CONNECTION LINES (First)
-                // ==========================================
-                treeSubScene?.connections?.forEach { conn ->
-                    val fromEntity = entityMap[conn.fromVisualKey]
-                    val toEntity = entityMap[conn.toVisualKey]
-                    val areBothPresent = fromEntity?.presenceState == EntityPresenceState.PRESENT &&
-                                         toEntity?.presenceState == EntityPresenceState.PRESENT
-                    if (areBothPresent && fromEntity != null && toEntity != null) {
-                        val fromSlotKey = "tree_slot:${fromEntity.elementId.removePrefix("node:")}"
-                        val toSlotKey = "tree_slot:${toEntity.elementId.removePrefix("node:")}"
-                        val fromRect = layout.nodeBounds[fromSlotKey]
-                        val toRect = layout.nodeBounds[toSlotKey]
-
-                        val line = if (fromRect != null && toRect != null) {
-                            TreeSceneLayout.calculateBoundaryConnectionLine(fromRect, toRect)
-                        } else {
-                            layout.connectionLines[conn.connectionKey]
-                        }
-
-                        if (line != null) {
-                            val startPx = Offset(line.start.x.dp.toPx(), line.start.y.dp.toPx())
-                            val endPx = Offset(line.end.x.dp.toPx(), line.end.y.dp.toPx())
-                            val isHigh = conn.visualState == ConnectionVisualState.HIGHLIGHTED
-                            val strokeW = if (isHigh) 3.dp.toPx() else 1.5.dp.toPx()
-                            val color = if (isHigh) TreeCanvasBranchHighlightColor else TreeCanvasBranchDefaultColor.copy(alpha = 0.6f)
-
-                            drawLine(
-                                color = color,
-                                start = startPx,
-                                end = endPx,
-                                strokeWidth = strokeW,
-                                cap = StrokeCap.Round
-                            )
-                        }
+                val frame = treeTransitionFrame(oldSubScene, treeSubScene, oldLayout.nodeBounds, layout.nodeBounds, progress.value)
+                frame.branches.forEach { branch ->
+                    if (branch.alpha > 0f) {
+                        val line = TreeSceneLayout.calculateBoundaryConnectionLine(branch.from, branch.to)
+                        val isHigh = branch.connection.visualState == ConnectionVisualState.HIGHLIGHTED
+                        val color = if (isHigh) TreeCanvasBranchHighlightColor else TreeCanvasBranchDefaultColor.copy(alpha = 0.6f)
+                        drawLine(color = color.copy(alpha = color.alpha * branch.alpha),
+                            start = Offset(line.start.x.dp.toPx(), line.start.y.dp.toPx()),
+                            end = Offset(line.end.x.dp.toPx(), line.end.y.dp.toPx()),
+                            strokeWidth = (if (isHigh) 3.dp else 1.5.dp).toPx(), cap = StrokeCap.Round)
                     }
                 }
 
                 // ==========================================
                 // B, C, D. DRAW NODE BACKGROUNDS, VALUES, & STATES
                 // ==========================================
-                treeSubScene?.entities?.forEach { entity ->
-                    if (entity.presenceState != EntityPresenceState.PRESENT) return@forEach
-                    val slotKey = "tree_slot:${entity.elementId.removePrefix("node:")}"
-                    val rect = layout.nodeBounds[slotKey]
-                    if (rect != null) {
+                frame.nodes.forEach { node ->
+                    val entity = node.entity
+                    val rect = node.bounds
+                    val alpha = node.alpha
+                    if (alpha > 0f) {
                         val centerPx = Offset(rect.center.x.dp.toPx(), rect.center.y.dp.toPx())
                         val radiusPx = (rect.width.dp.toPx()) / 2f
 
@@ -139,11 +137,11 @@ internal fun TreeSceneRenderer(
                         }
 
                         // Node Background Circle
-                        drawCircle(color = bgColor, center = centerPx, radius = radiusPx)
+                        drawCircle(color = bgColor.copy(alpha = bgColor.alpha * alpha), center = centerPx, radius = radiusPx)
 
                         // Node Border Stroke
                         drawCircle(
-                            color = borderColor,
+                            color = borderColor.copy(alpha = borderColor.alpha * alpha),
                             center = centerPx,
                             radius = radiusPx,
                             style = Stroke(width = 1.5.dp.toPx())
@@ -153,7 +151,7 @@ internal fun TreeSceneRenderer(
                         val textLayout = textMeasurer.measure(
                             text = entity.dataValue,
                             style = TextStyle(
-                                color = if (isViolation) TreeRedAccent else if (isActive || isTarget) TreeOrangeAccent else TreeTextPrimary,
+                                color = (if (isViolation) TreeRedAccent else if (isActive || isTarget) TreeOrangeAccent else TreeTextPrimary).copy(alpha = alpha),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -171,7 +169,7 @@ internal fun TreeSceneRenderer(
                             val badgeLayout = textMeasurer.measure(
                                 text = entity.badgeLabel,
                                 style = TextStyle(
-                                    color = if (isViolation) TreeRedAccent else if (isActive || isTarget) TreeOrangeAccent else TreeBlueAccent,
+                                    color = (if (isViolation) TreeRedAccent else if (isActive || isTarget) TreeOrangeAccent else TreeBlueAccent).copy(alpha = alpha),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )

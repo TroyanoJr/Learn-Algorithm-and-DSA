@@ -16,6 +16,10 @@ internal data class HashTableApplicationsLayoutResult(
 )
 
 internal object HashTableApplicationsSceneLayout {
+    fun canvasSize(scenario: ApplicationScenario, fontScale: Float): Pair<Float, Float> {
+        val factor = fontScale.coerceAtLeast(1f)
+        return sceneWidth(scenario) * factor to sceneHeight(scenario) * factor
+    }
     fun structureType(scenario: ApplicationScenario) = if (scenario == ApplicationScenario.RANGE_QUERY_COMPARISON) StructureType.TABLE else StructureType.HASH_TABLE
     fun sceneWidth(scenario: ApplicationScenario) = when (scenario) {
         ApplicationScenario.FREQUENCY_COUNTER -> 380f

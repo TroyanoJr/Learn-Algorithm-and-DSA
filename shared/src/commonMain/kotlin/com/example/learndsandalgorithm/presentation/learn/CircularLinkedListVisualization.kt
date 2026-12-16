@@ -26,7 +26,7 @@ internal fun CircularLinkedListVisualizationCard() {
     val scenes = remember(steps) { CircularLinkedListSceneBuilder.build(steps) }
     val slots = remember(scenario, steps) { CircularLinkedListSceneLayout.slots(scenario, steps) }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0, key = scenario)
-    val viewport = rememberVisualizerCanvasState(key = scenario)
+    val viewport = rememberVisualizerCanvasState(key = scenario, autoFitMaxScale = 1.25f)
     val index = playback.safeStepIndex.coerceIn(0, steps.lastIndex)
     val step = steps[index]
     if (!autoExpand) ArrayWindowButton(text = "Open circular linked list visualizer") { expanded = true }

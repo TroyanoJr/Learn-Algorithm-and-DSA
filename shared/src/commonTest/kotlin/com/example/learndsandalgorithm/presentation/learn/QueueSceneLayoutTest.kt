@@ -3,8 +3,50 @@ package com.example.learndsandalgorithm.presentation.learn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import androidx.compose.ui.unit.IntSize
 
 class QueueSceneLayoutTest {
+    @Test
+    fun slotTransitionKeepsOldAndNewValuesThroughInsertionAndRemoval() {
+        val entered = queueSlotGlyphs(null, "A", 0.5f).single()
+        assertEquals("A", entered.text)
+        assertEquals(0.5f, entered.alpha)
+        val removed = queueSlotGlyphs("A", null, 0.5f)
+        assertEquals(listOf("A", "·"), removed.map { it.text })
+        assertTrue(removed.all { it.alpha == 0.5f })
+        assertEquals(listOf(QueueSlotGlyph("A", 1f, 0f)), queueSlotGlyphs("A", "A", 0f))
+        assertEquals(listOf(QueueSlotGlyph("·", 1f, 0f)), queueSlotGlyphs(null, null, 1f))
+    }
+    @Test
+    fun linkedTargetsFollowOccurrenceIdentityAcrossFrontRemoval() {
+        val steps = QueueTrace.generate(
+            listOf(QueueOperation.Dequeue, QueueOperation.Enqueue("X")), 5,
+            initialValues = listOf("X", "X", "Y"), representation = QueueRepresentation.ARRAY_AND_LINKED
+        )
+        val scenes = QueueSceneBuilder.buildScenes(steps)
+        val layout = QueueSceneLayout.calculate(5, steps.maxOf { it.size }, showLinked = true)
+        val before = queueLinkedTargets(scenes[0], layout)
+        val after = queueLinkedTargets(scenes[1], layout)
+        assertEquals(3, before.size)
+        assertTrue("queue:item:initial:0" !in after)
+        assertTrue(after.getValue("queue:item:initial:1").left < before.getValue("queue:item:initial:1").left)
+        assertTrue(after.getValue("queue:item:initial:2").left < before.getValue("queue:item:initial:2").left)
+        assertEquals(layout.linkedNodeBounds.getValue("queue_linked:0"), after.getValue("queue:item:initial:1"))
+    }
+    @Test
+    fun adaptiveFitHelpsCompactQueueScenesWithoutBreakingContainment() {
+        listOf(4, 5).forEach { capacity ->
+            val layout = QueueSceneLayout.calculate(capacity, capacity, showLinked = false)
+            val state = VisualizerCanvasState(autoFitMaxScale = 1.25f)
+            state.updateViewportSize(IntSize(460, 250))
+            state.updateContentSize(IntSize(layout.requiredSceneWidth.toInt(), layout.requiredSceneHeight.toInt()))
+            assertEquals(1.25f, state.scale)
+            assertTrue(layout.requiredSceneWidth * state.scale <= 460f)
+            assertTrue(layout.requiredSceneHeight * state.scale <= 250f)
+            state.updateViewportSize(IntSize(200, 100))
+            assertTrue(state.scale < 1f)
+        }
+    }
     @Test
     fun allQueueSnapshotsShareCapacityGeometryAndStayContained() {
         QueueDemonstration.entries.forEach { demo ->

@@ -56,6 +56,7 @@ internal fun BstOperationsVisualizationCard(
         initialStep = 0,
         key = selectedOp
     )
+    var transitionEpoch by remember { mutableStateOf(0) }
     val viewportState = rememberVisualizerCanvasState(key = selectedOp)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
@@ -100,12 +101,14 @@ internal fun BstOperationsVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -115,6 +118,7 @@ internal fun BstOperationsVisualizationCard(
                     selectedOp = selectedOp,
                     onOpSelected = { newOp ->
                         if (newOp != selectedOp) {
+                            transitionEpoch++
                             playback.reset()
                             selectedOp = newOp
                         }
@@ -126,6 +130,8 @@ internal fun BstOperationsVisualizationCard(
                 if (currentScene != null) {
                     TreeSceneRenderer(
                         scene = currentScene,
+                        sequence = bstOpScenes,
+                        transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState
                     )
@@ -147,46 +153,25 @@ internal fun BstOperationsVisualizationCard(
     }
 }
 
+internal val bstOperationOptions = listOf(
+    BstOpType.SEARCH to "Search",
+    BstOpType.INSERT to "Insert",
+    BstOpType.DELETE_CASE_1_LEAF to "Del Leaf",
+    BstOpType.DELETE_CASE_2_ONE_CHILD to "Del 1-Child",
+    BstOpType.DELETE_CASE_3_TWO_CHILDREN to "Del 2-Children"
+)
+
 @Composable
 private fun BstOperationSelector(
     selectedOp: BstOpType,
     onOpSelected: (BstOpType) -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 6.dp)
-    ) {
-        listOf(
-            BstOpType.SEARCH to "Search",
-            BstOpType.INSERT to "Insert",
-            BstOpType.DELETE_CASE_1_LEAF to "Del Leaf",
-            BstOpType.DELETE_CASE_2_ONE_CHILD to "Del 1-Child",
-            BstOpType.DELETE_CASE_3_TWO_CHILDREN to "Del 2-Children"
-        ).forEach { (op, label) ->
-            val isSelected = selectedOp == op
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier
-                    .heightIn(min = 34.dp)
-                    .clickable { onOpSelected(op) }
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
+    val options = bstOperationOptions
+    LinkedListScenarioSelector(
+        options = options.map { it.first.name to it.second },
+        selected = selectedOp.name,
+        onSelected = { value -> options.firstOrNull { it.first.name == value }?.first?.let(onOpSelected) }
+    )
 }
 
 @Composable
@@ -247,62 +232,13 @@ private fun BstOperationsDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Surface(
-            color = Color(0xFF161622),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("BST: ${step.opType.detailsLabel()}", modifier = Modifier.weight(1f), color = OrangeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("TARGET ${step.targetVal}", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("O(h + 1)", modifier = Modifier.weight(0.8f), color = TextSecondary, fontSize = 9.sp, maxLines = 1)
-                    Text("BALANCED O(log N) · SKEWED O(N)", modifier = Modifier.weight(1.5f), color = GreenAccent, fontSize = 9.sp, maxLines = 1)
-                }
-
-                Text(
-                    "INSPECTING: " + (step.inspectedNodeId?.let { id ->
-                        step.nodes.firstOrNull { it.id == id }?.let { "[${it.value}]" }
-                    } ?: "NO NODE SELECTED"),
-                    color = TextSecondary, fontSize = 9.sp, maxLines = 1
-                )
-                step.successorVal?.let { Text("SUCCESSOR: $it", color = BlueAccent, fontSize = 9.sp, maxLines = 1) }
-
-                Text(
-                    text = step.badgeText,
-                    color = when (step.opType) {
-                        BstOpType.SEARCH -> BlueAccent
-                        BstOpType.INSERT -> OrangeAccent
-                        else -> RedAccent
-                    },
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 13.sp
-                )
-            }
-        }
-
-        Surface(color = Color(0xFF161622), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Steps", color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("STEP ${stepIndex + 1} / $totalSteps", color = if (stepIndex == totalSteps - 1) GreenAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(step.explanation, color = TextPrimary, fontSize = 12.sp, lineHeight = 15.sp)
-            }
-        }
-    }
+    val secondary = mutableListOf(
+        R2SecondaryDetail("BST: ${step.opType.detailsLabel()} · TARGET ${step.targetVal}", OrangeAccent),
+        R2SecondaryDetail("O(h + 1) · BALANCED O(log N) · SKEWED O(N)", GreenAccent),
+        R2SecondaryDetail("INSPECTING: " + (step.inspectedNodeId?.let { id ->
+            step.nodes.firstOrNull { it.id == id }?.let { "[${it.value}]" }
+        } ?: "NO NODE SELECTED"), TextSecondary)
+    )
+    step.successorVal?.let { secondary.add(R2SecondaryDetail("SUCCESSOR: $it", BlueAccent)) }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, secondary)
 }

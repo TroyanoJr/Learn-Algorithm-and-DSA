@@ -44,6 +44,7 @@ internal fun HeapBuildVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    var transitionEpoch by remember { mutableStateOf(0) }
     val viewportState = rememberVisualizerCanvasState()
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
@@ -81,12 +82,14 @@ internal fun HeapBuildVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -95,6 +98,10 @@ internal fun HeapBuildVisualizationCard(
                 if (useSceneArchitecture && currentScene != null) {
                     HeapSceneRenderer(
                         scene = currentScene,
+                        sequenceCounts = remember(scenes) { heapSequenceCounts(scenes) },
+                        sequence = scenes,
+                        motionSteps = remember(steps) { heapBuildMotionSteps(steps) },
+                        transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState
                     )
@@ -249,65 +256,5 @@ private fun HeapBuildDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp * scale)
-    ) {
-        Surface(
-            color = Color(0xFF161622),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("CURRENT OPERATION", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Surface(
-                        color = Color(0xFF22222E),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, CardBorderColor)
-                    ) {
-                        Text(
-                            text = "Complexity: O(N) Linear Time",
-                            color = GreenAccent,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = step.badgeText,
-                    color = when (step.event) {
-                        BuildHeapEvent.BUILD_COMPLETE -> GreenAccent
-                        BuildHeapEvent.SWAP_DOWN, BuildHeapEvent.START_INDEX_SIFT -> OrangeAccent
-                        else -> BlueAccent
-                    },
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 18.sp
-                )
-                Text(
-                    text = "Start index = floor(N/2) - 1 = ${step.array.size / 2 - 1}, the last non-leaf node.",
-                    color = TextSecondary,
-                    fontSize = 10.sp
-                )
-            }
-        }
-
-        StepsCard(
-            label = "Steps",
-            explanation = step.explanation,
-            stepIndex = stepIndex,
-            totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
-        )
-    }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, listOf(R2SecondaryDetail("Complexity: O(N) Linear Time", GreenAccent), R2SecondaryDetail("Start index = floor(N/2) - 1 = ${step.array.size / 2 - 1}, the last non-leaf node.", TextSecondary)))
 }

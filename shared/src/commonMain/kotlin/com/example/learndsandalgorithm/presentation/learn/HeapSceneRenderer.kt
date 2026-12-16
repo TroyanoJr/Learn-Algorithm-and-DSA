@@ -1,5 +1,10 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,10 +35,29 @@ private val CanvasBranchHighlightColor = Color(0xFFFA6E13)
 @Composable
 internal fun HeapSceneRenderer(
     scene: VisualizationScene,
+    sequenceCounts: Pair<Int, Int> = heapSequenceCounts(listOf(scene)),
+    sequence: List<VisualizationScene> = listOf(scene),
+    motionSteps: Set<Int> = emptySet(),
+    recordedBuildSwaps: Map<Int, List<Pair<Int, Int>>> = emptyMap(),
+    transitionEpoch: Int = 0,
     modifier: Modifier = Modifier,
     viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
     val textMeasurer = rememberTextMeasurer()
+    val lastIndex = remember(sequence, transitionEpoch) { intArrayOf(scene.stepIndex) }
+    val fromIndex = remember(sequence, transitionEpoch, scene.stepIndex) {
+        val old = lastIndex[0]
+        lastIndex[0] = scene.stepIndex
+        old.takeIf { heapAdjacentMotionStep(it, scene.stepIndex, motionSteps) }
+    }
+    val previousScene = fromIndex?.let { sequence.getOrNull(it) }
+    val buildSwaps = fromIndex?.let { recordedBuildSwaps[maxOf(it, scene.stepIndex)] }.orEmpty()
+    val reverseBuild = fromIndex != null && fromIndex > scene.stepIndex
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val progress = remember(sequence, transitionEpoch, scene.stepIndex) { Animatable(if (previousScene == null) 1f else 0f) }
+    LaunchedEffect(progress, speed) {
+        if (previousScene != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val widthDp = maxWidth.value
@@ -41,9 +65,11 @@ internal fun HeapSceneRenderer(
 
         val treeSubScene = scene.subScenes.firstOrNull { it.subPaneId == "heap_tree" }
         val arraySubScene = scene.subScenes.firstOrNull { it.subPaneId == "heap_array" }
+        val oldTree = previousScene?.subScenes?.firstOrNull { it.subPaneId == "heap_tree" }
+        val oldArray = previousScene?.subScenes?.firstOrNull { it.subPaneId == "heap_array" }
 
-        val treeElementCount = treeSubScene?.entities?.size ?: 0
-        val arrayElementCount = arraySubScene?.entities?.size ?: 0
+        val treeElementCount = sequenceCounts.first
+        val arrayElementCount = sequenceCounts.second
 
         val layout = HeapSceneLayout.calculateLayout(
             treeElementCount = treeElementCount,
@@ -88,9 +114,11 @@ internal fun HeapSceneRenderer(
                 // ==========================================
                 // 2. DRAW TREE NODES & COLLISION-FREE BADGES
                 // ==========================================
-                treeSubScene?.entities?.forEach { entity ->
-                    val rect = layout.treeNodeBounds[entity.slotKey]
-                    if (rect != null) {
+                heapBuildTransitionEntities(oldTree?.entities.orEmpty(), treeSubScene?.entities.orEmpty(), layout.treeNodeBounds, progress.value, buildSwaps, reverseBuild).forEach { item ->
+                    val entity = item.entity
+                    val rect = item.bounds
+                    val alpha = item.alpha
+                    if (alpha > 0f) {
                         val centerPx = Offset(rect.center.x.dp.toPx(), rect.center.y.dp.toPx())
                         val radiusPx = (rect.width.dp.toPx()) / 2f
 
@@ -113,11 +141,11 @@ internal fun HeapSceneRenderer(
                         }
 
                         // Background fill
-                        drawCircle(color = bgColor, center = centerPx, radius = radiusPx)
+                        drawCircle(color = bgColor.copy(alpha = bgColor.alpha * alpha), center = centerPx, radius = radiusPx)
 
                         // Border stroke
                         drawCircle(
-                            color = borderColor,
+                            color = borderColor.copy(alpha = borderColor.alpha * alpha),
                             center = centerPx,
                             radius = radiusPx,
                             style = Stroke(width = 1.5.dp.toPx())
@@ -127,7 +155,7 @@ internal fun HeapSceneRenderer(
                         val textLayout = textMeasurer.measure(
                             text = entity.dataValue,
                             style = TextStyle(
-                                color = if (isViol) TreeRedAccent else if (isHigh) TreeOrangeAccent else TreeTextPrimary,
+                                color = (if (isViol) TreeRedAccent else if (isHigh) TreeOrangeAccent else TreeTextPrimary).copy(alpha = alpha),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -145,7 +173,7 @@ internal fun HeapSceneRenderer(
                             val badgeLayout = textMeasurer.measure(
                                 text = entity.badgeLabel,
                                 style = TextStyle(
-                                    color = if (isViol) TreeRedAccent else if (isHigh) TreeOrangeAccent else TreeBlueAccent,
+                                    color = (if (isViol) TreeRedAccent else if (isHigh) TreeOrangeAccent else TreeBlueAccent).copy(alpha = alpha),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -184,88 +212,49 @@ internal fun HeapSceneRenderer(
                 // ==========================================
                 // 3. DRAW ARRAY CELLS & INDEX LABELS
                 // ==========================================
-                arraySubScene?.entities?.forEachIndexed { idx, entity ->
-                    val rect = layout.arrayCellBounds[entity.slotKey]
-                    val labelRect = layout.arrayIndexLabelBounds[entity.slotKey]
-
-                    if (rect != null) {
-                        val leftPx = rect.left.dp.toPx()
-                        val topPx = rect.top.dp.toPx()
-                        val widthPx = rect.width.dp.toPx()
-                        val heightPx = rect.height.dp.toPx()
-
-                        val isHigh = entity.visualState == EntityVisualState.ACTIVE || entity.visualState == EntityVisualState.TARGET
-                        val isVis = entity.visualState == EntityVisualState.VISITED
-                        val isViol = entity.visualState == EntityVisualState.VIOLATION
-
-                        val bgColor = when {
-                            isViol -> Color(0xFF381212)
-                            isHigh -> Color(0xFF2A1C12)
-                            isVis -> Color(0xFF123820)
-                            else -> Color(0xFF13233A)
-                        }
-
-                        val borderColor = when {
-                            isViol -> TreeRedAccent
-                            isHigh -> TreeOrangeAccent
-                            isVis -> TreeGreenAccent
-                            else -> TreeCardBorderColor
-                        }
-
-                        val cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-
-                        // Cell Fill
-                        drawRoundRect(
-                            color = bgColor,
-                            topLeft = Offset(leftPx, topPx),
-                            size = Size(widthPx, heightPx),
-                            cornerRadius = cornerRadius
-                        )
-
-                        // Cell Border
-                        drawRoundRect(
-                            color = borderColor,
-                            topLeft = Offset(leftPx, topPx),
-                            size = Size(widthPx, heightPx),
-                            cornerRadius = cornerRadius,
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-
-                        // Cell Value Text
-                        val cellTextLayout = textMeasurer.measure(
-                            text = entity.dataValue,
-                            style = TextStyle(
-                                color = if (isViol) TreeRedAccent else if (isHigh) TreeOrangeAccent else TreeTextPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        drawText(
-                            textLayoutResult = cellTextLayout,
-                            topLeft = Offset(
-                                x = leftPx + (widthPx - cellTextLayout.size.width) / 2f,
-                                y = topPx + (heightPx - cellTextLayout.size.height) / 2f
-                            )
-                        )
-
-                        // Array Index Label below cell
-                        val labelTopPx = labelRect?.top?.dp?.toPx() ?: (topPx + heightPx + 2.dp.toPx())
-                        val indexTextLayout = textMeasurer.measure(
-                            text = "[$idx]",
-                            style = TextStyle(
-                                color = if (isHigh) TreeOrangeAccent else TreeTextPrimary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        drawText(
-                            textLayoutResult = indexTextLayout,
-                            topLeft = Offset(
-                                x = leftPx + (widthPx - indexTextLayout.size.width) / 2f,
-                                y = labelTopPx
-                            )
-                        )
+                // Array cells and index labels are structural slots; only their values move.
+                val currentArray = arraySubScene?.entities.orEmpty()
+                val occupiedSlots = currentArray.map { it.slotKey }.toSet()
+                val removedSlots = oldArray?.entities.orEmpty().filter { it.slotKey !in occupiedSlots }
+                (currentArray + removedSlots).forEach { entity ->
+                    val rect = layout.arrayCellBounds[entity.slotKey] ?: return@forEach
+                    val alpha = if (entity.slotKey in occupiedSlots) 1f else 1f - progress.value
+                    val high = entity.visualState == EntityVisualState.ACTIVE || entity.visualState == EntityVisualState.TARGET
+                    val visited = entity.visualState == EntityVisualState.VISITED
+                    val violation = entity.visualState == EntityVisualState.VIOLATION
+                    val fill = when { violation -> Color(0xFF381212); high -> Color(0xFF2A1C12); visited -> Color(0xFF123820); else -> Color(0xFF13233A) }
+                    val border = when { violation -> TreeRedAccent; high -> TreeOrangeAccent; visited -> TreeGreenAccent; else -> TreeCardBorderColor }
+                    val topLeft = Offset(rect.left.dp.toPx(), rect.top.dp.toPx())
+                    val size = Size(rect.width.dp.toPx(), rect.height.dp.toPx())
+                    val radius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    drawRoundRect(fill.copy(alpha = fill.alpha * alpha), topLeft, size, radius)
+                    drawRoundRect(border.copy(alpha = border.alpha * alpha), topLeft, size, radius, style = Stroke(width = 1.dp.toPx()))
+                }
+                heapBuildTransitionEntities(oldArray?.entities.orEmpty(), currentArray, layout.arrayCellBounds,
+                    progress.value, buildSwaps, reverseBuild, arcDistance = 8f).forEach { item ->
+                    if (item.alpha > 0f) {
+                        val entity = item.entity
+                        val high = entity.visualState == EntityVisualState.ACTIVE || entity.visualState == EntityVisualState.TARGET
+                        val violation = entity.visualState == EntityVisualState.VIOLATION
+                        val color = (if (violation) TreeRedAccent else if (high) TreeOrangeAccent else TreeTextPrimary).copy(alpha = item.alpha)
+                        val text = textMeasurer.measure(entity.dataValue, TextStyle(color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                        drawText(text, topLeft = Offset(
+                            item.bounds.left.dp.toPx() + (item.bounds.width.dp.toPx() - text.size.width) / 2f,
+                            item.bounds.top.dp.toPx() + (item.bounds.height.dp.toPx() - text.size.height) / 2f))
                     }
+                }
+                // Indices describe fixed structural slots, not moving identities.
+                arraySubScene?.entities?.forEach { entity ->
+                    val slot = entity.slotKey.substringAfterLast(':').toIntOrNull() ?: return@forEach
+                    val cell = layout.arrayCellBounds[entity.slotKey] ?: return@forEach
+                    val label = layout.arrayIndexLabelBounds[entity.slotKey] ?: return@forEach
+                    val isHigh = entity.visualState == EntityVisualState.ACTIVE || entity.visualState == EntityVisualState.TARGET
+                    val measured = textMeasurer.measure("[$slot]", TextStyle(
+                        color = if (isHigh) TreeOrangeAccent else TreeTextPrimary,
+                        fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    drawText(measured, topLeft = Offset(
+                        cell.left.dp.toPx() + (cell.width.dp.toPx() - measured.size.width) / 2f,
+                        label.top.dp.toPx()))
                 }
             }
         }

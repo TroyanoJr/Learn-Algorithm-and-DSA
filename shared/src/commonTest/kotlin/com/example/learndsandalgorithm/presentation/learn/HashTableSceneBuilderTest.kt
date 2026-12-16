@@ -6,6 +6,43 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class HashTableSceneBuilderTest {
+    @Test
+    fun entryVisibilityTransitionsAreSymmetricAndBounded() {
+        assertEquals(0f, hashEntryTransitionAlpha(true, 0f))
+        assertEquals(1f, hashEntryTransitionAlpha(true, 1f))
+        assertEquals(1f, hashEntryTransitionAlpha(false, 0f))
+        assertEquals(0f, hashEntryTransitionAlpha(false, 1f))
+        assertEquals(0.5f, hashEntryTransitionAlpha(true, 0.5f))
+        assertEquals(0.5f, hashEntryTransitionAlpha(false, 0.5f))
+    }
+    @Test
+    fun fundamentalsEntryKeysShowOverviewResetAndActualInsertions() {
+        val steps = HashTableTrace.stepsForFundamentals()
+        val scenes = HashTableSceneBuilder.buildFundamentalsScenes(steps)
+        assertTrue(hashSceneEntryKeys(scenes.first()).isEmpty())
+        assertEquals(setOf("DOG", "S102"), hashSceneEntryKeys(scenes[1]))
+        assertTrue(hashSceneEntryKeys(scenes[2]).isEmpty())
+        val inserted = steps.indexOfFirst { it.event == HashTableEvent.INSERT_ENTRY }
+        assertEquals(setOf("CAT"), hashSceneEntryKeys(scenes[inserted]) - hashSceneEntryKeys(scenes[inserted - 1]))
+    }
+    @Test
+    fun collisionEntryIdentityChangesOnlyWhenAKeyIsInserted() {
+        CollisionStrategy.entries.forEach { strategy ->
+            val steps = HashTableCollisionTrace.stepsForStrategy(strategy)
+            val scenes = HashTableSceneBuilder.buildCollisionScenes(steps)
+            scenes.zipWithNext().forEachIndexed { index, (before, after) ->
+                val oldKeys = hashSceneEntryKeys(before)
+                val newKeys = hashSceneEntryKeys(after)
+                assertTrue(oldKeys.all { it in newKeys })
+                val event = steps[index + 1].event
+                if (event == CollisionTraceEvent.INSERT_ENTRY || event == CollisionTraceEvent.CHAIN_NODE) {
+                    assertEquals(1, (newKeys - oldKeys).size)
+                } else {
+                    assertEquals(oldKeys, newKeys)
+                }
+            }
+        }
+    }
 
 
     @Test

@@ -104,6 +104,25 @@ internal data class HashTableOperationsLayoutResult(
     val requiredSceneHeight: Float
 )
 
+/** Follow the same three-segment route as the displayed rehash arrow. */
+internal fun rehashMarkerPosition(line: LineSegment2D, routeY: Float, progress: Float): Point2D {
+    val points = listOf(line.start, Point2D(line.start.x, routeY), Point2D(line.end.x, routeY), line.end)
+    val lengths = points.zipWithNext().map { (a, b) -> kotlin.math.abs(b.x - a.x) + kotlin.math.abs(b.y - a.y) }
+    val total = lengths.sum()
+    if (total <= 0f) return line.start
+    var distance = total * progress.coerceIn(0f, 1f)
+    lengths.forEachIndexed { index, length ->
+        if (length > 0f && distance <= length) {
+            val fraction = distance / length
+            val a = points[index]
+            val b = points[index + 1]
+            return Point2D(a.x + (b.x - a.x) * fraction, a.y + (b.y - a.y) * fraction)
+        }
+        distance -= length
+    }
+    return line.end
+}
+
 internal object HashTableOperationsSceneLayout {
     const val SCENE_WIDTH_DP = 400f
     const val MARGIN_DP = 12f

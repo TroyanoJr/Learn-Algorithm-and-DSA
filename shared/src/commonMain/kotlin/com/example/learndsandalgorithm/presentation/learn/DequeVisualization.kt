@@ -15,24 +15,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Composable
-internal fun DequeVisualizationCard() {
-    var scenario by remember { mutableStateOf(DequeScenario.INSERT_FRONT) }
-    val groups = listOf(
+internal val dequeScenarioGroups = listOf(
         "Insertion" to listOf(DequeScenario.INSERT_FRONT, DequeScenario.INSERT_REAR),
         "Removal" to listOf(DequeScenario.REMOVE_FRONT, DequeScenario.REMOVE_REAR),
         "Access" to listOf(DequeScenario.PEEK_FRONT, DequeScenario.PEEK_REAR),
         "Circular behavior" to listOf(DequeScenario.FRONT_WRAP, DequeScenario.REAR_WRAP),
         "Edge cases" to listOf(DequeScenario.EMPTY, DequeScenario.FULL, DequeScenario.SINGLE)
-    )
-    val names = listOf("Insert Front", "Insert Rear", "Remove Front", "Remove Rear", "Peek Front", "Peek Rear", "Front wrap-around", "Rear wrap-around", "Empty operations", "Full operations", "Single-element transitions")
-    val group = groups.first { scenario in it.second }
+)
+internal val dequeScenarioNames = listOf("Insert Front", "Insert Rear", "Remove Front", "Remove Rear", "Peek Front", "Peek Rear", "Front wrap-around", "Rear wrap-around", "Empty operations", "Full operations", "Single-element transitions")
+
+@Composable
+internal fun DequeVisualizationCard() {
+    var scenario by remember { mutableStateOf(DequeScenario.INSERT_FRONT) }
     val auto = LocalAutoExpandVisualizer.current
     var expanded by remember { mutableStateOf(auto) }
     val steps = remember(scenario) { DequeTrace.stepsFor(scenario) }
     val scenes = remember(steps) { DequeSceneBuilder.build(steps) }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0, key = scenario)
-    val viewport = rememberVisualizerCanvasState(key = scenario, verticalAlignment = VisualizerCanvasVerticalAlignment.TOP)
+    val viewport = rememberVisualizerCanvasState(key = scenario, verticalAlignment = VisualizerCanvasVerticalAlignment.TOP, autoFitMaxScale = 1.25f)
     val index = playback.safeStepIndex.coerceIn(0, steps.lastIndex)
     val step = steps[index]
     if (!auto) ArrayWindowButton("Open deque visualizer") { expanded = true }
@@ -45,30 +45,26 @@ internal fun DequeVisualizationCard() {
         onTogglePlayback = { playback.togglePlayback() }, onNext = { playback.next() },
         onClose = { playback.reset(); viewport.reset(); expanded = false },
         topContent = {
-            var groupOpen by remember { mutableStateOf(false) }; var optionOpen by remember { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.weight(1f)) {
-                    Text(group.first + " ▾", color = Color(0xFFFA6E13), modifier = Modifier.clickable { groupOpen = true }.padding(4.dp), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    DropdownMenu(groupOpen, { groupOpen = false }) { groups.forEach { g -> DropdownMenuItem(text = { Text(g.first) }, onClick = { scenario = g.second.first(); groupOpen = false }) } }
-                }
-                Box(Modifier.weight(1.5f)) {
-                    Text(names[scenario.ordinal] + " ▾", color = Color(0xFFFA6E13), modifier = Modifier.clickable { optionOpen = true }.padding(4.dp), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    DropdownMenu(optionOpen, { optionOpen = false }) { group.second.forEach { s -> DropdownMenuItem(text = { Text(names[s.ordinal]) }, onClick = { scenario = s; optionOpen = false }) } }
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                Text(dequeScenarioNames[scenario.ordinal] + " ▾", color = Color(0xFFFA6E13), modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
+                DropdownMenu(menuOpen, { menuOpen = false }) {
+                    dequeScenarioGroups.forEach { (groupName, options) -> options.forEach { option ->
+                        DropdownMenuItem(text = { Text("$groupName: ${dequeScenarioNames[option.ordinal]}") }, onClick = { scenario = option; menuOpen = false })
+                    } }
                 }
             }
         },
-        visualContent = { DequeSceneRenderer(scenes[index], step, viewport) },
+        visualContent = { DequeSceneRenderer(scenes[index], step, viewport, scenes) },
         detailsContent = {
-            BoxWithConstraints(Modifier.fillMaxSize()) { val detailsHeight = maxHeight; Column(Modifier.fillMaxSize()) {
-                Text("Steps", color = Color(0xFFFA6E13), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                key(scenario, index) { Column(Modifier.height((detailsHeight * 0.48f).coerceAtLeast(36.dp)).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    Text(step.explanation, color = Color.White, fontSize = 13.sp)
-                    Text("Front: ${if (step.size == 0) "none" else step.frontIndex}; rear: ${step.rearIndex ?: "none"}; next rear: ${step.nextRearIndex}", color = Color(0xFF9CA3AF), fontSize = 10.sp)
-                    Text("Result: ${step.result ?: if (step.rejected) "rejected" else "—"}", color = if (step.rejected) Color(0xFFEF4444) else Color(0xFF10B981), fontSize = 11.sp)
-                } }
-                Text("CURRENT OPERATION", color = Color(0xFF9CA3AF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(step.operation, color = Color.White, fontSize = 12.sp)
-            } }
+            R2EducationalDetails(
+                stepKey = scenario to index, stepIndex = index, totalSteps = steps.size,
+                explanation = step.explanation, operation = step.operation,
+                secondary = listOf(
+                    R2SecondaryDetail("Front: ${if (step.size == 0) "none" else step.frontIndex}; rear: ${step.rearIndex ?: "none"}; next rear: ${step.nextRearIndex}", Color(0xFF9CA3AF)),
+                    R2SecondaryDetail("Result: ${step.result ?: if (step.rejected) "rejected" else "—"}", if (step.rejected) Color(0xFFEF4444) else Color(0xFF10B981))
+                )
+            )
         }
     )
 }

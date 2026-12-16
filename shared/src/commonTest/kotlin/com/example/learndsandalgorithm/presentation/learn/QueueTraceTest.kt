@@ -8,6 +8,30 @@ import kotlin.test.assertTrue
 
 class QueueTraceTest {
     @Test
+    fun circularBufferExplainsWrapAndFullCursorAvailability() {
+        val steps = QueueTrace.stepsFor(QueueDemonstration.CIRCULAR_BUFFER)
+        val full = steps.first { it.event == QueueTraceEvent.ENQUEUE && it.size == it.capacity }
+        assertEquals(0, full.nextRearIndex)
+        assertTrue(full.explanation.contains("wraps to index 0"))
+        assertTrue(full.explanation.contains("full; unavailable"))
+        val reused = steps.first { it.event == QueueTraceEvent.ENQUEUE && it.operationValue == "E" }
+        assertEquals(0, reused.highlightedSlot)
+        assertTrue(reused.explanation.contains("reuses slot 0"))
+    }
+    @Test
+    fun detailAllocationReservesCompleteEssentialTextBeforeSecondaryContent() {
+        assertTrue(r2DetailsNeedFallback(131, 100, 32))
+        assertFalse(r2DetailsNeedFallback(132, 100, 32))
+        assertFalse(r2DetailsNeedFallback(300, 100, 32))
+        assertTrue(r2DetailsNeedFallback(0, 100, 32))
+        QueueDemonstration.entries.forEach { demo ->
+            assertTrue(QueueTrace.stepsFor(demo).all { it.explanation.isNotBlank() })
+        }
+        DequeScenario.entries.forEach { scenario ->
+            assertTrue(DequeTrace.stepsFor(scenario).all { it.explanation.isNotBlank() && it.operation.isNotBlank() })
+        }
+    }
+    @Test
     fun noStepExceedsSixDataElementsInAnyQueueDemonstration() {
         QueueDemonstration.entries.forEach { demonstration ->
             val steps = QueueTrace.stepsFor(demonstration)

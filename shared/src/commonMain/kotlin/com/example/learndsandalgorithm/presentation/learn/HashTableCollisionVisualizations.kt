@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +44,10 @@ private val GreenAccent = Color(0xFF10B981)
 private val RedAccent = Color(0xFFEF4444)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
+internal val collisionScenarioOptions = listOf(
+    CollisionStrategy.SEPARATE_CHAINING to "Separate Chaining",
+    CollisionStrategy.LINEAR_PROBING to "Open Addressing (Linear Probing)"
+)
 
 @Composable
 internal fun HashTableCollisionVisualizationCard(
@@ -168,7 +174,7 @@ internal fun HashTableCollisionVisualizationCard(
                                         totalSteps = steps.size,
                                         scale = 1f,
                                         compact = true,
-                                        modifier = Modifier.fillMaxSize().padding(6.dp)
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                 }
                             }
@@ -201,6 +207,7 @@ internal fun HashTableCollisionVisualizationCard(
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             fullWidthVisualWeight = 1.8f,
+            detailsScrollable = false,
             statusColor = statusColor,
             onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
@@ -245,38 +252,13 @@ private fun CollisionStrategySelector(
     compact: Boolean = false,
     onStrategySelected: (CollisionStrategy) -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = if (compact) 0.dp else 6.dp)
-    ) {
-        listOf(
-            CollisionStrategy.SEPARATE_CHAINING to "1. Separate Chaining",
-            CollisionStrategy.LINEAR_PROBING to "2. Open Addressing (Linear Probing)"
-        ).forEach { (strategy, label) ->
-            val isSelected = selectedStrategy == strategy
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clickable { onStrategySelected(strategy) }
-            ) {
-                Box(
-                    modifier = Modifier.padding(
-                        horizontal = if (compact) 8.dp else 12.dp,
-                        vertical = if (compact) 6.dp else 8.dp
-                    ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(Modifier.padding(bottom = if (compact) 0.dp else 6.dp)) {
+        Text(collisionScenarioOptions.first { it.first == selectedStrategy }.second + " ▾", color = OrangeAccent,
+            modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
+        DropdownMenu(menuOpen, { menuOpen = false }) {
+            collisionScenarioOptions.forEach { (strategy, label) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; onStrategySelected(strategy) })
             }
         }
     }
@@ -523,36 +505,7 @@ private fun HashTableCollisionDetailsAndStepsContent(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy((if (compact) 4.dp else 6.dp) * scale)
-    ) {
-        // Operation & Status Header Block
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("CURRENT OPERATION", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text(
-                step.badgeText,
-                color = when {
-                    step.badgeText == "TABLE FULL" -> RedAccent
-                    step.event == CollisionTraceEvent.COLLISION_DETECTED -> RedAccent
-                    step.event == CollisionTraceEvent.COMPLETE -> GreenAccent
-                    else -> OrangeAccent
-                },
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        StepsCard(
-            label = "Steps",
-            explanation = step.explanation,
-            stepIndex = stepIndex,
-            totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
-        )
-
-        // Secondary statistics stay after the current explanation.
-        val occupied = if (step.strategy == CollisionStrategy.SEPARATE_CHAINING) {
+    val occupied = if (step.strategy == CollisionStrategy.SEPARATE_CHAINING) {
             step.chainingBuckets.count { it.isNotEmpty() }
         } else {
             step.linearSlots.count { it != null }
@@ -563,12 +516,16 @@ private fun HashTableCollisionDetailsAndStepsContent(
             "Tradeoff: Primary clustering risk"
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Occupied buckets: $occupied / ${step.capacity}", color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text(tradeoffStr, color = TextSecondary, fontSize = 9.sp)
-        }
-
-    }
+    R2EducationalDetails(
+        stepKey = step.strategy to stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
+        explanation = step.explanation, operation = step.badgeText, modifier = modifier,
+        operationColor = when {
+            step.badgeText == "TABLE FULL" || step.event == CollisionTraceEvent.COLLISION_DETECTED -> RedAccent
+            step.event == CollisionTraceEvent.COMPLETE -> GreenAccent
+            else -> OrangeAccent
+        },
+        secondary = listOf(R2SecondaryDetail("Occupied buckets: $occupied / ${step.capacity}", TextPrimary), R2SecondaryDetail(tradeoffStr, TextSecondary))
+    )
 }
 
 

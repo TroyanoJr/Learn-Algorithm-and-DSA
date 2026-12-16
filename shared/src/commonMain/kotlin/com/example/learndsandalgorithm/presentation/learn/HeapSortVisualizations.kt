@@ -44,6 +44,7 @@ internal fun HeapSortVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    var transitionEpoch by remember { mutableStateOf(0) }
     val viewportState = rememberVisualizerCanvasState()
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
@@ -80,12 +81,14 @@ internal fun HeapSortVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -94,6 +97,13 @@ internal fun HeapSortVisualizationCard(
                 if (useSceneArchitecture && currentScene != null) {
                     HeapSceneRenderer(
                         scene = currentScene,
+                        sequenceCounts = remember(scenes) { heapSequenceCounts(scenes) },
+                        sequence = scenes,
+                        motionSteps = remember(steps) { heapSortMotionSteps(steps) },
+                        recordedBuildSwaps = remember(steps) { steps.mapIndexedNotNull { i, step ->
+                            step.buildSwaps.takeIf { it.isNotEmpty() }?.let { i to it }
+                        }.toMap() },
+                        transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState
                     )
@@ -230,40 +240,5 @@ private fun HeapSortDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("CURRENT STEP", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    step.badgeText,
-                    color = when (step.event) {
-                        HeapSortEvent.SORT_COMPLETE -> GreenAccent
-                        HeapSortEvent.SWAP_ROOT_TO_END, HeapSortEvent.SIFT_DOWN_ROOT -> OrangeAccent
-                        else -> BlueAccent
-                    },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Time: O(N log N) Guaranteed", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Aux Space: O(1) In-Place", color = BlueAccent, fontSize = 9.sp)
-            }
-        }
-
-        StepsCard(
-            label = "Steps",
-            explanation = step.explanation,
-            stepIndex = stepIndex,
-            totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
-        )
-    }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, listOf(R2SecondaryDetail("Time: O(N log N) Guaranteed", GreenAccent), R2SecondaryDetail("Aux Space: O(1) In-Place", BlueAccent)))
 }

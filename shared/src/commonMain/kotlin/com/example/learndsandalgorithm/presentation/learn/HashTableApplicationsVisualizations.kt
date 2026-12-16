@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +38,11 @@ private val GreenAccent = Color(0xFF10B981)
 private val RedAccent = Color(0xFFEF4444)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
+internal val hashApplicationOptions = listOf(
+    ApplicationScenario.FREQUENCY_COUNTER to "Frequency Counter",
+    ApplicationScenario.RANGE_QUERY_COMPARISON to "Range Queries (BST vs Hash)",
+    ApplicationScenario.MUTABLE_KEY_PITFALL to "Mutable Key Pitfall"
+)
 
 @Composable
 internal fun HashTableApplicationsVisualizationCard(
@@ -52,7 +59,7 @@ internal fun HashTableApplicationsVisualizationCard(
         initialStep = 0,
         key = selectedScenario
     )
-    val viewportState = rememberVisualizerCanvasState(key = selectedScenario)
+    val viewportState = rememberVisualizerCanvasState(key = selectedScenario, autoFitMaxScale = 1.25f)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -131,36 +138,13 @@ private fun ApplicationScenarioSelector(
     selectedScenario: ApplicationScenario,
     onScenarioSelected: (ApplicationScenario) -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 6.dp)
-    ) {
-        listOf(
-            ApplicationScenario.FREQUENCY_COUNTER to "1. Frequency Counter",
-            ApplicationScenario.RANGE_QUERY_COMPARISON to "2. Range Queries (BST vs Hash)",
-            ApplicationScenario.MUTABLE_KEY_PITFALL to "3. Mutable Key Pitfall"
-        ).forEach { (scenario, label) ->
-            val isSelected = selectedScenario == scenario
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clickable { onScenarioSelected(scenario) }
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(Modifier.padding(bottom = 6.dp)) {
+        Text(hashApplicationOptions.first { it.first == selectedScenario }.second + " ▾", color = OrangeAccent,
+            modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
+        DropdownMenu(menuOpen, { menuOpen = false }) {
+            hashApplicationOptions.forEach { (scenario, label) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; onScenarioSelected(scenario) })
             }
         }
     }
@@ -411,7 +395,7 @@ private fun HashTableApplicationsVisualizationContent(step: ApplicationsTraceSte
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Entry stored at bucket [${step.storedSlotIndex}] (hash(${step.originalKeyId}) % 8)",
+                                text = if (step.keyInserted) "Entry stored at bucket [${step.storedSlotIndex}] (hash(${step.originalKeyId}) % 8)" else "Next: insert User(id=${step.originalKeyId}) into bucket [${step.storedSlotIndex}]",
                                 color = BlueAccent,
                                 fontSize = 10.sp
                             )
@@ -431,7 +415,7 @@ private fun HashTableApplicationsVisualizationContent(step: ApplicationsTraceSte
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             (0..7).forEach { idx ->
-                                val isStored = idx == step.storedSlotIndex
+                                val isStored = step.keyInserted && idx == step.storedSlotIndex
                                 val isSearched = idx == step.searchedSlotIndex
                                 Surface(
                                     color = when {
@@ -477,32 +461,19 @@ private fun HashTableApplicationsDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    HashTableMeasuredDetailsLayout(
-        modifier = Modifier.fillMaxSize(),
-        header = {
-            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("SCENARIO RESULT", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    step.badgeText,
-                    color = when (step.scenario) {
-                        ApplicationScenario.MUTABLE_KEY_PITFALL -> if (step.keyMutated) RedAccent else OrangeAccent
-                        ApplicationScenario.RANGE_QUERY_COMPARISON -> BlueAccent
-                        ApplicationScenario.FREQUENCY_COUNTER -> GreenAccent
-                    },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                val recommendation = when (step.scenario) {
-                    ApplicationScenario.FREQUENCY_COUNTER -> "Expected O(1) per update; O(n) total"
-                    ApplicationScenario.RANGE_QUERY_COMPARISON -> "Rule: Use BST for range queries & order"
-                    ApplicationScenario.MUTABLE_KEY_PITFALL -> "Keep hash/equality fields stable"
-                }
-                Text(recommendation, color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
+    val recommendation = when (step.scenario) {
+        ApplicationScenario.FREQUENCY_COUNTER -> "Expected O(1) per update; O(n) total"
+        ApplicationScenario.RANGE_QUERY_COMPARISON -> "Rule: Use BST for range queries & order"
+        ApplicationScenario.MUTABLE_KEY_PITFALL -> "Keep hash/equality fields stable"
+    }
+    R2EducationalDetails(
+        stepKey = step.scenario to stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
+        explanation = step.explanation, operation = step.badgeText,
+        operationColor = when (step.scenario) {
+            ApplicationScenario.MUTABLE_KEY_PITFALL -> if (step.keyMutated) RedAccent else OrangeAccent
+            ApplicationScenario.RANGE_QUERY_COMPARISON -> BlueAccent
+            ApplicationScenario.FREQUENCY_COUNTER -> GreenAccent
         },
-        explanation = step.explanation,
-        stepIndex = stepIndex,
-        totalSteps = totalSteps,
-        isCompleted = stepIndex == totalSteps - 1
+        secondary = listOf(R2SecondaryDetail("SCENARIO RESULT", TextSecondary), R2SecondaryDetail(recommendation, GreenAccent))
     )
 }

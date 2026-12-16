@@ -86,6 +86,7 @@ internal object HashTableApplicationsSceneBuilder {
     }
 
     private fun buildMutableKeyEntities(step: ApplicationsTraceStep): List<VisualEntity> {
+        if (!step.keyInserted) return emptyList()
         return listOf(
             VisualEntity(
                 visualKey = "mutable:user",

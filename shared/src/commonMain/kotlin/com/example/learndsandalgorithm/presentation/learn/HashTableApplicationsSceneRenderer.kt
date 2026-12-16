@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -42,7 +44,10 @@ internal fun HashTableApplicationsSceneRenderer(
 @Composable
 private fun ApplicationsCanvas(scene: VisualizationScene, step: ApplicationsTraceStep, layout: HashTableApplicationsLayoutResult) {
     val measurer = rememberTextMeasurer()
-    Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val canvasSize = HashTableApplicationsSceneLayout.canvasSize(step.scenario, fontScale)
+    Canvas(Modifier.size(canvasSize.first.dp, canvasSize.second.dp)) {
+      scale(fontScale, fontScale, pivot = Offset.Zero) {
         fun card(bounds: Rect2D, border: Color = AppBorder) {
             val top = Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx())
             val size = Size(bounds.width.dp.toPx(), bounds.height.dp.toPx())
@@ -50,7 +55,7 @@ private fun ApplicationsCanvas(scene: VisualizationScene, step: ApplicationsTrac
             drawRoundRect(border, top, size, CornerRadius(9.dp.toPx()), style = Stroke(1.dp.toPx()))
         }
         fun centered(text: String, bounds: Rect2D, color: Color, font: Int, bold: Boolean = false) {
-            val result = measurer.measure(text, TextStyle(color = color, fontSize = font.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
+            val result = measurer.measure(text, TextStyle(color = color, fontSize = (font / fontScale).sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
             drawText(
                 textLayoutResult = result,
                 topLeft = Offset(
@@ -62,7 +67,7 @@ private fun ApplicationsCanvas(scene: VisualizationScene, step: ApplicationsTrac
         fun label(text: String, bounds: Rect2D, color: Color, font: Int, bold: Boolean = false) {
             val result = measurer.measure(
                 text = text,
-                style = TextStyle(color = color, fontSize = font.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+                style = TextStyle(color = color, fontSize = (font / fontScale).sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
             )
             drawText(textLayoutResult = result, topLeft = Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx()))
         }
@@ -121,7 +126,9 @@ private fun ApplicationsCanvas(scene: VisualizationScene, step: ApplicationsTrac
                 card(layout.primaryCard, if (step.keyMutated) AppRed else AppBorder)
                 label("MUTABLE KEY PITFALL", layout.annotationBounds.getValue("mutable_title"), if (step.keyMutated) AppRed else AppOrange, 11, true)
                 if (step.keyMutated) label("KEY MUTATED IN-PLACE", layout.annotationBounds.getValue("mutation_badge"), AppRed, 9, true)
-                label("Entry stored at bucket [${step.storedSlotIndex}] (hash(${step.originalKeyId}) % 8)", layout.annotationBounds.getValue("stored_annotation"), AppBlue, 10)
+                val storedText = if (step.keyInserted) "Entry stored at bucket [${step.storedSlotIndex}] (hash(${step.originalKeyId}) % 8)"
+                    else "Next: insert User(id=${step.originalKeyId}) into bucket [${step.storedSlotIndex}]"
+                label(storedText, layout.annotationBounds.getValue("stored_annotation"), AppBlue, 10)
                 step.searchedSlotIndex?.let { label("➔ Lookup checked bucket [$it] (hash(${step.mutatedKeyId}) % 8)", layout.annotationBounds.getValue("lookup_annotation"), AppRed, 9, true) }
                 (0..7).forEach { index ->
                     val stored = scene.subScenes.first().entities.any { it.slotKey == "mutable:slot:$index" }
@@ -131,5 +138,6 @@ private fun ApplicationsCanvas(scene: VisualizationScene, step: ApplicationsTrac
                 }
             }
         }
+      }
     }
 }

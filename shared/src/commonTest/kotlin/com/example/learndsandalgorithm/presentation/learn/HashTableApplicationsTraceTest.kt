@@ -6,6 +6,21 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class HashTableApplicationsTraceTest {
+    @Test
+    fun mutableKeyEntryAppearsOnlyAfterTheInsertionStep() {
+        val steps = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL)
+        assertTrue(!steps.first().keyInserted)
+        assertTrue(steps.drop(1).all { it.keyInserted })
+        assertTrue(steps[1].explanation.contains("Insert key"))
+        assertTrue(steps.last().keyMutated && steps.last().searchedSlotIndex != null)
+    }
+    @Test
+    fun unifiedSelectorRetainsAllApplicationScenariosAndExplanations() {
+        val options = hashApplicationOptions.map { it.first }
+        assertEquals(ApplicationScenario.entries.toSet(), options.toSet())
+        assertEquals(ApplicationScenario.entries.size, options.size)
+        options.forEach { scenario -> assertTrue(HashTableApplicationsTrace.stepsForScenario(scenario).all { it.explanation.isNotBlank() }) }
+    }
 
     @Test
     fun frequencyCounterTraceComputesCorrectCharacterFrequencies() {

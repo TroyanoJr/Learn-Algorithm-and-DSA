@@ -3,10 +3,14 @@ package com.example.learndsandalgorithm.presentation.learn
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
@@ -109,10 +113,27 @@ internal fun HashTableSceneRenderer(
     mode: HashTableSceneMode = HashTableSceneMode.COMPLETE,
     sequenceEntities: List<VisualEntity> = emptyList(),
     sequence: List<VisualizationScene> = emptyList(),
-    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(),
+    animationSequence: List<VisualizationScene> = sequence
 ) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
+    val previousIndex = remember(animationSequence) { intArrayOf(scene.stepIndex) }
+    val fromIndex = remember(animationSequence, scene.stepIndex) {
+        val old = previousIndex[0]
+        previousIndex[0] = scene.stepIndex
+        old.takeIf { animationSequence.isNotEmpty() && kotlin.math.abs(scene.stepIndex - it) == 1 }
+    }
+    val previousScene = fromIndex?.let { animationSequence.getOrNull(it) }
+    val oldKeys = previousScene?.let(::hashSceneEntryKeys).orEmpty()
+    val currentKeys = hashSceneEntryKeys(scene)
+    val addedKeys = if (previousScene == null) emptySet() else currentKeys - oldKeys
+    val removedKeys = if (previousScene == null) emptySet() else oldKeys - currentKeys
+    val progress = remember(animationSequence, scene.stepIndex) { Animatable(if (previousScene == null) 1f else 0f) }
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    LaunchedEffect(progress, speed) {
+        if (previousScene != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
+    }
     val structureOnly = mode == HashTableSceneMode.COLLISION_STRUCTURE && scene.hashTableMeta?.strategy != null
     // Measure the complete strategy sequence so values appearing later cannot resize playback.
     val metrics = if (!structureOnly) HashTableStructuralMetrics() else with(density) {
@@ -157,6 +178,13 @@ internal fun HashTableSceneRenderer(
             mode = mode,
             metrics = metrics
         )
+        val previousLayout = previousScene?.let { previous ->
+            HashTableSceneLayout.calculateLayout(
+                capacity = capacity, availableWidthDp = widthDp, availableHeightDp = heightDp,
+                subScene = previous.subScenes.firstOrNull(), strategy = previous.hashTableMeta?.strategy,
+                maxChainDepth = previous.hashTableMeta?.maxChainDepth ?: 0, mode = mode, metrics = metrics
+            )
+        }
 
         val canvasWidthDp = maxOf(widthDp, layout.requiredSceneWidth)
         val canvasHeightDp = maxOf(heightDp, layout.requiredSceneHeight)
@@ -499,14 +527,15 @@ internal fun HashTableSceneRenderer(
                                             else -> BlueAccent
                                         }
 
+                                        val entryAlpha = if (chainEntity.entryKey in addedKeys) hashEntryTransitionAlpha(true, progress.value) else 1f
                                         drawRoundRect(
-                                            color = nBg,
+                                            color = nBg.copy(alpha = entryAlpha),
                                             topLeft = Offset(nLeft, nTop),
                                             size = Size(nWidth, nHeight),
                                             cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
                                         )
                                         drawRoundRect(
-                                            color = nBorder,
+                                            color = nBorder.copy(alpha = entryAlpha),
                                             topLeft = Offset(nLeft, nTop),
                                             size = Size(nWidth, nHeight),
                                             cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
@@ -516,8 +545,8 @@ internal fun HashTableSceneRenderer(
                                         val keyStr = chainEntity.entryKey ?: ""
                                         val valStr = chainEntity.entryValue ?: ""
 
-                                        val kLayout = textMeasurer.measure(text = keyStr, style = TextStyle(color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold), constraints = Constraints(maxWidth = maxOf(1, (nWidth - if (structureOnly) 8.dp.toPx() else 0f).toInt())))
-                                        val vLayout = textMeasurer.measure(text = valStr, style = TextStyle(color = BlueAccent, fontSize = 9.sp), constraints = Constraints(maxWidth = maxOf(1, (nWidth - if (structureOnly) 8.dp.toPx() else 0f).toInt())))
+                                        val kLayout = textMeasurer.measure(text = keyStr, style = TextStyle(color = TextPrimary.copy(alpha = entryAlpha), fontSize = 11.sp, fontWeight = FontWeight.Bold), constraints = Constraints(maxWidth = maxOf(1, (nWidth - if (structureOnly) 8.dp.toPx() else 0f).toInt())))
+                                        val vLayout = textMeasurer.measure(text = valStr, style = TextStyle(color = BlueAccent.copy(alpha = entryAlpha), fontSize = 9.sp), constraints = Constraints(maxWidth = maxOf(1, (nWidth - if (structureOnly) 8.dp.toPx() else 0f).toInt())))
 
                                         drawText(textLayoutResult = kLayout, topLeft = Offset(nLeft + (nWidth - kLayout.size.width) / 2f, if (structureOnly) nTop + (nHeight - kLayout.size.height - vLayout.size.height - 2.dp.toPx()) / 2f else nTop + 4.dp.toPx()))
                                         drawText(textLayoutResult = vLayout, topLeft = Offset(nLeft + (nWidth - vLayout.size.width) / 2f, if (structureOnly) nTop + (nHeight - kLayout.size.height - vLayout.size.height - 2.dp.toPx()) / 2f + kLayout.size.height + 2.dp.toPx() else nTop + 22.dp.toPx()))
@@ -619,15 +648,16 @@ internal fun HashTableSceneRenderer(
                             if (isOccupied && entryEntity != null && entryEntity.entryKey != null) {
                                 val keyStr = entryEntity.entryKey
                                 val valStr = entryEntity.entryValue ?: ""
+                                val entryAlpha = if (keyStr in addedKeys) hashEntryTransitionAlpha(true, progress.value) else 1f
 
                                 val keyLayout = textMeasurer.measure(
                                     text = keyStr,
-                                    style = TextStyle(color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                    style = TextStyle(color = TextPrimary.copy(alpha = entryAlpha), fontSize = 11.sp, fontWeight = FontWeight.Bold),
                                     constraints = Constraints(maxWidth = maxOf(1, (widthPx - if (structureOnly) 8.dp.toPx() else 0f).toInt()))
                                 )
                                 val valLayout = textMeasurer.measure(
                                     text = valStr,
-                                    style = TextStyle(color = BlueAccent, fontSize = 9.sp),
+                                    style = TextStyle(color = BlueAccent.copy(alpha = entryAlpha), fontSize = 9.sp),
                                     constraints = Constraints(maxWidth = maxOf(1, (widthPx - if (structureOnly) 8.dp.toPx() else 0f).toInt()))
                                 )
 
@@ -681,6 +711,27 @@ internal fun HashTableSceneRenderer(
                             }
                         }
                     }
+                }
+                if (removedKeys.isNotEmpty() && previousLayout != null && progress.value < 1f) {
+                    val alpha = hashEntryTransitionAlpha(false, progress.value)
+                    previousScene?.subScenes.orEmpty().flatMap { it.entities }
+                        .filter { it.entryKey in removedKeys }
+                        .forEach { entity ->
+                            val bounds = previousLayout.chainNodeBounds[entity.slotKey]
+                                ?: previousLayout.bucketBounds[entity.slotKey]
+                                ?: previousLayout.entryBounds[entity.slotKey] ?: return@forEach
+                            val left = bounds.left.dp.toPx()
+                            val top = bounds.top.dp.toPx()
+                            val width = bounds.width.dp.toPx()
+                            val height = bounds.height.dp.toPx()
+                            drawRoundRect(Color(0xFF13233A).copy(alpha = alpha), Offset(left, top), Size(width, height), CornerRadius(6.dp.toPx()))
+                            drawRoundRect(BlueAccent.copy(alpha = alpha), Offset(left, top), Size(width, height), CornerRadius(6.dp.toPx()), style = Stroke(1.dp.toPx()))
+                            val keyText = textMeasurer.measure(entity.entryKey.orEmpty(), TextStyle(color = TextPrimary.copy(alpha = alpha), fontSize = 11.sp, fontWeight = FontWeight.Bold), constraints = Constraints(maxWidth = width.toInt().coerceAtLeast(1)))
+                            val valueText = textMeasurer.measure(entity.entryValue.orEmpty(), TextStyle(color = BlueAccent.copy(alpha = alpha), fontSize = 9.sp), constraints = Constraints(maxWidth = width.toInt().coerceAtLeast(1)))
+                            val textTop = top + (height - keyText.size.height - valueText.size.height - 2.dp.toPx()) / 2f
+                            drawText(keyText, topLeft = Offset(left + (width - keyText.size.width) / 2f, textTop))
+                            drawText(valueText, topLeft = Offset(left + (width - valueText.size.width) / 2f, textTop + keyText.size.height + 2.dp.toPx()))
+                        }
                 }
             }
         }
