@@ -30,4 +30,13 @@ class CoinChangeDpTraceTest {
         assertEquals(CoinChangeDpAction.FINISHED, lastStep.action)
         assertEquals(2, lastStep.dpTable[6])
     }
+
+    @Test
+    fun emptyDenominationsAndSnapshotBudgetAreExplicit() {
+        val last = CoinChangeDpTrace.createTrace(5, emptyList()).last()
+        assertEquals(-1, last.candidateVal)
+        assertTrue(last.explanation.contains("(C + 1)"))
+        assertFailsWith<IllegalArgumentException> { CoinChangeDpTrace.createTrace(2000, listOf(1, 2)) }
+        assertFailsWith<IllegalArgumentException> { CoinChangeDpTrace.createTrace(Int.MAX_VALUE) }
+    }
 }

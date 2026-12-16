@@ -30,4 +30,17 @@ class BranchBoundFundamentalsTraceTest {
         val frames = BranchBoundFundamentalsSceneBuilder.build(steps)
         assertEquals(15, frames.last().nodes.first { it.id == "Node B" }.comparisonThreshold)
     }
+    @Test
+    fun incumbentRemainsHighlightedAndKeepComparisonUsesLessThan() {
+        val frames = BranchBoundFundamentalsSceneBuilder.build(BranchBoundFundamentalsTrace.createTrace())
+        for (index in 2..4) {
+            assertEquals("Leaf A", frames[index].incumbentId)
+            assertEquals(FundamentalsNodeState.INCUMBENT, frames[index].nodes.single { it.id == "Leaf A" }.state)
+        }
+        val keep = frames[4].nodes.single { it.id == "Node C" }
+        assertTrue(fundamentalsNodeStatusText(keep).contains("8 < 15"))
+        assertTrue(fundamentalsNodeStatusText(frames[3].nodes.single { it.id == "Node B" }).contains("18 ≥ 15"))
+        assertEquals(FundamentalsNodeState.EXPLORED, frames[5].nodes.single { it.id == "Leaf A" }.state)
+        assertEquals(FundamentalsNodeState.OPTIMAL, frames.last().nodes.single { it.id == "Leaf C" }.state)
+    }
 }

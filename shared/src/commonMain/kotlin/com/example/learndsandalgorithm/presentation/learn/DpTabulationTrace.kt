@@ -24,7 +24,7 @@ internal data class DpTabulationStep(
 internal object DpTabulationTrace {
 
     fun createTrace(targetN: Int = 5): List<DpTabulationStep> {
-        require(targetN >= 0) { "targetN must be nonnegative" }
+        require(targetN in 0..91) { "Long stair-count trace supports targets 0..91" }
         val steps = mutableListOf<DpTabulationStep>()
         val dp = MutableList(targetN + 1) { 0L }
 

@@ -31,6 +31,7 @@ internal object QuickSortPartitionTrace {
     fun stepsForPartition(
         initialArr: List<Int> = listOf(10, 7, 8, 9, 1, 5)
     ): List<QuickPartitionTraceStep> {
+        require(initialArr.isNotEmpty()) { "Lomuto partition requires a nonempty array and a pivot" }
         val steps = mutableListOf<QuickPartitionTraceStep>()
         val arr = initialArr.toMutableList()
         val low = 0
@@ -145,7 +146,8 @@ internal object QuickSortPartitionTrace {
                 event = QuickPartitionEvent.PLACE_PIVOT,
                 swapped = Pair(finalPivotPos, high),
                 finalPivotPos = finalPivotPos,
-                explanation = "Scan complete! SWAP pivot arr[$high] ($pivotVal) into its final sorted position at index $finalPivotPos (arr[$finalPivotPos]=$temp).",
+                explanation = if (finalPivotPos == high) "Scan complete! Pivot $pivotVal is already at its final partition position $finalPivotPos; no exchange is needed." else
+                    "Scan complete! SWAP pivot arr[$high] ($pivotVal) into its final sorted position at index $finalPivotPos (arr[$finalPivotPos]=$temp).",
                 badgeText = "PIVOT PLACED AT INDEX $finalPivotPos"
             )
         )
@@ -158,7 +160,7 @@ internal object QuickSortPartitionTrace {
                 event = QuickPartitionEvent.PARTITION_COMPLETE,
                 finalPivotPos = finalPivotPos,
                 isTerminal = true,
-                explanation = "Lomuto Partition complete! Left partition (< $pivotVal): [${arr.subList(0, finalPivotPos).joinToString(", ")}], Pivot: $pivotVal at [$finalPivotPos], Right partition (> $pivotVal): [${arr.subList(finalPivotPos + 1, arr.size).joinToString(", ")}].",
+                explanation = "Lomuto Partition complete! Left partition (≤ $pivotVal): [${arr.subList(0, finalPivotPos).joinToString(", ")}], Pivot: $pivotVal at [$finalPivotPos], Right partition (> $pivotVal): [${arr.subList(finalPivotPos + 1, arr.size).joinToString(", ")}].",
                 badgeText = "PARTITION COMPLETE AT [$finalPivotPos]"
             )
         )

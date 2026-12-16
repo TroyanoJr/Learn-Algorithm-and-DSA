@@ -94,7 +94,7 @@ internal fun LcsDpVisualizationCard(
             },
             detailsContent = {
                 DynamicProgrammingDetailsPanel("LCS DECISION", step.badgeText, statusColor,
-                    "Time O(M·N) · space O(M·N)", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Time and table O((M+1)·(N+1))", step.explanation, stepIndex, steps.size, isCompleted)
             }
         )
     }

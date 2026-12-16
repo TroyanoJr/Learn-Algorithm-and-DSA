@@ -491,11 +491,22 @@ internal object GraphSceneBuilder {
                 )
             }
 
+            // A recorded teaching step can relax more than its representative
+            // edge. Recover all successful updates from adjacent snapshots.
+            val previousDistances = steps.getOrNull(stepIndex - 1)?.distances
+            val changedTargets = if (step.event == DijkstraStepEvent.RELAX_EDGE && previousDistances != null) {
+                step.distances.keys.filterTo(mutableSetOf()) { vertex ->
+                    step.distances[vertex] != previousDistances[vertex] &&
+                        step.predecessors[vertex] == step.currentVertex
+                }
+            } else emptySet()
+
             val connections = allEdges.map { edge ->
                 val u = edge.from
                 val v = edge.to
                 val isPathEdge = (u to v) in pathDirectedEdges
-                val isRelaxedEdge = step.relaxedEdge?.from == u && step.relaxedEdge.to == v
+                val isRelaxedEdge = (step.relaxedEdge?.from == u && step.relaxedEdge.to == v) ||
+                    (u == step.currentVertex && v in changedTargets)
 
                 val connState = when {
                     isPathEdge -> ConnectionVisualState.PATH

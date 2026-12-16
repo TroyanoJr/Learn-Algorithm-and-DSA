@@ -1,6 +1,6 @@
 package com.example.learndsandalgorithm.presentation.learn
 
-internal enum class ComplexityElementState { PENDING, EVAL, VALID, HALT, SKIP }
+internal enum class ComplexityElementState { PENDING, EVAL, VALID, REJECT, HALT, SKIP }
 internal enum class ComplexityStrategy { UNPRUNED, PRUNED }
 internal data class ComplexityElement(val id: String, val index: Int, val value: Int)
 internal data class ComplexitySceneFrame(
@@ -28,6 +28,7 @@ internal object BacktrackingComplexitySceneBuilder {
                 when (step.action) {
                     ComplexityAction.EVALUATE_UNPRUNED -> unpruned[index] = ComplexityElementState.EVAL
                     ComplexityAction.EVALUATE_PRUNED -> pruned[index] = ComplexityElementState.VALID
+                    ComplexityAction.EVALUATE_REJECTED -> pruned[index] = ComplexityElementState.REJECT
                     ComplexityAction.PRUNED_HALT -> {
                         pruned[index] = ComplexityElementState.HALT
                         halt = index
@@ -40,11 +41,11 @@ internal object BacktrackingComplexitySceneBuilder {
             val percentage = saved?.let { if (step.unprunedElementChecks == 0) 0.0 else it * 100.0 / step.unprunedElementChecks }
             val activeStrategy = when (step.action) {
                 ComplexityAction.EVALUATE_UNPRUNED -> ComplexityStrategy.UNPRUNED
-                ComplexityAction.EVALUATE_PRUNED, ComplexityAction.PRUNED_HALT -> ComplexityStrategy.PRUNED
+                ComplexityAction.EVALUATE_PRUNED, ComplexityAction.EVALUATE_REJECTED, ComplexityAction.PRUNED_HALT -> ComplexityStrategy.PRUNED
                 else -> null
             }
             ComplexitySceneFrame(step, unpruned.toList(), pruned.toList(), halt,
-                step.array.zipWithNext().all { (a, b) -> a <= b }, saved, percentage,
+                (1 until step.array.size).all { step.array[it - 1] <= step.array[it] }, saved, percentage,
                 activeStrategy, if (activeStrategy != null) index else null)
         }
         return ComplexityPresentation(elements, frames)

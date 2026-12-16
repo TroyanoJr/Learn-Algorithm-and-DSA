@@ -14,7 +14,7 @@ class Knapsack01DpSceneTest {
         listOf(1, 2).forEach { itemIndex ->
             val frame = frames.single { it.step.action == Knapsack01Action.EVALUATE_ITEM_CAP && it.step.currentItemIndex == itemIndex }
             assertEquals(KnapsackDecision.KEEP_EXISTING, frame.decision)
-            assertEquals(3, frame.storedAtDestination)
+            assertEquals(3L, frame.storedAtDestination)
             assertTrue(frame.step.includeVal!! <= frame.step.excludeVal!!)
             assertTrue(frames.none { it.step.action == Knapsack01Action.UPDATE_DP && it.step.currentItemIndex == itemIndex })
         }
@@ -25,16 +25,16 @@ class Knapsack01DpSceneTest {
             Knapsack01DpTrace.createTrace(listOf(Knapsack01Item("A", 0, 2), Knapsack01Item("A", 0, 2)), 0))
         val checks = scene.frames.filter { it.step.action == Knapsack01Action.EVALUATE_ITEM_CAP }
         assertEquals(listOf(0, 1), checks.map { it.step.currentItemIndex })
-        assertEquals(listOf(0, 2), checks.map { it.sourceValueBeforeUpdate })
+        assertEquals(listOf(0L, 2L), checks.map { it.sourceValueBeforeUpdate })
         assertTrue(checks.all { it.source == it.destination && it.destination == 0 })
-        assertEquals(4, scene.frames.last().step.dpTable[0])
+        assertEquals(4L, scene.frames.last().step.dpTable[0])
     }
     @Test
     fun evaluationAndUpdateKeepCandidateSeparateFromCommittedValue() {
         val trace = Knapsack01DpTrace.createTrace()
         val scene = Knapsack01DpSceneBuilder.build(trace)
         assertEquals(16, scene.frames.size)
-        assertEquals(listOf(0, 0, 3, 4, 4, 7), scene.frames.last().step.dpTable)
+        assertEquals(listOf(0L, 0L, 3L, 4L, 4L, 7L), scene.frames.last().step.dpTable)
         scene.frames.forEach { frame ->
             if (frame.step.action == Knapsack01Action.EVALUATE_ITEM_CAP || frame.step.action == Knapsack01Action.UPDATE_DP) {
                 val item = frame.step.items[frame.step.currentItemIndex!!]
@@ -44,8 +44,8 @@ class Knapsack01DpSceneTest {
             } else assertNull(frame.source)
         }
         val example = scene.frames.first { it.step.action == Knapsack01Action.EVALUATE_ITEM_CAP && it.step.currentItemIndex == 1 && it.destination == 5 }
-        assertEquals(7, example.bestCandidate)
-        assertEquals(3, example.storedAtDestination)
+        assertEquals(7L, example.bestCandidate)
+        assertEquals(3L, example.storedAtDestination)
         assertEquals(KnapsackDecision.INCLUDE_WINS, example.decision)
         assertTrue(scene.frames.last().destination == null)
         val layout = Knapsack01DpSceneLayout.calculate(scene, 360f, 224f)

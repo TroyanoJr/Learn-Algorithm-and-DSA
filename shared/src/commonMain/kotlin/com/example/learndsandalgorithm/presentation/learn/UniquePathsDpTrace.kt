@@ -25,6 +25,7 @@ internal object UniquePathsDpTrace {
 
     fun createTrace(rows: Int = 3, cols: Int = 3): List<UniquePathsDpStep> {
         require(rows > 0 && cols > 0) { "grid dimensions must be positive" }
+        require(rows.toLong() * cols <= 2000L) { "Educational grid trace supports at most 2000 cells" }
         val steps = mutableListOf<UniquePathsDpStep>()
         val grid = List(rows) { MutableList(cols) { 0L } }
 
@@ -84,6 +85,7 @@ internal object UniquePathsDpTrace {
             for (c in 1 until cols) {
                 val top = grid[r - 1][c]
                 val left = grid[r][c - 1]
+                require(top <= Long.MAX_VALUE - left) { "Unique path count exceeds Long range at ($r, $c)" }
                 val ans = top + left
                 grid[r][c] = ans
 
@@ -111,7 +113,7 @@ internal object UniquePathsDpTrace {
                 top = null,
                 left = null,
                 action = UniquePathsDpAction.FINISHED,
-                explanation = "Grid DP complete! Total unique paths from (0,0) to (${rows - 1},${cols - 1}) = $finalAns. Time: O(R * C), grid space: O(R * C). A rolling-row alternative uses O(C) space.",
+                explanation = "Grid DP complete! Total unique paths from (0,0) to (${rows - 1},${cols - 1}) = $finalAns. Time: O(R * C), grid space: O(R * C). A rolling-row alternative uses O(C) space. Retained trace snapshots require additional space.",
                 badgeText = "COMPLETE: $finalAns UNIQUE PATHS",
                 isTerminal = true
             )

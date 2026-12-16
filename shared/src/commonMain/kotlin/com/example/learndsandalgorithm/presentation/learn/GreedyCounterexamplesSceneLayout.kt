@@ -113,7 +113,11 @@ internal object GreedyCounterexamplesSceneLayout {
         val targetY = OUTER_INSET + regionPadding
         val denominationY = targetY + textExtents.target.wrappedHeight.atLeastOne() + if (compact) 2f else 4f
         val headerContentBottom = denominationY + textExtents.denominations.wrappedHeight.atLeastOne()
-        val headerHeight = maxOf(if (compact) 0f else 52f, headerContentBottom - OUTER_INSET + regionPadding)
+        val headerHeight = maxOf(
+            if (compact) 0f else 52f,
+            headerContentBottom - OUTER_INSET + regionPadding,
+            textExtents.headerBadge.wrappedHeight.atLeastOne() + 8f + regionPadding * 2f
+        )
         val headerRegion = CounterexampleRect(OUTER_INSET, OUTER_INSET, innerWidth, headerHeight)
         val targetLabel = CounterexampleRect(
             headerRegion.x + REGION_INSET, targetY, headerTextWidth,

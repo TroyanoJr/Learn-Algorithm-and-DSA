@@ -7,10 +7,10 @@ import kotlin.test.assertFailsWith
 
 class KnapsackBranchBoundTraceTest {
 
-    private fun oracle(items: List<BbKnapsackItem>, capacity: Int): Int =
+    private fun oracle(items: List<BbKnapsackItem>, capacity: Int): Long =
         (0 until (1 shl items.size)).maxOf { mask ->
-            val weight = items.indices.filter { mask and (1 shl it) != 0 }.sumOf { items[it].weight }
-            if (weight <= capacity) items.indices.filter { mask and (1 shl it) != 0 }.sumOf { items[it].value } else 0
+            val weight = items.indices.filter { mask and (1 shl it) != 0 }.sumOf { items[it].weight.toLong() }
+            if (weight <= capacity) items.indices.filter { mask and (1 shl it) != 0 }.sumOf { items[it].value.toLong() } else 0L
         }
 
     @Test
@@ -21,7 +21,7 @@ class KnapsackBranchBoundTraceTest {
         val lastStep = steps.last()
         assertTrue(lastStep.isTerminal)
         assertEquals(KnapsackBbAction.FINISHED, lastStep.action)
-        assertEquals(85, lastStep.incumbentValue)
+        assertEquals(85L, lastStep.incumbentValue)
         assertEquals(listOf("Item 1", "Item 3"), lastStep.incumbentItems)
 
         // Verify pruning occurred
@@ -50,7 +50,7 @@ class KnapsackBranchBoundTraceTest {
             listOf(BbKnapsackItem("A", 3, 6), BbKnapsackItem("B", 2, 4), BbKnapsackItem("C", 1, 1)), 3
         )
         assertEquals(listOf("A", "B", "C"), trace.first().items.map { it.name })
-        assertEquals(6, trace.last().incumbentValue)
+        assertEquals(6L, trace.last().incumbentValue)
         assertFailsWith<IllegalArgumentException> {
             KnapsackBranchBoundTrace.createTrace(listOf(BbKnapsackItem("bad", 0, 1)), 1)
         }
@@ -105,8 +105,23 @@ class KnapsackBranchBoundTraceTest {
         }
         val node = prune.currentNode!!
         assertEquals(10L, node.upperBoundFloor)
-        assertEquals(10, node.comparisonThreshold)
+        assertEquals(10L, node.comparisonThreshold)
         assertTrue(prune.explanation.contains("floor(fractional upper bound"))
         assertTrue(prune.badgeText.contains("FLOOR 10 ≤ 10"))
+    }
+
+    @Test
+    fun overweightAttemptsAndFeasibleTotalsMayExceedIntWithoutBreakingSearch() {
+        val items = List(3) { BbKnapsackItem("I$it", 1, 1_000_000_000) }
+        val result = KnapsackBranchBoundTrace.createTrace(items, 3).last()
+        assertEquals(3_000_000_000L, result.incumbentValue)
+        val heavy = List(3) { BbKnapsackItem("H$it", 1_000_000_000, 1_000_000_000) }
+        val trace = KnapsackBranchBoundTrace.createTrace(heavy, Int.MAX_VALUE)
+        val rejected = trace.first { it.action == KnapsackBbAction.REJECT_INFEASIBLE }.currentNode!!
+        assertEquals(3_000_000_000L, rejected.currentWeight)
+        assertEquals(3_000_000_000L, rejected.currentValue)
+        assertEquals(null, rejected.upperBound)
+        assertEquals(2_000_000_000L, trace.last().incumbentValue)
+        assertEquals(oracle(heavy, Int.MAX_VALUE), trace.last().incumbentValue)
     }
 }

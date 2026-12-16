@@ -2,7 +2,6 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +42,7 @@ internal fun GraphBfsVisualizationCard(
         initialStep = 0
     )
     val viewportState = rememberVisualizerCanvasState()
+    var transitionEpoch by remember { mutableStateOf(0) }
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -77,14 +77,15 @@ internal fun GraphBfsVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
-            fullWidthVisualWeight = 0.65f,
+            fullWidthVisualWeight = 0.55f,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -97,7 +98,7 @@ internal fun GraphBfsVisualizationCard(
                     step = step,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
-                    allExplanations = steps.map { it.explanation },
+                    frame = GraphTransitionFrame(stepIndex, transitionEpoch),
                     scale = 1f
                 )
             }
@@ -110,59 +111,44 @@ private fun GraphBfsDetailsAndStepsContent(
     step: GraphBfsTraceStep,
     stepIndex: Int,
     totalSteps: Int,
-    allExplanations: List<String>,
+    frame: GraphTransitionFrame,
     scale: Float
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compactDashboard = maxHeight < 280.dp
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(3.dp * scale)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("CURRENT BFS STEP", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text("Complexity: O(V + E) · O(V) space", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(step.badgeText, color = when (step.event) {
-                    BfsStepEvent.BFS_COMPLETE -> GreenAccent
-                    BfsStepEvent.DEQUEUE_VERTEX -> OrangeAccent
-                    else -> BlueAccent
-                }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(3.dp * scale)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("CURRENT BFS STEP", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Complexity: O(V + E) · O(V) space", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-
-            GraphStepsCard(
-                label = "Steps",
-                explanation = step.explanation,
-                allExplanations = allExplanations,
-                stepIndex = stepIndex,
-                totalSteps = totalSteps,
-                isCompleted = stepIndex == totalSteps - 1
-            )
-
-            if (compactDashboard) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                    Box(Modifier.weight(1f)) { GraphQueueRow(items = step.queue, title = "QUEUE (FRONT → REAR):") }
-                    GraphBfsInfoPanel("VISITED SET", step.visited.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "Empty", Modifier.weight(1f))
-                    GraphBfsInfoPanel("DISCOVERY / VISITED ORDER", step.visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty", Modifier.weight(1f))
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                    Box(Modifier.weight(1f)) { GraphQueueRow(items = step.queue, title = "QUEUE (FRONT → REAR):") }
-                    GraphBfsInfoPanel("VISITED SET", step.visited.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "Empty", Modifier.weight(1f))
-                }
-                GraphBfsInfoPanel("DISCOVERY / VISITED ORDER", step.visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty")
-            }
+            Text(step.badgeText, color = when (step.event) {
+                BfsStepEvent.BFS_COMPLETE -> GreenAccent
+                BfsStepEvent.DEQUEUE_VERTEX -> OrangeAccent
+                else -> BlueAccent
+            }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        StepsCard(
+            label = "Steps", explanation = step.explanation, stepIndex = stepIndex,
+            totalSteps = totalSteps, isCompleted = stepIndex == totalSteps - 1, compact = true
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+            Box(Modifier.weight(1f)) { GraphQueueRow(items = step.queue, title = "QUEUE (FRONT → REAR):", frame = frame) }
+            GraphBfsVisitedPanel(step.visited, frame, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun GraphBfsInfoPanel(title: String, value: String, modifier: Modifier = Modifier) {
-    Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = modifier.fillMaxWidth()) {
+private fun GraphBfsVisitedPanel(visited: List<String>, frame: GraphTransitionFrame, modifier: Modifier = Modifier) {
+    val set = visited.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "Empty"
+    val order = visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty"
+    Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = modifier.fillMaxWidth().graphChangeHighlight(visited, frame)) {
         Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = BlueAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text(value, color = Color.White, fontSize = 11.sp)
+            Text("VISITED SET / DISCOVERY ORDER", color = BlueAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Set: $set", color = Color.White, fontSize = 11.sp)
+            Text("Order: $order", color = Color.White, fontSize = 11.sp)
         }
     }
 }

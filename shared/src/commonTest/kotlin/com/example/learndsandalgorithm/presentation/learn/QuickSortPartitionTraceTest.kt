@@ -3,8 +3,23 @@ package com.example.learndsandalgorithm.presentation.learn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
 
 class QuickSortPartitionTraceTest {
+    @Test fun nonemptyContractAndEqualPivotPartitionAreExplicit() {
+        assertFailsWith<IllegalArgumentException> { QuickSortPartitionTrace.stepsForPartition(emptyList()) }
+        listOf(listOf(5), listOf(5, 5), listOf(3, 1, 3, 2, 3)).forEach { input ->
+            val steps = QuickSortPartitionTrace.stepsForPartition(input)
+            val last = steps.last()
+            val pivot = last.finalPivotPosition!!
+            assertTrue(last.array.take(pivot).all { it <= last.pivotValue })
+            assertTrue(last.array.drop(pivot + 1).all { it > last.pivotValue })
+            assertEquals(input.sorted(), last.array.sorted())
+            assertTrue(last.explanation.contains("≤ ${last.pivotValue}"))
+            val place = steps.first { it.event == QuickPartitionEvent.PLACE_PIVOT }
+            if (place.finalPivotPosition == place.high) assertTrue(place.explanation.contains("no exchange"))
+        }
+    }
 
     @Test
     fun stepsForPartitionRearrangesElementsAroundPivotInPlace() {

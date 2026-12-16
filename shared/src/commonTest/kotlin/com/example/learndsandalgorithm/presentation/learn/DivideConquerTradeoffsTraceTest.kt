@@ -28,5 +28,7 @@ class DivideConquerTradeoffsTraceTest {
         assertTrue(lastStep.isTerminal)
         assertEquals(true, lastStep.mergeSortStable)
         assertEquals(false, lastStep.quickSortStable)
+        assertTrue(steps[2].explanation.contains("O(N) worst-case stack"))
+        assertTrue(lastStep.quickSortSpace.contains("O(N) worst-case"))
     }
 }

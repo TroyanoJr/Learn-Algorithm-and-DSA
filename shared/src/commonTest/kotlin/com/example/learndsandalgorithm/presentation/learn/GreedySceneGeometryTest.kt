@@ -536,7 +536,7 @@ class GreedySceneGeometryTest {
             val scene = GreedyCounterexampleSceneBuilder.build(step)
         assertFalse(scene.secondaryDetails.any { it.contains(GreedyCounterexampleSceneBuilder.WHY_GREEDY_FAILS) })
             assertTrue(scene.items.none { it.id.startsWith("optimal-coin-") })
-            assertTrue(scene.items.single { it.id == "optimal-result" }.label.contains("NON-GREEDY"))
+            assertEquals(counterexampleOptimalHeadingText(), scene.items.single { it.id == "optimal-result" }.label)
             assertTrue(scene.items.single { it.id == "comparison-principle" }.label.contains("REVEALED AT COMPARISON"))
         }
 
@@ -863,7 +863,8 @@ class GreedySceneGeometryTest {
         assertTrue(fundamentals.last().explanation.contains("globally optimal for independent costs"))
         assertEquals(9, coins.size)
         assertTrue(coins.first().explanation.contains("largest coin first"))
-        assertTrue(coins.last().explanation.contains("Time complexity: O(d + k)"))
+        assertTrue(coins.last().explanation.contains("Sorting costs O(d log d)"))
+        assertTrue(coins.last().explanation.contains("greedy execution O(d + k)"))
         assertEquals(23, activities.size)
         assertTrue(activities[1].explanation.contains("Earliest finish leaves maximum space"))
         assertTrue(activities.last().explanation.contains("Complexity: O(N log N)"))
@@ -871,8 +872,28 @@ class GreedySceneGeometryTest {
         assertTrue(knapsack[1].explanation.contains("Highest ratio gives most value per weight unit"))
         assertTrue(knapsack.last().explanation.contains("when item fractioning is allowed"))
         assertEquals(6, counterexample.size)
-        assertTrue(counterexample[4].explanation.contains("3 + 3 = 6 using only 2 coins"))
+        assertTrue(counterexample[4].explanation.contains("3 + 3 = 6 using 2 coins"))
+        assertTrue(counterexample[4].explanation.contains("2 coins < 3 coins"))
         assertTrue(counterexample.last().explanation.contains("Greedy choice property fails here"))
+    }
+
+    @Test
+    fun counterexampleLegacySceneUsesActualOutcomeAndStableLongSequenceGeometry() {
+        val scenarios = listOf(6 to listOf(4, 3), 8 to listOf(4, 2, 1), 7 to listOf(4, 2), 12 to listOf(1))
+        for ((target, denoms) in scenarios) {
+            val trace = GreedyCounterexamplesTrace.createTrace(target, denoms)
+            val frames = DedicatedGreedyCounterexamplesSceneBuilder.build(trace).frames
+            val scenes = trace.map { GreedyCounterexampleSceneBuilder.build(it, 360f, 224f) }
+            for ((index, scene) in scenes.withIndex()) {
+                val frame = frames[index]
+                assertEquals(comparisonSummaryText(frame), scene.items.single { it.id == "coin-count-comparison" }.label)
+                assertEquals(frame.failureDemonstrated, scene.items.single { it.id == "counterexample-status" }.tone == GreedySceneTone.REJECTED)
+                assertEquals(frame.greedyCoins.map { it.value.toString() }, scene.items.filter { it.id.startsWith("greedy-coin-") }.map { it.label })
+                assertEquals(frame.optimalCoins.map { it.value.toString() }, scene.items.filter { it.id.startsWith("optimal-coin-") }.map { it.label })
+                assertEquals(scenes.first().height, scene.height)
+                assertSceneElementsContainedAndNonOverlapping(scene)
+            }
+        }
     }
 
     private fun overlaps(a: GreedyRect, b: GreedyRect): Boolean =

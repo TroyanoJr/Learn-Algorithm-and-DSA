@@ -108,19 +108,15 @@ internal fun GreedyCounterexamplesSceneRenderer(
                 emptyMessage = extent("No coins yet", layout.greedyEmptyMessage.width, 11f, FontWeight.Bold),
                 greedyCount = acrossFrames({ "Result: ${it.greedyCoins.size} coins" }, layout.greedyCount, 10f, FontWeight.Bold),
                 greedyRemaining = acrossFrames({ "Remaining: ${it.step.greedyRemaining}" }, layout.greedyRemaining, 9f, FontWeight.Normal),
-                optimalHeading = extent("OPTIMAL (NON-GREEDY)", layout.optimalHeading.width, 10f, FontWeight.Bold),
+                optimalHeading = extent(counterexampleOptimalHeadingText(), layout.optimalHeading.width, 10f, FontWeight.Bold),
                 optimalHiddenMark = extent("?", layout.optimalHiddenMark.width, 14f, FontWeight.Bold),
                 optimalCount = maxExtent(
-                    presentation.frames.map { it.optimalCoins.size.let { count -> "Result: $count coins" to (10f to FontWeight.Bold) } } +
-                        listOf("REVEALED AT COMPARISON" to (8f to FontWeight.Bold)),
+                    presentation.frames.map { counterexampleOptimalCountText(it) to ((if (it.optimalRevealed) 10f else 8f) to FontWeight.Bold) },
                     layout.optimalCount.width
                 ),
                 comparisonSummary = acrossFrames({ comparisonSummaryText(it) }, layout.comparisonSummary.copy(width = layout.comparisonSummary.width - 8f), 9f, FontWeight.Bold),
-                insightHeading = extent("WHY GREEDY FAILS HERE:", layout.insightHeading.width, 9f, FontWeight.Bold),
-                insightBody = acrossFrames({
-                    if (it.failureDemonstrated) GreedyCounterexampleSceneBuilder.WHY_GREEDY_FAILS
-                    else "Optimal result and explanation are revealed at comparison."
-                }, layout.insightBody, 10f, FontWeight.Normal),
+                insightHeading = acrossFrames(::counterexampleInsightHeadingText, layout.insightHeading, 9f, FontWeight.Bold),
+                insightBody = acrossFrames(::counterexampleInsightBodyText, layout.insightBody, 10f, FontWeight.Normal),
                 proofConclusion = acrossFrames({ proofConclusionText(it) }, layout.proofConclusion.copy(width = layout.proofConclusion.width - 8f), 9f, FontWeight.Bold)
             )
         }
@@ -249,14 +245,15 @@ internal fun GreedyCounterexamplesSceneRenderer(
                 label("Result: ${frame.greedyCoins.size} coins", layout.greedyCount, CounterRed, 10f, FontWeight.Bold)
                 label("Remaining: ${frame.step.greedyRemaining}", layout.greedyRemaining, CounterSecondary, 9f)
 
-                rounded(layout.optimalCard, CounterRegion, if (frame.optimalRevealed) CounterGreen else CounterBorder)
-                label("OPTIMAL (NON-GREEDY)", layout.optimalHeading, CounterGreen, 10f, FontWeight.Bold)
+                val optimalColor = if (frame.optimalRevealed && !frame.step.optimalExists) CounterSecondary else CounterGreen
+                rounded(layout.optimalCard, CounterRegion, if (frame.optimalRevealed && frame.step.optimalExists) CounterGreen else CounterBorder)
+                label(counterexampleOptimalHeadingText(), layout.optimalHeading, optimalColor, 10f, FontWeight.Bold)
                 if (frame.optimalRevealed) {
                     layout.optimalCoins.forEach { coin(it, CounterSelected, CounterGreen) }
-                    label("Result: ${frame.optimalCoins.size} coins", layout.optimalCount, CounterGreen, 10f, FontWeight.Bold)
+                    label(counterexampleOptimalCountText(frame), layout.optimalCount, optimalColor, 10f, FontWeight.Bold)
                 } else {
                     label("?", layout.optimalHiddenMark, CounterSecondary, 14f, FontWeight.Bold)
-                    label("REVEALED AT COMPARISON", layout.optimalCount, CounterSecondary, 8f, FontWeight.Bold)
+                    label(counterexampleOptimalCountText(frame), layout.optimalCount, CounterSecondary, 8f, FontWeight.Bold)
                 }
 
                 rounded(layout.comparisonSummary, CounterRegion, if (frame.failureDemonstrated) CounterRed else CounterBorder, 8f)
@@ -274,10 +271,9 @@ internal fun GreedyCounterexamplesSceneRenderer(
                 )
 
                 rounded(layout.insightRegion, CounterRegion, CounterBorder)
-                label("WHY GREEDY FAILS HERE:", layout.insightHeading, CounterOrange, 9f, FontWeight.Bold, TextAlign.Left)
+                label(counterexampleInsightHeadingText(frame), layout.insightHeading, CounterOrange, 9f, FontWeight.Bold, TextAlign.Left)
                 label(
-                    if (frame.failureDemonstrated) GreedyCounterexampleSceneBuilder.WHY_GREEDY_FAILS
-                    else "Optimal result and explanation are revealed at comparison.",
+                    counterexampleInsightBodyText(frame),
                     layout.insightBody,
                     if (frame.failureDemonstrated) CounterPrimary else CounterSecondary,
                     10f,
@@ -299,20 +295,4 @@ internal fun GreedyCounterexamplesSceneRenderer(
             }
         }
     }
-}
-
-internal fun counterexampleHeaderBadgeText(frame: GreedyCounterexamplesSceneFrame): String =
-    if (frame.finalVerdict) "FAILED GREEDY" else "COMPARING"
-
-private fun comparisonSummaryText(frame: GreedyCounterexamplesSceneFrame): String = when {
-    frame.failureDemonstrated -> "${frame.greedyCoins.size} GREEDY COINS > ${frame.optimalCoins.size} OPTIMAL COINS"
-    frame.optimalRevealed -> "COMPARISON DOES NOT ESTABLISH A GREEDY FAILURE"
-    else -> "GREEDY PICKS SHOWN · OPTIMAL RESULT NOT YET REVEALED"
-}
-
-private fun proofConclusionText(frame: GreedyCounterexamplesSceneFrame): String = when {
-    frame.finalVerdict -> "COUNTEREXAMPLE PROVEN · GREEDY IS SUBOPTIMAL"
-    frame.failureDemonstrated -> "COMPARISON SHOWS GREEDY IS NOT MINIMAL"
-    frame.optimalRevealed -> "COMPARISON DOES NOT ESTABLISH FAILURE"
-    else -> "A COUNTEREXAMPLE REFUTES A UNIVERSAL CLAIM"
 }

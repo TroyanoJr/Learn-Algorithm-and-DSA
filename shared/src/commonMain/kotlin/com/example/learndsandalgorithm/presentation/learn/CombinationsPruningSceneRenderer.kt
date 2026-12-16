@@ -33,7 +33,7 @@ private val CombinationSecondary = Color(0xFF9CA3AF)
 
 private fun combinationDifference(frame: CombinationSceneFrame): String = when {
     frame.difference > 0 -> "REMAINING ${frame.difference}"
-    frame.difference == 0 -> "EXACT TARGET"
+    frame.difference == 0L -> "EXACT TARGET"
     else -> "EXCESS ${-frame.difference}"
 }
 private fun combinationOperation(frame: CombinationSceneFrame): String = when {
@@ -97,7 +97,7 @@ internal fun CombinationsPruningSceneRenderer(presentation: CombinationsPresenta
                     val x = rect.x.dp.toPx() + when (align) { 1 -> spare / 2f; 2 -> spare; else -> 0f }
                     drawText(result, topLeft = Offset(x, rect.y.dp.toPx() + (rect.height.dp.toPx() - result.size.height) / 2f), color = color)
                 }
-                val tone = when { frame.difference == 0 -> CombinationGreen; frame.difference < 0 -> CombinationRed; else -> CombinationBlue }
+                val tone = when { frame.difference == 0L -> CombinationGreen; frame.difference < 0 -> CombinationRed; else -> CombinationBlue }
                 card(layout.header, CombinationRegion, CombinationBorder)
                 label("TARGET SUM: ${frame.step.target}", layout.target, CombinationOrange, 11)
                 label("Current Sum: ${frame.step.currentSum}", layout.current, if (frame.difference < 0) CombinationRed else Color.White, 11, align = 2)
@@ -117,7 +117,7 @@ internal fun CombinationsPruningSceneRenderer(presentation: CombinationsPresenta
                 label(combinationOperation(frame), layout.operation, if (frame.popped != null) CombinationRed else CombinationOrange, 9)
                 if (frame.stack.isEmpty() && frame.popped == null) label("[] (empty candidate stack)", layout.empty, CombinationSecondary, 11, false)
                 frame.stack.forEachIndexed { index, item ->
-                    val fill = when { frame.difference == 0 -> Color(0xFF123820); frame.difference < 0 -> Color(0xFF381215); else -> Color(0xFF2A1C12) }
+                    val fill = when { frame.difference == 0L -> Color(0xFF123820); frame.difference < 0 -> Color(0xFF381215); else -> Color(0xFF2A1C12) }
                     val border = if (item.id == frame.pushed?.id) CombinationOrange else if (frame.difference <= 0) tone else CombinationOrange
                     card(layout.stack[index], fill, border)
                     label("+${item.value}", layout.stack[index], Color.White, 12, align = 1)

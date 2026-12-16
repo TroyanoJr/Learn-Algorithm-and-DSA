@@ -7,6 +7,34 @@ import kotlin.test.assertTrue
 
 class FractionalKnapsackSceneTest {
     @Test
+    fun selectedWeightUsesRecordedSelectionsEvenWhenRemainingCapacityRounds() {
+        val steps = FractionalKnapsackTrace.createTrace(listOf(KnapsackItem("Small", 1.0, 2.0)), 1e20)
+        val frame = DedicatedFractionalKnapsackSceneBuilder.build(steps).frames.last()
+        assertEquals(1e20, frame.remainingCapacity)
+        assertEquals(1.0, frame.selectedWeight)
+        assertEquals(1.0, frame.items.single().takenWeight)
+        assertEquals(2.0, frame.totalValue)
+    }
+
+    @Test
+    fun emptyItemsKeepResultBelowTheHeadingInBothLayouts() {
+        val steps = FractionalKnapsackTrace.createTrace(emptyList(), 5.0)
+        val frame = DedicatedFractionalKnapsackSceneBuilder.build(steps).frames.last()
+        assertTrue(frame.items.isEmpty())
+        assertEquals(0.0, frame.selectedWeight)
+        assertEquals(5.0, frame.remainingCapacity)
+        val presentation = DedicatedFractionalKnapsackSceneBuilder.build(steps)
+        val layout = FractionalKnapsackSceneLayout.calculate(presentation, 360f)
+        assertTrue(layout.items.isEmpty())
+        assertTrue(layout.itemsRegion.bottom <= layout.resultRegion.y)
+        val legacy = FractionalKnapsackSceneBuilder.build(steps.last(), 360f, 224f)
+        val heading = legacy.items.single { it.id == "items-heading" }
+        val summary = legacy.items.single { it.id == "capacity-consumption" }
+        assertTrue(heading.bounds.bottom <= summary.bounds.top)
+        assertTrue(legacy.items.all { legacy.bounds.contains(it.bounds) })
+    }
+
+    @Test
     fun defaultTracePreservesAllSnapshotsAndFinalFractionalResult() {
         val trace = FractionalKnapsackTrace.createTrace()
         val presentation = DedicatedFractionalKnapsackSceneBuilder.build(trace)

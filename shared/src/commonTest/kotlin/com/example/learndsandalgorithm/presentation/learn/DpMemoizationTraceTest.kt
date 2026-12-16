@@ -33,4 +33,10 @@ class DpMemoizationTraceTest {
         val cacheHits = steps.filter { it.action == MemoAction.CACHE_HIT }
         assertTrue(cacheHits.isNotEmpty())
     }
+
+    @Test
+    fun longBoundaryIsExactAndOverflowIsRejected() {
+        assertEquals(7540113804746346429L, DpMemoizationTrace.createTrace(92).last().result)
+        assertFailsWith<IllegalArgumentException> { DpMemoizationTrace.createTrace(93) }
+    }
 }

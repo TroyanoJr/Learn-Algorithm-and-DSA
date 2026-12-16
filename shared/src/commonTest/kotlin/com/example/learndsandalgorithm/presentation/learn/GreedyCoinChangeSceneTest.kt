@@ -247,6 +247,25 @@ class GreedyCoinChangeSceneTest {
         }
     }
 
+    @Test
+    fun remainderToneAgreesAcrossDedicatedAndLegacyScenes() {
+        for ((target, denoms) in listOf(6 to listOf(4, 3), 11 to listOf(4, 3, 1), 0 to emptyList<Int>())) {
+            val trace = GreedyCoinChangeTrace.createTrace(target, denoms)
+            val frames = DedicatedGreedyCoinChangeSceneBuilder.build(trace).frames
+            frames.forEach { frame ->
+                val step = frame.step
+                val expected = when {
+                    step.remainingAmount == 0 -> GreedySceneTone.SELECTED
+                    step.isTerminal -> GreedySceneTone.REJECTED
+                    else -> GreedySceneTone.ACTIVE
+                }
+                assertEquals(expected, greedyCoinChangeRemainingTone(step))
+                assertEquals(expected, GreedyCoinChangeSceneBuilder.build(step, 360f, 224f).items.single { it.id == "remaining-amount" }.tone)
+                assertEquals(step.targetAmount.toLong(), frame.selectedAmount + step.remainingAmount)
+            }
+        }
+    }
+
     private fun intersects(first: CoinChangeRect, second: CoinChangeRect): Boolean =
         first.x < second.right && first.right > second.x && first.y < second.bottom && first.bottom > second.y
 }

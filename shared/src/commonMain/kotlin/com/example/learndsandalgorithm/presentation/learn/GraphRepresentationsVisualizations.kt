@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -46,6 +48,7 @@ internal fun GraphRepresentationsVisualizationCard(
         initialStep = 0,
         key = selectedView
     )
+    val viewportState = rememberVisualizerCanvasState(key = selectedView)
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -78,13 +81,16 @@ internal fun GraphRepresentationsVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            fullWidthVisualWeight = 0.85f,
+            detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                viewportState.reset()
                 isExpanded = false
             },
             topContent = {
@@ -99,8 +105,14 @@ internal fun GraphRepresentationsVisualizationCard(
                 )
             },
             visualContent = {
-                FitToPane(modifier = Modifier.fillMaxSize()) {
-                    GraphRepresentationsVisualizationContent(step = step, scale = 1f)
+                VisualizerCanvasViewport(
+                    modifier = Modifier.fillMaxSize(),
+                    mode = VisualizerCanvasMode.HYBRID,
+                    state = viewportState
+                ) {
+                    Box(Modifier.width(280.dp)) {
+                        GraphRepresentationsVisualizationContent(step = step, scale = 1f)
+                    }
                 }
             },
             detailsContent = {
@@ -115,44 +127,22 @@ internal fun GraphRepresentationsVisualizationCard(
     }
 }
 
+internal val graphRepresentationOptions = listOf(
+    RepresentationView.ADJACENCY_LIST to "1. Adjacency List",
+    RepresentationView.ADJACENCY_MATRIX to "2. Adjacency Matrix",
+    RepresentationView.COMPARISON to "3. Comparison",
+)
+
 @Composable
 private fun RepresentationViewSelector(
     selectedView: RepresentationView,
     onViewSelected: (RepresentationView) -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 6.dp)
-    ) {
-        listOf(
-            RepresentationView.ADJACENCY_LIST to "1. Adjacency List",
-            RepresentationView.ADJACENCY_MATRIX to "2. Adjacency Matrix",
-            RepresentationView.COMPARISON to "3. Comparison"
-        ).forEach { (view, label) ->
-            val isSelected = selectedView == view
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clickable { onViewSelected(view) }
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
+    LinkedListScenarioSelector(
+        options = graphRepresentationOptions.map { it.first.name to it.second },
+        selected = selectedView.name,
+        onSelected = { name -> graphRepresentationOptions.firstOrNull { it.first.name == name }?.first?.let(onViewSelected) }
+    )
 }
 
 @Composable
@@ -174,7 +164,7 @@ private fun GraphRepresentationsVisualizationContent(step: GraphRepresentationsT
                         modifier = Modifier.padding(10.dp * scale),
                         verticalArrangement = Arrangement.spacedBy(6.dp * scale)
                     ) {
-                        Text("ADJACENCY LIST (NEIGHBORS):", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ADJACENCY LIST (NEIGHBORS):", color = GreenAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         step.adjList.forEach { (vertex, neighbors) ->
                             val isInspected = vertex == step.inspectedVertex
                             Row(
@@ -190,12 +180,12 @@ private fun GraphRepresentationsVisualizationContent(step: GraphRepresentationsT
                                     Text(
                                         text = "$vertex:",
                                         color = if (isInspected) OrangeAccent else TextPrimary,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 8.dp * scale, vertical = 4.dp * scale)
                                     )
                                 }
-                                Text("→ [${neighbors.joinToString(", ")}]", color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("→ [${neighbors.joinToString(", ")}]", color = BlueAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -213,13 +203,13 @@ private fun GraphRepresentationsVisualizationContent(step: GraphRepresentationsT
                         modifier = Modifier.padding(10.dp * scale),
                         verticalArrangement = Arrangement.spacedBy(4.dp * scale)
                     ) {
-                        Text("ADJACENCY MATRIX (5x5 GRID):", color = BlueAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ADJACENCY MATRIX (5x5 GRID):", color = BlueAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 
                         // Column headers
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            Text(" ", fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            Text(" ", fontSize = 12.sp, modifier = Modifier.weight(1f))
                             step.vertices.forEach { v ->
-                                Text(v, color = OrangeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text(v, color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                             }
                         }
 
@@ -228,7 +218,7 @@ private fun GraphRepresentationsVisualizationContent(step: GraphRepresentationsT
                             val vLabel = step.vertices[rowIdx]
                             val isInspected = vLabel == step.inspectedVertex
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                                Text(vLabel, color = OrangeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text(vLabel, color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                                 row.forEach { valCell ->
                                     Surface(
                                         color = if (isInspected && valCell == 1) Color(0xFF2A1C12) else if (valCell == 1) Color(0xFF122838) else Color(0xFF181824),
@@ -237,7 +227,7 @@ private fun GraphRepresentationsVisualizationContent(step: GraphRepresentationsT
                                         modifier = Modifier.weight(1f).padding(1.dp * scale)
                                     ) {
                                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 4.dp * scale)) {
-                                            Text("$valCell", color = if (valCell == 1) BlueAccent else TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("$valCell", color = if (valCell == 1) BlueAccent else TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -258,11 +248,11 @@ private fun GraphRepresentationsVisualizationContent(step: GraphRepresentationsT
                         modifier = Modifier.padding(10.dp * scale),
                         verticalArrangement = Arrangement.spacedBy(6.dp * scale)
                     ) {
-                        Text("DATA STRUCTURE COMPARISON MATRIX:", color = OrangeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("DATA STRUCTURE COMPARISON MATRIX:", color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Property", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("Adjacency List", color = GreenAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.2f))
-                            Text("Adjacency Matrix", color = BlueAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.2f))
+                            Text("Property", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("Adjacency List", color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.2f))
+                            Text("Adjacency Matrix", color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.2f))
                         }
                         ComparisonRow("Space", "O(V + E) Optimal", "O(V²) Dense")
                         ComparisonRow("Edge Lookup (u,v)", "O(degree(u))", "O(1) Constant")
@@ -281,9 +271,9 @@ private fun ComparisonRow(property: String, listVal: String, matrixVal: String) 
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(property, color = TextPrimary, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text(listVal, color = GreenAccent, fontSize = 9.sp, modifier = Modifier.weight(1.2f))
-        Text(matrixVal, color = BlueAccent, fontSize = 9.sp, modifier = Modifier.weight(1.2f))
+        Text(property, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(listVal, color = GreenAccent, fontSize = 11.sp, modifier = Modifier.weight(1.2f))
+        Text(matrixVal, color = BlueAccent, fontSize = 11.sp, modifier = Modifier.weight(1.2f))
     }
 }
 
@@ -329,7 +319,8 @@ private fun GraphRepresentationsDetailsAndStepsContent(
             explanation = step.explanation,
             stepIndex = stepIndex,
             totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
+            isCompleted = stepIndex == totalSteps - 1,
+            compact = true
         )
     }
 }

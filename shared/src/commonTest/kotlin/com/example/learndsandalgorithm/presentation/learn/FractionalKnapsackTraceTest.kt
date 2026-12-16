@@ -3,8 +3,33 @@ package com.example.learndsandalgorithm.presentation.learn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
 
 class FractionalKnapsackTraceTest {
+    @Test
+    fun rejectsUnderflowedPositiveRatiosAndUnrepresentableFractions() {
+        assertFailsWith<IllegalArgumentException> {
+            FractionalKnapsackTrace.createTrace(listOf(KnapsackItem("Ratio underflow", 1e300, 1e-300)), 1.0)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            FractionalKnapsackTrace.createTrace(listOf(KnapsackItem("Fraction underflow", 1e300, 1e300)), 1e-300)
+        }
+        val zeroValue = FractionalKnapsackTrace.createTrace(listOf(KnapsackItem("Zero", 2.0, 0.0)), 1.0).last()
+        assertEquals(0.0, zeroValue.totalValue)
+        assertEquals(0.5, zeroValue.selections.single().fraction)
+    }
+
+    @Test fun rejectsInvalidOrNonfiniteInputsBeforeSorting() {
+        listOf(-1.0, Double.NaN, Double.POSITIVE_INFINITY).forEach { capacity ->
+            assertFailsWith<IllegalArgumentException> { FractionalKnapsackTrace.createTrace(capacity = capacity) }
+        }
+        listOf(KnapsackItem("zero", 0.0, 1.0), KnapsackItem("negative", 1.0, -1.0),
+            KnapsackItem("infinite ratio", Double.MIN_VALUE, Double.MAX_VALUE),
+            KnapsackItem("nan", 1.0, Double.NaN)).forEach { item ->
+            assertFailsWith<IllegalArgumentException> { FractionalKnapsackTrace.createTrace(listOf(item), 1.0) }
+        }
+        assertEquals(0.0, FractionalKnapsackTrace.createTrace(capacity = 0.0).last().totalValue)
+    }
 
     @Test
     fun createTraceComputesCorrectMaxFractionalValue() {

@@ -33,11 +33,15 @@ private val ComplexitySecondary = Color(0xFF9CA3AF)
 private val ComplexityParagraphs = listOf(
     "• This comparison illustrates pruning efficiency on this specific input instance, not a universal performance guarantee.",
     "• Pruning reduces work when a valid condition safely eliminates branches early.",
-    "• In the worst case (when no branches are pruned), worst-case time complexity remains exponential (O(2ᴺ) or O(N!))."
+    "• For exponential search spaces (such as 2ᴺ or N! states), pruning may leave worst-case complexity unchanged."
 )
 private fun complexityContext(frame: ComplexitySceneFrame) = if (frame.sortedInput)
-    "Sorted input makes the skipped suffix safe. O(H) describes theoretical recursive stack space; this demonstration uses iterative loops."
-else "Input is not sorted: stopping at the first rejected value may skip later valid values. O(H) is theoretical recursive stack space; this demonstration uses iterative loops."
+    "Sorted input makes suffix pruning safe. Counts exclude the O(N) order check. O(H) is theoretical recursive stack space; these loops are iterative."
+else "Unsorted input requires checking every value. Counts exclude the O(N) order check. O(H) is theoretical recursive stack space; these loops are iterative."
+private fun complexityPrunedDescription(frame: ComplexitySceneFrame): String =
+    if (frame.sortedInput) "Stops evaluation when val > ${frame.step.limit}"
+    else "Rejects val > ${frame.step.limit}; continues scanning"
+
 private fun complexitySavings(frame: ComplexitySceneFrame): String = if (frame.savedElementChecks == null) {
     if (frame.step.currentIndex == null) "Awaiting evaluation."
     else "Current index ${frame.step.currentIndex} · value ${frame.step.currentValue}"
@@ -72,7 +76,7 @@ internal fun BacktrackingComplexitySceneRenderer(presentation: ComplexityPresent
             maxOf(values.first, states.first) + 8f, values.second + states.second + 4f,
             explanationHeading.first, explanationHeading.second, listOf(1f, 1f, 1f, 1f), 1f)
         val descriptions = listOf("Evaluates all ${presentation.elements.size} elements unconditionally") +
-            presentation.frames.map { "Stops evaluation when val > ${it.step.limit}" }
+            presentation.frames.map(::complexityPrunedDescription)
         // More horizontal space can put all evaluated elements on one row and reduce
         // paragraph wrapping; compare the complete measured scenes at each width.
         val candidates = listOf(1f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f).map { multiplier ->
@@ -119,12 +123,12 @@ internal fun BacktrackingComplexitySceneRenderer(presentation: ComplexityPresent
                 label("${frame.step.unprunedElementChecks} Element Checks", layout.unprunedElementChecks, Color.White, 16, centered = true)
                 label("${frame.step.prunedElementChecks} Element Checks", layout.prunedElementChecks, ComplexityGreen, 16, centered = true)
                 label("Evaluates all ${presentation.elements.size} elements unconditionally", layout.unprunedExplanation, ComplexitySecondary, 9, false, wrap = true)
-                label("Stops evaluation when val > ${frame.step.limit}", layout.prunedExplanation, ComplexitySecondary, 9, false, wrap = true)
+                label(complexityPrunedDescription(frame), layout.prunedExplanation, ComplexitySecondary, 9, false, wrap = true)
                 fun element(index: Int, rect: ComplexityRect, state: ComplexityElementState, strategy: ComplexityStrategy) {
                     val color = when (state) {
                         ComplexityElementState.EVAL -> ComplexityOrange
                         ComplexityElementState.VALID -> ComplexityGreen
-                        ComplexityElementState.HALT -> ComplexityRed
+                        ComplexityElementState.HALT, ComplexityElementState.REJECT -> ComplexityRed
                         ComplexityElementState.SKIP, ComplexityElementState.PENDING -> ComplexitySecondary
                     }
                     val active = frame.activeStrategy == strategy && frame.activeIndex == index

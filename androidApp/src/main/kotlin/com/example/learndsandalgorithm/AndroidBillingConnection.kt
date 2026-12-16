@@ -14,6 +14,7 @@ import com.example.learndsandalgorithm.core.billing.LifetimeAcknowledgementResul
 import com.example.learndsandalgorithm.core.billing.PurchaseAcknowledgementOperation
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
+import com.android.billingclient.api.GetBillingConfigParams
 import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.QueryProductDetailsParams
@@ -280,9 +281,25 @@ internal class AndroidBillingSdkClientFactory(context: Context) : BillingSdkClie
                 offerHandles.invalidate()
                 client.startConnection(object : BillingClientStateListener {
                     override fun onBillingSetupFinished(billingResult: com.android.billingclient.api.BillingResult) {
+                        if (AndroidCommercialActivation.billingDiagnosticsEnabled) {
+                            android.util.Log.i("LearnDSBilling", "setup: response=${billingResult.responseCode}, message=${billingResult.debugMessage}")
+                        }
                         val failure = if (
                             billingResult.responseCode == BillingClient.BillingResponseCode.OK
                         ) null else failureForResponse(billingResult.responseCode)
+                        if (failure == null && AndroidCommercialActivation.billingDiagnosticsEnabled) {
+                            try {
+                                client.getBillingConfigAsync(GetBillingConfigParams.newBuilder().build()) { result, config ->
+                                    try {
+                                        if (AndroidCommercialActivation.billingDiagnosticsEnabled) {
+                                            val configAvailable = result.responseCode == BillingClient.BillingResponseCode.OK && config != null
+                                            // For local validation only, inspect config.countryCode at this breakpoint when configAvailable is true.
+                                            android.util.Log.i("LearnDSBilling", "config: response=${result.responseCode}, message=${result.debugMessage}, available=$configAvailable")
+                                        }
+                                    } catch (_: Exception) { /* Diagnostics must not affect Billing callbacks. */ }
+                                }
+                            } catch (_: Exception) { /* Setup delivery must not depend on diagnostics. */ }
+                        }
                         listener.setupFinished(failure)
                     }
 
@@ -297,6 +314,9 @@ internal class AndroidBillingSdkClientFactory(context: Context) : BillingSdkClie
                     .setProductType(BillingClient.ProductType.INAPP)
                     .build()
                 client.queryPurchasesAsync(params) { result, purchases ->
+                    if (AndroidCommercialActivation.billingDiagnosticsEnabled) {
+                        android.util.Log.i("LearnDSBilling", "owned: response=${result.responseCode}, message=${result.debugMessage}")
+                    }
                     val response = if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                         try {
                             // Preserve every record; a malformed record invalidates the whole enumeration.
@@ -335,7 +355,24 @@ internal class AndroidBillingSdkClientFactory(context: Context) : BillingSdkClie
                 val params = QueryProductDetailsParams.newBuilder()
                     .setProductList(listOf(product))
                     .build()
+                if (AndroidCommercialActivation.billingDiagnosticsEnabled) {
+                    try {
+                        val feature = client.isFeatureSupported(BillingClient.FeatureType.PRODUCT_DETAILS)
+                        android.util.Log.i("LearnDSBilling", "product preflight: ready=${client.isReady}, connectionState=${client.connectionState}, featureResponse=${feature.responseCode}, featureMessage=${feature.debugMessage}")
+                    } catch (_: Exception) { /* Continue the original product query. */ }
+                }
                 client.queryProductDetailsAsync(params) { result, detailsResult ->
+                    if (AndroidCommercialActivation.billingDiagnosticsEnabled) {
+                        try {
+                            val fetched = detailsResult.productDetailsList.joinToString(prefix = "[", postfix = "]") {
+                                "{id=${it.productId}, type=${it.productType}}"
+                            }
+                            val unfetched = detailsResult.unfetchedProductList.joinToString(prefix = "[", postfix = "]") {
+                                "{id=${it.productId}, type=${it.productType}, status=${it.statusCode}}"
+                            }
+                            android.util.Log.i("LearnDSBilling", "product: response=${result.responseCode}, message=${result.debugMessage}, fetched=$fetched, unfetched=$unfetched")
+                        } catch (_: Exception) { /* Continue the original product callback. */ }
+                    }
                     if (!offerHandles.isCurrent(queryGeneration)) return@queryProductDetailsAsync
                     val fetched = detailsResult.productDetailsList
                     val unfetched = detailsResult.unfetchedProductList.firstOrNull {

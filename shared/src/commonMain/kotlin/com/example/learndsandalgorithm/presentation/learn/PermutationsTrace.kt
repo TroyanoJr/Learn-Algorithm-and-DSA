@@ -25,8 +25,10 @@ internal data class PermutationStep(
 internal object PermutationsTrace {
 
     fun createTrace(initialArray: List<Int> = listOf(1, 2, 3)): List<PermutationStep> {
+        require(initialArray.size <= 5) { "Educational snapshot permutations support at most 5 elements" }
+        val input = initialArray.toList()
         val steps = mutableListOf<PermutationStep>()
-        val arr = initialArray.toMutableList()
+        val arr = input.toMutableList()
         val completed = mutableListOf<List<Int>>()
 
         fun snapshot(
@@ -38,7 +40,7 @@ internal object PermutationsTrace {
             badgeText: String,
             isTerminal: Boolean = false
         ) = PermutationStep(
-            array = initialArray,
+            array = input,
             startIndex = startIndex,
             swapI = swapI,
             swapJ = swapJ,
@@ -57,13 +59,13 @@ internal object PermutationsTrace {
                 swapI = null,
                 swapJ = null,
                 action = PermutationAction.INIT,
-                explanation = "Permutations: Generating all arrangements of $initialArray via swapping and state restoration backtracking. Total = ${initialArray.size}! arrangements.",
+                explanation = "Permutations: Generating all arrangements of $initialArray via swapping and state restoration backtracking. Total = ${input.size}! positional arrangements; equal values may produce identical value sequences.",
                 badgeText = "READY · $initialArray (TOTAL ${initialArray.size}!)"
             )
         )
 
         fun permute(start: Int) {
-            if (start == arr.size - 1) {
+            if (start >= arr.size - 1) {
                 completed.add(arr.toList())
                 steps.add(
                     snapshot(
@@ -124,7 +126,7 @@ internal object PermutationsTrace {
                 swapI = null,
                 swapJ = null,
                 action = PermutationAction.FINISHED,
-                explanation = "Permutations complete! Total ${completed.size} arrangements generated: $completed. Backtracking fully restored original array.",
+                explanation = "Permutations complete! Total ${completed.size} arrangements generated: $completed. Backtracking fully restored original array. Positional results take O(N·N!) time and output space for nonempty input; the recursion stack uses O(N) space, excluding output and trace snapshots.",
                 badgeText = "COMPLETE: ${completed.size} PERMUTATIONS GENERATED",
                 isTerminal = true
             )

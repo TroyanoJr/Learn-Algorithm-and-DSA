@@ -5,6 +5,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class NaiveStringMatchingTraceTest {
+    @Test fun emptyTextAndPatternHaveOneBoundaryAndExplainOutputSpace() {
+        val terminal = NaiveStringMatchingTrace.stepsForNaiveMatch("", "").last()
+        assertEquals(listOf(0), terminal.foundMatches)
+        assertTrue(terminal.explanation.contains("output: O(N + 1)"))
+        assertTrue(terminal.explanation.contains("Trace snapshots"))
+    }
 
     @Test
     fun stepsForNaiveMatchFindsAllPatternOccurrences() {
@@ -24,10 +30,10 @@ class NaiveStringMatchingTraceTest {
         assertTrue(steps.all { it.currentOffset == null })
         assertTrue(steps.last().isTerminal)
         assertEquals(
-            listOf("Worst-case: O(N * M)", "Empty pattern: enumerate N + 1 boundaries in O(N) time"),
+            listOf("Empty pattern: O(N + 1) time and output", "Auxiliary O(1); output O(R); trace storage extra"),
             naiveStringMatchingComplexityLines("")
         )
-        assertEquals(listOf("Worst-case: O(N * M)"), naiveStringMatchingComplexityLines("A"))
+        assertEquals(listOf("For 1 ≤ M ≤ N: O((N - M + 1) * M) time", "Auxiliary O(1); output O(R); trace storage extra"), naiveStringMatchingComplexityLines("A"))
     }
 
     @Test
@@ -37,6 +43,7 @@ class NaiveStringMatchingTraceTest {
         assertTrue(longer.none { it.currentStart != null || it.currentOffset != null })
         assertEquals(emptyList(), longer.last().foundMatches)
         assertTrue(longer.first().explanation.contains("no valid alignments"))
+        assertTrue(longer.last().explanation.contains("no valid alignments or character comparisons"))
 
         val noMatch = NaiveStringMatchingTrace.stepsForNaiveMatch("AAAA", "B")
         assertEquals(emptyList(), noMatch.last().foundMatches)

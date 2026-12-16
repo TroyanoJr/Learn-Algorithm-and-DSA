@@ -8,6 +8,27 @@ import kotlin.test.assertTrue
 
 class SearchSortSceneBuilderTest {
     @Test
+    fun insertionHoleShowsHeldKeyWithoutTreatingStaleArrayValueAsAnElement() {
+        val trace = InsertionSortTrace.generate(listOf(5, 3))
+        val frames = SearchSortSceneBuilder.buildInsertionSortFrames(trace)
+        val shifted = frames.single { it.meta.insertionEvent == InsertionSortEvent.SHIFT }
+        assertEquals(listOf(5, 5), shifted.values)
+        assertEquals(3, shifted.heldInsertionKeyAt(0))
+        assertNull(shifted.heldInsertionKeyAt(1))
+        val inserted = frames.single { it.meta.insertionEvent == InsertionSortEvent.INSERT }
+        assertNull(inserted.heldInsertionKeyAt(0))
+        assertEquals(listOf(3, 5), inserted.values)
+        val duplicates = SearchSortSceneBuilder.buildInsertionSortFrames(InsertionSortTrace.generate(listOf(2, 2, 1)))
+        duplicates.filter { it.meta.insertionEvent == InsertionSortEvent.SHIFT }.forEach { frame ->
+            assertEquals(1, frame.heldInsertionKeyAt(frame.meta.holeIndex!!))
+        }
+        val entities = shifted.scene.subScenes.single().entities
+        assertEquals(setOf("insertion:elem:0", "insertion:elem:1"), entities.map { it.elementId }.toSet())
+        assertEquals("3", entities.single { it.slotKey == "held_key:1" }.dataValue)
+        assertTrue(entities.none { it.slotKey == "array_slot:0" })
+    }
+
+    @Test
     fun searchStepMappingKeepsInitialIntermediateAndTerminalIndicesNonnegative() {
         assertEquals(0, SearchSortSceneBuilder.teachingStepIndex(0, 11))
         assertEquals(5, SearchSortSceneBuilder.teachingStepIndex(5, 11))
@@ -23,12 +44,12 @@ class SearchSortSceneBuilderTest {
         )
         val sorting = listOf(
             ComparisonCanvasRow("Bubble Sort", "Compare & swap adjacent items", "O(n) Best / O(n²) Worst"),
-            ComparisonCanvasRow("Selection Sort", "Find minimum and swap once per pass", "O(n²) Always"),
+            ComparisonCanvasRow("Selection Sort", "Find minimum and swap at most once per pass", "O(n²) Always"),
             ComparisonCanvasRow("Insertion Sort", "Shift larger items and insert key", "O(n) Best / O(n²) Worst")
         )
         assertEquals(listOf("Checks 4 → 12 → 19 → ... → 72", "Checks midpoint 44 → midpoint 72"), searches.map { it.strategy })
         assertEquals(listOf("9 Comparisons  O(n)", "2 Comparisons  O(log n)"), searches.map { it.complexity })
-        assertEquals(listOf("Compare & swap adjacent items", "Find minimum and swap once per pass", "Shift larger items and insert key"), sorting.map { it.strategy })
+        assertEquals(listOf("Compare & swap adjacent items", "Find minimum and swap at most once per pass", "Shift larger items and insert key"), sorting.map { it.strategy })
         assertEquals(listOf("O(n) Best / O(n²) Worst", "O(n²) Always", "O(n) Best / O(n²) Worst"), sorting.map { it.complexity })
     }
     @Test
@@ -139,26 +160,21 @@ class SearchSortSceneBuilderTest {
         )
 
         duplicated.forEach { frame ->
-            val expectedOccurrences = mutableMapOf<Int, Int>()
-
             frame.scene.subScenes.single().entities.forEachIndexed { index, entity ->
-                val value = frame.values[index]
-                val occurrence = expectedOccurrences[value] ?: 0
-
-                assertEquals(
-                    "bubble:value:$value:occurrence:$occurrence",
-                    entity.elementId
-                )
-
-                expectedOccurrences[value] = occurrence + 1
+                assertEquals("bubble:elem:${frame.meta.elementIds[index]}", entity.elementId)
+                assertEquals(listOf(2, 1, 2)[frame.meta.elementIds[index]].toString(), entity.dataValue)
             }
         }
 
         assertUniqueIdentitiesPerFrame(duplicated)
+        val selectionSwap = SearchSortSceneBuilder.buildSelectionSortFrames(SelectionSortTrace.generate(listOf(2, 2, 1)))
+            .first { it.meta.selectionEvent == SelectionSortEvent.SWAP }
+        assertEquals(listOf("selection:elem:2", "selection:elem:1", "selection:elem:0"),
+            selectionSwap.scene.subScenes.single().entities.map { it.elementId })
 
         val swap = SearchSortSceneBuilder.buildBubbleSortFrames(BubbleSortTrace.generate(listOf(2, 1)))
         assertEquals(listOf(1, 2), swap[0].values.take(2).sorted())
-        assertEquals("bubble:value:1:occurrence:0", swap[1].scene.subScenes.single().entities[0].elementId)
+        assertEquals("bubble:elem:1", swap[1].scene.subScenes.single().entities[0].elementId)
     }
 
     @Test

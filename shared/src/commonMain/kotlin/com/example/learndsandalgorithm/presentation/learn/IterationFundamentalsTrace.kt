@@ -23,6 +23,7 @@ internal data class IterationFundamentalsStep(
 internal object IterationFundamentalsTrace {
 
     fun createTrace(limit: Int = 4): List<IterationFundamentalsStep> {
+        require(limit in 0..65535) { "The Int sum trace supports limit in 0..65535" }
         val steps = mutableListOf<IterationFundamentalsStep>()
         var total = 0
         var i = 1

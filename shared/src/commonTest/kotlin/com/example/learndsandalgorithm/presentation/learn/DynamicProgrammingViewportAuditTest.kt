@@ -81,7 +81,7 @@ class DynamicProgrammingViewportAuditTest {
         assertEquals(90, counts.sum())
         assertEquals(5L, memo.last().result)
         assertEquals(listOf(1L, 1L, 2L, 3L, 5L, 8L), tab.last().dpTable)
-        assertEquals(listOf(0, 0, 3, 4, 4, 7), knapsack.last().dpTable)
+        assertEquals(listOf(0L, 0L, 3L, 4L, 4L, 7L), knapsack.last().dpTable)
         assertEquals(listOf(0, 1, 1, 2, 2, 1, 2), coin.last().dpTable)
         assertEquals("ace", lcs.last().lcsString)
         assertEquals(3, lcs.last().dpMatrix.last().last())

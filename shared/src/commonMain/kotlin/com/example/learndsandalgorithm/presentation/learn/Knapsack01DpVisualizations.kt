@@ -94,7 +94,7 @@ internal fun Knapsack01DpVisualizationCard(
             },
             detailsContent = {
                 DynamicProgrammingDetailsPanel("0/1 KNAPSACK DECISION", step.badgeText, statusColor,
-                    "Time O(N·W) · space O(W)", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Time O((N+1)·(W+1)) · table O(W+1)", step.explanation, stepIndex, steps.size, isCompleted)
             }
         )
     }

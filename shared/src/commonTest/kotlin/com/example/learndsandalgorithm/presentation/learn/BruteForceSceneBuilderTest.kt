@@ -7,6 +7,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BruteForceSceneBuilderTest {
+    @Test fun widenedValuesReachTheRenderedOperationWithoutWrapping() {
+        val square = BruteForceSceneBuilder.fundamentals(
+            BruteForceFundamentalsTrace.stepsForSquareSearch(65536..65536, 0)
+        ).first { it.meta.currentCandidate != null }
+        assertEquals(4294967296L, square.meta.currentSquare)
+        assertTrue(fundamentalsEvaluationText(square.meta).contains("4294967296"))
+        val pair = BruteForceSceneBuilder.pairs(
+            BruteForcePairProblemsTrace.stepsForFindPair(listOf(Int.MAX_VALUE, 1), Int.MIN_VALUE)
+        ).first { it.meta.currentI != null }
+        assertEquals(2147483648L, pair.meta.currentSum)
+        assertTrue(pairEvaluationText(pair.meta).contains("2147483648"))
+    }
     @Test
     fun activeCandidateIsTestingWhilePreviouslyRejectedCandidatesStayVisited() {
         val frame = BruteForceSceneBuilder.fundamentals(

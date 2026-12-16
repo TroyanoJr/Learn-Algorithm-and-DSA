@@ -12,7 +12,7 @@ internal data class EvaluatedPair(
     val j: Int,
     val valI: Int,
     val valJ: Int,
-    val sum: Int,
+    val sum: Long,
     val isMatch: Boolean
 )
 
@@ -21,7 +21,7 @@ internal data class BruteForcePairProblemsTraceStep(
     val target: Int,
     val currentI: Int? = null,
     val currentJ: Int? = null,
-    val currentSum: Int? = null,
+    val currentSum: Long? = null,
     val foundPair: Pair<Int, Int>? = null,
     val evaluatedPairs: List<EvaluatedPair> = emptyList(),
     val event: PairSearchEvent,
@@ -43,7 +43,7 @@ internal object BruteForcePairProblemsTrace {
         fun snapshot(
             i: Int? = null,
             j: Int? = null,
-            sum: Int? = null,
+            sum: Long? = null,
             event: PairSearchEvent,
             isTerminal: Boolean = false,
             explanation: String,
@@ -75,8 +75,8 @@ internal object BruteForcePairProblemsTrace {
             for (j in (i + 1) until values.size) {
                 val valI = values[i]
                 val valJ = values[j]
-                val sum = valI + valJ
-                val isMatch = sum == target
+                val sum = valI.toLong() + valJ.toLong()
+                val isMatch = sum == target.toLong()
 
                 evaluated.add(EvaluatedPair(i, j, valI, valJ, sum, isMatch))
 

@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun GreedyFundamentalsVisualizationCard(title: String = "Greedy Algorithm Fundamentals") {
-    val steps = GreedyFundamentalsTrace.createTrace()
+    val steps = remember { GreedyFundamentalsTrace.createTrace() }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0)
     val frames = remember(steps) { GreedyFundamentalsSceneSequenceBuilder.build(steps) }
     val stepIndex = playback.safeStepIndex

@@ -15,7 +15,8 @@ internal data class SelectionSortTraceStep(
     val highlightedIndices: List<Int>,
     val sortedIndices: List<Int>,
     val event: SelectionSortEvent,
-    val message: String
+    val message: String,
+    val elementIds: List<Int> = emptyList()
 )
 
 internal object SelectionSortTrace {
@@ -25,6 +26,7 @@ internal object SelectionSortTrace {
 
     fun generate(input: List<Int>): List<SelectionSortTraceStep> = buildList {
         val values = input.toMutableList()
+        val elementIds = input.indices.toMutableList()
         var sortedPrefixEnd = -1
 
         for (position in 0 until values.lastIndex) {
@@ -46,7 +48,8 @@ internal object SelectionSortTrace {
                         sortedIndices = (0..sortedPrefixEnd).toList(),
                         event = SelectionSortEvent.COMPARISON,
                         message = "Pass ${position + 1}: Compare ${values[previousMinimumIndex]} at index $previousMinimumIndex " +
-                            "with $candidate at index $comparisonIndex; minimum is ${values[minimumIndex]} at index $minimumIndex."
+                            "with $candidate at index $comparisonIndex; minimum is ${values[minimumIndex]} at index $minimumIndex.",
+                        elementIds = elementIds.toList()
                     )
                 )
             }
@@ -56,6 +59,9 @@ internal object SelectionSortTrace {
                 val minimumValue = values[minimumIndex]
                 values[position] = minimumValue
                 values[minimumIndex] = oldValue
+                val id = elementIds[position]
+                elementIds[position] = elementIds[minimumIndex]
+                elementIds[minimumIndex] = id
                 sortedPrefixEnd = position
 
                 add(
@@ -68,7 +74,8 @@ internal object SelectionSortTrace {
                         sortedIndices = (0..sortedPrefixEnd).toList(),
                         event = SelectionSortEvent.SWAP,
                         message = "Swap minimum $minimumValue from index $minimumIndex into index $position; " +
-                            "sorted prefix ends at index $position."
+                            "sorted prefix ends at index $position.",
+                        elementIds = elementIds.toList()
                     )
                 )
             } else {
@@ -83,7 +90,8 @@ internal object SelectionSortTrace {
                         sortedIndices = (0..sortedPrefixEnd).toList(),
                         event = SelectionSortEvent.PASS_COMPLETE,
                         message = "Minimum ${values[position]} is already at index $position; " +
-                            "sorted prefix ends at index $position."
+                            "sorted prefix ends at index $position.",
+                        elementIds = elementIds.toList()
                     )
                 )
             }
@@ -98,7 +106,8 @@ internal object SelectionSortTrace {
                 highlightedIndices = emptyList(),
                 sortedIndices = values.indices.toList(),
                 event = SelectionSortEvent.COMPLETE,
-                message = "Selection Sort complete: all values are sorted. ✓"
+                message = "Selection Sort complete: all values are sorted. ✓",
+                elementIds = elementIds.toList()
             )
         )
     }

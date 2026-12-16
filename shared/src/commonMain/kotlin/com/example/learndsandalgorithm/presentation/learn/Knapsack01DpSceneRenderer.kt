@@ -67,7 +67,7 @@ internal fun Knapsack01DpSceneRenderer(scene: KnapsackDpPresentation, frame: Kna
             val header = maximum(scene.frames.map { "0/1 KNAPSACK ITEMS · CAPACITY ${it.step.capacity}" }, 10)
             val items = maximum(scene.frames.flatMap { it.step.items }.map { "${it.name} (w:${it.weight}, v:${it.value})" }, 10)
             val heading = measure("1D BACKWARD DP TABLE dp[c] (MAX VALUE):", 10)
-            val cells = maximum(scene.frames.flatMap { it.step.dpTable }.map(Int::toString) + (0 until scene.tableSize).map { "c=$it" }, 11)
+            val cells = maximum(scene.frames.flatMap { it.step.dpTable }.map(Long::toString) + (0 until scene.tableSize).map { "c=$it" }, 11)
             val summary = maximum(scene.frames.flatMap(::knSummary), 10)
             Knapsack01DpSceneLayout.calculate(scene, maxWidth.value, maxHeight.value,
                 KnapsackDpMetrics(header.first, header.second, items.first, items.second, heading.first, heading.second,

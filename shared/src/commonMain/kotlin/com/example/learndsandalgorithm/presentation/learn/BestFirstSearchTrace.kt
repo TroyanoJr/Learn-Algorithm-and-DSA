@@ -29,6 +29,11 @@ internal data class BestFirstSearchStep(
 
 internal object BestFirstSearchTrace {
 
+    // This is a fixed teaching example of minimization with valid lower bounds.
+    // The sorted list represents logical queue order, not a physical heap array.
+    internal fun canPruneRemaining(queue: List<PqNode>, incumbent: Int?): Boolean =
+        incumbent != null && queue.isNotEmpty() && queue.all { it.bound >= incumbent }
+
     fun createTrace(): List<BestFirstSearchStep> {
         val steps = mutableListOf<BestFirstSearchStep>()
         val pq = mutableListOf<PqNode>()
@@ -57,7 +62,7 @@ internal object BestFirstSearchTrace {
             snapshot(
                 extracted = null,
                 action = BestFirstAction.INIT,
-                explanation = "Best-First Search & Priority Queues: Always expand the active live node with the most promising (lowest) bound to reach optimal solutions early.",
+                explanation = "Best-First Search & Priority Queues: For minimization, expand the live node with the lowest valid lower bound first. This example shows logical priority order, not the internal heap array. A feasible solution is not necessarily optimal until remaining bounds rule out improvement.",
                 badgeText = "READY · BEST-FIRST SEARCH (MIN-HEAP)"
             )
         )
@@ -68,7 +73,10 @@ internal object BestFirstSearchTrace {
         val n3 = PqNode("Node 3", 15, isLeaf = false)
         val n4 = PqNode("Node 4", 6, isLeaf = true, cost = 7)
 
-        pq.addAll(listOf(n1, n2, n3, n4))
+        val candidates = listOf(n1, n2, n3, n4)
+        check(candidates.map { it.id }.distinct().size == candidates.size)
+        check(candidates.filter { it.isLeaf }.all { it.cost != null && it.bound <= it.cost })
+        pq.addAll(candidates)
         steps.add(
             snapshot(
                 extracted = null,
@@ -91,7 +99,10 @@ internal object BestFirstSearchTrace {
         )
 
         // Step 3: Feasible solution Node 4 (cost 7)
-        incumbent = best.cost
+        check(best.isLeaf)
+        val feasibleCost = requireNotNull(best.cost)
+        check(best.bound <= feasibleCost)
+        incumbent = feasibleCost
         steps.add(
             snapshot(
                 extracted = best,
@@ -102,7 +113,12 @@ internal object BestFirstSearchTrace {
         )
 
         // Step 4: Prune remaining nodes in PQ
+        // The minimum bound is already at least the feasible cost, so no live
+        // branch can improve it. Do not clear a queue that still has a better bound.
+        check(canPruneRemaining(pq, incumbent))
         val remaining = pq.toList()
+        val minimumBound = remaining.minOf { it.bound }
+        val next = remaining.first()
         pruned.addAll(remaining)
         pq.clear()
 
@@ -110,7 +126,7 @@ internal object BestFirstSearchTrace {
             snapshot(
                 extracted = null,
                 action = BestFirstAction.PRUNE_REMAINING_PQ,
-                explanation = "Inspect next PQ item Node 2 (bound 8). Since 8 >= Incumbent (7), PRUNE Node 2 and ALL remaining nodes in Priority Queue (${remaining.map { "${it.id}(b:${it.bound})" }})!",
+                explanation = "Inspect next PQ item ${next.id} (bound $minimumBound). Since $minimumBound ≥ Incumbent ($feasibleCost), PRUNE ${next.id} and ALL remaining nodes (${remaining.map { "${it.id}(b:${it.bound})" }}). Valid lower bounds prove no improvement is possible. Equality is safe when seeking one optimum, not all tied optima.",
                 badgeText = "PRUNE ALL REMAINING PQ NODES (BOUNDS ≥ 7)"
             )
         )
@@ -120,7 +136,7 @@ internal object BestFirstSearchTrace {
             snapshot(
                 extracted = null,
                 action = BestFirstAction.FINISHED,
-                explanation = "Best-First Search complete! Optimal cost = 7 found after processing 1 node. Priority Queue ordering enabled immediate pruning of all other candidate branches.",
+                explanation = "Best-First Search complete! Optimal cost = $feasibleCost found after processing 1 node. Priority Queue ordering and valid lower bounds prove no remaining candidate can improve the incumbent.",
                 badgeText = "COMPLETE: OPTIMAL COST = 7 · 1 NODE PROCESSED",
                 isTerminal = true
             )

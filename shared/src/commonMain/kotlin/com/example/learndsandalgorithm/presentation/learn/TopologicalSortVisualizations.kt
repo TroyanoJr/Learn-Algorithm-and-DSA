@@ -2,6 +2,7 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,9 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -48,6 +47,7 @@ internal fun TopologicalSortVisualizationCard(
         initialStep = 0
     )
     val viewportState = rememberVisualizerCanvasState()
+    var transitionEpoch by remember { mutableStateOf(0) }
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -81,14 +81,15 @@ internal fun TopologicalSortVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
-            fullWidthVisualWeight = 1.22f,
+            fullWidthVisualWeight = 0.55f,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -106,10 +107,7 @@ internal fun TopologicalSortVisualizationCard(
                     step = step,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
-                    allExplanations = steps.map { it.explanation },
-                    allBadgeTexts = steps.map { it.badgeText },
-                    allQueues = steps.map { it.queue },
-                    allTopoOrders = steps.map { it.topoOrder },
+                    frame = GraphTransitionFrame(stepIndex, transitionEpoch),
                     scale = 1f
                 )
             }
@@ -123,25 +121,29 @@ private fun TopologicalSortDetailsAndStepsContent(
     step: TopologicalSortTraceStep,
     stepIndex: Int,
     totalSteps: Int,
-    allExplanations: List<String>,
-    allBadgeTexts: List<String>,
-    allQueues: List<List<String>>,
-    allTopoOrders: List<List<String>>,
+    frame: GraphTransitionFrame,
     scale: Float
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(3.dp * scale)
     ) {
-        TopologicalStableHeader(step = step, allBadgeTexts = allBadgeTexts)
+        TopologicalHeaderContent(
+            badgeText = step.badgeText,
+            badgeColor = when (step.event) {
+                TopoSortEvent.TOPO_COMPLETE -> GreenAccent
+                TopoSortEvent.DEQUEUE_ZERO_INDEGREE -> OrangeAccent
+                else -> BlueAccent
+            }
+        )
 
-        GraphStepsCard(
+        StepsCard(
             label = "Steps",
             explanation = step.explanation,
-            allExplanations = allExplanations,
             stepIndex = stepIndex,
             totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
+            isCompleted = stepIndex == totalSteps - 1,
+            compact = true
         )
 
         Row(
@@ -149,16 +151,8 @@ private fun TopologicalSortDetailsAndStepsContent(
             horizontalArrangement = Arrangement.spacedBy(4.dp * scale),
             verticalAlignment = Alignment.Top
         ) {
-            TopologicalStableQueue(
-                items = step.queue,
-                allItems = allQueues,
-                modifier = Modifier.weight(1f)
-            )
-            TopologicalStableOrder(
-                order = step.topoOrder,
-                allOrders = allTopoOrders,
-                modifier = Modifier.weight(1f)
-            )
+            Box(Modifier.weight(1f).graphChangeHighlight(step.queue, frame)) { TopologicalQueueCard(items = step.queue, frame = frame) }
+            Box(Modifier.weight(1f).graphChangeHighlight(step.topoOrder, frame)) { TopologicalOrderCard(order = step.topoOrder, frame = frame) }
         }
 
         // In-Degrees Table
@@ -183,14 +177,13 @@ private fun TopologicalSortDetailsAndStepsContent(
                             color = if (isZero) Color(0xFF123820) else Color(0xFF181824),
                             shape = RoundedCornerShape(4.dp),
                             border = BorderStroke(1.dp, if (isZero) GreenAccent else CardBorderColor),
-                            modifier = Modifier.weight(1f).padding(horizontal = 1.dp * scale)
+                            modifier = Modifier.weight(1f).padding(horizontal = 1.dp * scale).graphChangeHighlight(degVal, frame)
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 2.dp * scale, vertical = 1.dp * scale),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(v, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Text("in: $degVal", color = if (isZero) GreenAccent else TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text("$v: $degVal", color = if (isZero) GreenAccent else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -198,35 +191,6 @@ private fun TopologicalSortDetailsAndStepsContent(
             }
         }
 
-    }
-}
-
-@Composable
-private fun TopologicalStableHeader(
-    step: TopologicalSortTraceStep,
-    allBadgeTexts: List<String>
-) {
-    SubcomposeLayout(modifier = Modifier.fillMaxWidth()) { constraints ->
-        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val reservedHeight = allBadgeTexts.mapIndexed { index, badgeText ->
-            subcompose("header-measure-$index") {
-                TopologicalHeaderContent(badgeText = badgeText, badgeColor = BlueAccent)
-            }.first().measure(childConstraints).height
-        }.maxOrNull() ?: 0
-        val current = subcompose("header-current") {
-            TopologicalHeaderContent(
-                badgeText = step.badgeText,
-                badgeColor = when (step.event) {
-                    TopoSortEvent.TOPO_COMPLETE -> GreenAccent
-                    TopoSortEvent.DEQUEUE_ZERO_INDEGREE -> OrangeAccent
-                    else -> BlueAccent
-                }
-            )
-        }.first().measure(childConstraints)
-
-        layout(constraints.maxWidth, maxOf(reservedHeight, current.height)) {
-            current.place(0, 0)
-        }
     }
 }
 
@@ -251,92 +215,31 @@ private fun TopologicalHeaderContent(
     }
 }
 
-@Composable
-private fun TopologicalStableQueue(
-    items: List<String>,
-    allItems: List<List<String>>,
-    modifier: Modifier = Modifier
-) {
-    SubcomposeLayout(modifier = modifier.fillMaxWidth()) { constraints ->
-        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val reservedHeight = allItems.mapIndexed { index, queueItems ->
-            subcompose("queue-measure-$index") {
-                TopologicalQueueCard(items = queueItems)
-            }.first().measure(childConstraints).height
-        }.maxOrNull() ?: 0
-        val current = subcompose("queue-current") {
-            TopologicalQueueCard(items = items)
-        }.first().measure(childConstraints)
-
-        layout(constraints.maxWidth, maxOf(reservedHeight, current.height)) {
-            current.place(0, 0)
-        }
-    }
-}
-
-@Composable
-private fun TopologicalStableOrder(
-    order: List<String>,
-    allOrders: List<List<String>>,
-    modifier: Modifier = Modifier
-) {
-    SubcomposeLayout(modifier = modifier.fillMaxWidth()) { constraints ->
-        val childConstraints = constraints.copy(
-            minWidth = 0,
-            minHeight = 0,
-            maxHeight = Constraints.Infinity
-        )
-        val reservedHeight = allOrders.mapIndexed { index, topoOrder ->
-            subcompose("order-measure-$index") {
-                TopologicalOrderCard(order = topoOrder)
-            }.first().measure(childConstraints).height
-        }.maxOrNull() ?: 0
-        val current = subcompose("order-current") {
-            TopologicalOrderCard(order = order)
-        }.first().measure(childConstraints)
-
-        layout(constraints.maxWidth, maxOf(reservedHeight, current.height)) {
-            current.place(0, 0)
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopologicalQueueCard(items: List<String>) {
+private fun TopologicalQueueCard(items: List<String>, frame: GraphTransitionFrame) {
+    val motion = rememberGraphSequenceMotion(items, frame)
     Surface(
-        color = Color(0xFF13131C),
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, CardBorderColor),
-        modifier = Modifier.fillMaxWidth()
+        color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text("ZERO IN-DEGREE READY QUEUE:", color = BlueAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("READY (IN=0):", color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             if (items.isEmpty()) {
-                Text("Empty", color = TextSecondary, fontSize = 9.sp)
+                Text("Empty", color = TextSecondary, fontSize = 11.sp)
             } else {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    items.forEach { item ->
-                        Surface(
-                            color = Color(0xFF122838),
-                            shape = RoundedCornerShape(4.dp),
-                            border = BorderStroke(1.dp, BlueAccent)
-                        ) {
-                            Text(
-                                item,
-                                color = BlueAccent,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
+                items.forEachIndexed { index, item ->
+                    Surface(
+                        color = Color(0xFF122838), shape = RoundedCornerShape(4.dp),
+                        border = BorderStroke(1.dp, BlueAccent),
+                        modifier = Modifier.graphInsertedItem(index, motion)
+                    ) {
+                        Text(item, color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
                     }
                 }
             }
@@ -346,40 +249,29 @@ private fun TopologicalQueueCard(items: List<String>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopologicalOrderCard(order: List<String>) {
+private fun TopologicalOrderCard(order: List<String>, frame: GraphTransitionFrame) {
+    val motion = rememberGraphSequenceMotion(order, frame)
     Surface(
-        color = Color(0xFF13131C),
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, CardBorderColor),
-        modifier = Modifier.fillMaxWidth()
+        color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text("TOPOLOGICAL SCHEDULE ORDER (DAG):", color = GreenAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("ORDER (DAG):", color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             if (order.isEmpty()) {
-                Text("No vertices scheduled yet", color = TextSecondary, fontSize = 9.sp)
+                Text("No vertices scheduled yet", color = TextSecondary, fontSize = 11.sp)
             } else {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    order.forEach { vertex ->
-                        Surface(
-                            color = Color(0xFF123820),
-                            shape = RoundedCornerShape(4.dp),
-                            border = BorderStroke(1.dp, GreenAccent)
-                        ) {
-                            Text(
-                                vertex,
-                                color = GreenAccent,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                            )
-                        }
+                order.forEachIndexed { index, vertex ->
+                    Surface(
+                        color = Color(0xFF123820), shape = RoundedCornerShape(4.dp),
+                        border = BorderStroke(1.dp, GreenAccent),
+                        modifier = Modifier.graphInsertedItem(index, motion)
+                    ) {
+                        Text(vertex, color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
                     }
                 }
             }

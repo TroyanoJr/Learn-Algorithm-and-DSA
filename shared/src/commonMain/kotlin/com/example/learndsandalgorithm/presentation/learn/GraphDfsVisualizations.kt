@@ -1,6 +1,7 @@
 package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +42,7 @@ internal fun GraphDfsVisualizationCard(
         initialStep = 0
     )
     val viewportState = rememberVisualizerCanvasState()
+    var transitionEpoch by remember { mutableStateOf(0) }
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -75,14 +77,15 @@ internal fun GraphDfsVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
-            fullWidthVisualWeight = 0.65f,
+            fullWidthVisualWeight = 0.55f,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -95,7 +98,7 @@ internal fun GraphDfsVisualizationCard(
                     step = step,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
-                    allExplanations = steps.map { it.explanation },
+                    frame = GraphTransitionFrame(stepIndex, transitionEpoch),
                     scale = 1f
                 )
             }
@@ -108,7 +111,7 @@ private fun GraphDfsDetailsAndStepsContent(
     step: GraphDfsTraceStep,
     stepIndex: Int,
     totalSteps: Int,
-    allExplanations: List<String>,
+    frame: GraphTransitionFrame,
     scale: Float
 ) {
     Column(
@@ -127,25 +130,25 @@ private fun GraphDfsDetailsAndStepsContent(
             }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
 
-        GraphStepsCard(
+        StepsCard(
             label = "Steps",
             explanation = step.explanation,
-            allExplanations = allExplanations,
             stepIndex = stepIndex,
             totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
+            isCompleted = stepIndex == totalSteps - 1,
+            compact = true
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-            GraphDfsInfoPanel("CALL STACK (BOTTOM → TOP)", step.callStack.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty", Modifier.weight(1f))
-            GraphDfsInfoPanel("VISITED SEQUENCE", step.visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty", Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { GraphQueueRow(title = "CALL STACK (BOTTOM → TOP):", items = step.callStack, frame = frame) }
+            GraphDfsInfoPanel("VISITED SEQUENCE", step.visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty", frame, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun GraphDfsInfoPanel(title: String, value: String, modifier: Modifier = Modifier) {
-    Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = modifier.fillMaxWidth()) {
+private fun GraphDfsInfoPanel(title: String, value: String, frame: GraphTransitionFrame, modifier: Modifier = Modifier) {
+    Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = modifier.fillMaxWidth().graphChangeHighlight(value, frame)) {
         Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = BlueAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Text(value, color = Color.White, fontSize = 11.sp)

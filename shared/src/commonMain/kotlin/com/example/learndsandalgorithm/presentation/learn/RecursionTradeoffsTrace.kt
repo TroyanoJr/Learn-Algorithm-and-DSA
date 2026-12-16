@@ -24,6 +24,7 @@ internal data class RecursionTradeoffsStep(
 internal object RecursionTradeoffsTrace {
 
     fun createTrace(inputN: Int = 4): List<RecursionTradeoffsStep> {
+        require(inputN in 0..100) { "This recursive teaching trace supports inputN in 0..100" }
         val steps = mutableListOf<RecursionTradeoffsStep>()
         var iterTotal = 0
         val stack = mutableListOf<Int>()
@@ -53,7 +54,7 @@ internal object RecursionTradeoffsTrace {
                 i = 1,
                 retVal = null,
                 act = TradeoffAction.INIT,
-                explanation = "Compare iteration and recursion for sumTo($inputN). Both compute sum = ${inputN * (inputN + 1) / 2}, but use different auxiliary memory.",
+                explanation = "Compare iteration and recursion for sumTo($inputN). Both compute sum = ${inputN.toLong() * (inputN.toLong() + 1L) / 2L}, but use different auxiliary memory.",
                 badgeText = "READY · ITERATION VS RECURSION ($inputN)"
             )
         )

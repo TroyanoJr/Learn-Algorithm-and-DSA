@@ -81,7 +81,7 @@ internal fun BacktrackingFundamentalsVisualizationCard(
                         BacktrackingFundamentalsAction.SOLUTION_FOUND, BacktrackingFundamentalsAction.FINISHED -> GreenAccent
                         BacktrackingFundamentalsAction.BACKTRACK -> RedAccent
                         else -> OrangeAccent
-                    }, "Complexity: O(2ᴺ)", step.explanation, stepIndex, steps.size, isCompleted)
+                    }, "Tree: O(2ᴺ) · Output: O(N·2ᴺ)", step.explanation, stepIndex, steps.size, isCompleted)
             }
         )
     }

@@ -157,7 +157,7 @@ internal object BoundsPruningTrace {
                 bound = null,
                 pruned = null,
                 action = BoundsPruningAction.FINISHED,
-                explanation = "Pruning rules evaluation complete! Demonstrated exact threshold conditions for lower bound (minimization) and upper bound (maximization) pruning.",
+                explanation = "Pruning rules evaluation complete! Demonstrated exact threshold conditions for lower bound (minimization) and upper bound (maximization) pruning. Equality can be pruned when only one optimum is required; enumerating all tied optima needs a different rule.",
                 badgeText = "COMPLETE: PRUNING RULES VERIFIED",
                 isTerminal = true
             )

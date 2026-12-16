@@ -69,7 +69,7 @@ internal object DedicatedFractionalKnapsackSceneBuilder {
             FractionalKnapsackSceneFrame(
                 step = step,
                 items = itemFrames,
-                selectedWeight = step.capacity - step.remainingCapacity,
+                selectedWeight = step.selections.sumOf { it.takenWeight },
                 remainingCapacity = step.remainingCapacity,
                 totalValue = step.totalValue,
                 isFinalResult = step.status == FractionalKnapsackStatus.FINISHED

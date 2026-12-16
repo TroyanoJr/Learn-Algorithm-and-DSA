@@ -45,8 +45,11 @@ internal object ActivitySelectionTrace {
     )
 
     fun createTrace(activities: List<Activity> = defaultActivities): List<ActivitySelectionStep> {
+        require(activities.all { it.start <= it.finish }) { "Activity start must not exceed finish" }
         val steps = mutableListOf<ActivitySelectionStep>()
-        val sorted = activities.sortedBy { it.finish }
+        // For equal finish times, process earlier starts first. A nonempty interval
+        // ending at t can then be followed by all zero-duration activities at t.
+        val sorted = activities.sortedWith(compareBy<Activity> { it.finish }.thenBy { it.start })
         val selected = mutableListOf<Activity>()
         val rejected = mutableListOf<Activity>()
         var lastFinish: Int? = null
@@ -58,7 +61,7 @@ internal object ActivitySelectionTrace {
                 sortedActivities = sorted,
                 lastFinish = lastFinish,
                 status = ActivitySelectionStatus.INIT,
-                explanation = "Activity Selection: Given ${activities.size} activities. Goal: select maximum number of non-overlapping activities.",
+                explanation = "Activity Selection: Given ${activities.size} activities. Goal: select maximum number of non-overlapping activities in chronological order (next start ≥ previous finish).",
                 badgeText = "READY · ${activities.size} ACTIVITIES"
             )
         )
@@ -70,7 +73,7 @@ internal object ActivitySelectionTrace {
                 sortedActivities = sorted,
                 lastFinish = lastFinish,
                 status = ActivitySelectionStatus.SORTED,
-                explanation = "Sort activities by finish time ascending: ${sorted.map { "${it.name}(${it.start},${it.finish})" }}. Earliest finish leaves maximum space for future activities.",
+                explanation = "Sort activities by finish time ascending: ${sorted.map { "${it.name}(${it.start},${it.finish})" }}. Earliest finish leaves maximum space for future activities. Ties use earlier start first, so an interval can precede an instant at its finish.",
                 badgeText = "SORTED BY FINISH TIME"
             )
         )

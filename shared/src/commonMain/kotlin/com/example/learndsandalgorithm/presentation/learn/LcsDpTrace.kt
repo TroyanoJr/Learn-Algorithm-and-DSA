@@ -36,6 +36,7 @@ internal object LcsDpTrace {
         val steps = mutableListOf<LcsDpStep>()
         val m = text1.length
         val n = text2.length
+        require((m.toLong() + 1) * (n.toLong() + 1) <= 2000L) { "Educational LCS trace supports at most 2000 matrix cells" }
         val dp = List(m + 1) { MutableList(n + 1) { 0 } }
 
         fun snapshot(
@@ -169,7 +170,7 @@ internal object LcsDpTrace {
                 match = null,
                 lcs = reconstructedLcs,
                 action = LcsAction.FINISHED,
-                explanation = "Reconstructing LCS: Traced back from dp[$m][$n] = ${dp[m][n]} to recover sequence '$reconstructedLcs'. LCS DP complete! Longest Common Subsequence length = $finalAns ('$reconstructedLcs'). Time: O(M * N), Space: O(M * N).",
+                explanation = "Reconstructing LCS: Traced back from dp[$m][$n] = ${dp[m][n]} to recover sequence '$reconstructedLcs'. LCS DP complete! Longest Common Subsequence length = $finalAns ('$reconstructedLcs'). Time: O((M + 1) * (N + 1)), matrix space: O((M + 1) * (N + 1)). Trace snapshots require additional space.",
                 badgeText = "COMPLETE: LCS LENGTH = $finalAns ('$reconstructedLcs')",
                 isTerminal = true
             )

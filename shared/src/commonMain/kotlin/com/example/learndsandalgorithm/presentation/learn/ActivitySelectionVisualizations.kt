@@ -1,10 +1,11 @@
 package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 
 @Composable
 internal fun ActivitySelectionVisualizationCard(title: String = "Activity Selection") {
-    val steps = ActivitySelectionTrace.createTrace()
+    val steps = remember { ActivitySelectionTrace.createTrace() }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0)
     val presentation = greedyPresentationSnapshot(playback, steps, ActivitySelectionSceneBuilder::build,
         ActivitySelectionStep::explanation, ActivitySelectionStep::badgeText)

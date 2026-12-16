@@ -10,11 +10,11 @@ import kotlin.test.assertTrue
 class CombinationsPruningSceneTest {
     @Test
     fun progressUsesBoundedTrackForExactExcessAndZeroTarget() {
-        assertEquals(.4f, combinationProgress(2, 5))
-        assertEquals(1f, combinationProgress(5, 5))
-        assertEquals(1f, combinationProgress(6, 5))
-        assertEquals(1f, combinationProgress(0, 0))
-        assertEquals(0f, combinationProgress(1, 0))
+        assertEquals(.4f, combinationProgress(2L, 5))
+        assertEquals(1f, combinationProgress(5L, 5))
+        assertEquals(1f, combinationProgress(6L, 5))
+        assertEquals(1f, combinationProgress(0L, 0))
+        assertEquals(0f, combinationProgress(1L, 0))
     }
     @Test
     fun candidateAndEmptyTextHeightsAreReserved() {
@@ -35,7 +35,7 @@ class CombinationsPruningSceneTest {
         assertEquals(listOf("candidate-0", "candidate-1"), scene.candidates.map { it.id })
         scene.frames.forEachIndexed { index, frame ->
             assertEquals(frame.step.currentCombination, frame.stack.map { it.value })
-            assertEquals(frame.step.currentSum, frame.stack.sumOf { it.value })
+            assertEquals(frame.step.currentSum, frame.stack.sumOf { it.value.toLong() })
             assertEquals(frame.step.target - frame.step.currentSum, frame.difference)
             assertTrue(frame.excessPruningSafe)
             if (frame.step.action == CombinationAction.TRY_CANDIDATE) {

@@ -31,4 +31,10 @@ class DpTabulationTraceTest {
         assertEquals(8L, lastStep.currentWays)
         assertEquals(8L, lastStep.dpTable[5])
     }
+
+    @Test
+    fun stairCountLongBoundaryIsExact() {
+        assertEquals(7540113804746346429L, DpTabulationTrace.createTrace(91).last().currentWays)
+        assertFailsWith<IllegalArgumentException> { DpTabulationTrace.createTrace(92) }
+    }
 }

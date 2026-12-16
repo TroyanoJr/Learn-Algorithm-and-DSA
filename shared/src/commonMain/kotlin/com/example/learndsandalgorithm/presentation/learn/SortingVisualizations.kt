@@ -26,6 +26,8 @@ internal fun SortingBarVisualizationCard(
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
     val playback = rememberVisualizerPlaybackState(stepCount = frames.size, initialStep = 0, key = viewportKey)
+    var transitionEpoch by remember(frames) { mutableStateOf(0) }
+    val viewportState = rememberVisualizerCanvasState(key = viewportKey)
     val frame = frames[playback.safeStepIndex]
 
     if (!autoExpand) ArrayWindowButton(text = launchButtonText) { isExpanded = true }
@@ -40,15 +42,17 @@ internal fun SortingBarVisualizationCard(
         stepCount = frames.size,
         isPlaying = playback.isPlaying,
         layoutMode = VisualizerLayoutMode.FULL_WIDTH,
-        onReset = { playback.reset() },
+        onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
         onPrevious = { playback.previous() },
         onTogglePlayback = { playback.togglePlayback() },
         onNext = { playback.next() },
         onClose = {
+            transitionEpoch++
             playback.reset()
+            viewportState.reset()
             isExpanded = false
         },
-        visualContent = { SearchSortSceneRenderer(frame, frames, Modifier.fillMaxSize(), viewportKey) },
+        visualContent = { SearchSortSceneRenderer(frame, frames, Modifier.fillMaxSize(), viewportKey, transitionEpoch, viewportState) },
         detailsContent = {
             StepsCard(
                 label = "Sorting Step",
@@ -85,7 +89,7 @@ internal fun SortingComparisonCard() {
         title = "SORTING ALGORITHMS COMPARISON",
         rows = listOf(
             LessonComparisonRow("Bubble Sort", "Compare & swap adjacent items", "O(n) Best / O(n²) Worst"),
-            LessonComparisonRow("Selection Sort", "Find minimum and swap once per pass", "O(n²) Always"),
+            LessonComparisonRow("Selection Sort", "Find minimum and swap at most once per pass", "O(n²) Always"),
             LessonComparisonRow("Insertion Sort", "Shift larger items and insert key", "O(n) Best / O(n²) Worst")
         )
     )

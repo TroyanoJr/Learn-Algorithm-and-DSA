@@ -35,6 +35,8 @@ internal data class SearchSortStepMeta(
     val selectionEvent: SelectionSortEvent? = null,
     val insertionEvent: InsertionSortEvent? = null,
     val bubbleCompletion: Boolean = false,
+    val elementIds: List<Int> = emptyList(),
+    val bubbleSwapped: Boolean = false,
     val explanation: String,
     val statusText: String,
     val isTerminal: Boolean
@@ -45,7 +47,13 @@ internal data class SearchSortSceneFrame(
     val values: List<Int>,
     val visualMode: SearchSortVisualMode,
     val meta: SearchSortStepMeta
-)
+) {
+    /** The array slot is a hole while the insertion key is held outside the array. */
+    fun heldInsertionKeyAt(index: Int): Int? = meta.key.takeIf {
+        meta.algorithm == SearchSortAlgorithm.INSERTION_SORT && index == meta.holeIndex &&
+            (meta.insertionEvent == InsertionSortEvent.COMPARISON || meta.insertionEvent == InsertionSortEvent.SHIFT)
+    }
+}
 
 internal object SearchSortSceneBuilder {
     /** StepsCard displays stepIndex + 1, so scene indices map directly to one-based teaching positions. */
@@ -136,7 +144,6 @@ internal object SearchSortSceneBuilder {
     }
 
     fun buildBubbleSortFrames(steps: List<BubbleSortTraceStep>): List<SearchSortSceneFrame> {
-        val identities = stableIdentities(steps.map { it.array }, "bubble")
         return steps.mapIndexed { index, step ->
             frame(
                 index,
@@ -147,17 +154,18 @@ internal object SearchSortSceneBuilder {
                     highlightedIndices = step.highlightedIndices.toSet(),
                     sortedIndices = step.sortedIndices.toSet(),
                     bubbleCompletion = step.isCompletion,
+                    elementIds = step.elementIds,
+                    bubbleSwapped = step.didSwap,
                     explanation = step.message,
                     statusText = if (step.isCompletion) "Sorted ✓" else if (index == 0) "O(n²) Worst Case" else "STEP ${index + 1} OF ${steps.size}",
                     isTerminal = step.isCompletion
                 ),
-                identities[index]
+                step.elementIds.map { "bubble:elem:$it" }
             )
         }
     }
 
     fun buildSelectionSortFrames(steps: List<SelectionSortTraceStep>): List<SearchSortSceneFrame> {
-        val identities = stableIdentities(steps.map { it.array }, "selection")
         return steps.mapIndexed { index, step ->
             frame(
                 index,
@@ -172,17 +180,17 @@ internal object SearchSortSceneBuilder {
                     minimumIndex = step.minimumIndex,
                     comparisonTargetIndex = step.comparisonTargetIndex,
                     selectionEvent = step.event,
+                    elementIds = step.elementIds,
                     explanation = step.message,
                     statusText = if (step.event == SelectionSortEvent.COMPLETE) "Sorted ✓" else if (index == 0) "O(n²) Comparisons" else "STEP ${index + 1} OF ${steps.size}",
                     isTerminal = step.event == SelectionSortEvent.COMPLETE
                 ),
-                identities[index]
+                step.elementIds.map { "selection:elem:$it" }
             )
         }
     }
 
     fun buildInsertionSortFrames(steps: List<InsertionSortTraceStep>): List<SearchSortSceneFrame> {
-        val identities = stableIdentities(steps.map { it.array }, "insertion")
         return steps.mapIndexed { index, step ->
             frame(
                 index,
@@ -197,11 +205,12 @@ internal object SearchSortSceneBuilder {
                     comparisonTargetIndex = step.comparisonTargetIndex,
                     holeIndex = step.holeIndex,
                     insertionEvent = step.event,
+                    elementIds = step.elementIds,
                     explanation = step.message,
                     statusText = if (step.event == InsertionSortEvent.COMPLETE) "Sorted ✓" else if (index == 0) "O(n) Best Case" else "STEP ${index + 1} OF ${steps.size}",
                     isTerminal = step.event == InsertionSortEvent.COMPLETE
                 ),
-                identities[index]
+                step.elementIds.map { "insertion:elem:$it" }
             )
         }
     }
@@ -214,7 +223,10 @@ internal object SearchSortSceneBuilder {
         identities: List<String> = values.indices.map { "${meta.algorithm.name.lowercase()}:item:$it" }
     ): SearchSortSceneFrame {
         require(identities.size == values.size) { "Every rendered value requires one stable identity" }
+        require(identities.distinct().size == identities.size) { "Element identities must be unique" }
         val entities = values.mapIndexed { index, value ->
+            val held = meta.algorithm == SearchSortAlgorithm.INSERTION_SORT && index == meta.holeIndex &&
+                (meta.insertionEvent == InsertionSortEvent.COMPARISON || meta.insertionEvent == InsertionSortEvent.SHIFT)
             val state = when {
                 index == meta.foundIndex -> EntityVisualState.TARGET
                 index in meta.highlightedIndices -> EntityVisualState.ACTIVE
@@ -225,8 +237,8 @@ internal object SearchSortSceneBuilder {
             VisualEntity(
                 visualKey = identities[index],
                 elementId = identities[index],
-                dataValue = value.toString(),
-                slotKey = "array_slot:$index",
+                dataValue = (if (held) requireNotNull(meta.key) else value).toString(),
+                slotKey = if (held) "held_key:${requireNotNull(meta.passIndex)}" else "array_slot:$index",
                 visualState = state
             )
         }
@@ -251,17 +263,6 @@ internal object SearchSortSceneBuilder {
         )
     }
 
-    /** Assigns identity by value and occurrence rank within each snapshot; this does not imply physical identity continuity. */
-    private fun stableIdentities(snapshots: List<List<Int>>, prefix: String): List<List<String>> {
-        return snapshots.map { values ->
-            val occurrenceByValue = mutableMapOf<Int, Int>()
-            values.map { value ->
-                val occurrence = occurrenceByValue.getOrDefault(value, 0)
-                occurrenceByValue[value] = occurrence + 1
-                "$prefix:value:$value:occurrence:$occurrence"
-            }
-        }
-    }
 }
 
 internal data class SearchSortSceneLayoutResult(
@@ -271,7 +272,8 @@ internal data class SearchSortSceneLayoutResult(
     val barTrackBounds: Map<Int, Rect2D>,
     val markerBounds: Map<Int, Rect2D>,
     val requiredSceneWidth: Float,
-    val requiredSceneHeight: Float
+    val requiredSceneHeight: Float,
+    val heldKeyBounds: Map<Int, Rect2D> = emptyMap()
 )
 
 internal object SearchSortSceneLayout {
@@ -295,6 +297,8 @@ internal object SearchSortSceneLayout {
         val indices = linkedMapOf<Int, Rect2D>()
         val tracks = linkedMapOf<Int, Rect2D>()
         val markers = linkedMapOf<Int, Rect2D>()
+        val held = linkedMapOf<Int, Rect2D>()
+        val keyBand = if (frames.any { it.meta.algorithm == SearchSortAlgorithm.INSERTION_SORT }) 32f else 0f
         repeat(count) { index ->
             val left = MARGIN + index * (itemWidth + GAP)
             if (mode == SearchSortVisualMode.CELLS) {
@@ -302,15 +306,16 @@ internal object SearchSortSceneLayout {
                 values[index] = cells.getValue(index)
                 indices[index] = Rect2D(left, cells.getValue(index).bottom + 4f, itemWidth, INDEX_HEIGHT)
             } else {
-                values[index] = Rect2D(left, MARGIN, itemWidth, 18f)
-                markers[index] = Rect2D(left - 4f, MARGIN + 20f, itemWidth + 8f, 20f)
-                tracks[index] = Rect2D(left + 4f, MARGIN + 44f, itemWidth - 8f, BAR_TRACK_HEIGHT)
-                indices[index] = Rect2D(left, MARGIN + 44f + BAR_TRACK_HEIGHT + 4f, itemWidth, INDEX_HEIGHT)
+                if (keyBand > 0f) held[index] = Rect2D(left + 4f, MARGIN, itemWidth - 8f, 24f)
+                values[index] = Rect2D(left, MARGIN + keyBand, itemWidth, 18f)
+                markers[index] = Rect2D(left - 4f, MARGIN + keyBand + 20f, itemWidth + 8f, 20f)
+                tracks[index] = Rect2D(left + 4f, MARGIN + keyBand + 44f, itemWidth - 8f, BAR_TRACK_HEIGHT)
+                indices[index] = Rect2D(left, MARGIN + keyBand + 44f + BAR_TRACK_HEIGHT + 4f, itemWidth, INDEX_HEIGHT)
             }
         }
         val height = if (mode == SearchSortVisualMode.CELLS) MARGIN * 2 + POINTER_HEIGHT + 4f + CELL_HEIGHT + 4f + INDEX_HEIGHT
-        else MARGIN * 2 + 44f + BAR_TRACK_HEIGHT + 4f + INDEX_HEIGHT
-        return SearchSortSceneLayoutResult(cells, values, indices, tracks, markers, width, height)
+        else MARGIN * 2 + keyBand + 44f + BAR_TRACK_HEIGHT + 4f + INDEX_HEIGHT
+        return SearchSortSceneLayoutResult(cells, values, indices, tracks, markers, width, height, held)
     }
 
     fun markerBounds(frame: SearchSortSceneFrame, layout: SearchSortSceneLayoutResult): Map<Int, Rect2D> =

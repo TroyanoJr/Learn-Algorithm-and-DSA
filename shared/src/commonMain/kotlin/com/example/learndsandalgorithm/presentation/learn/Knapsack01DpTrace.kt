@@ -21,9 +21,9 @@ internal data class Knapsack01DpStep(
     ),
     val currentItemIndex: Int? = null,
     val currentCap: Int? = null,
-    val dpTable: List<Int> = List(6) { 0 },
-    val excludeVal: Int? = null,
-    val includeVal: Int? = null,
+    val dpTable: List<Long> = List(6) { 0L },
+    val excludeVal: Long? = null,
+    val includeVal: Long? = null,
     val action: Knapsack01Action = Knapsack01Action.INIT,
     val explanation: String,
     val badgeText: String,
@@ -41,16 +41,19 @@ internal object Knapsack01DpTrace {
         items: List<Knapsack01Item> = defaultItems,
         capacity: Int = 5
     ): List<Knapsack01DpStep> {
-        require(capacity >= 0) { "capacity must be nonnegative" }
+        require(capacity in 0..2000) { "Educational capacity must be in 0..2000" }
+        require(items.size <= 1000) { "Educational trace supports at most 1000 items" }
         require(items.all { it.weight >= 0 }) { "item weights must be nonnegative" }
+        val evaluations = items.sumOf { (capacity.toLong() - it.weight + 1L).coerceAtLeast(0L) }
+        require((2L + 2L * evaluations) * (capacity + 1L) <= 4_000_000L) { "Knapsack trace snapshot budget exceeded" }
         val steps = mutableListOf<Knapsack01DpStep>()
-        val dp = MutableList(capacity + 1) { 0 }
+        val dp = MutableList(capacity + 1) { 0L }
 
         fun snapshot(
             idx: Int?,
             cap: Int?,
-            ex: Int?,
-            inc: Int?,
+            ex: Long?,
+            inc: Long?,
             action: Knapsack01Action,
             explanation: String,
             badgeText: String,
@@ -85,7 +88,7 @@ internal object Knapsack01DpTrace {
         for ((idx, item) in items.withIndex()) {
             for (c in capacity downTo item.weight) {
                 val ex = dp[c]
-                val inc = item.value + dp[c - item.weight]
+                val inc = item.value.toLong() + dp[c - item.weight]
                 val maxVal = maxOf(ex, inc)
 
                 steps.add(
@@ -127,7 +130,7 @@ internal object Knapsack01DpTrace {
                 ex = null,
                 inc = finalAns,
                 action = Knapsack01Action.FINISHED,
-                explanation = "0/1 Knapsack DP complete! Maximum value for capacity $capacity = $finalAns. Iterating capacity backwards in 1D DP optimizes space to O(W) while preventing multiple inclusion of the same item.",
+                explanation = "0/1 Knapsack DP complete! Maximum value for capacity $capacity = $finalAns. Iterating capacity backwards in 1D DP uses O(W + 1) table space while preventing multiple inclusion of the same item. Retained snapshots require additional space.",
                 badgeText = "COMPLETE: MAX KNAPSACK VALUE = $finalAns",
                 isTerminal = true
             )

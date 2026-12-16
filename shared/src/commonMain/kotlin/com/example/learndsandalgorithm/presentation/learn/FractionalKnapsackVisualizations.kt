@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun FractionalKnapsackVisualizationCard(title: String = "Fractional Knapsack") {
-    val steps = FractionalKnapsackTrace.createTrace()
+    val steps = remember { FractionalKnapsackTrace.createTrace() }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0)
     val presentation = remember(steps) { DedicatedFractionalKnapsackSceneBuilder.build(steps) }
     val stepIndex = playback.safeStepIndex

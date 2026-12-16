@@ -259,6 +259,44 @@ class GreedyCounterexamplesSceneTest {
         }
     }
 
+    @Test
+    fun actualDisplayTextDistinguishesAllComparisonOutcomes() {
+        fun frames(target: Int, denominations: List<Int>) = DedicatedGreedyCounterexamplesSceneBuilder.build(
+            GreedyCounterexamplesTrace.createTrace(target, denominations)
+        ).frames
+        val original = frames(6, listOf(4, 3, 1))
+        assertEquals(GreedyCounterexampleSceneBuilder.WHY_GREEDY_FAILS, counterexampleInsightBodyText(original.last()))
+        assertTrue(original.take(4).none { counterexampleInsightHeadingText(it).contains("FAILS") })
+        val incomplete = frames(6, listOf(4, 3)).last()
+        assertTrue(incomplete.finalVerdict)
+        assertTrue(proofConclusionText(incomplete).contains("INCOMPLETE"))
+        assertTrue(comparisonSummaryText(incomplete).contains("GREEDY LEFT 2"))
+        val equal = frames(8, listOf(4, 2, 1)).last()
+        assertFalse(equal.failureDemonstrated)
+        assertTrue(counterexampleInsightBodyText(equal).contains("does not prove"))
+        assertTrue(comparisonSummaryText(equal).contains("MATCHES"))
+        assertEquals("COMPARISON COMPLETE", counterexampleHeaderBadgeText(equal))
+        val impossible = frames(7, listOf(4, 2)).last()
+        assertFalse(impossible.finalVerdict)
+        assertEquals("No solution", counterexampleOptimalCountText(impossible))
+        assertEquals("NO SOLUTION", counterexampleHeaderBadgeText(impossible))
+        assertTrue(proofConclusionText(impossible).contains("NOT A GREEDY COUNTEREXAMPLE"))
+        assertFalse(counterexampleOptimalHeadingText().contains("NON-GREEDY"))
+    }
+
+    @Test
+    fun tallMeasuredBadgeRemainsInsideHeaderInCompactLayout() {
+        val presentation = DedicatedGreedyCounterexamplesSceneBuilder.build(GreedyCounterexamplesTrace.createTrace())
+        val metrics = CounterexampleSceneTextExtents.GEOMETRY_DEFAULT.copy(
+            headerBadge = CounterexampleTextExtent(120f, 90f)
+        )
+        val layout = GreedyCounterexamplesSceneLayout.calculate(
+            presentation, presentation.frames.last(), 360f, textExtents = metrics, viewportHeight = 224f
+        )
+        assertTrue(layout.headerRegion.contains(layout.headerStatusBadge))
+        assertTrue(layout.headerRegion.bottom < layout.greedyCard.y)
+    }
+
     private fun intersects(first: CounterexampleRect, second: CounterexampleRect): Boolean =
         first.x < second.right && first.right > second.x && first.y < second.bottom && first.bottom > second.y
 }

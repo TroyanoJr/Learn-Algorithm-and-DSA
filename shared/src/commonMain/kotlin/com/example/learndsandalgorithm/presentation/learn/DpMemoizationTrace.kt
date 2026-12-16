@@ -24,7 +24,7 @@ internal data class DpMemoizationStep(
 internal object DpMemoizationTrace {
 
     fun createTrace(targetN: Int = 5): List<DpMemoizationStep> {
-        require(targetN >= 0) { "targetN must be nonnegative" }
+        require(targetN in 0..92) { "Long Fibonacci trace supports indices 0..92" }
         val steps = mutableListOf<DpMemoizationStep>()
         val memo = MutableList<Long?>(targetN + 1) { null }
         val stack = mutableListOf<Int>()

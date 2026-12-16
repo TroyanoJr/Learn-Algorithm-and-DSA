@@ -3,8 +3,16 @@ package com.example.learndsandalgorithm.presentation.learn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
 
 class NestedIterationTraceTest {
+    @Test fun zeroDimensionsAndSnapshotLimitsAreExplicit() {
+        assertEquals(0, NestedIterationTrace.createTrace(0, 3).last().totalCount)
+        assertEquals(0, NestedIterationTrace.createTrace(3, 0).last().totalCount)
+        assertFailsWith<IllegalArgumentException> { NestedIterationTrace.createTrace(-1, 3) }
+        assertFailsWith<IllegalArgumentException> { NestedIterationTrace.createTrace(100, 100) }
+        assertFailsWith<IllegalArgumentException> { NestedIterationTrace.createTrace(Int.MAX_VALUE, 2) }
+    }
 
     @Test
     fun createTraceGeneratesAll6CoordinatePairs() {

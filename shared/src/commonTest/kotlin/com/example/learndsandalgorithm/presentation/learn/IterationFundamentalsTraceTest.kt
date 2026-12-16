@@ -3,8 +3,13 @@ package com.example.learndsandalgorithm.presentation.learn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
 
 class IterationFundamentalsTraceTest {
+    @Test fun zeroTerminatesAndInvalidOrOverflowingLimitsAreRejected() {
+        assertEquals(0, IterationFundamentalsTrace.createTrace(0).last().total)
+        listOf(-1, 65536, Int.MAX_VALUE).forEach { assertFailsWith<IllegalArgumentException> { IterationFundamentalsTrace.createTrace(it) } }
+    }
 
     @Test
     fun createTraceComputesLoopSum1To4Correctly() {

@@ -23,6 +23,7 @@ internal data class RecursionFundamentalsStep(
 internal object RecursionFundamentalsTrace {
 
     fun createTrace(inputN: Int = 3): List<RecursionFundamentalsStep> {
+        require(inputN in 0..100) { "This recursive teaching trace supports inputN in 0..100" }
         val steps = mutableListOf<RecursionFundamentalsStep>()
         val stack = mutableListOf<Int>()
         val returns = mutableListOf<Pair<Int, Int>>()

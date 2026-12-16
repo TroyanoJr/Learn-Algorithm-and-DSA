@@ -4,8 +4,17 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
 
 class RecursionTradeoffsTraceTest {
+    @Test fun iterativeAndRecursiveResultsAgreeAtInputBoundaries() {
+        listOf(0, 1, 100).forEach { n ->
+            val terminal = RecursionTradeoffsTrace.createTrace(n).last()
+            assertEquals(n * (n + 1) / 2, terminal.iterTotal)
+            assertEquals(terminal.iterTotal, terminal.recurReturnVal)
+        }
+        listOf(-1, 101, Int.MAX_VALUE).forEach { n -> assertFailsWith<IllegalArgumentException> { RecursionTradeoffsTrace.createTrace(n) } }
+    }
 
     @Test
     fun createTraceComparesIterativeAndRecursiveSumTo4() {

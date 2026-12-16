@@ -20,14 +20,15 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun GreedyCoinChangeVisualizationCard(title: String = "Greedy Coin Change") {
-    val steps = GreedyCoinChangeTrace.createTrace()
+    val steps = remember { GreedyCoinChangeTrace.createTrace() }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0)
     val presentation = remember(steps) { DedicatedGreedyCoinChangeSceneBuilder.build(steps) }
     val stepIndex = playback.safeStepIndex
     val frame = presentation.frames[stepIndex]
     val step = frame.step
     val badgeTone = when (step.status) {
-        CoinChangeStatus.TAKE_COIN, CoinChangeStatus.FINISHED -> GreedySceneTone.SELECTED
+        CoinChangeStatus.TAKE_COIN -> GreedySceneTone.SELECTED
+        CoinChangeStatus.FINISHED -> if (step.remainingAmount == 0) GreedySceneTone.SELECTED else GreedySceneTone.REJECTED
         CoinChangeStatus.SKIP_COIN -> GreedySceneTone.REJECTED
         CoinChangeStatus.CONSIDERING -> GreedySceneTone.ACTIVE
         CoinChangeStatus.INIT -> GreedySceneTone.ACCENT
@@ -78,7 +79,7 @@ internal fun GreedyCoinChangeVisualizationCard(title: String = "Greedy Coin Chan
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        Text("Time: O(D + K)", color = Color(0xFF10B981), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Sort: O(D log D)\nScan: O(D + K)", color = Color(0xFF10B981), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     StepsCard("Steps", step.explanation, stepIndex, steps.size, isCompleted = playback.isCompleted)
                 }
@@ -93,5 +94,5 @@ internal fun greedyCoinChangeStatusText(step: GreedyCoinChangeStep): String =
         CoinChangeStatus.CONSIDERING -> "CONSIDERING COIN " + step.currentCoinValue
         CoinChangeStatus.TAKE_COIN -> "TAKING COIN " + step.currentCoinValue
         CoinChangeStatus.SKIP_COIN -> "SKIPPING COIN " + step.currentCoinValue + " (TOO LARGE)"
-        CoinChangeStatus.FINISHED -> "TARGET REACHED · " + step.selectedCoins.size + " COINS"
+        CoinChangeStatus.FINISHED -> if (step.remainingAmount == 0) "TARGET REACHED · " + step.selectedCoins.size + " COINS" else "GREEDY STOPPED · REMAINDER ${step.remainingAmount}"
     }

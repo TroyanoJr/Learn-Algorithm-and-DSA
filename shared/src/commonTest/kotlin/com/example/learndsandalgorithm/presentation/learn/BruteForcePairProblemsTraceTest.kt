@@ -5,6 +5,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class BruteForcePairProblemsTraceTest {
+    @Test fun pairSumDoesNotWrapAndEqualValuesUseDistinctIndices() {
+        val overflow = BruteForcePairProblemsTrace.stepsForFindPair(listOf(Int.MAX_VALUE, 1), Int.MIN_VALUE).last()
+        assertEquals(PairSearchEvent.NO_PAIR_FOUND, overflow.event)
+        assertEquals(2147483648L, overflow.evaluatedPairs.single().sum)
+        assertEquals(0 to 1, BruteForcePairProblemsTrace.stepsForFindPair(listOf(4, 4), 8).last().foundPair)
+        listOf(emptyList(), listOf(4)).forEach { assertTrue(BruteForcePairProblemsTrace.stepsForFindPair(it, 8).last().evaluatedPairs.isEmpty()) }
+    }
 
     @Test
     fun stepsForFindPairFindsIndicesOfTargetSum() {
@@ -26,7 +33,7 @@ class BruteForcePairProblemsTraceTest {
         assertTrue(comparisons.last().evaluatedPairs.dropLast(1).all { !it.isMatch })
         comparisons.forEach { step ->
             step.evaluatedPairs.forEach { pair ->
-                assertEquals(pair.valI + pair.valJ, pair.sum)
+                assertEquals(pair.valI.toLong() + pair.valJ.toLong(), pair.sum)
                 assertEquals(step.values[pair.i], pair.valI)
                 assertEquals(step.values[pair.j], pair.valJ)
             }

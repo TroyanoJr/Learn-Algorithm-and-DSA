@@ -2,7 +2,7 @@ package com.example.learndsandalgorithm.presentation.learn
 
 internal enum class KnapsackDecision { INCLUDE_WINS, KEEP_EXISTING, UPDATED, NONE }
 internal data class KnapsackDpFrame(val step: Knapsack01DpStep, val source: Int?, val destination: Int?,
-    val sourceValueBeforeUpdate: Int?, val bestCandidate: Int?, val storedAtDestination: Int?, val decision: KnapsackDecision)
+    val sourceValueBeforeUpdate: Long?, val bestCandidate: Long?, val storedAtDestination: Long?, val decision: KnapsackDecision)
 internal data class KnapsackDpPresentation(val frames: List<KnapsackDpFrame>, val tableSize: Int, val itemCount: Int)
 internal object Knapsack01DpSceneBuilder {
     fun build(steps: List<Knapsack01DpStep>): KnapsackDpPresentation {

@@ -51,6 +51,14 @@ internal object FractionalKnapsackTrace {
         items: List<KnapsackItem> = defaultItems,
         capacity: Double = 50.0
     ): List<FractionalKnapsackStep> {
+        require(capacity.isFinite() && capacity >= 0.0) { "Capacity must be finite and nonnegative" }
+        require(items.all { it.weight.isFinite() && it.weight > 0.0 && it.value.isFinite() && it.value >= 0.0 && it.ratio.isFinite() }) {
+            "Items require finite positive weights, finite nonnegative values and finite ratios"
+        }
+        require(items.all { it.value == 0.0 || it.ratio > 0.0 }) {
+            "Positive item values require representable positive ratios"
+        }
+        require(items.fold(0.0) { total, item -> total + item.value }.isFinite()) { "Total item value must be finite" }
         val steps = mutableListOf<FractionalKnapsackStep>()
         val sorted = items.sortedByDescending { it.ratio }
         val selections = mutableListOf<ItemSelection>()
@@ -131,6 +139,7 @@ internal object FractionalKnapsackTrace {
                 )
             } else {
                 val fraction = remainingCap / item.weight
+                require(fraction > 0.0) { "Selected fraction is too small to represent as Double" }
                 val takenW = remainingCap
                 val takenV = item.value * fraction
                 selections.add(ItemSelection(item, takenW, takenV, fraction))

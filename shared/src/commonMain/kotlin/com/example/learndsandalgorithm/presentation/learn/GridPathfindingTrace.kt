@@ -42,9 +42,14 @@ internal object GridPathfindingTrace {
         grid: List<List<Int>> = defaultGrid,
         target: GridCell = GridCell(2, 2)
     ): List<GridPathStep> {
-        val steps = mutableListOf<GridPathStep>()
+        require(grid.isNotEmpty() && grid.first().isNotEmpty()) { "Grid must be nonempty" }
         val rows = grid.size
-        val cols = grid[0].size
+        val cols = grid.first().size
+        require(rows.toLong() * cols <= 64L) { "Educational grid supports at most 64 cells" }
+        require(grid.all { row -> row.size == cols && row.all { it == 0 || it == 1 } }) { "Grid must be rectangular and contain only 0 (wall) or 1 (open)" }
+        require(target.r in 0 until rows && target.c in 0 until cols) { "Target must be within the grid" }
+        val input = grid.map { it.toList() }
+        val steps = mutableListOf<GridPathStep>()
         val visited = mutableSetOf<GridCell>()
         val path = mutableListOf<GridCell>()
         var foundTarget = false
@@ -55,26 +60,29 @@ internal object GridPathfindingTrace {
             explanation: String,
             badgeText: String,
             isTerminal: Boolean = false
-        ) = GridPathStep(
-            rows = rows,
-            cols = cols,
-            grid = grid,
-            currentCell = cell,
-            targetCell = target,
-            currentPath = path.toList(),
-            visitedCells = visited.toList(),
-            action = action,
-            explanation = explanation,
-            badgeText = badgeText,
-            isTerminal = isTerminal
-        )
+        ): GridPathStep {
+            require(steps.size < 20000) { "Educational path trace exceeds 20000 snapshots" }
+            return GridPathStep(
+                rows = rows,
+                cols = cols,
+                grid = input,
+                currentCell = cell,
+                targetCell = target,
+                currentPath = path.toList(),
+                visitedCells = visited.toList(),
+                action = action,
+                explanation = explanation,
+                badgeText = badgeText,
+                isTerminal = isTerminal
+            )
+        }
 
         // Step 0: INIT
         steps.add(
             snapshot(
                 cell = GridCell(0, 0),
                 action = GridPathAction.INIT,
-                explanation = "Grid Pathfinding: Finding path from (0,0) to target (${target.r},${target.c}) in 2D matrix using 4-directional search. O(4⁽ᴿˣᶜ⁾) is a broad upper bound assuming 4 choices per step; actual search depends on grid dimensions, walls, boundaries, and visited restrictions (cells visited at most once per path).",
+                explanation = "Grid Pathfinding: Finding any valid path (not necessarily shortest) from (0,0) to target (${target.r},${target.c}) in 2D matrix using 4-directional search. O(4⁽ᴿˣᶜ⁾) is a broad upper bound assuming 4 choices per step; actual search depends on grid dimensions, walls, boundaries, and visited restrictions (cells visited at most once per path).",
                 badgeText = "READY · TARGET (${target.r},${target.c})"
             )
         )
@@ -82,7 +90,7 @@ internal object GridPathfindingTrace {
         fun dfs(r: Int, c: Int): Boolean {
             val cell = GridCell(r, c)
 
-            if (r !in 0 until rows || c !in 0 until cols || grid[r][c] == 0) {
+            if (r !in 0 until rows || c !in 0 until cols || input[r][c] == 0) {
                 steps.add(
                     snapshot(
                         cell = cell,

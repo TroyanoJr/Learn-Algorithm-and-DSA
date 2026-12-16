@@ -228,7 +228,7 @@ internal object GreedyCoinChangeSceneBuilder {
         val width = viewportWidth.coerceAtMost(360f).coerceAtLeast(1f)
         val innerWidth = (width - 16f).coerceAtLeast(1f)
         add("amount-header", 8f, 4f, innerWidth * 0.64f, 27f, "TARGET ${step.targetAmount} · LARGEST FIRST", GreedySceneTone.ACCENT)
-        add("remaining-amount", 10f + innerWidth * 0.64f, 4f, innerWidth * 0.36f - 2f, 27f, "REMAINING ${step.remainingAmount}", GreedySceneTone.ACTIVE)
+        add("remaining-amount", 10f + innerWidth * 0.64f, 4f, innerWidth * 0.36f - 2f, 27f, "REMAINING ${step.remainingAmount}", greedyCoinChangeRemainingTone(step))
         add("denominations-heading", 8f, 36f, innerWidth, 21f, "DENOMINATIONS · LARGEST FIRST: [${step.denominations.joinToString()}]", GreedySceneTone.ACCENT)
         val columns = minOf(step.denominations.size.coerceAtLeast(1), (innerWidth / 54f).toInt().coerceAtLeast(1))
         val cellWidth = innerWidth / columns
@@ -256,7 +256,7 @@ internal object GreedyCoinChangeSceneBuilder {
             add("denomination-state-$index", 9f + column * cellWidth, top - 17f, cellWidth - 2f, 16f, state, tone, 9, pad = 2f)
             add("denomination-$index", center - 18f, top, 36f, 36f, coin.toString(), tone, 13, GreedySceneShape.CIRCLE)
         }
-        val sequenceY = 74f + denominationRows * 60f - 19f
+        val sequenceY = 74f + maxOf(1, denominationRows) * 60f - 19f
         val sequence = if (step.selectedCoins.isEmpty()) "No coins selected yet" else step.selectedCoins.joinToString(" + ")
         add("coin-sequence", 8f, sequenceY, innerWidth, 30f, if (step.selectedCoins.isEmpty()) "SELECTED COINS · $sequence" else "SELECTED COINS · CHRONOLOGICAL ORDER", GreedySceneTone.SELECTED)
         val coinSize = 34f
@@ -444,7 +444,7 @@ internal object FractionalKnapsackSceneBuilder {
             add("item-fraction-$index", x, y + 110f, cardWidth, 6f, "", tone, fillFraction = selection?.fraction?.toFloat() ?: 0f, progressTrack = true)
         }
         val rows = (step.sortedItems.size + columns - 1) / columns
-        val summaryY = 85f + (rows - 1) * rowPitch + 118f
+        val summaryY = if (rows == 0) 85f else 85f + (rows - 1) * rowPitch + 118f
         add("capacity-consumption", 8f, summaryY, (innerWidth - 4f) * 0.55f, 18f, "VALUE ${formatGreedyDecimal(step.totalValue)} · WEIGHT ${formatGreedyDecimal(selectedWeight)} / ${formatGreedyDecimal(step.capacity)}", GreedySceneTone.SELECTED, 9)
         add("optimality", 12f + (innerWidth - 4f) * 0.55f, summaryY, (innerWidth - 4f) * 0.45f, 18f, if (step.isTerminal) "OPTIMAL FRACTIONAL RESULT" else "RATIO RULE: OPTIMAL FOR FRACTIONS", GreedySceneTone.SELECTED, 9)
         return GreedyScene(width, summaryY + 21f, items, constrainedTextMeasurement = true).useAvailableGreedyPane(viewportWidth, viewportHeight)
@@ -461,45 +461,76 @@ internal object GreedyCounterexampleSceneBuilder {
         }
         val width = viewportWidth.coerceAtMost(360f).coerceAtLeast(1f)
         val innerWidth = (width - 16f).coerceAtLeast(1f)
-        val comparisonVisible = step.status >= CounterexampleStatus.COMPARE_OPTIMAL
+        val frame = DedicatedGreedyCounterexamplesSceneBuilder.build(listOf(step)).frames.single()
+        val comparisonVisible = frame.optimalRevealed
+        val failure = frame.failureDemonstrated
+        val originalExample = failure && step.targetAmount == 6 && step.denominations.toSet() == setOf(4, 3, 1) &&
+            step.greedyCoins == listOf(4, 1, 1) && step.optimalCoins == listOf(3, 3)
         add("counterexample-header", 8f, 4f, innerWidth, 26f, "TARGET ${step.targetAmount} · DENOMINATIONS [${step.denominations.joinToString()}] · LARGEST FIRST", GreedySceneTone.ACCENT, 9)
-        add("counterexample-status", 8f, 33f, innerWidth, 18f, if (comparisonVisible) "FAILED GREEDY · COMPARISON REVEALED" else "GREEDY CHOICES IN PROGRESS · OPTIMAL HIDDEN", if (comparisonVisible) GreedySceneTone.REJECTED else GreedySceneTone.ACTIVE, 9)
+        add("counterexample-status", 8f, 33f, innerWidth, 18f, when {
+            failure -> "FAILED GREEDY · COMPARISON REVEALED"
+            comparisonVisible && !step.optimalExists -> "NO SOLUTION · COMPARISON REVEALED"
+            comparisonVisible -> "GREEDY OPTIMAL HERE · COMPARISON REVEALED"
+            else -> "GREEDY CHOICES IN PROGRESS · OPTIMAL HIDDEN"
+        }, if (failure) GreedySceneTone.REJECTED else if (comparisonVisible) GreedySceneTone.ACCENT else GreedySceneTone.ACTIVE, 9)
         val gap = 6f
         val resultWidth = (innerWidth - gap) / 2f
         val right = 8f + resultWidth + gap
-        val greedyTone = if (comparisonVisible) GreedySceneTone.REJECTED else GreedySceneTone.ACTIVE
+        val greedyTone = if (failure) GreedySceneTone.REJECTED else if (comparisonVisible && step.optimalExists) GreedySceneTone.SELECTED else GreedySceneTone.ACTIVE
+        val optimalTone = if (comparisonVisible && step.optimalExists) GreedySceneTone.SELECTED else GreedySceneTone.MUTED
+        // Preserve the default three slots, but reserve stable rows for longer custom traces.
+        var preview = step.targetAmount.coerceAtLeast(0)
+        var finalGreedyCount = 0
+        step.denominations.filter { it > 0 }.sortedDescending().forEach { coin ->
+            finalGreedyCount += preview / coin
+            preview %= coin
+        }
+        val maxCoins = maxOf(3, finalGreedyCount, step.greedyCoins.size, step.optimalCoins.size)
+        val columns = minOf(maxCoins, (resultWidth / 34f).toInt().coerceAtLeast(1))
+        val rows = (maxCoins + columns - 1) / columns
+        val extraHeight = (rows - 1) * 34f
+        fun coinX(start: Float, index: Int) = start + (index % columns + 0.5f) * resultWidth / columns - 15f
+        fun coinY(index: Int) = 77f + (index / columns) * 34f
         add("greedy-result", 8f, 54f, resultWidth, 20f, "GREEDY · LARGEST FIRST", greedyTone)
         add("optimal-result", right, 54f, resultWidth, 20f,
-            "OPTIMAL · NON-GREEDY",
-            if (comparisonVisible) GreedySceneTone.SELECTED else GreedySceneTone.MUTED, 9)
+            counterexampleOptimalHeadingText(), optimalTone, 9)
         if (step.greedyCoins.isEmpty()) add("greedy-empty", 8f, 77f, resultWidth, 30f, "NO COINS YET", GreedySceneTone.MUTED, 9)
         step.greedyCoins.forEachIndexed { index, coin ->
-            add("greedy-coin-$index", 8f + (index + 0.5f) * resultWidth / maxOf(3, step.greedyCoins.size) - 15f,
-                77f, 30f, 30f, coin.toString(), greedyTone, 11, GreedySceneShape.CIRCLE)
+            add("greedy-coin-$index", coinX(8f, index),
+                coinY(index), 30f, 30f, coin.toString(), greedyTone, 11, GreedySceneShape.CIRCLE)
         }
         if (comparisonVisible) step.optimalCoins.forEachIndexed { index, coin ->
-            add("optimal-coin-$index", right + (index + 0.5f) * resultWidth / maxOf(3, step.optimalCoins.size) - 15f,
-                77f, 30f, 30f, coin.toString(), GreedySceneTone.SELECTED, 11, GreedySceneShape.CIRCLE)
+            add("optimal-coin-$index", coinX(right, index),
+                coinY(index), 30f, 30f, coin.toString(), optimalTone, 11, GreedySceneShape.CIRCLE)
         } else add("optimal-hidden", right, 77f, resultWidth, 30f, "? · HIDDEN UNTIL COMPARISON", GreedySceneTone.MUTED, 9)
-        add("greedy-count", 8f, 111f, resultWidth, 19f, "${step.greedyCoins.size} GREEDY COINS · REM ${step.greedyRemaining}", greedyTone, 9)
-        add("optimal-count", right, 111f, resultWidth, 19f,
-            if (comparisonVisible) "${step.optimalCoins.size} OPTIMAL COINS" else "COUNT HIDDEN",
-            if (comparisonVisible) GreedySceneTone.SELECTED else GreedySceneTone.MUTED, 9)
-        add("coin-count-comparison", 8f, 134f, innerWidth, 21f,
-            if (comparisonVisible) "${step.greedyCoins.size} GREEDY COINS > ${step.optimalCoins.size} OPTIMAL COINS" else "GREEDY PICKS SHOWN · OPTIMAL RESULT NOT YET REVEALED",
-            if (comparisonVisible) GreedySceneTone.REJECTED else GreedySceneTone.MUTED, 9)
-        items += GreedySceneItem("comparison-principle", GreedyRect(8f, 157f, innerWidth, 43f),
-            if (comparisonVisible) "4 LEAVES 2 → TWO 1s (3 COINS)\n3 LEAVES 3 → ONE MORE 3 (2 COINS)\nLOCAL BEST ≠ GLOBAL BEST" else "OPTIMAL RESULT AND EXPLANATION REVEALED AT COMPARISON",
+        add("greedy-count", 8f, 111f + extraHeight, resultWidth, 19f, "${step.greedyCoins.size} GREEDY COINS · REM ${step.greedyRemaining}", greedyTone, 9)
+        add("optimal-count", right, 111f + extraHeight, resultWidth, 19f,
+            when {
+                !comparisonVisible -> "COUNT HIDDEN"
+                !step.optimalExists -> "NO SOLUTION"
+                else -> "${step.optimalCoins.size} OPTIMAL COINS"
+            }, optimalTone, 9)
+        add("coin-count-comparison", 8f, 134f + extraHeight, innerWidth, 21f,
+            comparisonSummaryText(frame), if (failure) GreedySceneTone.REJECTED else GreedySceneTone.MUTED, 9)
+        items += GreedySceneItem("comparison-principle", GreedyRect(8f, 157f + extraHeight, innerWidth, 43f),
+            when {
+                originalExample -> "4 LEAVES 2 → TWO 1s (3 COINS)\n3 LEAVES 3 → ONE MORE 3 (2 COINS)\nLOCAL BEST ≠ GLOBAL BEST"
+                failure && step.greedyRemaining > 0 -> "GREEDY REMAINDER ${step.greedyRemaining}\nA COMPLETE SOLUTION EXISTS\nLOCAL BEST ≠ GLOBAL BEST"
+                failure -> "GREEDY USES ${step.greedyCoins.size} COINS\nOPTIMAL USES ${step.optimalCoins.size} COINS\nLOCAL BEST ≠ GLOBAL BEST"
+                comparisonVisible && !step.optimalExists -> "NO COMPLETE SOLUTION EXISTS"
+                comparisonVisible -> "GREEDY MATCHES THE OPTIMUM FOR THIS INPUT"
+                else -> "OPTIMAL RESULT AND EXPLANATION REVEALED AT COMPARISON"
+            },
             if (comparisonVisible) GreedySceneTone.ACTIVE else GreedySceneTone.MUTED, 9,
             textHorizontalPaddingDp = 4f, textVerticalPaddingDp = 4f, wrapText = true)
-        add("counterexample-proof", 8f, 203f, innerWidth, 18f,
-            if (comparisonVisible) "THIS INPUT DISPROVES UNIVERSAL MINIMUM-COIN OPTIMALITY" else "A COUNTEREXAMPLE REFUTES A UNIVERSAL CLAIM",
-            if (comparisonVisible) GreedySceneTone.REJECTED else GreedySceneTone.ACCENT, 9)
+        add("counterexample-proof", 8f, 203f + extraHeight, innerWidth, 18f,
+            if (failure) "THIS INPUT DISPROVES UNIVERSAL MINIMUM-COIN OPTIMALITY" else proofConclusionText(frame),
+            if (failure) GreedySceneTone.REJECTED else GreedySceneTone.ACCENT, 9)
         return GreedyScene(
             width,
-            224f,
+            224f + extraHeight,
             items,
-            secondaryDetails = if (comparisonVisible) listOf("WHY GREEDY FAILS HERE: $WHY_GREEDY_FAILS") else emptyList(),
+            secondaryDetails = if (comparisonVisible) listOf("${counterexampleInsightHeadingText(frame)} ${counterexampleInsightBodyText(frame)}") else emptyList(),
             constrainedTextMeasurement = true
         ).useAvailableGreedyPane(viewportWidth, viewportHeight)
     }

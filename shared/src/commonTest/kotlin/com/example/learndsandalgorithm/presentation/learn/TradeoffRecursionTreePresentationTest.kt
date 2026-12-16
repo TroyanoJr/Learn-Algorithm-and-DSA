@@ -6,6 +6,36 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TradeoffRecursionTreePresentationTest {
+    @Test fun abstractSplitChildrenAccountForEveryParentElement() {
+        val frame = splitFrames().last()
+        for (selection in TradeoffTreeSelection.entries) {
+            val model = tradeoffTreePresentationModel(frame, selection)
+            model.nodes.filter { it.size > 1 }.forEach { parent ->
+                val children = model.nodes.filter { it.parentId == parent.id }.sortedBy { it.low }
+                assertEquals(2, children.size)
+                assertEquals(parent.size, children.sumOf { it.size })
+                assertEquals(parent.low, children.first().low)
+                assertEquals(children.first().highExclusive, children.last().low)
+                assertEquals(parent.highExclusive, children.last().highExclusive)
+                if (selection == TradeoffTreeSelection.UNBALANCED) assertEquals(1, children.first().size)
+            }
+            assertTrue(model.nodes.filter { it.size == 1 }.all { leaf -> model.nodes.none { it.parentId == leaf.id } })
+        }
+        assertTrue(tradeoffTreePresentationModel(frame, TradeoffTreeSelection.UNBALANCED).annotations.cause.contains("0 and N−1"))
+    }
+
+    @Test fun singletonAndTwoElementTreesUseActualTopologyDepth() {
+        for (n in listOf(1, 2)) {
+            val steps = DivideConquerTradeoffsTrace.stepsForScenario(TradeoffScenario.BALANCED_VS_UNBALANCED_SPLIT)
+                .map { it.copy(inputN = n) }
+            val frame = DivideConquerTradeoffsSceneBuilder.build(steps).last()
+            val balanced = tradeoffTreePresentationModel(frame, TradeoffTreeSelection.BALANCED)
+            val unbalanced = tradeoffTreePresentationModel(frame, TradeoffTreeSelection.UNBALANCED)
+            assertEquals(n - 1, balanced.nodes.maxOf { it.depth })
+            assertTrue(balanced.annotations.depth.contains("${n - 1} edges / $n node levels"))
+            assertTrue(unbalanced.annotations.depth.contains("$n calls / $n node levels"))
+        }
+    }
 
     @Test
     fun bothTreeSelectionsPreserveCompleteOriginalTopologiesAndConnectionIdentities() {
@@ -15,7 +45,7 @@ class TradeoffRecursionTreePresentationTest {
         val unbalanced = tradeoffTreePresentationModel(terminal, TradeoffTreeSelection.UNBALANCED)
 
         assertEquals("BALANCED RECURSION · N/2 + N/2", balanced.title)
-        assertEquals("UNBALANCED RECURSION · 1 + (N−1)", unbalanced.title)
+        assertEquals("ABSTRACT UNBALANCED SPLIT · 1 + (N−1)", unbalanced.title)
         for ((selection, model, nodes) in listOf(
             Triple(TradeoffTreeSelection.BALANCED, balanced, terminal.meta.balancedNodes),
             Triple(TradeoffTreeSelection.UNBALANCED, unbalanced, terminal.meta.unbalancedNodes)
@@ -179,7 +209,7 @@ class TradeoffRecursionTreePresentationTest {
         assertTrue(balanced[2].explanation.contains("2 [0,2)"))
         assertTrue(balanced[3].explanation.contains("2 [3,5)"))
         assertTrue(balanced[4].explanation.contains("size-one calls"))
-        assertFalse(balanced.dropLast(1).any { it.explanation.contains("Partition Balance Conclusion") })
+        assertFalse(balanced.dropLast(1).any { it.explanation == partitionSplitVisualizerSteps().last().explanation })
         assertEquals(partitionSplitVisualizerSteps().last().explanation, balanced.last().explanation)
 
         for (depth in 1..9) {
@@ -190,8 +220,8 @@ class TradeoffRecursionTreePresentationTest {
             val splitDescription = phase.explanation.substringAfter(": ").substringBefore(". ")
             assertTrue(phase.operation.contains(splitDescription))
         }
-        assertTrue(unbalanced[10].explanation.contains("Partition Balance Conclusion"))
-        assertFalse(unbalanced.dropLast(1).any { it.explanation.contains("Partition Balance Conclusion") })
+        assertEquals(partitionSplitVisualizerSteps().last().explanation, unbalanced.last().explanation)
+        assertFalse(unbalanced.dropLast(1).any { it.explanation == partitionSplitVisualizerSteps().last().explanation })
 
         val playback = VisualizerPlaybackState(initialStep = 0, stepCount = balanced.size)
         assertEquals(balanced[0].explanation, balanced[playback.safeStepIndex].explanation)
@@ -260,9 +290,9 @@ class TradeoffRecursionTreePresentationTest {
         assertEquals(
             listOf(
                 "Partition Split Comparison: Analyzing how partition balance affects recursion tree depth and overall algorithm performance for N = 10.",
-                "BALANCED SPLIT: Splitting N=10 into Left=5 and Right=5. Binary tree depth is O(log N) = log2(10) ≈ 4 levels. Total Work: O(N log N).",
+                "BALANCED SPLIT: Splitting N=10 into Left=5 and Right=5. This abstract division tree has 4 edges on its longest path (5 node levels), giving O(log N) depth. With linear work per level, total work is O(N log N).",
                 "UNBALANCED SPLIT: Splitting N=10 into Left=1 and Right=9. Recursion tree degenerates into a linear chain of N=10 levels! Total Work: O(N²).",
-                "Partition Balance Conclusion: Balanced halves yield O(N log N) time; worst-case unbalanced pivots (e.g. sorted input with last-element pivot) degrade Quick Sort to O(N²)."
+                "These trees illustrate abstract divisions of all N items. Balanced halves yield O(N log N) work; repeatedly unbalanced divisions can take O(N²). In Quick Sort, an extreme pivot is excluded and leaves recursive sizes 0 and N−1."
             ), split.map { it.explanation }
         )
         val frame = splitFrames().last()
@@ -276,8 +306,8 @@ class TradeoffRecursionTreePresentationTest {
         assertEquals(
             TradeoffTreeAnnotations(
                 "DEPTH O(N) · 10 calls / 10 node levels",
-                "N + … + 1 = 55 · TOTAL O(N²)",
-                "Sorted input + last pivot → 1 + (N−1)"
+                "CHAIN SIZES N + … + 1 = 55 · O(N²)",
+                "Abstract split; extreme Quick Sort pivot leaves 0 and N−1"
             ), tradeoffTreePresentationModel(frame, TradeoffTreeSelection.UNBALANCED).annotations
         )
         assertEquals("BALANCED_VS_UNBALANCED_SPLIT", frame.meta.source.scenario.name)
@@ -291,7 +321,7 @@ class TradeoffRecursionTreePresentationTest {
             listOf(
                 "Algorithm Trade-offs: Comparing Merge Sort vs Quick Sort across Time Complexity, Memory, and Stability.",
                 "1. MERGE SORT: Guarantees O(N log N) time in ALL cases (best, average, worst). Requires O(N) auxiliary space for merging. STABLE sorting.",
-                "2. QUICK SORT: Runs in O(N log N) average time, but degrades to O(N²) worst-case with poor pivots. Sorts IN-PLACE (O(log N) stack space). UNSTABLE sorting.",
+                "2. QUICK SORT: Runs in O(N log N) expected time under suitable pivot assumptions, but O(N²) worst-case. In-place partitioning uses O(1) extra array space; recursion uses O(log N) expected stack and O(N) worst-case stack. It is UNSTABLE.",
                 "PRACTICAL DECISION RULE: Use Merge Sort when guaranteed O(N log N) time or stability is mandatory. Use Quick Sort when in-place memory efficiency and practical cache performance are paramount."
             ),
             comparisonSteps.map { it.explanation }
@@ -495,7 +525,9 @@ class TradeoffRecursionTreePresentationTest {
         assertTrue(operation.contains(conclusion.badgeText))
         assertEquals("CONCLUSION: BALANCE KEEPS O(N log N)", conclusion.badgeText)
         assertEquals(listOf("ANALYSIS SCENARIO", conclusion.badgeText, "Divide & Conquer Complexity"), tradeoffMetadataLines(conclusion))
-        assertTrue(conclusion.explanation.contains("worst-case unbalanced pivots"))
+        assertTrue(conclusion.explanation.contains("Balanced halves yield O(N log N) work"))
+        assertTrue(conclusion.explanation.contains("an extreme pivot is excluded"))
+        assertTrue(conclusion.explanation.contains("leaves recursive sizes 0 and N−1"))
         assertTrue(conclusion.explanation.contains("O(N²)"))
     }
 

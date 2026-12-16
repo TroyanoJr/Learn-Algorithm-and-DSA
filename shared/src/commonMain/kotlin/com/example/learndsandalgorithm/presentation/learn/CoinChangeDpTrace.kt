@@ -29,8 +29,12 @@ internal object CoinChangeDpTrace {
         targetAmount: Int = 6,
         coins: List<Int> = listOf(1, 2, 5)
     ): List<CoinChangeDpStep> {
-        require(targetAmount >= 0) { "target amount must be nonnegative" }
+        require(targetAmount in 0..2000) { "Educational target must be in 0..2000" }
+        require(coins.size <= 1000) { "Educational trace supports at most 1000 denominations" }
         require(coins.all { it > 0 }) { "coin denominations must be positive" }
+        // Every eligible check can produce one update; each snapshot copies the table.
+        val eligibleChecks = coins.sumOf { (targetAmount.toLong() - it + 1L).coerceAtLeast(0L) }
+        require((2L + 2L * eligibleChecks) * (targetAmount + 1L) <= 4_000_000L) { "Coin-change trace snapshot budget exceeded" }
         val steps = mutableListOf<CoinChangeDpStep>()
         val dp = MutableList(targetAmount + 1) { INF }
         dp[0] = 0
@@ -115,7 +119,7 @@ internal object CoinChangeDpTrace {
                 c = null,
                 cand = finalAns,
                 action = CoinChangeDpAction.FINISHED,
-                explanation = if (finalAns < 0) "Coin change DP complete! No solution exists for amount $targetAmount with coins $coins. Unbounded choice allows reuse of each coin. Time: O(W * C), Space: O(W)." else "Coin change DP complete! Minimum coins for amount $targetAmount = $finalAns. Unbounded choice allows infinite reuse of each coin. Time: O(W * C), Space: O(W).",
+                explanation = if (finalAns < 0) "Coin change DP complete! No solution exists for amount $targetAmount with coins $coins. Unbounded choice allows reuse of each coin. Time: O((W + 1) * (C + 1)), table space: O(W + 1). Trace snapshots use additional space." else "Coin change DP complete! Minimum coins for amount $targetAmount = $finalAns. Unbounded choice allows infinite reuse of each coin. Time: O((W + 1) * (C + 1)), table space: O(W + 1). Trace snapshots use additional space.",
                 badgeText = if (finalAns < 0) "COMPLETE: NO SOLUTION" else "COMPLETE: MIN COINS = $finalAns",
                 isTerminal = true
             )

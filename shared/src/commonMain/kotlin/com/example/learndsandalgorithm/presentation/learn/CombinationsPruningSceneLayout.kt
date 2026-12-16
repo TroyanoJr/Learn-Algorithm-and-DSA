@@ -4,8 +4,8 @@ internal data class CombinationRect(val x: Float, val y: Float, val width: Float
     val right get() = x + width
     val bottom get() = y + height
 }
-internal fun combinationProgress(sum: Int, target: Int): Float =
-    if (target == 0) { if (sum == 0) 1f else 0f } else (sum.toFloat() / target).coerceIn(0f, 1f)
+internal fun combinationProgress(sum: Long, target: Int): Float =
+    if (target == 0) { if (sum == 0L) 1f else 0f } else (sum.toFloat() / target).coerceIn(0f, 1f)
 internal data class CombinationLayoutMetrics(
     val targetWidth: Float = 100f, val currentWidth: Float = 100f, val headerHeight: Float = 14f,
     val differenceWidth: Float = 100f, val differenceHeight: Float = 12f,

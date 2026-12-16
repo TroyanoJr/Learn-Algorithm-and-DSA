@@ -8,11 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -118,7 +115,6 @@ internal fun GraphFundamentalsVisualizationCard(
                     step = step,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
-                    allExplanations = steps.map { it.explanation },
                     scale = 1f
                 )
             }
@@ -126,46 +122,24 @@ internal fun GraphFundamentalsVisualizationCard(
     }
 }
 
+internal val graphFundamentalsOptions = listOf(
+    GraphConceptTopic.VERTICES_AND_EDGES to "1. Vertices & Edges",
+    GraphConceptTopic.DIRECTED_VS_UNDIRECTED to "2. Directed vs Undirected",
+    GraphConceptTopic.VERTEX_DEGREE to "3. Degree",
+    GraphConceptTopic.PATHS_AND_CYCLES to "4. Paths & Cycles",
+    GraphConceptTopic.CONNECTEDNESS to "5. Connectedness",
+)
+
 @Composable
 private fun GraphTopicSelector(
     selectedTopic: GraphConceptTopic,
     onTopicSelected: (GraphConceptTopic) -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 6.dp)
-    ) {
-        listOf(
-            GraphConceptTopic.VERTICES_AND_EDGES to "1. Vertices & Edges",
-            GraphConceptTopic.DIRECTED_VS_UNDIRECTED to "2. Directed vs Undirected",
-            GraphConceptTopic.VERTEX_DEGREE to "3. Degree",
-            GraphConceptTopic.PATHS_AND_CYCLES to "4. Paths & Cycles",
-            GraphConceptTopic.CONNECTEDNESS to "5. Connectedness"
-        ).forEach { (topic, label) ->
-            val isSelected = selectedTopic == topic
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier
-                    .heightIn(min = 36.dp)
-                    .clickable { onTopicSelected(topic) }
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
+    LinkedListScenarioSelector(
+        options = graphFundamentalsOptions.map { it.first.name to it.second },
+        selected = selectedTopic.name,
+        onSelected = { name -> graphFundamentalsOptions.firstOrNull { it.first.name == name }?.first?.let(onTopicSelected) }
+    )
 }
 
 @Composable
@@ -173,11 +147,9 @@ private fun GraphFundamentalsDetailsAndStepsContent(
     step: GraphFundamentalsTraceStep,
     stepIndex: Int,
     totalSteps: Int,
-    allExplanations: List<String>,
     scale: Float
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compactDashboard = maxHeight < 280.dp
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp * scale)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,32 +168,18 @@ private fun GraphFundamentalsDetailsAndStepsContent(
                 )
             }
 
-            GraphStepsCard(
+            StepsCard(
                 label = "Steps",
                 explanation = step.explanation,
-                allExplanations = allExplanations,
                 stepIndex = stepIndex,
                 totalSteps = totalSteps,
-                isCompleted = stepIndex == totalSteps - 1
+                isCompleted = stepIndex == totalSteps - 1,
+                compact = true
             )
 
-            if (compactDashboard) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.Top,
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
-                ) {
-                    GraphFundamentalsInfo("GRAPH TOPOLOGY: {A, B, C, D, E}", Modifier.weight(1f).fillMaxHeight())
-                    GraphFundamentalsInfo("Edges: {AB, AC, BD, CD, DE}", Modifier.weight(1f).fillMaxHeight())
-                    GraphFundamentalsInfo("Vertices = 5, Edges = 5", Modifier.weight(1f).fillMaxHeight())
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                    GraphFundamentalsInfo("GRAPH TOPOLOGY: {A, B, C, D, E}", Modifier.weight(1f))
-                    GraphFundamentalsInfo("Edges: {AB, AC, BD, CD, DE}", Modifier.weight(1f))
-                }
-                GraphFundamentalsInfo("Vertices = 5, Edges = 5")
-            }
+            GraphFundamentalsInfo(
+                "GRAPH TOPOLOGY: V = {A, B, C, D, E}; E = {AB, AC, BD, CD, DE}; Vertices = 5, Edges = 5"
+            )
         }
     }
 }

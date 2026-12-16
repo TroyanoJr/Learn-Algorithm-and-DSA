@@ -5,6 +5,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class BruteForceFundamentalsTraceTest {
+    @Test fun squareArithmeticIsWidenedBeforeMultiplication() {
+        val step = BruteForceFundamentalsTrace.stepsForSquareSearch(65536..65536, 0).last()
+        assertEquals(FundamentalsSearchEvent.SEARCH_COMPLETE, step.event)
+        assertEquals(4294967296L, step.evaluatedCandidates.single().squareValue)
+        assertTrue(step.explanation.contains("within this range"))
+        val min = BruteForceFundamentalsTrace.stepsForSquareSearch(Int.MIN_VALUE..Int.MIN_VALUE, 0).last()
+        assertEquals(4611686018427387904L, min.evaluatedCandidates.single().squareValue)
+    }
 
     @Test
     fun stepsForSquareSearchEvaluatesCandidatesAndFindsMatch() {

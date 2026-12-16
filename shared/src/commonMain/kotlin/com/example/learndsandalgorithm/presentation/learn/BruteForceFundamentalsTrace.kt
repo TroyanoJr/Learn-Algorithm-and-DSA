@@ -9,7 +9,7 @@ internal enum class FundamentalsSearchEvent {
 
 internal data class CandidateEvaluation(
     val candidate: Int,
-    val squareValue: Int,
+    val squareValue: Long,
     val isMatch: Boolean
 )
 
@@ -18,7 +18,7 @@ internal data class BruteForceFundamentalsTraceStep(
     val rangeMax: Int = 5,
     val targetSquare: Int = 16,
     val currentCandidate: Int? = null,
-    val currentSquare: Int? = null,
+    val currentSquare: Long? = null,
     val foundSolution: Int? = null,
     val evaluatedCandidates: List<CandidateEvaluation> = emptyList(),
     val event: FundamentalsSearchEvent,
@@ -39,7 +39,7 @@ internal object BruteForceFundamentalsTrace {
 
         fun snapshot(
             candidate: Int? = null,
-            square: Int? = null,
+            square: Long? = null,
             event: FundamentalsSearchEvent,
             isTerminal: Boolean = false,
             explanation: String,
@@ -68,8 +68,8 @@ internal object BruteForceFundamentalsTrace {
         )
 
         for (candidate in range) {
-            val sq = candidate * candidate
-            val isMatch = sq == target
+            val sq = candidate.toLong() * candidate.toLong()
+            val isMatch = sq == target.toLong()
 
             evaluations.add(CandidateEvaluation(candidate, sq, isMatch))
 
@@ -104,8 +104,8 @@ internal object BruteForceFundamentalsTrace {
             snapshot(
                 event = FundamentalsSearchEvent.SEARCH_COMPLETE,
                 isTerminal = true,
-                explanation = "Search complete. Evaluated all candidates in [${range.first}..${range.last}]. No solution exists (solution = -1).",
-                badgeText = "COMPLETE: NO MATCH (-1)"
+                explanation = "Search complete. Evaluated all candidates in [${range.first}..${range.last}]. No solution exists within this range.",
+                badgeText = "COMPLETE: NO MATCH"
             )
         )
 

@@ -14,8 +14,8 @@ internal data class KnapsackFractionalContribution(
 internal data class KnapsackBbNode(
     val id: String,
     val level: Int,
-    val currentWeight: Int,
-    val currentValue: Int,
+    val currentWeight: Long,
+    val currentValue: Long,
     val upperBound: Double?,
     val upperBoundFloor: Long? = null,
     val itemsTaken: List<String>,
@@ -23,7 +23,7 @@ internal data class KnapsackBbNode(
     val state: KnapsackNodeState = KnapsackNodeState.PENDING,
     val decision: String? = null,
     /** Incumbent at the moment a prune was made; never recomputed later. */
-    val comparisonThreshold: Int? = null,
+    val comparisonThreshold: Long? = null,
     val fractionalContributions: List<KnapsackFractionalContribution> = emptyList()
 )
 
@@ -35,7 +35,7 @@ internal enum class KnapsackBbAction {
 internal data class KnapsackBranchBoundStep(
     val capacity: Int = 10,
     val items: List<BbKnapsackItem> = emptyList(),
-    val incumbentValue: Int = 0,
+    val incumbentValue: Long = 0L,
     val incumbentItems: List<String> = emptyList(),
     val incumbentItemIndices: List<Int> = emptyList(),
     val currentNode: KnapsackBbNode? = null,
@@ -52,13 +52,17 @@ internal object KnapsackBranchBoundTrace {
 
     private fun validate(items: List<BbKnapsackItem>, capacity: Int) {
         require(capacity >= 0) { "Capacity must be nonnegative." }
+        require(items.size <= 12) { "Educational branch-and-bound trace supports at most 12 items." }
         require(items.all { it.weight > 0 }) { "Item weights must be positive." }
         require(items.all { it.value >= 0 }) { "Item values must be nonnegative." }
         require(items.all { it.weight <= 1_000_000_000 && it.value <= 1_000_000_000 }) { "Weights and values must not exceed 1,000,000,000." }
     }
 
+    fun computeUpperBound(capacity: Int, currentWeight: Int, currentValue: Int, items: List<BbKnapsackItem>, startIndex: Int): Double =
+        computeUpperBound(capacity, currentWeight.toLong(), currentValue.toLong(), items, startIndex)
+
     /** Uses the suffix of an already descending-ratio-sorted list. */
-    fun computeUpperBound(capacity: Int, currentWeight: Int, currentValue: Int, items: List<BbKnapsackItem>, startIndex: Int): Double {
+    private fun computeUpperBound(capacity: Int, currentWeight: Long, currentValue: Long, items: List<BbKnapsackItem>, startIndex: Int): Double {
         require(startIndex in 0..items.size)
         if (currentWeight > capacity) return Double.NEGATIVE_INFINITY
         var bound = currentValue.toDouble()
@@ -75,7 +79,7 @@ internal object KnapsackBranchBoundTrace {
      * Exact floor of the fractional relaxation. Since every feasible 0/1 completion has an
      * integer value, floor(upperBound) <= incumbent is a conservative, safe prune predicate.
      */
-    private fun fractionalUpperBoundFloor(capacity: Int, currentWeight: Int, currentValue: Int, items: List<BbKnapsackItem>, startIndex: Int): Long {
+    private fun fractionalUpperBoundFloor(capacity: Int, currentWeight: Long, currentValue: Long, items: List<BbKnapsackItem>, startIndex: Int): Long {
         if (currentWeight > capacity) return Long.MIN_VALUE
         var bound = currentValue.toLong()
         var remaining = (capacity - currentWeight).toLong()
@@ -100,11 +104,11 @@ internal object KnapsackBranchBoundTrace {
             if (comparison == 0L) a.index.compareTo(b.index) else if (comparison > 0L) 1 else -1
         }.map { indexed -> indexed.value.copy(stableId = indexed.value.stableId.ifEmpty { "item-${indexed.index}" }) }
         val steps = mutableListOf<KnapsackBranchBoundStep>()
-        var incumbent = 0
+        var incumbent = 0L
         var incumbentItems = emptyList<String>()
         var incumbentIndices = emptyList<Int>()
         fun names(indices: List<Int>) = indices.map { ordered[it].name }
-        fun contributions(weight: Int, next: Int): List<KnapsackFractionalContribution> {
+        fun contributions(weight: Long, next: Int): List<KnapsackFractionalContribution> {
             var remaining = (capacity - weight).toDouble()
             if (remaining < 0) return emptyList()
             return buildList {
@@ -116,7 +120,7 @@ internal object KnapsackBranchBoundTrace {
                 }
             }
         }
-        fun node(path: String, level: Int, weight: Int, value: Int, chosen: List<Int>, state: KnapsackNodeState, decision: String? = null, threshold: Int? = null): KnapsackBbNode {
+        fun node(path: String, level: Int, weight: Long, value: Long, chosen: List<Int>, state: KnapsackNodeState, decision: String? = null, threshold: Long? = null): KnapsackBbNode {
             val suffix = level.coerceIn(0, ordered.size)
             val bound = if (weight <= capacity) computeUpperBound(capacity, weight, value, ordered, suffix) else null
             val floor = if (weight <= capacity) fractionalUpperBoundFloor(capacity, weight, value, ordered, suffix) else null
@@ -130,7 +134,7 @@ internal object KnapsackBranchBoundTrace {
         val root = node("Root", 0, 0, 0, emptyList(), KnapsackNodeState.ACTIVE)
         snapshot(root, KnapsackBbAction.COMPUTE_UPPER_BOUND, "Root fractional upper bound = ${root.upperBound}. It is optimistic, not an integer selection.", "ROOT UPPER BOUND = ${root.upperBound}")
 
-        fun visit(level: Int, weight: Int, value: Int, chosen: List<Int>, path: String) {
+        fun visit(level: Int, weight: Long, value: Long, chosen: List<Int>, path: String) {
             if (level == ordered.size) {
                 if (value > incumbent) {
                     incumbent = value; incumbentItems = names(chosen); incumbentIndices = chosen
@@ -139,8 +143,8 @@ internal object KnapsackBranchBoundTrace {
                 return
             }
             val item = ordered[level]
-            val includeWeight = safeAdd(weight, item.weight, "weight")
-            val includeValue = safeAdd(value, item.value, "value")
+            val includeWeight = weight + item.weight.toLong()
+            val includeValue = value + item.value.toLong()
             val includePath = "$path → include ${item.name}"
             if (includeWeight > capacity) {
                 val rejected = KnapsackBbNode(includePath, level + 1, includeWeight, includeValue, null, null, names(chosen + level), chosen + level, KnapsackNodeState.INFEASIBLE, "Weight $includeWeight > capacity $capacity")
@@ -148,7 +152,7 @@ internal object KnapsackBranchBoundTrace {
             } else {
                 val included = node(includePath, level + 1, includeWeight, includeValue, chosen + level, KnapsackNodeState.ACTIVE, "Include ${item.name}")
                 snapshot(included, KnapsackBbAction.BRANCH_INCLUDE, "Include ${item.name}: weight $includeWeight, integer value $includeValue, upper bound ${included.upperBound}.", "INCLUDE ${item.name}")
-                if (fractionalUpperBoundFloor(capacity, includeWeight, includeValue, ordered, level + 1) <= incumbent.toLong()) {
+                if (fractionalUpperBoundFloor(capacity, includeWeight, includeValue, ordered, level + 1) <= incumbent) {
                     val pruned = included.copy(state = KnapsackNodeState.PRUNED, comparisonThreshold = incumbent)
                     snapshot(pruned, KnapsackBbAction.PRUNE_NODE, "floor(fractional upper bound ${pruned.upperBound}) = ${pruned.upperBoundFloor} ≤ incumbent $incumbent; prune this integer branch.", "PRUNE · FLOOR ${pruned.upperBoundFloor} ≤ $incumbent")
                 }
@@ -156,7 +160,7 @@ internal object KnapsackBranchBoundTrace {
             }
             val excluded = node("$path → exclude ${item.name}", level + 1, weight, value, chosen, KnapsackNodeState.ACTIVE, "Exclude ${item.name}")
             snapshot(excluded, KnapsackBbAction.BRANCH_EXCLUDE, "Exclude ${item.name}: upper bound ${excluded.upperBound}.", "EXCLUDE ${item.name}")
-            if (fractionalUpperBoundFloor(capacity, weight, value, ordered, level + 1) <= incumbent.toLong()) {
+            if (fractionalUpperBoundFloor(capacity, weight, value, ordered, level + 1) <= incumbent) {
                 val pruned = excluded.copy(state = KnapsackNodeState.PRUNED, comparisonThreshold = incumbent)
                 snapshot(pruned, KnapsackBbAction.PRUNE_NODE, "floor(fractional upper bound ${pruned.upperBound}) = ${pruned.upperBoundFloor} ≤ incumbent $incumbent; prune this integer branch.", "PRUNE · FLOOR ${pruned.upperBoundFloor} ≤ $incumbent")
             }
@@ -165,12 +169,6 @@ internal object KnapsackBranchBoundTrace {
         visit(0, 0, 0, emptyList(), "Root")
         snapshot(null, KnapsackBbAction.FINISHED, "Search exhausted or safely pruned every branch. Optimal 0/1 value = $incumbent with ${incumbentItems.joinToString()}.", "COMPLETE: OPTIMAL VALUE = $incumbent", true)
         return steps
-    }
-
-    private fun safeAdd(left: Int, right: Int, label: String): Int {
-        val total = left.toLong() + right.toLong()
-        require(total <= Int.MAX_VALUE) { "$label accumulation exceeds supported Int range." }
-        return total.toInt()
     }
 
     private fun checkedLongAdd(left: Long, right: Long): Long {

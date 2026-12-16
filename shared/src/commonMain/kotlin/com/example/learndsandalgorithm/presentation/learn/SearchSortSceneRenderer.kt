@@ -1,6 +1,10 @@
 package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,14 +40,29 @@ internal fun SearchSortSceneRenderer(
     frame: SearchSortSceneFrame,
     sequence: List<SearchSortSceneFrame>,
     modifier: Modifier = Modifier,
-    viewportKey: Any? = Unit
+    viewportKey: Any? = Unit,
+    transitionEpoch: Int = 0,
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(key = viewportKey)
 ) {
     val layout = remember(sequence) { SearchSortSceneLayout.calculate(sequence) }
-    val state = rememberVisualizerCanvasState(key = viewportKey)
+    val state = viewportState
     val measurer = rememberTextMeasurer()
     val maxValue = remember(sequence) { sequence.flatMap { it.values }.maxOrNull()?.coerceAtLeast(1) ?: 1 }
-    val entities = frame.scene.subScenes.singleOrNull()?.entities.orEmpty().associateBy {
+    val entities = frame.scene.subScenes.singleOrNull()?.entities.orEmpty().filter { it.slotKey.startsWith("array_slot:") }.associateBy {
         it.slotKey.substringAfterLast(':').toInt()
+    }
+    val motionSteps = remember(sequence) { sortingMotionSteps(sequence) }
+    val lastIndex = remember(sequence, transitionEpoch) { intArrayOf(frame.scene.stepIndex) }
+    val fromIndex = remember(sequence, transitionEpoch, frame.scene.stepIndex) {
+        val old = lastIndex[0]
+        lastIndex[0] = frame.scene.stepIndex
+        old.takeIf { sortingAdjacentMotionStep(it, frame.scene.stepIndex, motionSteps) }
+    }
+    val previous = fromIndex?.let { sequence.getOrNull(it) }
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val progress = remember(sequence, transitionEpoch, frame.scene.stepIndex) { Animatable(if (previous == null) 1f else 0f) }
+    LaunchedEffect(progress, speed) {
+        if (previous != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
     }
 
     VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, state) {
@@ -110,35 +129,33 @@ internal fun SearchSortSceneRenderer(
                 }
             } else {
                 frame.values.indices.forEach { index ->
-                    val track = layout.barTrackBounds.getValue(index)
-                    val valueBounds = layout.valueBounds.getValue(index)
-                    val (_, border, _) = colors(index)
-                    val isSorted = index in frame.meta.sortedIndices
-                    val isHighlighted = index in frame.meta.highlightedIndices
-                    val barColor = when {
-                        isSorted -> SearchSortGreen
-                        isHighlighted -> SearchSortOrange
-                        else -> Color(0xFF262638)
-                    }
-                    val barHeight = (track.height * (frame.values[index].toFloat() / maxValue)).coerceAtLeast(10f)
-                    val bar = Rect2D(track.left, track.bottom - barHeight, track.width, barHeight)
-                    text(frame.values[index].toString(), valueBounds, if (isSorted || isHighlighted) SearchSortPrimary else SearchSortSecondary, 12, true)
-                    drawRoundRect(barColor, Offset(bar.left.dp.toPx(), bar.top.dp.toPx()), Size(bar.width.dp.toPx(), bar.height.dp.toPx()), CornerRadius(5.dp.toPx(), 5.dp.toPx()))
-                    if (isSorted || isHighlighted) {
-                        drawRoundRect(border, Offset(bar.left.dp.toPx(), bar.top.dp.toPx()), Size(bar.width.dp.toPx(), bar.height.dp.toPx()), CornerRadius(5.dp.toPx(), 5.dp.toPx()), style = Stroke(1.5.dp.toPx()))
-                    }
                     text(index.toString(), layout.indexBounds.getValue(index), SearchSortSecondary, 9)
 
                     val markers = buildList {
-                        if (index == frame.meta.holeIndex && frame.meta.algorithm == SearchSortAlgorithm.INSERTION_SORT && frame.meta.key != null) add("K")
                         if (index == frame.meta.minimumIndex) add("MIN")
                         if (index == frame.meta.candidateIndex) add("C")
                         if (index == frame.meta.comparisonTargetIndex && frame.meta.algorithm == SearchSortAlgorithm.INSERTION_SORT) add("CMP")
-                        if (index == frame.meta.holeIndex) add("H")
+                        if (frame.heldInsertionKeyAt(index) != null) add("H")
                     }
                     if (markers.isNotEmpty()) {
                         text(markers.distinct().joinToString(" / "), SearchSortSceneLayout.markerBounds(frame, layout).getValue(index), SearchSortBlue, 8, true)
                     }
+                }
+                val poses = if (previous == null) sortingElementPoses(frame, layout, maxValue)
+                    else sortingTransitionPoses(previous, frame, layout, maxValue, progress.value)
+                poses.forEach { pose ->
+                    val active = pose.entity.visualState == EntityVisualState.ACTIVE
+                    val slot = pose.entity.slotKey.takeIf { it.startsWith("array_slot:") }?.substringAfterLast(':')?.toIntOrNull()
+                    val sorted = slot != null && slot in frame.meta.sortedIndices
+                    val color = if (sorted) SearchSortGreen else if (active || pose.held) SearchSortOrange else Color(0xFF262638)
+                    val body = pose.body
+                    drawRoundRect(color, Offset(body.left.dp.toPx(), body.top.dp.toPx()), Size(body.width.dp.toPx(), body.height.dp.toPx()), CornerRadius(5.dp.toPx()))
+                    if (sorted || active || pose.held) {
+                        val border = if (sorted) SearchSortGreen else SearchSortOrange
+                        drawRoundRect(border, Offset(body.left.dp.toPx(), body.top.dp.toPx()), Size(body.width.dp.toPx(), body.height.dp.toPx()), CornerRadius(5.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+                    }
+                    text(if (pose.held) "K ${pose.value}" else pose.value.toString(), pose.label,
+                        if (sorted || active || pose.held) SearchSortPrimary else SearchSortSecondary, if (pose.held) 9 else 12, true)
                 }
             }
         }

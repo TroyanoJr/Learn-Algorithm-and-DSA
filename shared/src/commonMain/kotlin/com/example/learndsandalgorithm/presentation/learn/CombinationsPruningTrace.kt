@@ -13,7 +13,7 @@ internal data class CombinationStep(
     val candidates: List<Int> = listOf(2, 3),
     val target: Int = 5,
     val startIndex: Int = 0,
-    val currentSum: Int = 0,
+    val currentSum: Long = 0L,
     val currentCombination: List<Int> = emptyList(),
     val validCombinations: List<List<Int>> = emptyList(),
     val action: CombinationAction = CombinationAction.INIT,
@@ -28,43 +28,50 @@ internal object CombinationsPruningTrace {
         candidates: List<Int> = listOf(2, 3),
         target: Int = 5
     ): List<CombinationStep> {
+        require(target >= 0) { "Target must be nonnegative" }
+        require(candidates.size <= 64 && candidates.all { it > 0 }) { "At most 64 positive candidate occurrences are supported" }
+        val input = candidates.toList()
+        require(input.isEmpty() || target.toLong() / input.min().toLong() <= 64L) { "Educational snapshot recursion depth exceeds 64" }
         val steps = mutableListOf<CombinationStep>()
         val current = mutableListOf<Int>()
         val solutions = mutableListOf<List<Int>>()
 
         fun snapshot(
             startIdx: Int,
-            sum: Int,
+            sum: Long,
             action: CombinationAction,
             explanation: String,
             badgeText: String,
             isTerminal: Boolean = false
-        ) = CombinationStep(
-            candidates = candidates,
-            target = target,
-            startIndex = startIdx,
-            currentSum = sum,
-            currentCombination = current.toList(),
-            validCombinations = solutions.toList(),
-            action = action,
-            explanation = explanation,
-            badgeText = badgeText,
-            isTerminal = isTerminal
-        )
+        ): CombinationStep {
+            require(steps.size < 6000) { "Educational combination trace exceeds 6000 snapshots" }
+            return CombinationStep(
+                candidates = input,
+                target = target,
+                startIndex = startIdx,
+                currentSum = sum,
+                currentCombination = current.toList(),
+                validCombinations = solutions.toList(),
+                action = action,
+                explanation = explanation,
+                badgeText = badgeText,
+                isTerminal = isTerminal
+            )
+        }
 
         // Step 0: INIT
         steps.add(
             snapshot(
                 startIdx = 0,
-                sum = 0,
+                sum = 0L,
                 action = CombinationAction.INIT,
-                explanation = "Combination Sum: Finding combinations of $candidates that sum to target $target. Rule: prune immediately when sum > $target.",
+                explanation = "Combination Sum: Finding combinations of $candidates that sum to target $target. Positive candidates may be reused; prune immediately when sum > $target. Equal-valued candidate positions remain distinct.",
                 badgeText = "READY · TARGET $target"
             )
         )
 
-        fun findCombinations(startIdx: Int, currentSum: Int) {
-            if (currentSum == target) {
+        fun findCombinations(startIdx: Int, currentSum: Long) {
+            if (currentSum == target.toLong()) {
                 solutions.add(current.toList())
                 steps.add(
                     snapshot(
@@ -91,8 +98,8 @@ internal object CombinationsPruningTrace {
                 return
             }
 
-            for (i in startIdx until candidates.size) {
-                val candidate = candidates[i]
+            for (i in startIdx until input.size) {
+                val candidate = input[i]
                 current.add(candidate)
                 val newSum = currentSum + candidate
 
@@ -122,15 +129,15 @@ internal object CombinationsPruningTrace {
             }
         }
 
-        findCombinations(0, 0)
+        findCombinations(0, 0L)
 
         // FINISHED
         steps.add(
             snapshot(
                 startIdx = 0,
-                sum = 0,
+                sum = 0L,
                 action = CombinationAction.FINISHED,
-                explanation = "Combination search complete! Found ${solutions.size} valid combinations: $solutions. Invalid branches were pruned early.",
+                explanation = "Combination search complete! Found ${solutions.size} valid combinations: $solutions. Branches exceeding the target are pruned early. Results distinguish candidate positions, so equal values can repeat the same value sequence. Retained results and trace snapshots require extra space.",
                 badgeText = "COMPLETE: ${solutions.size} COMBINATIONS FOUND",
                 isTerminal = true
             )

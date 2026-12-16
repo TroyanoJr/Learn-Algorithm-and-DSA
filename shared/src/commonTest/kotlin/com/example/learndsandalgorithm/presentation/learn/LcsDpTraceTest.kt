@@ -1,6 +1,7 @@
 package com.example.learndsandalgorithm.presentation.learn
 
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -58,5 +59,19 @@ class LcsDpTraceTest {
         assertEquals(LcsAction.FINISHED, lastStep.action)
         assertEquals(3, lastStep.dpMatrix[5][3])
         assertEquals("ace", lastStep.lcsString)
+    }
+
+    @Test
+    fun emptyDimensionsHaveAValidBaseMatrixAndBoundedSnapshots() {
+        listOf("" to "", "abc" to "", "" to "abc").forEach { (a, b) ->
+            val trace = LcsDpTrace.createTrace(a, b)
+            val scene = LcsDpSceneBuilder.build(trace)
+            assertEquals(a.length + 1, scene.rows)
+            assertEquals(b.length + 1, scene.columns)
+            assertEquals(0, trace.last().dpMatrix.last().last())
+            assertEquals("", trace.last().lcsString)
+            assertTrue(trace.none { it.action == LcsAction.RECONSTRUCT })
+        }
+        assertFailsWith<IllegalArgumentException> { LcsDpTrace.createTrace("a".repeat(100), "b".repeat(100)) }
     }
 }

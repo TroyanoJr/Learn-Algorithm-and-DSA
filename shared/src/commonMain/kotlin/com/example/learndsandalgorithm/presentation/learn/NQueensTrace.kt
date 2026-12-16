@@ -28,6 +28,7 @@ internal data class NQueensStep(
 internal object NQueensTrace {
 
     fun createTrace(n: Int = 4): List<NQueensStep> {
+        require(n in 1..7) { "Educational snapshot board size must be in 1..7" }
         val steps = mutableListOf<NQueensStep>()
         val queens = MutableList<Int?>(n) { null }
         val cols = BooleanArray(n)
@@ -155,7 +156,7 @@ internal object NQueensTrace {
                 row = n,
                 col = null,
                 action = NQueensAction.FINISHED,
-                explanation = "N-Queens complete! Found total of ${solutions.size} valid solutions for $n-Queens board: $solutions.",
+                explanation = "N-Queens complete! Found total of ${solutions.size} valid solutions for $n-Queens board: $solutions. Scanning N columns per search node gives an O(N·N!) upper bound on candidate checks. The board state and recursion use O(N) auxiliary space; storing S solutions uses O(N·S), plus trace snapshots.",
                 badgeText = "COMPLETE: ${solutions.size} SOLUTIONS FOUND",
                 isTerminal = true
             )

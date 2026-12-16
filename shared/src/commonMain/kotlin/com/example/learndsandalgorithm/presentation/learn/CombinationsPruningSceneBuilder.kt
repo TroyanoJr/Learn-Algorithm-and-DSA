@@ -7,7 +7,7 @@ internal data class CombinationSceneFrame(
     val stack: List<CombinationStackOccurrence>,
     val pushed: CombinationStackOccurrence?,
     val popped: CombinationStackOccurrence?,
-    val difference: Int,
+    val difference: Long,
     val excessPruningSafe: Boolean
 )
 internal data class CombinationsPresentation(
@@ -35,8 +35,8 @@ internal object CombinationsPruningSceneBuilder {
                 stack.dropLast(1).map { it.value } == step.currentCombination) {
                 popped = stack.removeAt(stack.lastIndex)
             }
-            CombinationSceneFrame(step, stack.toList(), pushed, popped, step.target - step.currentSum,
-                step.candidates.all { it >= 0 })
+            CombinationSceneFrame(step, stack.toList(), pushed, popped, step.target.toLong() - step.currentSum,
+                step.candidates.all { it > 0 })
         }
         return CombinationsPresentation(candidates, frames, frames.maxOfOrNull { it.stack.size + if (it.popped != null) 1 else 0 } ?: 0,
             frames.maxOfOrNull { it.step.validCombinations.size } ?: 0)

@@ -2,6 +2,7 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,6 +31,15 @@ private val OrangeAccent = Color(0xFFFA6E13)
 private val BlueAccent = Color(0xFF38BDF8)
 private val GreenAccent = Color(0xFF10B981)
 private val TextSecondary = Color(0xFF9CA3AF)
+
+internal fun dijkstraRelaxationStatus(step: DijkstraTraceStep, scene: VisualizationScene): String {
+    val count = scene.subScenes.flatMap { it.connections }.count { it.visualState == ConnectionVisualState.RELAXING }
+    return if (count > 1) {
+        "RELAXING $count EDGES FROM ${step.currentVertex}"
+    } else {
+        "RELAXING EDGE ${step.relaxedEdge?.from} → ${step.relaxedEdge?.to} (w=${step.relaxedEdge?.weight})"
+    }
+}
 
 @Composable
 internal fun DijkstraVisualizationCard(
@@ -46,6 +55,7 @@ internal fun DijkstraVisualizationCard(
         initialStep = 0
     )
     val viewportState = rememberVisualizerCanvasState()
+    var transitionEpoch by remember { mutableStateOf(0) }
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -62,7 +72,7 @@ internal fun DijkstraVisualizationCard(
         val statusText = when (step.event) {
             DijkstraStepEvent.START -> "DIJKSTRA START · SOURCE ${step.source} TO ${step.target}"
             DijkstraStepEvent.DEQUEUE_MIN -> "DEQUEUED MIN DISTANCE VERTEX ${step.currentVertex}"
-            DijkstraStepEvent.RELAX_EDGE -> "RELAXING EDGE ${step.relaxedEdge?.from} → ${step.relaxedEdge?.to} (w=${step.relaxedEdge?.weight})"
+            DijkstraStepEvent.RELAX_EDGE -> dijkstraRelaxationStatus(step, scene)
             DijkstraStepEvent.DIJKSTRA_COMPLETE -> "DIJKSTRA COMPLETE"
         }
 
@@ -80,14 +90,15 @@ internal fun DijkstraVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
-            fullWidthVisualWeight = 1.22f,
+            fullWidthVisualWeight = 0.55f,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -105,11 +116,7 @@ internal fun DijkstraVisualizationCard(
                     step = step,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
-                    allExplanations = steps.map { it.explanation },
-                    allBadgeTexts = steps.map { it.badgeText },
-                    allPriorityQueues = steps.map { traceStep ->
-                        traceStep.priorityQueue.map { "(${it.first}, ${it.second})" }
-                    },
+                    frame = GraphTransitionFrame(stepIndex, transitionEpoch),
                     scale = 1f
                 )
             }
@@ -122,24 +129,29 @@ private fun DijkstraDetailsAndStepsContent(
     step: DijkstraTraceStep,
     stepIndex: Int,
     totalSteps: Int,
-    allExplanations: List<String>,
-    allBadgeTexts: List<String>,
-    allPriorityQueues: List<List<String>>,
+    frame: GraphTransitionFrame,
     scale: Float
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp * scale)
     ) {
-        DijkstraStableHeader(step = step, allBadgeTexts = allBadgeTexts)
+        DijkstraHeaderContent(
+            badgeText = step.badgeText,
+            badgeColor = when (step.event) {
+                DijkstraStepEvent.DIJKSTRA_COMPLETE -> GreenAccent
+                DijkstraStepEvent.RELAX_EDGE -> OrangeAccent
+                else -> BlueAccent
+            }
+        )
 
-        GraphStepsCard(
+        StepsCard(
             label = "Steps",
             explanation = step.explanation,
-            allExplanations = allExplanations,
             stepIndex = stepIndex,
             totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
+            isCompleted = stepIndex == totalSteps - 1,
+            compact = true
         )
 
         // Distance & Predecessor Table
@@ -165,15 +177,14 @@ private fun DijkstraDetailsAndStepsContent(
                             color = if (v == step.currentVertex) Color(0xFF2A1C12) else Color(0xFF181824),
                             shape = RoundedCornerShape(4.dp),
                             border = BorderStroke(1.dp, if (v == step.currentVertex) OrangeAccent else CardBorderColor),
-                            modifier = Modifier.weight(1f).padding(horizontal = 1.dp * scale)
+                            modifier = Modifier.weight(1f).padding(horizontal = 1.dp * scale).graphChangeHighlight(dVal to pVal, frame)
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 2.dp * scale, vertical = 1.dp * scale),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(v, color = OrangeAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Text("dist: ${dVal ?: "∞"}", color = GreenAccent, fontSize = 9.sp)
-                                Text("pred: $pVal", color = BlueAccent, fontSize = 9.sp)
+                                Text("$v: ${dVal ?: "∞"}", color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("pred: $pVal", color = BlueAccent, fontSize = 10.sp)
                             }
                         }
                     }
@@ -181,38 +192,9 @@ private fun DijkstraDetailsAndStepsContent(
             }
         }
 
-        DijkstraStablePriorityQueue(
-            items = step.priorityQueue.map { "(${it.first}, ${it.second})" },
-            allItems = allPriorityQueues
-        )
-    }
-}
-
-@Composable
-private fun DijkstraStableHeader(
-    step: DijkstraTraceStep,
-    allBadgeTexts: List<String>
-) {
-    SubcomposeLayout(modifier = Modifier.fillMaxWidth()) { constraints ->
-        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val reservedHeight = allBadgeTexts.mapIndexed { index, badgeText ->
-            subcompose("header-measure-$index") {
-                DijkstraHeaderContent(badgeText = badgeText, badgeColor = BlueAccent)
-            }.first().measure(childConstraints).height
-        }.maxOrNull() ?: 0
-        val current = subcompose("header-current") {
-            DijkstraHeaderContent(
-                badgeText = step.badgeText,
-                badgeColor = when (step.event) {
-                    DijkstraStepEvent.DIJKSTRA_COMPLETE -> GreenAccent
-                    DijkstraStepEvent.RELAX_EDGE -> OrangeAccent
-                    else -> BlueAccent
-                }
-            )
-        }.first().measure(childConstraints)
-
-        layout(constraints.maxWidth, maxOf(reservedHeight, current.height)) {
-            current.place(0, 0)
+        val queueItems = step.priorityQueue.map { "(${it.first}, ${it.second})" }
+        Box(Modifier.fillMaxWidth().graphChangeHighlight(queueItems, frame)) {
+            DijkstraPriorityQueueCard(items = queueItems, frame = frame)
         }
     }
 }
@@ -226,75 +208,43 @@ private fun DijkstraHeaderContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text("CURRENT STEP", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        Text(badgeText, color = badgeColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Non-negative weights; indexed-heap model: O((V+E) log V)",
-            color = GreenAccent,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-private fun DijkstraStablePriorityQueue(
-    items: List<String>,
-    allItems: List<List<String>>
-) {
-    SubcomposeLayout(modifier = Modifier.fillMaxWidth()) { constraints ->
-        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val reservedHeight = allItems.mapIndexed { index, queueItems ->
-            subcompose("queue-measure-$index") {
-                DijkstraPriorityQueueCard(items = queueItems)
-            }.first().measure(childConstraints).height
-        }.maxOrNull() ?: 0
-        val current = subcompose("queue-current") {
-            DijkstraPriorityQueueCard(items = items)
-        }.first().measure(childConstraints)
-
-        layout(constraints.maxWidth, maxOf(reservedHeight, current.height)) {
-            current.place(0, 0)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("CURRENT STEP", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Non-negative weights; indexed-heap model: O((V+E) log V)",
+                color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
         }
+        Text(badgeText, color = badgeColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DijkstraPriorityQueueCard(items: List<String>) {
+private fun DijkstraPriorityQueueCard(items: List<String>, frame: GraphTransitionFrame) {
+    val motion = rememberGraphSequenceMotion(items, frame)
     Surface(
-        color = Color(0xFF13131C),
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, CardBorderColor),
-        modifier = Modifier.fillMaxWidth()
+        color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text("PRIORITY QUEUE (MIN DISTANCE ENTRY):", color = OrangeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("MIN PRIORITY QUEUE:", color = OrangeAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             if (items.isEmpty()) {
-                Text("Empty", color = TextSecondary, fontSize = 9.sp)
+                Text("Empty", color = TextSecondary, fontSize = 11.sp)
             } else {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    items.forEach { item ->
-                        Surface(
-                            color = Color(0xFF122838),
-                            shape = RoundedCornerShape(4.dp),
-                            border = BorderStroke(1.dp, OrangeAccent)
-                        ) {
-                            Text(
-                                item,
-                                color = OrangeAccent,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
+                items.forEachIndexed { index, item ->
+                    Surface(
+                        color = Color(0xFF122838), shape = RoundedCornerShape(4.dp),
+                        border = BorderStroke(1.dp, OrangeAccent),
+                        modifier = Modifier.graphInsertedItem(index, motion)
+                    ) {
+                        Text(item, color = OrangeAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
                     }
                 }
             }

@@ -27,6 +27,9 @@ internal object NestedIterationTrace {
         outerLimit: Int = 2,
         innerLimit: Int = 3
     ): List<NestedIterationStep> {
+        require(outerLimit in 0..100 && innerLimit in 0..100 && outerLimit.toLong() * innerLimit <= 400L) {
+            "The snapshot trace supports limits in 0..100 and at most 400 pairs"
+        }
         val steps = mutableListOf<NestedIterationStep>()
         val pairs = mutableListOf<Pair<Int, Int>>()
 

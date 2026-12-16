@@ -74,7 +74,7 @@ internal object NaiveStringMatchingTrace {
                 snapshot(
                     event = StringMatchEvent.MATCHING_COMPLETE,
                     isTerminal = true,
-                    explanation = "Naive Pattern Matching Complete! Empty pattern matches at every boundary: [${matches.joinToString(", ")}]. Time: O(N), Space: O(1).",
+                    explanation = "Naive Pattern Matching Complete! Empty pattern matches at every boundary: [${matches.joinToString(", ")}]. Algorithm time: O(N + 1); auxiliary space: O(1), output: O(N + 1). Trace snapshots use additional space.",
                     badgeText = "COMPLETE: EMPTY PATTERN MATCHES [${matches.joinToString(", ")}]"
                 )
             )
@@ -140,7 +140,9 @@ internal object NaiveStringMatchingTrace {
             snapshot(
                 event = StringMatchEvent.MATCHING_COMPLETE,
                 isTerminal = true,
-                explanation = "Naive Pattern Matching Complete! Pattern '$pattern' found at starting indices: [${matches.joinToString(", ")}]. Time: O(N * M), Space: O(1).",
+                explanation = "Naive Pattern Matching Complete! Pattern '$pattern' found at starting indices: [${matches.joinToString(", ")}]. " +
+                    (if (m > n) "M > N: no valid alignments or character comparisons. " else "For 1 ≤ M ≤ N, algorithm time is O((N - M + 1) * M). ") +
+                    "Auxiliary space O(1), output O(R) for R matches. Trace snapshots use additional space.",
                 badgeText = "COMPLETE: MATCHES AT [${matches.joinToString(", ")}]"
             )
         )

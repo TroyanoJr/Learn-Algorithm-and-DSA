@@ -191,9 +191,13 @@ internal fun GreedyCoinChangeSceneRenderer(
                 region(layout.targetRegion)
                 label("TARGET AMOUNT: ${frame.step.targetAmount}", layout.targetTitle, CoinOrange, 11f, FontWeight.Bold, TextAlign.Left)
                 label("Denominations: [${frame.step.denominations.joinToString()}]", layout.denominationList, CoinSecondary, 10f, align = TextAlign.Left, wrap = true)
-                val remainingTone = if (frame.step.remainingAmount == 0) CoinGreen else CoinOrange
+                val (remainingTone, remainingFill) = when (greedyCoinChangeRemainingTone(frame.step)) {
+                    GreedySceneTone.SELECTED -> CoinGreen to CoinSelectedFill
+                    GreedySceneTone.REJECTED -> CoinRed to CoinRejectedFill
+                    else -> CoinOrange to CoinActiveFill
+                }
                 drawRoundRect(
-                    color = if (frame.step.remainingAmount == 0) CoinSelectedFill else CoinActiveFill,
+                    color = remainingFill,
                     topLeft = Offset((layout.remainingBadge.x + 1f).dp.toPx(), (layout.remainingBadge.y + 1f).dp.toPx()),
                     size = Size((layout.remainingBadge.width - 2f).dp.toPx(), (layout.remainingBadge.height - 2f).dp.toPx()),
                     cornerRadius = CornerRadius(8.dp.toPx())

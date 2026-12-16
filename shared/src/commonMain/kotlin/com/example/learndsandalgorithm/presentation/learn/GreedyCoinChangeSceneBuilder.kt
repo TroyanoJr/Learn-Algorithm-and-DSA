@@ -2,6 +2,12 @@ package com.example.learndsandalgorithm.presentation.learn
 
 internal enum class CoinDenominationVisualState { PENDING, ACTIVE, TAKE, SKIP }
 
+internal fun greedyCoinChangeRemainingTone(step: GreedyCoinChangeStep): GreedySceneTone = when {
+    step.remainingAmount == 0 -> GreedySceneTone.SELECTED
+    step.status == CoinChangeStatus.FINISHED -> GreedySceneTone.REJECTED
+    else -> GreedySceneTone.ACTIVE
+}
+
 internal data class CoinDenominationOccurrence(
     val id: String,
     val index: Int,

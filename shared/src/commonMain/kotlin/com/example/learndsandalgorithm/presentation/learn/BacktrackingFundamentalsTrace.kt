@@ -23,6 +23,7 @@ internal data class BacktrackingFundamentalsStep(
 internal object BacktrackingFundamentalsTrace {
 
     fun createTrace(targetLength: Int = 2): List<BacktrackingFundamentalsStep> {
+        require(targetLength in 0..7) { "Educational snapshot length must be in 0..7" }
         val steps = mutableListOf<BacktrackingFundamentalsStep>()
         val solutions = mutableListOf<String>()
 
@@ -125,7 +126,7 @@ internal object BacktrackingFundamentalsTrace {
                 current = "",
                 level = 0,
                 action = BacktrackingFundamentalsAction.FINISHED,
-                explanation = "Backtracking search complete! Generated ${solutions.size} binary strings: $solutions. State-space tree fully traversed.",
+                explanation = "Backtracking search complete! Generated ${solutions.size} binary strings: $solutions. State-space tree fully traversed. The tree has O(2ᴺ) nodes; writing all length-N strings takes O(N·2ᴺ) time and output space. Recursion depth is O(N); immutable prefixes and trace snapshots use extra memory.",
                 badgeText = "COMPLETE: ${solutions.size} STRINGS GENERATED",
                 isTerminal = true
             )

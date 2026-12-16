@@ -18,7 +18,7 @@ internal data class TradeoffsTraceStep(
     val mergeSortSpace: String = "O(N) Auxiliary",
     val mergeSortStable: Boolean = true,
     val quickSortTime: String = "O(N log N) Avg / O(N²) Worst",
-    val quickSortSpace: String = "O(log N) Stack (In-place)",
+    val quickSortSpace: String = "O(log N) expected stack; O(N) worst-case stack",
     val quickSortStable: Boolean = false,
     val explanation: String,
     val badgeText: String,
@@ -77,7 +77,7 @@ internal object DivideConquerTradeoffsTrace {
                 goodL = goodL,
                 goodR = goodR,
                 goodDepth = 4, // log2(10) ≈ 3.32 -> 4 levels
-                explanation = "BALANCED SPLIT: Splitting N=$n into Left=$goodL and Right=$goodR. Binary tree depth is O(log N) = log2(10) ≈ 4 levels. Total Work: O(N log N).",
+                explanation = "BALANCED SPLIT: Splitting N=$n into Left=$goodL and Right=$goodR. This abstract division tree has 4 edges on its longest path (5 node levels), giving O(log N) depth. With linear work per level, total work is O(N log N).",
                 badgeText = "BALANCED: $goodL & $goodR (DEPTH log N)"
             )
         )
@@ -108,7 +108,7 @@ internal object DivideConquerTradeoffsTrace {
                 badR = badR,
                 badDepth = n,
                 isTerminal = true,
-                explanation = "Partition Balance Conclusion: Balanced halves yield O(N log N) time; worst-case unbalanced pivots (e.g. sorted input with last-element pivot) degrade Quick Sort to O(N²).",
+                explanation = "These trees illustrate abstract divisions of all N items. Balanced halves yield O(N log N) work; repeatedly unbalanced divisions can take O(N²). In Quick Sort, an extreme pivot is excluded and leaves recursive sizes 0 and N−1.",
                 badgeText = "CONCLUSION: BALANCE KEEPS O(N log N)"
             )
         )
@@ -146,7 +146,7 @@ internal object DivideConquerTradeoffsTrace {
 
         steps.add(
             snapshot(
-                explanation = "2. QUICK SORT: Runs in O(N log N) average time, but degrades to O(N²) worst-case with poor pivots. Sorts IN-PLACE (O(log N) stack space). UNSTABLE sorting.",
+                explanation = "2. QUICK SORT: Runs in O(N log N) expected time under suitable pivot assumptions, but O(N²) worst-case. In-place partitioning uses O(1) extra array space; recursion uses O(log N) expected stack and O(N) worst-case stack. It is UNSTABLE.",
                 badgeText = "QUICK SORT: FAST IN-PLACE, O(N²) WORST-CASE"
             )
         )

@@ -3,8 +3,14 @@ package com.example.learndsandalgorithm.presentation.learn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
 
 class RecursionFundamentalsTraceTest {
+    @Test fun inputContractCoversZeroUpperBoundAndRejectsInvalidInputs() {
+        assertEquals(0, RecursionFundamentalsTrace.createTrace(0).last().currentReturnValue)
+        assertEquals(5050, RecursionFundamentalsTrace.createTrace(100).last().currentReturnValue)
+        listOf(-1, 101, Int.MAX_VALUE).forEach { n -> assertFailsWith<IllegalArgumentException> { RecursionFundamentalsTrace.createTrace(n) } }
+    }
 
     @Test
     fun createTraceComputesSumTo3Recursively() {

@@ -27,8 +27,19 @@ internal object GreedyCoinChangeTrace {
         target: Int = 11,
         denominations: List<Int> = listOf(4, 3, 1)
     ): List<GreedyCoinChangeStep> {
-        val steps = mutableListOf<GreedyCoinChangeStep>()
+        require(target >= 0) { "Target must be nonnegative" }
+        require(denominations.size <= 1000) { "Snapshot trace supports at most 1000 denomination entries" }
+        require(denominations.all { it > 0 }) { "Denominations must be positive" }
         val denoms = denominations.sortedDescending()
+        // Bound the number of snapshots, not the face value of the target.
+        var previewRemaining = target
+        var previewCount = 0
+        for (coin in denoms) {
+            previewCount += previewRemaining / coin
+            require(previewCount <= 1000) { "Snapshot trace supports at most 1000 selected coins" }
+            previewRemaining %= coin
+        }
+        val steps = mutableListOf<GreedyCoinChangeStep>()
         val selected = mutableListOf<Int>()
         var remaining = target
 
@@ -106,8 +117,10 @@ internal object GreedyCoinChangeTrace {
                 denominations = denoms,
                 selectedCoins = selected.toList(),
                 status = CoinChangeStatus.FINISHED,
-                explanation = "Greedy coin change complete! Total coins used: ${selected.size} ($selected). Time complexity: O(d + k).",
-                badgeText = "COMPLETE: ${selected.size} COINS USED",
+                explanation = if (remaining == 0)
+                    "Greedy reached the target using ${selected.size} coins ($selected). This result is not necessarily a minimum-coin solution. Sorting costs O(d log d), greedy execution O(d + k); output uses O(k) space and trace snapshots use extra space."
+                else "Greedy stopped with remainder $remaining after choosing $selected. This does not prove that no solution exists. Sorting costs O(d log d), greedy execution O(d + k); output uses O(k) space and trace snapshots use extra space.",
+                badgeText = if (remaining == 0) "COMPLETE: ${selected.size} COINS USED" else "GREEDY STOPPED: REMAINDER $remaining",
                 isTerminal = true
             )
         )

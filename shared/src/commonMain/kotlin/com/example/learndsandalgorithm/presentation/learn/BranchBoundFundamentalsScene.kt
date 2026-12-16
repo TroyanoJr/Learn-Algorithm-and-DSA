@@ -57,6 +57,8 @@ internal object BranchBoundFundamentalsSceneBuilder {
                 discoveredLeafCosts[incumbentId!!] = step.currentNodeBound ?: error("Feasible leaf requires a cost")
                 states[incumbentId!!] = FundamentalsNodeState.INCUMBENT
             }
+            // Cumulative explored IDs must not erase the still-best feasible solution.
+            incumbentId?.let { states[it] = FundamentalsNodeState.INCUMBENT }
             val active = step.currentNodeId?.takeIf { states[it] !in setOf(FundamentalsNodeState.PRUNED, FundamentalsNodeState.INCUMBENT) && !step.isTerminal }
             active?.let { states[it] = FundamentalsNodeState.ACTIVE }
             if (step.isTerminal) incumbentId?.let { states[it] = FundamentalsNodeState.OPTIMAL }
@@ -85,12 +87,18 @@ internal object BranchBoundFundamentalsSceneLayoutCalculator {
         ), incumbent = Rect2D(gap, 238f, width - gap * 2f, 22f))
     }
 }
+internal fun fundamentalsNodeStatusText(node: FundamentalsNodePresentation): String =
+    node.comparisonThreshold?.let { threshold ->
+        val relation = if (node.lowerBound >= threshold) "≥" else "<"
+        "${node.lowerBound} $relation $threshold · ${node.state.name}"
+    } ?: node.state.name
+
 @Composable internal fun BranchBoundFundamentalsSceneRenderer(frame: BranchBoundFundamentalsSceneFrame, modifier: Modifier = Modifier) {
     val measure = rememberTextMeasurer()
     val density = LocalDensity.current
         val measuredCardWidth = frame.nodes.maxOf { node ->
         val label = if (node.feasibleCost != null) "${node.id} · cost ${node.feasibleCost}" else "${node.id} · LB ${node.lowerBound}"
-        val comparison = node.comparisonThreshold?.let { "${node.lowerBound} ≥ $it · ${node.state.name}" }.orEmpty()
+        val comparison = fundamentalsNodeStatusText(node)
         maxOf(
             measure.measure(label, TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold)).size.width.toFloat(),
             measure.measure(comparison, TextStyle(fontSize = 7.sp)).size.width.toFloat()
@@ -124,7 +132,7 @@ internal object BranchBoundFundamentalsSceneLayoutCalculator {
                 }
                 val text = measure.measure(label, TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold), constraints = Constraints(maxWidth = r.width.dp.roundToPx()))
                 drawText(textLayoutResult = text, topLeft = Offset(r.left.dp.toPx() + 5.dp.toPx(), r.top.dp.toPx() + 6.dp.toPx()), color = Color.White)
-                val status = node.comparisonThreshold?.let { "${node.lowerBound} ≥ $it · ${state.name}" } ?: state.name
+                val status = fundamentalsNodeStatusText(node)
                 val st = measure.measure(status, TextStyle(fontSize = 7.sp), constraints = Constraints(maxWidth = r.width.dp.roundToPx()))
                 drawText(textLayoutResult = st, topLeft = Offset(r.left.dp.toPx() + 5.dp.toPx(), r.top.dp.toPx() + 22.dp.toPx()), color = color)
             }

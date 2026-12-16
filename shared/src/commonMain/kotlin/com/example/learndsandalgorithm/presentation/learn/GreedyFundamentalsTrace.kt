@@ -29,6 +29,8 @@ internal object GreedyFundamentalsTrace {
         distances: List<Int> = listOf(2, 3, 4, 6),
         budget: Int = 10
     ): List<GreedyFundamentalsStep> {
+        require(budget >= 0) { "Budget must be nonnegative" }
+        require(distances.all { it >= 0 }) { "Independent stop costs must be nonnegative" }
         val steps = mutableListOf<GreedyFundamentalsStep>()
         val sorted = distances.sorted()
         val chosen = mutableListOf<Int>()

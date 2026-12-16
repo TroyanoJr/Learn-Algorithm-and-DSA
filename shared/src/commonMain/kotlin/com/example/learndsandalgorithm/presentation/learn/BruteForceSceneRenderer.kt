@@ -204,7 +204,7 @@ internal fun BruteForceSceneRenderer(
                             EntityVisualState.VIOLATION -> BruteRed
                         })
                         centered("x = $candidate", layout.primaryTextBounds.getValue(slot), BrutePrimary, 11, true)
-                        centered("x² = ${candidate * candidate}", layout.secondaryTextBounds.getValue(slot), BruteBlue, 9)
+                        centered("x² = ${candidate.toLong() * candidate.toLong()}", layout.secondaryTextBounds.getValue(slot), BruteBlue, 9)
                     }
                 }
                 BruteForceLesson.PAIR_PROBLEMS -> {

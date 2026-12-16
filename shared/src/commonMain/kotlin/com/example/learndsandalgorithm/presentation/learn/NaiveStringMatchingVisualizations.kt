@@ -85,6 +85,7 @@ private fun NaiveStringMatchingDetails(step: NaiveStringMatchingTraceStep, stepI
 }
 
 internal fun naiveStringMatchingComplexityLines(pattern: String): List<String> = buildList {
-    add("Worst-case: O(N * M)")
-    if (pattern.isEmpty()) add("Empty pattern: enumerate N + 1 boundaries in O(N) time")
+    if (pattern.isEmpty()) add("Empty pattern: O(N + 1) time and output")
+    else add("For 1 ≤ M ≤ N: O((N - M + 1) * M) time")
+    add("Auxiliary O(1); output O(R); trace storage extra")
 }

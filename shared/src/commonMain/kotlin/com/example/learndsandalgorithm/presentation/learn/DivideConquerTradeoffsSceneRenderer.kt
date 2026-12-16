@@ -229,21 +229,21 @@ internal fun DivideConquerTradeoffsSceneRenderer(
                 }
                 val n = frame.meta.source.inputN
                 val depthText = if (scene.subPaneId == DivideConquerTradeoffsSceneBuilder.BALANCED_TREE_SCENE_ID) {
-                    "DEPTH O(log N) · ${frame.meta.source.goodTreeDepth ?: 4} edges / ${frame.meta.source.goodTreeDepth?.plus(1) ?: 5} node levels"
+                    "DEPTH O(log N) · ${frame.meta.balancedNodes.maxOfOrNull { it.depth } ?: 0} edges / ${(frame.meta.balancedNodes.maxOfOrNull { it.depth } ?: 0) + 1} node levels"
                 } else {
-                    "DEPTH O(N) · ${frame.meta.source.badTreeDepth ?: n} calls / ${((frame.meta.unbalancedNodes.maxOfOrNull { it.depth } ?: 0) + 1)} node levels"
+                    "DEPTH O(N) · ${(frame.meta.unbalancedNodes.maxOfOrNull { it.depth } ?: 0) + 1} calls / ${(frame.meta.unbalancedNodes.maxOfOrNull { it.depth } ?: 0) + 1} node levels"
                 }
                 val workText = if (scene.subPaneId == DivideConquerTradeoffsSceneBuilder.BALANCED_TREE_SCENE_ID) {
                     "WORK / LEVEL O(N) · TOTAL O(N log N)"
                 } else {
-                    "N + … + 1 = ${n * (n + 1) / 2} · TOTAL O(N²)"
+                    "CHAIN SIZES N + … + 1 = ${n * (n + 1) / 2} · O(N²)"
                 }
                 drawTextInBounds(depthText, panel.depthBounds, TradeoffGreen, 8f, bold = true, minFontSize = 6.5f)
                 drawTextInBounds(workText, panel.workBounds, TradeoffSecondary, 7.5f, bold = true, minFontSize = 6f)
                 val causeText = if (scene.subPaneId == DivideConquerTradeoffsSceneBuilder.BALANCED_TREE_SCENE_ID) {
                     "Near-equal splits keep recursion shallow"
                 } else {
-                    "Sorted input + last pivot → 1 + (N−1)"
+                    "Abstract split · extreme Quick Sort pivot leaves 0 and N−1"
                 }
                 drawTextInBounds(causeText, panel.causeBounds, TradeoffSecondary, 7f, bold = true, minFontSize = 6f)
             }

@@ -1,10 +1,13 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -117,10 +120,42 @@ internal fun graphLabelOrigin(preferred: Float, canvasSize: Float, textSize: Flo
     return if (maximum < minimum) minimum else preferred.coerceIn(minimum, maximum)
 }
 
+/** Keep the full padded rectangle inside the canvas when it can fit. */
+internal fun graphClampedLabelRect(rect: Rect, width: Float, height: Float, padX: Float, padY: Float): Rect {
+    val textWidth = (rect.width - 2f * padX).coerceAtLeast(0f)
+    val textHeight = (rect.height - 2f * padY).coerceAtLeast(0f)
+    val x = graphLabelOrigin(rect.left + padX, width, textWidth, padX)
+    val y = graphLabelOrigin(rect.top + padY, height, textHeight, padY)
+    return Rect(x - padX, y - padY, x + textWidth + padX, y + textHeight + padY)
+}
+
+/** Candidate centers remain associated with their edge and try both sides. */
+internal fun graphEdgeLabelCenters(start: Offset, end: Offset, offsets: List<Float>): List<Offset> {
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val length = maxOf(1f, sqrt(dx * dx + dy * dy))
+    val perpendicularX = -dy / length
+    val perpendicularY = dx / length
+    return listOf(0.5f, 0.4f, 0.6f, 0.3f, 0.7f).flatMap { along ->
+        offsets.map { offset ->
+            Offset(start.x + dx * along + perpendicularX * offset,
+                start.y + dy * along + perpendicularY * offset)
+        }
+    }
+}
+
 internal fun graphEdgeIsHighlighted(state: ConnectionVisualState?): Boolean =
     state == ConnectionVisualState.HIGHLIGHTED || state == ConnectionVisualState.RELAXING
 
 internal fun graphViewportSequenceKey(sceneId: String): String = sceneId.substringBeforeLast("_step_", sceneId)
+
+/** Details panels retain predecessors and queue/order snapshots; keep node badges compact. */
+internal fun graphDisplayBadge(sceneId: String, badge: String): String {
+    val sequence = graphViewportSequenceKey(sceneId)
+    if (sequence !in setOf("shortest_path", "dijkstra", "topological_sort")) return badge
+    val compact = badge.substringBefore(" · Q[").removePrefix("Active: ")
+    return if (compact.startsWith("d=")) compact.substringBefore(" (p=") else compact
+}
 
 @Composable
 internal fun GraphSceneRenderer(
@@ -131,6 +166,20 @@ internal fun GraphSceneRenderer(
     viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(key = viewportKey)
 ) {
     val textMeasurer = rememberTextMeasurer()
+    val relaxationPulse = remember { Animatable(0f) }
+    val relaxingEdges = remember(scene) {
+        scene.subScenes.flatMap { it.connections }
+            .filter { it.visualState == ConnectionVisualState.RELAXING }
+            .map { it.connectionKey }.sorted()
+    }
+    LaunchedEffect(scene.sceneId, relaxingEdges) {
+        if (relaxingEdges.isNotEmpty()) {
+            relaxationPulse.snapTo(1f)
+            relaxationPulse.animateTo(0f, tween(500))
+        } else {
+            relaxationPulse.snapTo(0f)
+        }
+    }
 
     BoxWithConstraints(modifier = modifier) {
         val widthDp = maxWidth.value
@@ -199,16 +248,16 @@ internal fun GraphSceneRenderer(
 
                 val scoreBadgeCandidate: (Rect, List<Rect>, Collection<Rect>, Map<String, LineSegment2D>, Map<String, VisualConnection>) -> Int = { candRect, vertexRects, badgeRects, edgeLinesMap, edgeConnMap ->
                     var score = 0
-                    vertexRects.forEach { if (candRect.overlaps(it)) score += 10 }
-                    badgeRects.forEach { if (candRect.overlaps(it)) score += 5 }
+                    vertexRects.forEach { if (candRect.overlaps(it)) score += 100 }
+                    badgeRects.forEach { if (candRect.overlaps(it)) score += 100 }
                     edgeLinesMap.forEach { (eKey, line) ->
                         val s = Offset(line.start.x.dp.toPx(), line.start.y.dp.toPx())
                         val e = Offset(line.end.x.dp.toPx(), line.end.y.dp.toPx())
-                        if (lineIntersectsRect(s, e, candRect)) score += 3
+                        if (lineIntersectsRect(s, e, candRect)) score += 1
                         val conn = edgeConnMap[eKey]
                         if (conn?.directed == true) {
                             val angle = atan2(e.y - s.y, e.x - s.x)
-                            if (rectIntersectsArrowhead(candRect, e, angle)) score += 3
+                            if (rectIntersectsArrowhead(candRect, e, angle)) score += 50
                         }
                     }
                     score
@@ -216,20 +265,20 @@ internal fun GraphSceneRenderer(
 
                 val scoreLabelCandidate: (Rect, List<Rect>, Collection<Rect>, List<Rect>, Map<String, LineSegment2D>, Map<String, VisualConnection>, String) -> Int = { candRect, vertexRects, badgeRects, labelRects, edgeLinesMap, edgeConnMap, targetEdgeKey ->
                     var score = 0
-                    vertexRects.forEach { if (candRect.overlaps(it)) score += 10 }
-                    badgeRects.forEach { if (candRect.overlaps(it)) score += 5 }
-                    labelRects.forEach { if (candRect.overlaps(it)) score += 5 }
+                    vertexRects.forEach { if (candRect.overlaps(it)) score += 100 }
+                    badgeRects.forEach { if (candRect.overlaps(it)) score += 100 }
+                    labelRects.forEach { if (candRect.overlaps(it)) score += 100 }
                     edgeLinesMap.forEach { (eKey, line) ->
                         val s = Offset(line.start.x.dp.toPx(), line.start.y.dp.toPx())
                         val e = Offset(line.end.x.dp.toPx(), line.end.y.dp.toPx())
                         if (lineIntersectsRect(s, e, candRect)) {
-                            score += if (eKey == targetEdgeKey) 4 else 3
+                            score += if (eKey == targetEdgeKey) 2 else 1
                         }
                         val conn = edgeConnMap[eKey]
                         if (conn?.directed == true) {
                             val angle = atan2(e.y - s.y, e.x - s.x)
                             if (rectIntersectsArrowhead(candRect, e, angle)) {
-                                score += if (eKey == targetEdgeKey) 4 else 3
+                                score += 50
                             }
                         }
                     }
@@ -261,10 +310,10 @@ internal fun GraphSceneRenderer(
                         val isTarget = entity.visualState == EntityVisualState.TARGET
 
                         val badgeLayout = textMeasurer.measure(
-                            text = entity.badgeLabel!!,
+                            text = graphDisplayBadge(scene.sceneId, entity.badgeLabel!!),
                             style = TextStyle(
                                 color = if (isViolation) GRedAccent else if (isActive || isTarget) GOrangeAccent else GBlueAccent,
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         )
@@ -278,30 +327,22 @@ internal fun GraphSceneRenderer(
                             Offset(centerPx.x - bw / 2f, centerPx.y + radiusPx + 4.dp.toPx()),       // BELOW
                             Offset(centerPx.x + radiusPx + 4.dp.toPx(), centerPx.y - bh / 2f),       // RIGHT
                             Offset(centerPx.x - radiusPx - bw - 4.dp.toPx(), centerPx.y - bh / 2f),  // LEFT
-                            Offset(centerPx.x - bw / 2f, centerPx.y - radiusPx - bh - 12.dp.toPx())  // HIGHER ABOVE
+                            Offset(centerPx.x - bw / 2f, centerPx.y - radiusPx - bh - 12.dp.toPx()), // HIGHER ABOVE
+                            Offset(centerPx.x - bw / 2f, centerPx.y + radiusPx + 12.dp.toPx()),
+                            Offset(centerPx.x + radiusPx + 12.dp.toPx(), centerPx.y - bh / 2f),
+                            Offset(centerPx.x - radiusPx - bw - 12.dp.toPx(), centerPx.y - bh / 2f)
                         )
 
-                        val validCandidates = candidates.map { cand ->
+                        val candidateRects = candidates.map { cand ->
                             Rect(cand.x - padX, cand.y - padY, cand.x + bw + padX, cand.y + bh + padY)
-                        }.filter { isWithinCanvas(it, canvasW, canvasH) }
-
-                        val bestBgRect = if (validCandidates.isNotEmpty()) {
-                            validCandidates.minByOrNull { bgRect ->
-                                scoreBadgeCandidate(
-                                    bgRect,
-                                    placedVertexCircleRects.filter { vRect ->
-                                        vRect != Rect(centerPx.x - radiusPx, centerPx.y - radiusPx, centerPx.x + radiusPx, centerPx.y + radiusPx)
-                                    },
-                                    placedBadgeRects.values,
-                                    edgeLines,
-                                    edgeMap
-                                )
-                            }!!
-                        } else {
-                            val clampedX = graphLabelOrigin(centerPx.x, canvasW, bw, padX)
-                            val clampedY = graphLabelOrigin(centerPx.y - radiusPx - bh - 4f, canvasH, bh, padY)
-                            Rect(clampedX - padX, clampedY - padY, clampedX + bw + padX, clampedY + bh + padY)
                         }
+                        val validCandidates = candidateRects.filter { isWithinCanvas(it, canvasW, canvasH) }
+                        val candidatesToScore = (validCandidates + candidateRects.map {
+                            graphClampedLabelRect(it, canvasW, canvasH, padX, padY)
+                        }).distinct()
+                        val bestBgRect = candidatesToScore.minByOrNull { bgRect ->
+                            scoreBadgeCandidate(bgRect, placedVertexCircleRects, placedBadgeRects.values, edgeLines, edgeMap)
+                        }!!
 
                         placedBadgeRects[vertexKey] = bestBgRect
                     }
@@ -314,7 +355,8 @@ internal fun GraphSceneRenderer(
                     val conn = edgeMap[edgeKey]
                     val isHigh = graphEdgeIsHighlighted(conn?.visualState)
                     val isPath = conn?.visualState == ConnectionVisualState.PATH
-                    val strokeW = if (isHigh || isPath) 3.dp.toPx() else 1.5.dp.toPx()
+                    val baseStroke = if (isHigh || isPath) 3.dp.toPx() else 1.5.dp.toPx()
+                    val strokeW = baseStroke + if (conn?.visualState == ConnectionVisualState.RELAXING) 2.dp.toPx() * relaxationPulse.value else 0f
                     val color = when {
                         isHigh -> GBranchHighlightColor
                         isPath -> GBranchPathColor
@@ -353,20 +395,20 @@ internal fun GraphSceneRenderer(
                         drawPath(path = arrowPath, color = color)
                     }
 
-                    // Optional edge label with comprehensive in-bounds candidate scoring
-                    if (!conn?.label.isNullOrBlank()) {
-                        val midPx = Offset((startPx.x + endPx.x) / 2f, (startPx.y + endPx.y) / 2f)
-                        val dX = endPx.x - startPx.x
-                        val dY = endPx.y - startPx.y
-                        val lineLen = maxOf(1f, sqrt(dX * dX + dY * dY))
-                        val perpX = -dY / lineLen
-                        val perpY = dX / lineLen
+                }
 
+                // Draw every line and arrow before any weight label, so later edges
+                // cannot paint through an already placed label.
+                edgeLines.forEach { (edgeKey, line) ->
+                    val conn = edgeMap[edgeKey]
+                    val startPx = Offset(line.start.x.dp.toPx(), line.start.y.dp.toPx())
+                    val endPx = Offset(line.end.x.dp.toPx(), line.end.y.dp.toPx())
+                    if (!conn?.label.isNullOrBlank()) {
                         val labelLayout = textMeasurer.measure(
                             text = conn.label!!,
                             style = TextStyle(
                                 color = GBlueAccent,
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         )
@@ -375,35 +417,26 @@ internal fun GraphSceneRenderer(
                         val padX = 3.dp.toPx()
                         val padY = 1.dp.toPx()
 
-                        val offsetsDp = listOf(14f, -14f, 22f, -22f, 30f, -30f, 38f, -38f)
-                        val validCandidates = offsetsDp.map { off ->
-                            val center = Offset(midPx.x + perpX * off.dp.toPx(), midPx.y + perpY * off.dp.toPx())
+                        val offsets = listOf(14f, -14f, 22f, -22f, 30f, -30f, 38f, -38f).map { it.dp.toPx() }
+                        val candidateRects = graphEdgeLabelCenters(startPx, endPx, offsets).map { center ->
                             val tl = Offset(center.x - lw / 2f, center.y - lh / 2f)
                             Rect(tl.x - padX, tl.y - padY, tl.x + lw + padX, tl.y + lh + padY)
-                        }.filter { isWithinCanvas(it, canvasW, canvasH) }
-
-                        val bestBgRect = if (validCandidates.isNotEmpty()) {
-                            validCandidates.minByOrNull { bgRect ->
-                                scoreLabelCandidate(
-                                    bgRect,
-                                    placedVertexCircleRects,
-                                    placedBadgeRects.values,
-                                    placedLabelRects,
-                                    edgeLines,
-                                    edgeMap,
-                                    edgeKey
-                                )
-                            }!!
-                        } else {
-                            val clampedX = graphLabelOrigin(midPx.x, canvasW, lw, padX)
-                            val clampedY = graphLabelOrigin(midPx.y, canvasH, lh, padY)
-                            Rect(clampedX - padX, clampedY - padY, clampedX + lw + padX, clampedY + lh + padY)
                         }
+                        val validCandidates = candidateRects.filter { isWithinCanvas(it, canvasW, canvasH) }
+                        val candidatesToScore = (validCandidates + candidateRects.map {
+                            graphClampedLabelRect(it, canvasW, canvasH, padX, padY)
+                        }).distinct()
+                        val bestBgRect = candidatesToScore.minByOrNull { bgRect ->
+                            scoreLabelCandidate(
+                                bgRect, placedVertexCircleRects, placedBadgeRects.values,
+                                placedLabelRects, edgeLines, edgeMap, edgeKey
+                            )
+                        }!!
 
                         placedLabelRects.add(bestBgRect)
 
                         drawRoundRect(
-                            color = Color(0xFF13131C).copy(alpha = 0.9f),
+                            color = Color(0xFF13131C),
                             topLeft = Offset(bestBgRect.left, bestBgRect.top),
                             size = Size(
                                 width = bestBgRect.width,
@@ -463,7 +496,7 @@ internal fun GraphSceneRenderer(
                             text = entity.dataValue,
                             style = TextStyle(
                                 color = if (isViolation) GRedAccent else if (isActive || isTarget) GOrangeAccent else GTextPrimary,
-                                fontSize = 12.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         )
@@ -478,10 +511,10 @@ internal fun GraphSceneRenderer(
                         // Badge Label (if present)
                         if (!entity.badgeLabel.isNullOrBlank()) {
                             val badgeLayout = textMeasurer.measure(
-                                text = entity.badgeLabel!!,
+                                text = graphDisplayBadge(scene.sceneId, entity.badgeLabel!!),
                                 style = TextStyle(
                                     color = if (isViolation) GRedAccent else if (isActive || isTarget) GOrangeAccent else GBlueAccent,
-                                    fontSize = 9.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             )

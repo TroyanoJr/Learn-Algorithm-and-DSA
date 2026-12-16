@@ -90,8 +90,8 @@ internal fun tradeoffTreePresentationModel(
     val annotations: TradeoffTreeAnnotations
     when (selection) {
         TradeoffTreeSelection.BALANCED -> {
-            val depth = frame.meta.source.goodTreeDepth ?: 4
             sourceNodes = frame.meta.balancedNodes
+            val depth = sourceNodes.maxOfOrNull { it.depth } ?: 0
             sceneId = DivideConquerTradeoffsSceneBuilder.BALANCED_TREE_SCENE_ID
             title = "BALANCED RECURSION · N/2 + N/2"
             annotations = TradeoffTreeAnnotations(
@@ -102,15 +102,15 @@ internal fun tradeoffTreePresentationModel(
         }
         TradeoffTreeSelection.UNBALANCED -> {
             val n = frame.meta.source.inputN
-            val calls = frame.meta.source.badTreeDepth ?: n
             val levels = (frame.meta.unbalancedNodes.maxOfOrNull { it.depth } ?: 0) + 1
+            val calls = levels
             sourceNodes = frame.meta.unbalancedNodes
             sceneId = DivideConquerTradeoffsSceneBuilder.UNBALANCED_TREE_SCENE_ID
-            title = "UNBALANCED RECURSION · 1 + (N−1)"
+            title = "ABSTRACT UNBALANCED SPLIT · 1 + (N−1)"
             annotations = TradeoffTreeAnnotations(
                 "DEPTH O(N) · $calls calls / $levels node levels",
-                "N + … + 1 = ${n * (n + 1) / 2} · TOTAL O(N²)",
-                "Sorted input + last pivot → 1 + (N−1)"
+                "CHAIN SIZES N + … + 1 = ${n * (n + 1) / 2} · O(N²)",
+                "Abstract split; extreme Quick Sort pivot leaves 0 and N−1"
             )
         }
     }

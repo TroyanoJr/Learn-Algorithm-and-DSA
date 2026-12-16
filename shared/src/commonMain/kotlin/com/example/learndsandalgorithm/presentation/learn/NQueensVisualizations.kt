@@ -78,7 +78,7 @@ internal fun NQueensVisualizationCard(
             },
             detailsContent = {
                 BacktrackingDetailsPanel("N-QUEENS DECISION", step.badgeText, statusColor,
-                    "Complexity: O(N!)", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Checks: O(N·N!)", step.explanation, stepIndex, steps.size, isCompleted)
             }
         )
     }

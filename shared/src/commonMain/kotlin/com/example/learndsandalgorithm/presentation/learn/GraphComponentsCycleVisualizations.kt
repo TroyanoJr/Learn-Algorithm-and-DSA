@@ -120,7 +120,6 @@ internal fun GraphComponentsCycleVisualizationCard(
                     step = step,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
-                    allExplanations = steps.map { it.explanation },
                     scale = 1f
                 )
             }
@@ -128,44 +127,22 @@ internal fun GraphComponentsCycleVisualizationCard(
     }
 }
 
+internal val graphComponentOptions = listOf(
+    ComponentCycleTopic.CONNECTED_COMPONENTS to "1. Connected Components",
+    ComponentCycleTopic.UNDIRECTED_CYCLE to "2. Undirected Cycle",
+    ComponentCycleTopic.DIRECTED_CYCLE to "3. Directed Cycle",
+)
+
 @Composable
 private fun ComponentTopicSelector(
     selectedTopic: ComponentCycleTopic,
     onTopicSelected: (ComponentCycleTopic) -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 6.dp)
-    ) {
-        listOf(
-            ComponentCycleTopic.CONNECTED_COMPONENTS to "1. Connected Components",
-            ComponentCycleTopic.UNDIRECTED_CYCLE to "2. Undirected Cycle",
-            ComponentCycleTopic.DIRECTED_CYCLE to "3. Directed Cycle"
-        ).forEach { (topic, label) ->
-            val isSelected = selectedTopic == topic
-            Surface(
-                color = if (isSelected) Color(0xFF2A1C12) else Color(0xFF22222E),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isSelected) OrangeAccent else CardBorderColor),
-                modifier = Modifier
-                    .heightIn(min = 36.dp)
-                    .clickable { onTopicSelected(topic) }
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) OrangeAccent else TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
+    LinkedListScenarioSelector(
+        options = graphComponentOptions.map { it.first.name to it.second },
+        selected = selectedTopic.name,
+        onSelected = { name -> graphComponentOptions.firstOrNull { it.first.name == name }?.first?.let(onTopicSelected) }
+    )
 }
 
 @Composable
@@ -173,7 +150,6 @@ private fun GraphComponentsCycleDetailsAndStepsContent(
     step: ComponentCycleTraceStep,
     stepIndex: Int,
     totalSteps: Int,
-    allExplanations: List<String>,
     scale: Float
 ) {
     Column(
@@ -193,13 +169,13 @@ private fun GraphComponentsCycleDetailsAndStepsContent(
                     Text("Outer Loop: O(V + E)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
 
-                GraphStepsCard(
+                StepsCard(
                     label = "Steps",
                     explanation = step.explanation,
-                    allExplanations = allExplanations,
                     stepIndex = stepIndex,
                     totalSteps = totalSteps,
-                    isCompleted = stepIndex == totalSteps - 1
+                    isCompleted = stepIndex == totalSteps - 1,
+                    compact = true
                 )
 
                 if (step.topic == ComponentCycleTopic.CONNECTED_COMPONENTS) {

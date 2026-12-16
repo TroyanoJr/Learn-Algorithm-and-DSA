@@ -16,7 +16,8 @@ internal data class InsertionSortTraceStep(
     val highlightedIndices: List<Int>,
     val sortedIndices: List<Int>,
     val event: InsertionSortEvent,
-    val message: String
+    val message: String,
+    val elementIds: List<Int> = emptyList()
 )
 
 internal object InsertionSortTrace {
@@ -26,6 +27,7 @@ internal object InsertionSortTrace {
 
     fun generate(input: List<Int>): List<InsertionSortTraceStep> = buildList {
         val values = input.toMutableList()
+        val elementIds = input.indices.toMutableList()
 
         for (insertionIndex in 1 until values.size) {
             val key = values[insertionIndex]
@@ -46,13 +48,17 @@ internal object InsertionSortTrace {
                         sortedIndices = (0 until holeIndex).toList(),
                         event = InsertionSortEvent.COMPARISON,
                         message = "Pass $insertionIndex: Compare key $key with $comparedValue at index $comparisonIndex; " +
-                            if (shouldShift) "shift it right." else "no shift is needed."
+                            if (shouldShift) "shift it right." else "no shift is needed.",
+                        elementIds = elementIds.toList()
                     )
                 )
 
                 if (!shouldShift) break
 
                 values[comparisonIndex + 1] = comparedValue
+                val heldId = elementIds[holeIndex]
+                elementIds[holeIndex] = elementIds[comparisonIndex]
+                elementIds[comparisonIndex] = heldId
                 val shiftedFrom = comparisonIndex
                 val shiftedTo = comparisonIndex + 1
                 comparisonIndex--
@@ -68,7 +74,8 @@ internal object InsertionSortTrace {
                         sortedIndices = (0 until holeIndex).toList(),
                         event = InsertionSortEvent.SHIFT,
                         message = "Shift $comparedValue from index $shiftedFrom to index $shiftedTo; " +
-                            "hold key $key at the open position."
+                            "hold key $key at the open position.",
+                        elementIds = elementIds.toList()
                     )
                 )
             }
@@ -86,7 +93,8 @@ internal object InsertionSortTrace {
                     sortedIndices = (0..insertionIndex).toList(),
                     event = InsertionSortEvent.INSERT,
                     message = "Insert key $key at index $insertionPosition; " +
-                        "sorted prefix ends at index $insertionIndex."
+                        "sorted prefix ends at index $insertionIndex.",
+                    elementIds = elementIds.toList()
                 )
             )
         }
@@ -101,7 +109,8 @@ internal object InsertionSortTrace {
                 highlightedIndices = emptyList(),
                 sortedIndices = values.indices.toList(),
                 event = InsertionSortEvent.COMPLETE,
-                message = "Insertion Sort complete: all values are sorted. ✓"
+                message = "Insertion Sort complete: all values are sorted. ✓",
+                elementIds = elementIds.toList()
             )
         )
     }
