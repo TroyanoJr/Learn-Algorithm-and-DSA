@@ -2,6 +2,8 @@
 
 While backtracking commonly explores state-space trees using Depth-First Search (DFS), **Branch and Bound** frequently employs **Best-First Search** backed by a **priority queue** (min-heap or max-heap).
 
+**Connection to earlier lessons:** Priority Queues and Heap Sort introduces priority-based removal, and Heap Properties and Array Representation explains min-heaps. Review Bounds, Incumbents, and Pruning for the distinction between a bound and a feasible incumbent. A priority queue decides which live node is examined next; it does not by itself justify pruning.
+
 ## Best-First Node Selection
 
 Instead of blindly following a rigid DFS or BFS order, Best-First Search first **selects** the live node with the most promising bound (e.g., the minimum lower bound for minimization tasks), then processes it and expands it only if it is not pruned:

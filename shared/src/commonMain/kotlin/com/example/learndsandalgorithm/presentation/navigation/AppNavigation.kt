@@ -766,6 +766,7 @@ fun AppNavigation(
                         quickQuiz = isQuickQuiz,
                         practiceAttemptEvents = practiceAttemptEvents,
                         practiceAttemptIdentitySource = practiceAttemptIdentitySource,
+                        onStudyCompleted = { progressRepository.recordStudyDay() },
                         onBackHandlerChanged = registerQuizBack,
                         onResultsInvalidated = { invalidatePracticeResults() },
                         isResultsNavigationPending = { practiceLease != null },

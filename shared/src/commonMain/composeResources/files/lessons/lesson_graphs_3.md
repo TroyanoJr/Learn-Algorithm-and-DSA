@@ -15,6 +15,8 @@ Use the undirected adjacency lists `A: [B,C]`, `B: [A,D]`, `C: [A,D]`, `D: [B,C,
 
 The visit order is `A, B, C, D, E`. If neighbor order changes, the order within a layer may change too. In an **unweighted** graph, BFS discovers each vertex by a path with the fewest edges: all paths of length 1 are considered before length 2, and so on.
 
+**Connection to earlier lessons:** Queue Fundamentals and FIFO explains why the earliest discovered vertex is processed first. BFS uses that same rule to explore layers. For example, in an unweighted communication network, BFS can find a route with the fewest links; this does not necessarily minimize travel time or other weighted costs.
+
 ### Code Example: Breadth-First Search
 
 The following versions all run BFS from A on the same graph, examine neighbors alphabetically, and produce `A, B, C, D, E`. The C++ and Java versions store the vertices as indices A=0 through E=4, in the same alphabetical neighbor order as the Python lists.

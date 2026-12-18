@@ -12,6 +12,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 
 class TopicQuizFlowTest {
+    @Test fun exitConfirmationCannotLeaveAReplacedOrAdvancedAttempt() {
+        val owner = Any()
+        val original = QuizNavigationSnapshot("attempt", owner, "QUESTION", false, 1)
+        assertTrue(isCurrentQuizExit(original, original, 0, 0))
+        assertFalse(isCurrentQuizExit(original, original, 0, 1))
+        assertFalse(isCurrentQuizExit(original, original.copy(attemptId = "retry"), 0, 0))
+        assertFalse(isCurrentQuizExit(original, original.copy(state = "QUIZ_RESULT"), 0, 0))
+        assertFalse(isCurrentQuizExit(original, original.copy(loading = true), 0, 0))
+    }
     @Test fun bothResultsExitsUseTheSameGuardedAttempt() {
         for (exit in listOf("header", "practice")) {
             var pending = false
@@ -93,6 +102,60 @@ class TopicQuizFlowTest {
         )
 
         assertEquals(question, question.toSnapshot().fromSnapshot())
+    }
+
+    @Test
+    fun navigationRequiresAnAcceptedAnswerForTheDisplayedQuestion() {
+        for (type in QuestionType.entries) {
+            val options = if (type == QuestionType.TRUE_FALSE) listOf("True", "False") else listOf("a", "b")
+            val question = QuizQuestionState("q1", "Prompt", options, 1, "Explanation", type)
+            val empty = emptyMap<String, Int>()
+            assertFalse(canAdvanceQuizQuestion(question, empty, null))
+            assertFalse(canAdvanceQuizQuestion(question, empty, 0))
+            for (invalid in listOf(-1, options.size, Int.MAX_VALUE)) {
+                assertEquals(empty, recordQuizAnswer(empty, question, invalid))
+                assertFalse(canAdvanceQuizQuestion(question, empty, invalid))
+                assertFalse(canAdvanceQuizQuestion(question, mapOf(question.id to invalid), invalid))
+            }
+            for (choice in options.indices) {
+                val accepted = recordQuizAnswer(empty, question, choice)
+                assertTrue(canAdvanceQuizQuestion(question, accepted, choice))
+                assertFalse(canAdvanceQuizQuestion(question, accepted, null))
+                assertFalse(canAdvanceQuizQuestion(question, accepted, 1 - choice))
+                assertFalse(canAdvanceQuizQuestion(question.copy(id = "q2"), accepted, choice))
+                assertEquals(accepted, recordQuizAnswer(accepted, question, 1 - choice))
+                assertEquals(if (choice == 1) 1 else 0, quizCorrectCount(listOf(question), accepted))
+            }
+        }
+    }
+
+    @Test
+    fun restoredProgressRequiresContiguousAnswersAndValidChoices() {
+        val q = QuizQuestionState("a", "Prompt", listOf("x", "y"), 1, "Explanation", QuestionType.MULTIPLE_CHOICE)
+        val questions = listOf(q, q.copy(id = "b"), q.copy(id = "c"))
+        fun entry(id: String, choice: Int) = "$id\u001f$choice"
+        val a = entry("a", 1)
+        val b = entry("b", 0)
+        val c = entry("c", 1)
+        assertEquals(emptyMap(), restoreQuizAnswerProgress(questions, emptyList(), "QUESTION", 0))
+        assertEquals(mapOf("a" to 1), restoreQuizAnswerProgress(questions, listOf(a), "QUESTION", 0))
+        assertEquals(mapOf("a" to 1), restoreQuizAnswerProgress(questions, listOf(a), "QUESTION", 1))
+        val partial = restoreQuizAnswerProgress(questions, listOf(a, b), "QUESTION", 1)
+        assertEquals(mapOf("a" to 1, "b" to 0), partial)
+        assertEquals(1, quizCorrectCount(questions, partial))
+        for (entries in listOf(listOf(b), listOf(a, a), listOf(a, entry("b", -1)),
+            listOf(a, entry("b", 2)), listOf(a, entry("unknown", 0)), listOf(a, "bad"), listOf(a, c))) {
+            assertFailsWith<IllegalArgumentException> { restoreQuizAnswerProgress(questions, entries, "QUESTION", 1) }
+        }
+        for (index in listOf(-1, 3)) {
+            assertFailsWith<IllegalArgumentException> { restoreQuizAnswerProgress(questions, listOf(a), "QUESTION", index) }
+        }
+        for (state in listOf("QUIZ_RESULT", "QUIZ_REVIEW")) {
+            assertFailsWith<IllegalArgumentException> { restoreQuizAnswerProgress(questions, listOf(a, b), state, 1) }
+            val full = restoreQuizAnswerProgress(questions, listOf(a, b, c), state, 1)
+            assertEquals(2, quizCorrectCount(questions, full))
+            assertEquals(3, full.size)
+        }
     }
 
     @Test

@@ -21,7 +21,7 @@ For a tree of height h in edges, search, insertion, and deletion take O(h + 1) t
 ## Balanced vs. Skewed Trees
 
 - **Balanced BST**: Has height H = O(log N), so operations run efficiently in O(log N) time. Balance rules differ: AVL trees require the left and right subtree heights at each node to differ by at most 1, while Red-Black trees use color and black-height rules to keep overall height logarithmic without requiring that same one-level difference.
-- **Skewed BST**: If elements are inserted in already sorted order (e.g. 1, 2, 3, 4, 5), every node attaches only to the right child, forming a straight chain. Height becomes H = O(N), reducing performance to O(N) linear time. Self-balancing trees (such as AVL trees or Red-Black trees) solve this by rotating nodes automatically.
+- **Skewed BST**: If distinct keys are inserted in strictly increasing order (e.g. 1, 2, 3, 4, 5) into an initially empty, ordinary BST without rebalancing, every new node attaches as the right child of the previous node, forming a straight chain. Strictly decreasing insertion produces a left-child chain. For N >= 1 the chain has height N - 1 in edges, and worst-case operations take O(N) time. Self-balancing trees (such as AVL trees or Red-Black trees) solve this by rotating nodes automatically.
 
 ### Code Example: BST Search Operation
 
@@ -127,7 +127,7 @@ if found:
 ## Remember
 
 - BST operations take **O(log N) worst-case time** when the tree maintains logarithmic height.
-- In a **skewed** BST (e.g., inserted sorted data), height becomes O(N), degrading operations to O(N) linear time.
+- In a **skewed** BST (for example, distinct sorted keys inserted into an initially empty BST without rebalancing), height can be O(N), degrading worst-case operations to O(N) linear time.
 - Deletion has three cases: leaf, single child, and two children (using an in-order successor or predecessor).
 
 ## Summary

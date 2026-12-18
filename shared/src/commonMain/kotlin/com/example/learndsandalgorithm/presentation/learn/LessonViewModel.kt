@@ -246,6 +246,9 @@ class LessonViewModel(
                 when (val result = progressRepository.markLessonCompleted(state.lesson.id, state.lesson.xp)) {
                     is CompletionResult.Completed -> {
                         if (result.lessonId != state.lesson.id) throw IllegalStateException("Unexpected completion result")
+                        try { progressRepository.recordStudyDay() }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { /* A streak storage failure must not undo lesson completion. */ }
                         _uiState.value = state.copy(isCompleted = true, completionBlocked = false, completionError = false,
                             completionEvent = LessonCompletionEvent(result.lessonId, result.xpAwarded))
                         // Completion has already been persisted; advertising accounting cannot undo it.
@@ -259,6 +262,7 @@ class LessonViewModel(
             catch (e: Exception) { _uiState.value = state.copy(completionError = true) }
         }
     }
+
 }
 
 internal data class ShuffledQuestionResult(

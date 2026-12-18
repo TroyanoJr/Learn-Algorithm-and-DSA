@@ -16,6 +16,8 @@ The order of processed vertices is A, C, B, D. The shortest route to D is `A-C-B
 
 **Standard Dijkstra is not correct when negative edge weights are present.** A vertex treated as finalized may later have a cheaper route through a negative edge. Use an algorithm designed for negative weights instead.
 
+**Connection to earlier lessons:** Shortest Paths in Unweighted Graphs explains why BFS is sufficient when all edges have equal unit cost. Heap Properties and Array Representation, and Priority Queues and Heap Sort, explain the min-heap and priority-queue operations used here. A road network with non-negative travel costs illustrates why the cheapest route need not use the fewest edges.
+
 ### Code Example: Dijkstra with a Min-Priority Queue
 
 Each version uses the directed graph in the trace, starts at A, and stores a predecessor when a shorter distance is found. The final distances in A, B, C, D order are `[0, 3, 1, 4]`, with path `A-C-B-D` to D. All edge weights must be non-negative. Unreachable vertices keep the infinity value and have no predecessor. The C++ and Java examples use `MAX_VALUE / 4` as a sentinel, guard additions against overflow, and assume valid shortest distances are smaller than that sentinel.

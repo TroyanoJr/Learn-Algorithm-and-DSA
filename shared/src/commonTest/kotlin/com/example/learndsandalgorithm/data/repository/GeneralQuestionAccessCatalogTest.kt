@@ -22,11 +22,11 @@ class GeneralQuestionAccessCatalogTest {
         val ids = lessons.map { it.id }.toSet()
         assertEquals(19, topics.size)
         assertEquals(90, lessons.size)
-        assertEquals(133, general.size)
-        assertEquals(133, general.map { it.id }.toSet().size)
+        assertEquals(164, general.size)
+        assertEquals(164, general.map { it.id }.toSet().size)
         assertEquals(270, specific.size)
         assertEquals(270, specific.map { it.id }.toSet().size)
-        assertEquals(133, map.size)
+        assertEquals(164, map.size)
         assertEquals(general.map { it.id }.toSet(), map.keys)
         assertTrue(map.keys.intersect(specific.map { it.id }.toSet()).isEmpty())
         val approvedFree = """
@@ -45,26 +45,42 @@ class GeneralQuestionAccessCatalogTest {
             val free = questions.count { allows(map.getValue(it.id), approvedFree) }
             free to (questions.size - free)
         }
+        assertEquals(topics.map { it.id }.toSet(), countsByTopic.keys)
+        assertEquals(8 to 0, countsByTopic["introduction_ds"])
+        assertEquals(8 to 0, countsByTopic["introduction_algo"])
+        assertEquals(4 to 4, countsByTopic["linked_list"])
+        assertEquals(4 to 8, countsByTopic["greedy"])
+        assertEquals(5 to 7, countsByTopic["graphs"])
+        assertEquals(5 to 7, countsByTopic["brute_force"])
         val freeGeneral = countsByTopic.values.sumOf { it.first }
         val lockedByTopic = countsByTopic.values.sumOf { it.second }
         val freeSpecific = specific.count { question -> question.lessonId?.let { it in approvedFree } == true }
         val lockedGeneral = general.size - freeGeneral
         val lockedSpecific = specific.size - freeSpecific
-        assertEquals(65, freeGeneral)
-        assertEquals(68, lockedGeneral)
+        assertEquals(92, freeGeneral)
+        assertEquals(72, lockedGeneral)
         assertEquals(108, freeSpecific)
         assertEquals(162, lockedSpecific)
-        assertEquals(173, freeGeneral + freeSpecific)
-        assertEquals(230, lockedGeneral + lockedSpecific)
+        assertEquals(200, freeGeneral + freeSpecific)
+        assertEquals(234, lockedGeneral + lockedSpecific)
         val storage = object : MonetizationStorage {
             override fun read(): String? = null
             override fun write(record: String) = error("Eligibility must not write storage")
         }
         val freeResolver = QuestionAccessResolver(content, MonetizationRepository(content, storage))
-        assertEquals(173, freeResolver.filterAccessible(general + specific).size)
+        assertEquals(200, freeResolver.filterAccessible(general + specific).size)
+        val introGeneral = general.filter { it.topicId == "introduction_ds" || it.topicId == "introduction_algo" }
+        assertEquals(16, introGeneral.size)
+        assertEquals(introGeneral.map { it.id }.toSet(), freeResolver.filterAccessible(introGeneral).map { it.id }.toSet())
+        val addedFreeIds = setOf("q_linked_list_6", "q_linked_list_7", "q_greedy_9", "q_greedy_10", "q_greedy_11", "q_graphs_9", "q_graphs_10", "q_graphs_11", "q_brute_force_9", "q_brute_force_10", "q_brute_force_11")
+        val addedRestrictedIds = setOf("q_linked_list_8", "q_greedy_12", "q_graphs_12", "q_brute_force_12")
+        val addedGeneral = general.filter { it.id in addedFreeIds || it.id in addedRestrictedIds }
+        assertEquals(15, addedGeneral.size)
+        assertEquals(addedFreeIds, freeResolver.filterAccessible(addedGeneral).map { it.id }.toSet())
         val premiumResolver = QuestionAccessResolver(content, MonetizationRepository(content, storage,
             premium = PremiumEntitlementProvider { true }))
-        assertEquals(403, premiumResolver.filterAccessible(general + specific).size)
+        assertEquals(434, premiumResolver.filterAccessible(general + specific).size)
+        assertEquals(addedFreeIds + addedRestrictedIds, premiumResolver.filterAccessible(addedGeneral).map { it.id }.toSet())
         assertEquals(lockedGeneral, lockedByTopic)
         assertEquals(general.size, freeGeneral + lockedGeneral)
         assertEquals(specific.size, freeSpecific + lockedSpecific)

@@ -896,6 +896,44 @@ class GreedySceneGeometryTest {
         }
     }
 
+    @Test
+    fun activityIntervalsRemainVisibleWithoutDistortingShortBars() {
+        val trace = ActivitySelectionTrace.createTrace()
+        listOf(360f to 224f, 400f to 260f, 460f to 320f, 560f to 400f).forEach { (width, height) ->
+            var reference: Map<String, GreedyRect>? = null
+            trace.forEach { step ->
+                val scene = ActivitySelectionSceneBuilder.build(step, width, height)
+                val activities = step.sortedActivities.ifEmpty { step.allActivities }
+                val axis = scene.items.single { it.id == "timeline-axis" }.bounds
+                val first = activities.minOf { it.start }
+                val last = activities.maxOf { it.finish }
+                activities.forEachIndexed { index, activity ->
+                    val bar = scene.items.single { it.id == "activity-bar-$index" }.bounds
+                    val label = scene.items.single { it.id == "activity-interval-text-$index" }
+                    assertEquals("${activity.start}–${activity.finish}", label.label)
+                    assertTrue(scene.bounds.contains(label.bounds))
+                    assertTrue(label.bounds.left >= axis.left - 0.001f && label.bounds.right <= axis.right + 0.001f)
+                    val expectedLeft = axis.left + (activity.start - first).toFloat() / (last - first) * axis.width
+                    val expectedRight = axis.left + (activity.finish - first).toFloat() / (last - first) * axis.width
+                    assertTrue(kotlin.math.abs(bar.left - expectedLeft) < 0.001f)
+                    assertTrue(kotlin.math.abs(bar.right - expectedRight) < 0.001f)
+                    val rowLabel = scene.items.single { it.id == "activity-label-$index" }
+                    assertFalse(overlaps(rowLabel.bounds, label.bounds))
+                    if (bar.width < label.label.length * 7f + 12f) {
+                        assertFalse(overlaps(bar, label.bounds), "short interval label crosses its bar")
+                    } else {
+                        assertEquals(bar.left, label.bounds.left)
+                        assertEquals(bar.width, label.bounds.width)
+                    }
+                }
+                val labels = scene.items.filter { it.id.startsWith("activity-interval-text-") }.associate { it.id to it.bounds }
+                assertEquals(10, labels.size)
+                reference?.let { assertEquals(it, labels) }
+                reference = labels
+            }
+        }
+    }
+
     private fun overlaps(a: GreedyRect, b: GreedyRect): Boolean =
         a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 

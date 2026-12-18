@@ -21,13 +21,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -167,6 +170,8 @@ internal class QuizScreenIdentity { val owner = Any() }
 internal fun sameQuizNavigation(expected: QuizNavigationSnapshot, current: QuizNavigationSnapshot): Boolean =
     expected.attemptId == current.attemptId && expected.owner === current.owner && expected.state == current.state &&
         expected.loading == current.loading && expected.generation == current.generation
+internal fun isCurrentQuizExit(expected: QuizNavigationSnapshot, current: QuizNavigationSnapshot, expectedIndex: Int, currentIndex: Int): Boolean =
+    sameQuizNavigation(expected, current) && expected.state == QuizFlowState.QUESTION.name && !current.loading && expectedIndex == currentIndex
 
 internal fun dispatchCompletedQuizExit(attemptId: String?, current: () -> Boolean, pending: () -> Boolean,
     request: (String?, () -> Unit) -> Unit, navigate: () -> Unit) {
@@ -237,6 +242,10 @@ internal fun recordQuizAnswer(answers: Map<String, Int>, question: QuizQuestionS
     return answers + (question.id to choice)
 }
 
+/** Navigation must agree with the accepted answer, not just a UI selection. */
+internal fun canAdvanceQuizQuestion(question: QuizQuestionState, answers: Map<String, Int>, selected: Int?): Boolean =
+    selected != null && selected in question.options.indices && answers[question.id] == selected
+
 internal fun quizCorrectCount(questions: List<QuizQuestionState>, answers: Map<String, Int>): Int =
     questions.count { answers[it.id] == it.correctOptionIndex }
 
@@ -244,6 +253,33 @@ internal fun quizCorrectCount(questions: List<QuizQuestionState>, answers: Map<S
  * independent of Android Parcelable APIs. Control separators cannot occur in catalog JSON. */
 private const val SnapshotField = '\u001f'
 private const val SnapshotOption = '\u001e'
+/** Restore only contiguous, valid answers from the saved presentation state. */
+internal fun restoreQuizAnswerProgress(
+    questions: List<QuizQuestionState>, entries: List<String>, stateName: String, index: Int
+): Map<String, Int> {
+    require(index in questions.indices) { "The saved quiz progress is invalid." }
+    val answers = mutableMapOf<String, Int>()
+    val byId = questions.associateBy { it.id }
+    for (entry in entries) {
+        val splitAt = entry.lastIndexOf(SnapshotField)
+        require(splitAt > 0) { "The saved quiz answer is invalid." }
+        val id = entry.substring(0, splitAt)
+        val choice = entry.substring(splitAt + 1).toIntOrNull()
+        val question = byId[id]
+        require(question != null && choice != null && choice in question.options.indices && id !in answers) {
+            "The saved quiz answer is invalid."
+        }
+        answers[id] = choice
+    }
+    val expected = when (stateName) {
+        QuizFlowState.QUESTION.name -> questions.take(index + if (questions[index].id in answers) 1 else 0)
+        QuizFlowState.QUIZ_RESULT.name, QuizFlowState.QUIZ_REVIEW.name -> questions
+        else -> error("The saved quiz progress is invalid.")
+    }
+    require(answers.keys == expected.map { it.id }.toSet()) { "The saved quiz progress is incomplete or inconsistent." }
+    return answers.toMap()
+}
+
 internal fun QuizQuestionState.toSnapshot() = listOf(id, statement, options.joinToString(SnapshotOption.toString()), correctOptionIndex.toString(), explanation, type.name).joinToString(SnapshotField.toString())
 internal fun String.fromSnapshot(): QuizQuestionState? = runCatching {
     val parts = split(SnapshotField)
@@ -279,15 +315,16 @@ private fun QuizLoadErrorScreen(message: String, onRetry: () -> Unit, onBack: ()
         contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
         ) {
             Text("Unable to Load Quiz", style = AppTypography.sectionTitle, color = OrangeAccent)
             Text(message, style = AppTypography.bodySecondary, color = TextSecondary, textAlign = TextAlign.Center)
-            Surface(color = OrangeAccent, shape = RoundedCornerShape(AppCornerRadius.compact), modifier = Modifier.clickable { onRetry() }) {
+            Surface(color = OrangeAccent, shape = RoundedCornerShape(AppCornerRadius.compact), modifier = Modifier.heightIn(min = AppTouchTarget.minimum).clickable { onRetry() }) {
                 Text("Retry", color = DarkBgColor, style = AppTypography.bodyPrimary.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = AppSpacing.large, vertical = AppSpacing.small))
             }
-            Surface(color = DarkCardBgColor, shape = RoundedCornerShape(AppCornerRadius.compact), modifier = Modifier.clickable { onBack() }) {
+            Surface(color = DarkCardBgColor, shape = RoundedCornerShape(AppCornerRadius.compact), modifier = Modifier.heightIn(min = AppTouchTarget.minimum).clickable { onBack() }) {
                 Text("Back to Practice", color = TextPrimary, style = AppTypography.bodyPrimary, modifier = Modifier.padding(horizontal = AppSpacing.large, vertical = AppSpacing.small))
             }
         }
@@ -302,6 +339,7 @@ fun TopicQuizFlow(
     quickQuiz: Boolean = false,
     practiceAttemptEvents: PracticeAttemptEvents? = null,
     practiceAttemptIdentitySource: PracticeAttemptIdentitySource? = null,
+    onStudyCompleted: () -> Unit = {},
     onBackHandlerChanged: ((() -> Unit)?) -> Unit = {},
     onBackToPractice: () -> Unit,
     onResultsBackToPractice: (String?, () -> Unit) -> Unit = { _, navigate -> navigate() },
@@ -316,6 +354,7 @@ fun TopicQuizFlow(
     var requestedTopic by remember { mutableStateOf<String?>(null) }
     var autoStart by rememberSaveable { mutableStateOf(true) }
     var retryRequested by rememberSaveable { mutableStateOf(false) }
+    var invalidRestoredProgress by rememberSaveable { mutableStateOf(false) }
 
     var selectedTopicId by rememberSaveable { mutableStateOf("arrays") }
     var activeTopic by remember { mutableStateOf<QuizTopicState?>(null) }
@@ -367,6 +406,7 @@ fun TopicQuizFlow(
         attemptStartedAt = null
         completedDuration = null
         retryRequested = false
+        invalidRestoredProgress = false
     }
 
     fun navigationSnapshot(owner: Any = latestScreenOwner) = QuizNavigationSnapshot(savedAttemptId, owner, flowStateName, isLoading, reloadGeneration)
@@ -393,7 +433,25 @@ fun TopicQuizFlow(
             }
         }
     }
-    val currentBack by rememberUpdatedState { handleBack() }
+    var exitConfirmation by remember { mutableStateOf<Pair<QuizNavigationSnapshot, Int>?>(null) }
+    fun requestBack() {
+        if (flowStateName == QuizFlowState.QUESTION.name && !isLoading && !isResultsNavigationPending()) {
+            exitConfirmation = navigationSnapshot(navigationOwner) to currentQuestionIndex
+        } else handleBack()
+    }
+    exitConfirmation?.let { original ->
+        AlertDialog(
+            onDismissRequest = { exitConfirmation = null },
+            title = { Text("Leave quiz?") },
+            text = { Text("Your current quiz progress will be lost.") },
+            confirmButton = { TextButton(onClick = {
+                exitConfirmation = null
+                if (isCurrentQuizExit(original.first, navigationSnapshot(), original.second, currentQuestionIndex) && !isResultsNavigationPending()) handleBack()
+            }) { Text("Leave") } },
+            dismissButton = { TextButton(onClick = { exitConfirmation = null }) { Text("Stay") } }
+        )
+    }
+    val currentBack by rememberUpdatedState { requestBack() }
     DisposableEffect(onBackHandlerChanged) {
         onBackHandlerChanged { currentBack() }
         onDispose { onBackHandlerChanged(null) }
@@ -494,12 +552,20 @@ fun TopicQuizFlow(
                             if (topic.category == TopicCategory.DATA_STRUCTURES) "Data Structures" else "Algorithms",
                             restoredQuestions.size, restoredQuestions)
                     } ?: error("The saved quiz topic is unavailable.")
+                val restoredAnswers = try {
+                    restoreQuizAnswerProgress(restoredQuestions, savedAttemptAnswers, flowStateName, currentQuestionIndex)
+                } catch (e: Exception) {
+                    invalidRestoredProgress = true
+                    throw e
+                }
+                invalidRestoredProgress = false
                 activeTopic = metadata.copy(questions = restoredQuestions)
                 activeAttemptQuestions = restoredQuestions
-                activeAttemptSelectedAnswers = savedAttemptAnswers.mapNotNull { entry ->
-                    val splitAt = entry.lastIndexOf(SnapshotField)
-                    entry.takeIf { splitAt > 0 }?.let { it.substring(0, splitAt) to it.substring(splitAt + 1).toIntOrNull() }
-                }.mapNotNull { (id, answer) -> answer?.let { id to it } }.toMap()
+                activeAttemptSelectedAnswers = restoredAnswers
+                selectedOptionIndex = if (flowStateName == QuizFlowState.QUESTION.name)
+                    restoredAnswers[restoredQuestions[currentQuestionIndex].id] else null
+                correctCount = quizCorrectCount(restoredQuestions, restoredAnswers)
+                incorrectCount = restoredAnswers.size - correctCount
                 savedAttemptId?.let { id ->
                     if (flowStateName == QuizFlowState.QUESTION.name) {
                         val previousOwner = AuthorizedQuizAttempt.lastOwner(id)
@@ -565,7 +631,7 @@ fun TopicQuizFlow(
             message = loadError.orEmpty(),
             onRetry = {
                 if (!retryRequested && savedAttemptQuestions.isNotEmpty() &&
-                    !AuthorizedQuizAttempt.matches(if (quickQuiz) "quick" else selectedTopicId, quickQuiz, savedAttemptQuestions, quizAvailability.enforcementEnabled)) {
+                    (invalidRestoredProgress || !AuthorizedQuizAttempt.matches(if (quickQuiz) "quick" else selectedTopicId, quickQuiz, savedAttemptQuestions, quizAvailability.enforcementEnabled))) {
                     val retryTopic = if (quickQuiz) "quick" else selectedTopicId
                     resetAttempt()
                     requestedTopic = retryTopic
@@ -591,6 +657,7 @@ fun TopicQuizFlow(
             contentAlignment = Alignment.Center
         ) {
             Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
             ) {
@@ -607,7 +674,7 @@ fun TopicQuizFlow(
                 Surface(
                     color = OrangeAccent,
                     shape = RoundedCornerShape(AppCornerRadius.compact),
-                    modifier = Modifier.clickable { returnWithoutOpportunity() }
+                    modifier = Modifier.heightIn(min = AppTouchTarget.minimum).clickable { returnWithoutOpportunity() }
                 ) {
                     Text(
                         text = "Back to Practice",
@@ -645,23 +712,27 @@ fun TopicQuizFlow(
                     question = question,
                     selectedOptionIndex = selectedOptionIndex,
                     isReviewMode = false,
+                    quickQuiz = quickQuiz,
                     onSelectOption = { index ->
                         if (flowStateName == QuizFlowState.QUESTION.name && !isLoading && savedAttemptId == displayedAttemptId &&
                             latestScreenOwner === navigationOwner && currentQuestionIndex == displayedIndex && selectedOptionIndex == null) {
-                            onResultsInvalidated()
-                            selectedOptionIndex = index
-                            val before = activeAttemptSelectedAnswers.size
-                            activeAttemptSelectedAnswers = recordQuizAnswer(activeAttemptSelectedAnswers, question, index)
-                            if (activeAttemptSelectedAnswers.size > before) savedAttemptId?.let { id ->
-                                notifyAttempt { it.answered(id, question.id, screenOwner) }
+                            val updatedAnswers = recordQuizAnswer(activeAttemptSelectedAnswers, question, index)
+                            if (updatedAnswers.size > activeAttemptSelectedAnswers.size) {
+                                onResultsInvalidated()
+                                activeAttemptSelectedAnswers = updatedAnswers
+                                selectedOptionIndex = index
+                                savedAttemptId?.let { id ->
+                                    notifyAttempt { it.answered(id, question.id, screenOwner) }
+                                }
+                                savedAttemptAnswers = activeAttemptSelectedAnswers.map { "${it.key}$SnapshotField${it.value}" }
+                                correctCount = quizCorrectCount(activeAttemptQuestions, activeAttemptSelectedAnswers)
+                                incorrectCount = activeAttemptSelectedAnswers.size - correctCount
                             }
-                            savedAttemptAnswers = activeAttemptSelectedAnswers.map { "${it.key}$SnapshotField${it.value}" }
-                            correctCount = quizCorrectCount(activeAttemptQuestions, activeAttemptSelectedAnswers)
-                            incorrectCount = activeAttemptSelectedAnswers.size - correctCount
                         }
                     },
                     onNextQuestion = {
-                        if (selectedOptionIndex != null && flowStateName == QuizFlowState.QUESTION.name && !isLoading &&
+                        if (canAdvanceQuizQuestion(question, activeAttemptSelectedAnswers, selectedOptionIndex) &&
+                            flowStateName == QuizFlowState.QUESTION.name && !isLoading &&
                             savedAttemptId == displayedAttemptId && latestScreenOwner === navigationOwner && currentQuestionIndex == displayedIndex) {
                             onResultsInvalidated()
                             selectedOptionIndex = null
@@ -671,13 +742,14 @@ fun TopicQuizFlow(
                                 val now = QuizMonotonicClock.nowMillis()
                                 completedDuration = finishQuizDuration(attemptStartedAt ?: now, now, completedDuration)
                                 flowStateName = QuizFlowState.QUIZ_RESULT.name
+                                try { onStudyCompleted() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
                                 savedAttemptId?.let { id -> notifyAttempt { it.completed(id, screenOwner) } }
                             }
                         }
                     },
                     onBack = {
                         if (flowStateName == QuizFlowState.QUESTION.name && savedAttemptId == displayedAttemptId &&
-                            latestScreenOwner === navigationOwner && currentQuestionIndex == displayedIndex) handleBack()
+                            latestScreenOwner === navigationOwner && currentQuestionIndex == displayedIndex) requestBack()
                     }
                 )
             }
@@ -746,6 +818,7 @@ fun TopicQuizFlow(
                     question = question,
                     selectedOptionIndex = userSelectedIdx,
                     isReviewMode = true,
+                    quickQuiz = quickQuiz,
                     onSelectOption = { /* Read-only: no-op */ },
                     onNextQuestion = {
                         if (flowStateName == QuizFlowState.QUIZ_REVIEW.name && !isLoading && savedAttemptId == displayedAttemptId &&
@@ -794,7 +867,7 @@ private fun TopicQuizSelectionScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .size(AppIconSize.boxSmall)
+                    .size(AppTouchTarget.minimum)
                     .clip(RoundedCornerShape(10.dp))
                     .background(DarkCardBgColor)
                     .clickable { onBack() },
@@ -936,17 +1009,19 @@ private fun QuizQuestionScreen(
     question: QuizQuestionState,
     selectedOptionIndex: Int?,
     isReviewMode: Boolean = false,
+    quickQuiz: Boolean = false,
     onSelectOption: (Int) -> Unit,
     onNextQuestion: () -> Unit,
     onBack: () -> Unit
 ) {
     val optionLabels = listOf("A", "B", "C", "D")
+    val questionScrollState = key(question.id, questionIndex, isReviewMode) { rememberScrollState() }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(DarkBgColor)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(questionScrollState)
             .padding(horizontal = AppSpacing.large, vertical = AppSpacing.medium),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.small)
     ) {
@@ -958,11 +1033,12 @@ private fun QuizQuestionScreen(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+                modifier = Modifier.weight(1f)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(AppIconSize.boxSmall)
+                        .size(AppTouchTarget.minimum)
                         .clip(RoundedCornerShape(10.dp))
                         .background(DarkCardBgColor)
                         .clickable { onBack() },
@@ -973,7 +1049,11 @@ private fun QuizQuestionScreen(
 
                 Column {
                     Text(
-                        text = if (isReviewMode) "REVIEW ANSWERS" else "TOPIC QUIZ",
+                        text = when {
+                            isReviewMode -> "REVIEW ANSWERS"
+                            quickQuiz -> "QUICK QUIZ"
+                            else -> "TOPIC QUIZ"
+                        },
                         style = AppTypography.sectionHeader,
                         color = OrangeAccent
                     )

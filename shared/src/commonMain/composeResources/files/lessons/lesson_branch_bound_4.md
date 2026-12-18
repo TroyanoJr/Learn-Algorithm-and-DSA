@@ -2,6 +2,8 @@
 
 The **0/1 Knapsack Problem** is a classic optimization task: given items with weights and values and a maximum capacity `W`, choose a subset of items to maximize total value without exceeding capacity. Branch and Bound solves this efficiently using fractional knapsack relaxations as optimistic upper bounds.
 
+**Connection to earlier lessons:** Review Fractional Knapsack (Greedy) for ratio-based fractional selection and 0/1 Knapsack Problem (Dynamic Programming) for the indivisible-item objective. Branch and Bound uses fractions only to bound possible integer solutions; it never treats a fractional selection as a feasible 0/1 answer.
+
 ## Fractional Relaxation as an Upper Bound
 
 To estimate the maximum possible value achievable down any subtree in a maximization problem:

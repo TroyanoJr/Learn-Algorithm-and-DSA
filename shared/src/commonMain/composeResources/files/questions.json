@@ -58,7 +58,7 @@
   {
     "id": "q_arrays_5",
     "topicId": "arrays",
-    "statement": "In zero-based indexing, an array of size N has its last element at index N.",
+    "statement": "In zero-based indexing, a nonempty array of size N has its last element at index N.",
     "options": [
       "True",
       "False"
@@ -109,7 +109,7 @@
     ],
     "correctOptionIndex": 1,
     "explanation": "Appending at the end does not require shifting any existing elements, taking constant O(1) time when capacity is available.",
-    "difficulty": "HARD"
+    "difficulty": "EASY"
   },
   {
     "id": "q_linear_search_1",
@@ -141,7 +141,7 @@
   {
     "id": "q_linear_search_3",
     "topicId": "linear_search",
-    "statement": "What is the best-case time complexity of Linear Search?",
+    "statement": "What is the tightest best-case time complexity of Linear Search on a nonempty array?",
     "options": [
       "O(1)",
       "O(log n)",
@@ -170,7 +170,7 @@
   {
     "id": "q_linear_search_5",
     "topicId": "linear_search",
-    "statement": "What is the average-case time complexity of Linear Search on an unsorted array?",
+    "statement": "What is the average-case time complexity of Linear Search on an unsorted array of N elements, assuming the target occurs exactly once and is equally likely to be at any index?",
     "options": [
       "O(1)",
       "O(log N)",
@@ -178,7 +178,7 @@
       "O(N²)"
     ],
     "correctOptionIndex": 2,
-    "explanation": "Assuming the target is equally likely to be at any position (or absent), Linear Search inspects about half the array on average, which is O(N).",
+    "explanation": "A successful search under this model makes (N + 1) / 2 element comparisons on average, which is O(N). An unsuccessful search inspects all N elements.",
     "difficulty": "MEDIUM"
   },
   {
@@ -212,7 +212,7 @@
   {
     "id": "q_linear_search_8",
     "topicId": "linear_search",
-    "statement": "If the target item is located at index 4 of an array, how many comparisons will a standard Linear Search make to find it?",
+    "statement": "In a zero-based array, the first occurrence of the target is at index 4. How many element comparisons does standard left-to-right Linear Search make before returning that match?",
     "options": [
       "1 comparison",
       "4 comparisons",
@@ -318,7 +318,7 @@
     ],
     "correctOptionIndex": 1,
     "explanation": "Selection Sort scans the unsorted region on every pass regardless of initial order.",
-    "difficulty": "HARD",
+    "difficulty": "MEDIUM",
     "type": "TRUE_FALSE"
   },
   {
@@ -333,13 +333,13 @@
     ],
     "correctOptionIndex": 1,
     "explanation": "In-place sorting algorithms modify the input array directly without requiring significant additional memory allocations.",
-    "difficulty": "HARD"
+    "difficulty": "EASY"
   },
   {
     "id": "q_lesson_arrays_1",
     "topicId": "arrays",
     "lessonId": "lesson_arrays_1",
-    "statement": "What is the index of the first element in a typical array?",
+    "statement": "What is the index of the first element in a nonempty zero-based array?",
     "options": [
       "0",
       "1",
@@ -347,7 +347,7 @@
       "2"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Arrays use zero-based indexing, so the first element is always stored at index 0.",
+    "explanation": "In the zero-based languages used in this lesson, the first element has index 0. Other indexing conventions exist.",
     "difficulty": "EASY"
   },
   {
@@ -521,7 +521,7 @@
     "id": "q_searching_4",
     "topicId": "linear_search",
     "lessonId": "searching_4",
-    "statement": "When searching for target 72 in the sorted array [4, 12, 19, 27, 33, 44, 51, 60, 72, 81, 95], how many comparisons does Binary Search take compared to Linear Search?",
+    "statement": "When searching for target 72 in the sorted array [4, 12, 19, 27, 33, 44, 51, 60, 72, 81, 95], how many comparisons does Binary Search take compared to Linear Search? Count one element comparison per inspected array value, using the lesson's floor midpoint convention.",
     "options": [
       "2 comparisons for Binary Search vs 9 comparisons for Linear Search",
       "11 comparisons for Binary Search vs 1 comparison for Linear Search",
@@ -581,7 +581,7 @@
     "id": "q_sorting_4",
     "topicId": "sorting",
     "lessonId": "sorting_4",
-    "statement": "How does Insertion Sort perform when given an array that is already almost completely sorted?",
+    "statement": "How does Insertion Sort perform on an almost sorted array of n elements with O(n) inversions?",
     "options": [
       "It runs efficiently in near O(n) time with very few element shifts",
       "It takes O(n²) time regardless of initial order",
@@ -589,14 +589,14 @@
       "It requires O(n log n) additional memory"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Insertion Sort is adaptive: if elements are already in order, it makes only 1 comparison per element and 0 shifts, taking O(n) time.",
+    "explanation": "Insertion Sort is adaptive: each shift removes one inversion, and the total work is O(n + I) for I inversions. When I = O(n), the running time is O(n); sorted input has I = 0.",
     "difficulty": "EASY"
   },
   {
     "id": "q_sorting_5",
     "topicId": "sorting",
     "lessonId": "sorting_5",
-    "statement": "Which elementary sorting algorithm minimizes the total number of element swaps to at most O(n)?",
+    "statement": "Which sorting algorithm repeatedly selects the minimum of the unsorted suffix and moves it to the next sorted position using at most one swap per pass?",
     "options": [
       "Selection Sort",
       "Bubble Sort",
@@ -604,7 +604,7 @@
       "Merge Sort"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Selection Sort performs at most 1 swap per pass (n - 1 total swaps max), minimizing memory write operations.",
+    "explanation": "Selection Sort makes at most n - 1 element swaps. This bounds its swaps, not all memory writes, and does not imply that it always performs fewer writes than every other sorting algorithm.",
     "difficulty": "EASY"
   },
   {
@@ -671,7 +671,7 @@
     "id": "q_lesson_linked_list_1",
     "topicId": "linked_list",
     "lessonId": "lesson_linked_list_1",
-    "statement": "In a singly linked list, what does the next reference of the final (tail) node point to?",
+    "statement": "In a nonempty, null-terminated singly linked list, what does the next reference of the final (tail) node point to?",
     "options": [
       "The head node of the list",
       "null (or nullptr / None), indicating the end of the list",
@@ -679,7 +679,7 @@
       "Index 0 in memory"
     ],
     "correctOptionIndex": 1,
-    "explanation": "The tail node is the last element in a singly linked list, so its next reference is set to null (or nullptr / None) to signal that there are no further nodes.",
+    "explanation": "The tail next reference is null (or nullptr / None) in a null-terminated list. A circular singly linked list instead links its tail back to the head.",
     "difficulty": "EASY"
   },
   {
@@ -701,15 +701,15 @@
     "id": "q_lesson_linked_list_3",
     "topicId": "linked_list",
     "lessonId": "lesson_linked_list_3",
-    "statement": "When inserting a new node after an existing node prev, why must you set newNode.next = prev.next BEFORE setting prev.next = newNode?",
+    "statement": "When inserting a new node after an existing node prev with a successor, why should you copy prev.next into newNode.next before overwriting prev.next, if you have not saved the successor elsewhere?",
     "options": [
-      "Updating prev.next first overwrites the only reference to the rest of the list, losing those nodes",
+      "It preserves the link to the existing suffix before changing the predecessor link",
       "Setting prev.next first triggers an automatic array memory reallocation error",
       "Assigning newNode.next first sorts the list elements in ascending order",
       "The next pointer of newNode must always point to the head node first"
     ],
     "correctOptionIndex": 0,
-    "explanation": "In a singly linked list, prev.next is the only pointer referencing the subsequent nodes. Overwriting prev.next before connecting newNode.next causes you to permanently lose access to the remaining nodes.",
+    "explanation": "Copying the old successor first preserves the link to the remaining list. Overwriting prev.next first without retaining the successor disconnects the suffix from this chain; other references may still exist. Saving the successor in a temporary reference is also valid.",
     "difficulty": "EASY"
   },
   {
@@ -769,8 +769,11 @@
     "topicId": "linked_list",
     "lessonId": "lesson_linked_list_6",
     "type": "TRUE_FALSE",
-    "statement": "In a completed non-empty doubly linked list, head.prev and tail.next are null.",
-    "options": ["True", "False"],
+    "statement": "In a nonempty, non-circular doubly linked list with head and tail references, head.prev and tail.next are null.",
+    "options": [
+      "True",
+      "False"
+    ],
     "correctOptionIndex": 0,
     "explanation": "The head has no predecessor and the tail has no successor, including when both references point to the same node.",
     "difficulty": "EASY"
@@ -839,15 +842,15 @@
   {
     "id": "q_linked_list_3",
     "topicId": "linked_list",
-    "statement": "When inserting a new node after an existing node prevNode, why must you set newNode.next = prevNode.next BEFORE updating prevNode.next = newNode?",
+    "statement": "When inserting a new node after an existing node prevNode with a successor, why should you copy prevNode.next into newNode.next before overwriting prevNode.next, if you have not saved the successor elsewhere?",
     "options": [
       "Assigning prevNode.next first causes an automatic memory allocation error in Java and Python",
       "Setting newNode.next first automatically sorts the list elements",
       "The newNode pointer must always point to the head node",
-      "Updating prevNode.next first overwrites the pointer referencing the rest of the list, losing access to subsequent nodes"
+      "It preserves the link to the existing suffix before changing the predecessor link"
     ],
     "correctOptionIndex": 3,
-    "explanation": "In a singly linked list, prevNode.next is the only reference pointing to the rest of the list. Overwriting it first severs access to all remaining nodes.",
+    "explanation": "Copying the old successor first preserves the link to the remaining list. Overwriting prevNode.next first without retaining the successor disconnects the suffix from this chain; other references may still exist. Saving the successor in a temporary reference is also valid.",
     "difficulty": "MEDIUM"
   },
   {
@@ -876,7 +879,7 @@
     ],
     "correctOptionIndex": 1,
     "explanation": "Inserting at the head of a linked list updates two pointer references in O(1) time, whereas prepending to an array requires shifting all n elements right in O(n) time.",
-    "difficulty": "HARD"
+    "difficulty": "EASY"
   },
   {
     "id": "q_lesson_introduction_ds_1_2",
@@ -989,13 +992,13 @@
     "topicId": "arrays",
     "lessonId": "lesson_arrays_3",
     "type": "TRUE_FALSE",
-    "statement": "A traversal visits every array element in order without skipping an index.",
+    "statement": "A complete left-to-right sequential array traversal visits every element without skipping an index.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Sequential inspection visits each element from the start to the end.",
+    "explanation": "Starting at index 0 and advancing one index at a time until the end visits all elements. Other traversal orders are possible.",
     "difficulty": "EASY"
   },
   {
@@ -1145,7 +1148,7 @@
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "The example initializes the result to -1 and leaves it unchanged when no item matches.",
+    "explanation": "The function returns the matching index if it finds the target inside the loop. If no match is found, execution reaches the return -1 after the loop.",
     "difficulty": "EASY"
   },
   {
@@ -1439,7 +1442,7 @@
     "topicId": "linked_list",
     "lessonId": "lesson_linked_list_2",
     "type": "TRUE_FALSE",
-    "statement": "A missing-target search stops when current becomes null.",
+    "statement": "In a null-terminated singly linked list, a missing-target search that follows next references stops when current becomes null.",
     "options": [
       "True",
       "False"
@@ -1529,13 +1532,13 @@
     "topicId": "linked_list",
     "lessonId": "lesson_linked_list_5",
     "type": "TRUE_FALSE",
-    "statement": "A doubly linked list maintains a head reference to its first node and a tail reference to its last node.",
+    "statement": "The doubly linked list implementation described in this lesson maintains a head reference to its first node and a tail reference to its last node.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "The lesson describes both references: head points to the first node and tail points to the last node.",
+    "explanation": "This implementation maintains both end references. A doubly linked list can also be implemented without a stored tail reference.",
     "difficulty": "EASY"
   },
   {
@@ -1559,7 +1562,7 @@
     "topicId": "stack",
     "lessonId": "lesson_stack_1",
     "type": "CODE_OUTPUT",
-    "statement": "What remains after these operations?\n\n```pseudocode\npush(2); push(5); pop(); push(7)\n```",
+    "statement": "Starting with an empty stack, what remains from bottom to top after these operations?\n\n```pseudocode\npush(2); push(5); pop(); push(7)\n```",
     "options": [
       "[2, 5, 7]",
       "[2, 7]",
@@ -1699,10 +1702,10 @@
     "type": "CODE_OUTPUT",
     "statement": "What does this code print using the `isBalanced` algorithm from the lesson?\n\n```pseudocode\ntext = \"([{}])\"\nprint(isBalanced(text))\n```",
     "options": [
-      "Yes; each closer matches the latest opener",
-      "No; different delimiter types cannot be nested",
-      "No; the stack ends non-empty",
-      "Yes; closers are ignored"
+      "True; each closer matches the latest opener",
+      "False; different delimiter types cannot be nested",
+      "False; the stack ends non-empty",
+      "True; closers are ignored"
     ],
     "correctOptionIndex": 0,
     "explanation": "The closing brace, bracket, and parenthesis match and pop their corresponding top openings in order.",
@@ -1932,7 +1935,7 @@
       "empty"
     ],
     "correctOptionIndex": 1,
-    "explanation": "Dequeue removes 4. Enqueueing 6 uses the freed slot; FIFO order is now 5, 6, so the front is 5.",
+    "explanation": "Dequeue removes 4. With capacity 3 and the initially empty buffer shown, enqueueing 6 uses the previously unused slot 2. FIFO order is now 5, 6, so the front is 5.",
     "difficulty": "MEDIUM"
   },
 {
@@ -1975,10 +1978,13 @@
     "topicId": "queues",
     "lessonId": "lesson_queues_5",
     "type": "TRUE_FALSE",
-    "statement": "A nonempty deque's rear index always identifies the next rear insertion position.",
-    "options": ["True", "False"],
+    "statement": "In the deque representation used in this lesson, a nonempty deque's rear index identifies the next rear insertion position.",
+    "options": [
+      "True",
+      "False"
+    ],
     "correctOptionIndex": 1,
-    "explanation": "The rear index identifies the last occupied slot; nextRearIndex identifies the next insertion position.",
+    "explanation": "In this representation, rear identifies the last occupied slot; nextRearIndex identifies the next insertion position when capacity is available. Other implementations may define rear differently.",
     "difficulty": "EASY"
   },
   {
@@ -2065,13 +2071,13 @@
     "topicId": "iteration_recursion",
     "lessonId": "lesson_iteration_recursion_1",
     "type": "TRUE_FALSE",
-    "statement": "A loop whose condition starts false skips its body on the first check.",
+    "statement": "A pre-check loop whose condition is false at the first check executes its body zero times.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "A condition-controlled loop checks before entering its body, so a false initial condition means zero passes.",
+    "explanation": "A pre-check loop evaluates its condition before entering the body. A post-check loop can execute its body once before checking.",
     "difficulty": "EASY"
   },
 {
@@ -2095,7 +2101,7 @@
     "topicId": "iteration_recursion",
     "lessonId": "lesson_iteration_recursion_2",
     "type": "CODE_OUTPUT",
-    "statement": "How many times does `print` run?\n\n```pseudocode\ncount = 0\nfor i from 1 through 3:\n    for j from 1 through i:\n        count = count + 1\nprint(count)\n```",
+    "statement": "What value does the single `print(count)` after both loops output?\n\n```pseudocode\ncount = 0\nfor i from 1 through 3:\n    for j from 1 through i:\n        count = count + 1\nprint(count)\n```",
     "options": [
       "3",
       "5",
@@ -2103,7 +2109,7 @@
       "9"
     ],
     "correctOptionIndex": 2,
-    "explanation": "The inner loop runs 1 time for i=1, 2 times for i=2, and 3 times for i=3: 1+2+3=6.",
+    "explanation": "The inner loop increments count 1, 2 and 3 times for i = 1, 2 and 3 respectively. The single print after both loops outputs 1 + 2 + 3 = 6.",
     "difficulty": "MEDIUM"
   },
 {
@@ -2171,7 +2177,7 @@
     "topicId": "iteration_recursion",
     "lessonId": "lesson_iteration_recursion_4",
     "type": "MULTIPLE_CHOICE",
-    "statement": "For a direct recursive function that makes n calls before returning, what extra space is commonly needed for its active call frames?",
+    "statement": "For a direct recursive function with n simultaneously active calls, constant-size call frames, and no tail-call optimization, what extra space is needed for its active call frames?",
     "options": [
       "O(n)",
       "O(1) in every case",
@@ -2179,7 +2185,7 @@
       "O(n²) for each call"
     ],
     "correctOptionIndex": 0,
-    "explanation": "The active calls remain on the call stack until they return, so maximum depth n uses O(n) stack space.",
+    "explanation": "At maximum depth there are n active constant-size frames, requiring O(n) call-stack space. Total calls over the entire execution need not equal maximum depth.",
     "difficulty": "MEDIUM"
   },
 {
@@ -2265,7 +2271,7 @@
     "topicId": "queues",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "In a circular array queue of capacity 5, the rear index is 4. Where does the next enqueue place an item if a slot is available?",
+    "statement": "In a nonempty circular array queue of capacity 5, suppose rear denotes the last occupied slot, at index 4. Where does the next enqueue place an item if a slot is available?",
     "options": [
       "Index 0, by wrapping around",
       "Index 5, outside the array",
@@ -2273,7 +2279,7 @@
       "At the front index, replacing the oldest item"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Circular indexing advances with `(rear + 1) % capacity`. For rear 4 and capacity 5, the next index is 0; the queue must still have an available slot.",
+    "explanation": "With rear defined as the last occupied slot, the next insertion index is (rear + 1) % capacity = 0. If rear instead denotes the next insertion slot (as in the circular-buffer trace in the lesson), enqueue writes directly at rear. In both conventions, the queue must have space.",
     "difficulty": "MEDIUM"
   },
   {
@@ -2507,13 +2513,13 @@
     "type": "MULTIPLE_CHOICE",
     "statement": "What is the primary role of a hash function in a hash table?",
     "options": [
-      "To convert arbitrary keys into integer array bucket indices",
+      "To map keys to hash codes used to determine bucket indices",
       "To sort elements in ascending order",
       "To compress the memory size of data values",
       "To secure network connections against unauthorized access"
     ],
     "correctOptionIndex": 0,
-    "explanation": "A hash function transforms a key into an integer index (index = hash(key) % capacity) to determine which array bucket holds the value.",
+    "explanation": "A hash function maps a key to a hash code. A separate reduction maps that code into a bucket index, for example a nonnegative modulo with positive capacity.",
     "difficulty": "EASY"
   },
   {
@@ -2651,7 +2657,7 @@
       "Hash tables cannot count frequency of elements"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Hash tables store entries without preserving key order. Range queries (e.g. keys between X and Y) require scanning all N entries.",
+    "explanation": "An ordinary unordered hash table has no key-order index. A range query may require scanning the table capacity and all stored entries. A balanced BST can exploit key order, typically using O(log N + k) time to return k matching keys.",
     "difficulty": "EASY"
   },
   {
@@ -2675,13 +2681,13 @@
     "topicId": "hash_tables",
     "lessonId": "lesson_hash_tables_4",
     "type": "TRUE_FALSE",
-    "statement": "Modifying a key object in-place after inserting it into a hash table is safe because the bucket index updates automatically.",
+    "statement": "Changing fields that participate in a key's hash or equality after inserting it into a hash table is safe because its bucket index updates automatically.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 1,
-    "explanation": "Modifying a key in-place changes its hash value, making the entry unfindable in its original bucket slot.",
+    "explanation": "Changing fields used by hashing or equality can invalidate lookup because the entry is not automatically reindexed. Mutations unrelated to hash and equality need not have this effect.",
     "difficulty": "EASY"
   },
   {
@@ -2697,7 +2703,7 @@
       "To manage function call frames during recursion"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Hash tables convert keys to array bucket indices, providing average O(1) time complexity for lookup, insertion, and deletion.",
+    "explanation": "With well-distributed hashes, controlled load, and constant-cost hashing and equality, lookup and deletion have expected O(1) table work. Insertion has expected amortized O(1) table work with geometric resizing and efficient rebuilding. Collisions and variable-length keys can increase costs.",
     "difficulty": "EASY"
   },
   {
@@ -2705,15 +2711,15 @@
     "topicId": "hash_tables",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "What mathematical operation is commonly used to map a large hash code to a valid array bucket index of capacity N?",
+    "statement": "For a table of positive capacity N, what operation can map an integer hash code into the valid bucket index range 0 through N - 1?",
     "options": [
-      "Modulo operation (hash % N)",
+      "Nonnegative modulo (floorMod(hash, N))",
       "Square root operation (sqrt(hash))",
       "Addition operation (hash + N)",
       "Bitwise left shift (hash << N)"
     ],
     "correctOptionIndex": 0,
-    "explanation": "The modulo operator limits any integer hash code to a valid array index range from 0 to N - 1.",
+    "explanation": "Nonnegative modulo with N > 0 returns a value from 0 through N - 1. In languages where % can return a negative remainder, normalize it or use floorMod.",
     "difficulty": "EASY"
   },
   {
@@ -2759,7 +2765,7 @@
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Load factor alpha = elements / capacity. When alpha exceeds a threshold (e.g. 0.75), rehashing is triggered.",
+    "explanation": "Load factor alpha = elements / capacity. A dynamically resized implementation may choose a threshold such as 0.75 and rebuild when that threshold is exceeded; the threshold and resizing policy depend on the implementation.",
     "difficulty": "EASY"
   },
   {
@@ -2767,7 +2773,7 @@
     "topicId": "hash_tables",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "What is the worst-case time complexity of searching for a key in a hash table when all N keys collide into a single bucket?",
+    "statement": "What is the worst-case time complexity of searching for a key in a separate-chaining hash table with linked-list buckets when all N keys collide into a single bucket?",
     "options": [
       "O(1)",
       "O(log N)",
@@ -2775,7 +2781,7 @@
       "O(N²)"
     ],
     "correctOptionIndex": 2,
-    "explanation": "When all N keys collide into a single bucket, lookup degenerates to searching a linked list of length N, taking O(N) linear time.",
+    "explanation": "With constant-cost key comparison, lookup may traverse all N entries in the linked-list bucket, taking O(N) time.",
     "difficulty": "MEDIUM"
   },
   {
@@ -2807,8 +2813,8 @@
       "Hash Tables require logarithmic memory per element"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Hash tables store entries based on hash codes without key ordering. Range queries require scanning all N buckets in a hash table, whereas balanced BSTs maintain key order for efficient range searches.",
-    "difficulty": "HARD"
+    "explanation": "An ordinary unordered hash table has no key-order index, so a full scan may inspect capacity slots and N entries. A balanced BST supports ordered range traversal, typically O(log N + k) for k returned keys.",
+    "difficulty": "MEDIUM"
   },
   {
     "id": "q_lesson_trees_1_1",
@@ -2961,7 +2967,7 @@
       "O(N log N)"
     ],
     "correctOptionIndex": 0,
-    "explanation": "A skewed BST resembles a linked list with height N, resulting in O(N) worst-case search time.",
+    "explanation": "A nonempty skewed BST with N nodes has height N - 1 edges. Searching along the chain may inspect all N nodes, so worst-case time is O(N).",
     "difficulty": "EASY"
   },
   {
@@ -2969,7 +2975,7 @@
     "topicId": "trees",
     "lessonId": "lesson_trees_4",
     "type": "CODE_OUTPUT",
-    "statement": "What does this BST search function return when searching for target 5 in a tree with root 10, left 5, right 15?\n\n```pseudocode\nfunction search(node, target)\n    if node == null or node.val == target then\n        return node\n    end if\n    if target < node.val then\n        return search(node.left, target)\n    else\n        return search(node.right, target)\n    end if\nend function\nprint(search(root, 5).val)\n```",
+    "statement": "What value is printed by this BST search example when searching for target 5 in a tree with root 10, left 5, right 15?\n\n```pseudocode\nfunction search(node, target)\n    if node == null or node.val == target then\n        return node\n    end if\n    if target < node.val then\n        return search(node.left, target)\n    else\n        return search(node.right, target)\n    end if\nend function\nprint(search(root, 5).val)\n```",
     "options": [
       "5",
       "10",
@@ -3031,7 +3037,7 @@
     "topicId": "trees",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "Why is a balanced Binary Search Tree significantly faster than a sorted array for dynamic insertions and deletions?",
+    "statement": "Why does a self-balancing Binary Search Tree have better worst-case insertion and deletion time than a sorted array that maintains contiguous ordered elements?",
     "options": [
       "BST insertions and deletions take O(log N) time without requiring element shifting",
       "BSTs store all elements in contiguous memory blocks",
@@ -3039,7 +3045,7 @@
       "BSTs require zero extra memory space"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Inserting or deleting in a sorted array requires shifting elements (O(N)), whereas a balanced BST modifies pointers along a single path (O(log N)).",
+    "explanation": "Inserting or deleting at an arbitrary position in a sorted array may require shifting O(N) elements. A self-balancing BST maintains logarithmic height and supports these operations, including rebalancing, in O(log N) worst-case time.",
     "difficulty": "MEDIUM"
   },
   {
@@ -3109,7 +3115,7 @@
     "topicId": "trees",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "What happens to the performance of a Binary Search Tree if elements are inserted in strictly sorted ascending order?",
+    "statement": "What happens to an initially empty ordinary (not self-balancing) Binary Search Tree if distinct keys are inserted in strictly increasing order?",
     "options": [
       "The tree becomes skewed, degrading operations to O(N) linear time",
       "The tree automatically balances itself to O(1) time",
@@ -3117,7 +3123,7 @@
       "The tree converts into a complete binary tree"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Inserting sorted data creates a degenerate right-skewed tree resembling a linked list, resulting in O(N) height and time complexity.",
+    "explanation": "Each new key is greater than every key already present, so it extends the rightmost chain. For N nonempty nodes, height is N - 1 edges and worst-case search, insertion and deletion take O(N) time.",
     "difficulty": "MEDIUM"
   },
   {
@@ -3141,7 +3147,7 @@
     "topicId": "divide_conquer",
     "lessonId": "lesson_divide_conquer_1",
     "type": "CODE_OUTPUT",
-    "statement": "What does this recursive max function return for array [4, 2, 9, 7]?\n\n```pseudocode\nfunction findMax(arr, low, high)\n    if low == high then return arr[low]\n    mid = low + (high - low) / 2\n    return max(findMax(arr, low, mid), findMax(arr, mid + 1, high))\nend function\nprint(findMax(arr, 0, 3))\n```",
+    "statement": "What does this recursive max function return for array [4, 2, 9, 7]?\n\n```pseudocode\nfunction findMax(arr, low, high)\n    if low == high then return arr[low]\n    mid = low + (high - low) / 2\n    return max(findMax(arr, low, mid), findMax(arr, mid + 1, high))\nend function\narr = [4, 2, 9, 7]\nprint(findMax(arr, 0, 3))\n```",
     "options": [
       "9",
       "4",
@@ -3203,13 +3209,13 @@
     "topicId": "divide_conquer",
     "lessonId": "lesson_divide_conquer_2",
     "type": "TRUE_FALSE",
-    "statement": "When `left > right` in recursive binary search, it indicates the target element is absent from the array.",
+    "statement": "In recursive binary search begun over the entire sorted array, reaching left > right without a match means the target is absent from the array.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. An inverted search range (`left > right`) signals that the search space is exhausted without finding the target.",
+    "explanation": "The initial interval covers all elements. Each recursive step discards only positions that cannot contain the target, so an empty remaining interval proves absence. An arbitrary initial subrange proves absence only in that subrange.",
     "difficulty": "EASY"
   },
   {
@@ -3233,7 +3239,7 @@
     "topicId": "divide_conquer",
     "lessonId": "lesson_divide_conquer_3",
     "type": "CODE_OUTPUT",
-    "statement": "What array results from merging left=[1, 4] and right=[2, 3]?\n\n```pseudocode\n// merge([1, 4], [2, 3])\nprint(mergedResult)\n```",
+    "statement": "What array results from merging left=[1, 4] and right=[2, 3]?\n\n```pseudocode\nmergedResult = merge([1, 4], [2, 3])\nprint(mergedResult)\n```",
     "options": [
       "[1, 2, 3, 4]",
       "[1, 4, 2, 3]",
@@ -3279,7 +3285,7 @@
     "topicId": "divide_conquer",
     "lessonId": "lesson_divide_conquer_4",
     "type": "CODE_OUTPUT",
-    "statement": "How many recursive split levels occur before Merge Sort reaches single-element base cases for an array of 8 elements?\n\n```pseudocode\n// 8 -> 4 -> 2 -> 1\nprint(levels)\n```",
+    "statement": "How many recursive split levels occur before Merge Sort reaches single-element base cases for an array of 8 elements?\n\n```pseudocode\nsize = 8\nlevels = 0\nwhile size > 1 do\n    size = size / 2\n    levels = levels + 1\nend while\nprint(levels)\n```",
     "options": [
       "3",
       "4",
@@ -3295,13 +3301,13 @@
     "topicId": "divide_conquer",
     "lessonId": "lesson_divide_conquer_4",
     "type": "TRUE_FALSE",
-    "statement": "Merge Sort is an in-place sorting algorithm that requires O(1) auxiliary space.",
+    "statement": "Conventional array Merge Sort using an auxiliary merge buffer needs only O(1) auxiliary space.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 1,
-    "explanation": "False. Merge Sort requires O(N) auxiliary space for temporary merging buffers.",
+    "explanation": "False. The conventional array implementation uses O(N) auxiliary space for merge buffers; a recursive implementation also uses O(log N) stack space. Specialized in-place variants have different trade-offs.",
     "difficulty": "EASY"
   },
   {
@@ -3309,7 +3315,7 @@
     "topicId": "divide_conquer",
     "lessonId": "lesson_divide_conquer_5",
     "type": "MULTIPLE_CHOICE",
-    "statement": "What is the primary purpose of the partitioning step in Quick Sort?",
+    "statement": "What is the primary purpose of the Lomuto partitioning step in Quick Sort when all keys are distinct?",
     "options": [
       "To rearrange elements around a pivot so smaller items are left and larger items are right",
       "To merge two sorted sublists together",
@@ -3317,7 +3323,7 @@
       "To remove all duplicate values"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Partitioning places elements smaller than the pivot to its left and larger elements to its right, putting the pivot in its final sorted position.",
+    "explanation": "With distinct keys, Lomuto partition places smaller elements to the left of the pivot and larger elements to its right. In the lesson's general implementation, equal keys can also be on the left (<= pivot); the right contains only larger keys. The pivot reaches a valid final sorted position, while the two sides still need sorting.",
     "difficulty": "EASY"
   },
   {
@@ -3325,7 +3331,7 @@
     "topicId": "divide_conquer",
     "lessonId": "lesson_divide_conquer_5",
     "type": "CODE_OUTPUT",
-    "statement": "After partitioning [3, 1, 4, 1, 5, 9, 2] with pivot 4 at the end, where is pivot 4 placed relative to smaller and larger items?\n\n```pseudocode\n// Partition places elements <= pivot on left, > pivot on right\nprint(pivotFinalIndexPosition)\n```",
+    "statement": "Apply the shown Lomuto partition to [3, 1, 2, 1, 5, 9, 4], using the last element (4) as pivot. Which property holds after partitioning?\n\n```pseudocode\narr = [3, 1, 2, 1, 5, 9, 4]\np = partition(arr, 0, 6)\n```",
     "options": [
       "All elements to its left are <= 4 and all elements to its right are > 4",
       "All elements to its left are sorted",
@@ -3333,7 +3339,7 @@
       "It remains at the end of the array"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Partitioning guarantees the pivot is in its correct final sorted position with smaller items left and larger items right.",
+    "explanation": "The shown Lomuto partition places the pivot at index 4, with all elements to its left <= 4 and all elements to its right > 4. The two sides are not necessarily sorted.",
     "difficulty": "MEDIUM"
   },
   {
@@ -3347,7 +3353,7 @@
       "False"
     ],
     "correctOptionIndex": 1,
-    "explanation": "False. Partitioning places elements into their correct sorted positions in-place, so no combine step is needed.",
+    "explanation": "False. Lomuto partition places the pivot in a final sorted position and separates the two subarrays. Recursive calls sort those subarrays in place, so no separate merge or combine step is needed.",
     "difficulty": "EASY"
   },
   {
@@ -3371,7 +3377,7 @@
     "topicId": "divide_conquer",
     "lessonId": "lesson_divide_conquer_6",
     "type": "CODE_OUTPUT",
-    "statement": "An abstract split divides 10 elements into two parts. Which complete pair of part sizes represents a balanced split and a maximally unbalanced split?\n\n```pseudocode\nn = 10\nbalanced = (n / 2, n - n / 2)\nunbalanced = (1, n - 1)\nprint(balanced, unbalanced)\n```",
+    "statement": "An abstract split divides 10 elements into two nonempty parts. Which complete pair of part sizes represents a balanced split and a maximally unbalanced split?\n\n```pseudocode\nn = 10\nbalanced = (n / 2, n - n / 2)\nunbalanced = (1, n - 1)\nprint(balanced, unbalanced)\n```",
     "options": [
       "(5, 5) and (1, 9)",
       "(10, 0) and (10, 0)",
@@ -3379,7 +3385,7 @@
       "(2, 8) and (2, 8)"
     ],
     "correctOptionIndex": 0,
-    "explanation": "For this abstract split, 10 divides evenly into (5, 5); the maximally unbalanced pair is (1, 9). These are abstract subproblem sizes and do not model a Quick Sort pivot excluded from its subarrays.",
+    "explanation": "With both parts nonempty, (5, 5) is balanced and (1, 9) is one maximally unbalanced split. These abstract sizes sum to 10; a Quick Sort pivot excluded from its subarrays instead leaves 9 elements in total.",
     "difficulty": "MEDIUM"
   },
   {
@@ -3449,7 +3455,7 @@
     "topicId": "divide_conquer",
     "lessonId": null,
     "type": "CODE_OUTPUT",
-    "statement": "How many comparisons occur in the base case when binary searching for target 5 in [5] (left=0, right=0)?\n\n```pseudocode\narr = [5]\nleft = 0\nright = 0\nmid = left + (right - left) / 2\nif arr[mid] == 5 then print(\"Found\")\n```",
+    "statement": "What does the base-case example print when binary searching for target 5 in [5] (left=0, right=0)?\n\n```pseudocode\narr = [5]\nleft = 0\nright = 0\nmid = left + (right - left) / 2\nif arr[mid] == 5 then print(\"Found\")\n```",
     "options": [
       "Found",
       "NotFound",
@@ -3565,7 +3571,7 @@
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "When any valid answer is enough, stopping at the first one is correct. Proving that no answer exists or finding the best answer requires checking all relevant candidates.",
+    "explanation": "When any valid answer is enough, stopping at the first match is correct. A plain exhaustive search without additional proofs or sound bounds must examine all relevant candidates to establish absence or optimality.",
     "difficulty": "EASY"
   },
   {
@@ -3651,13 +3657,13 @@
     "topicId": "brute_force",
     "lessonId": "lesson_brute_force_3",
     "type": "TRUE_FALSE",
-    "statement": "Naive pattern matching always takes O(n + m) time for text length n and pattern length m.",
+    "statement": "For text length n and nonempty pattern length m with 1 <= m <= n, naive pattern matching has worst-case time O(n + m) for all inputs.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 1,
-    "explanation": "In the worst case it checks up to m characters at each of as many as n - m + 1 alignments, giving O(nm) time when m is no longer than n.",
+    "explanation": "False. Up to m characters may be compared at each of n - m + 1 alignments, giving worst-case O((n - m + 1) * m), bounded by O(nm). The empty-pattern enumeration in the lesson instead produces n + 1 boundary matches.",
     "difficulty": "MEDIUM"
   },
   {
@@ -3822,7 +3828,7 @@
     "topicId": "greedy",
     "lessonId": "lesson_greedy_2",
     "type": "MULTIPLE_CHOICE",
-    "statement": "Using denominations 1, 3, and 4, what is the minimum number of coins needed for amount 6?",
+    "statement": "Using denominations 1, 3, and 4 with unlimited copies of each, what is the minimum number of coins needed for amount 6?",
     "options": ["2, using 3 + 3", "3, using 4 + 1 + 1", "4, using 1 + 1 + 1 + 3", "6, using six 1-value coins"],
     "correctOptionIndex": 0,
     "explanation": "Two 3-value coins make 6, and no single available coin has value 6, so two is minimal. Largest-first greedy instead uses three coins.",
@@ -3855,7 +3861,7 @@
     "topicId": "greedy",
     "lessonId": "lesson_greedy_3",
     "type": "MULTIPLE_CHOICE",
-    "statement": "For maximizing the number of compatible activities on one resource, which activity is selected first by the standard greedy rule?",
+    "statement": "For maximizing the number of compatible positive-duration activities on one resource, which activity is selected first by the standard greedy rule?",
     "options": ["The activity with the earliest finish time", "The activity with the latest start time", "The activity with the longest duration", "The activity with the earliest start time"],
     "correctOptionIndex": 0,
     "explanation": "Selecting the compatible activity that finishes earliest leaves at least as much time for later activities, and this rule is optimal for maximizing the count.",
@@ -4152,10 +4158,10 @@
     "topicId": "heap",
     "lessonId": "lesson_heap_4",
     "type": "TRUE_FALSE",
-    "statement": "Bottom-up build-heap takes O(n log n) because each node may sift through the full tree height.",
+    "statement": "The tight worst-case time bound for bottom-up build-heap is Θ(n log n) because each node may sift through the full tree height.",
     "options": ["True", "False"],
     "correctOptionIndex": 1,
-    "explanation": "Most nodes are near leaves and can move only a little. Summing the height-limited work across levels gives O(n), while repeated insertion has O(n log n) worst-case cost.",
+    "explanation": "False. Most nodes are close to leaves and can move only a little. Summing the height-limited work gives O(n); a bottom-up build also examines a linear number of internal nodes, so its tight worst-case bound is Θ(n). Repeated insertion has O(n log n) worst-case cost.",
     "difficulty": "MEDIUM"
   },
   {
@@ -4196,10 +4202,10 @@
     "topicId": "heap",
     "lessonId": "lesson_heap_5",
     "type": "MULTIPLE_CHOICE",
-    "statement": "What are the time and auxiliary-space costs of standard in-place Heap Sort?",
+    "statement": "What are the worst-case time and auxiliary-space costs of standard in-place array Heap Sort with iterative sift-down?",
     "options": ["O(n log n) time and O(1) auxiliary space", "O(n) time and O(n) auxiliary space", "O(log n) time and O(1) auxiliary space", "O(n²) time and O(n) auxiliary space"],
     "correctOptionIndex": 0,
-    "explanation": "Heap construction is O(n), and n removals with O(log n) sift-down cost O(n log n); array swaps require only constant extra storage.",
+    "explanation": "Building the heap takes O(n). Up to n - 1 root swaps and iterative sift-downs take O(n log n) worst-case time, using O(1) auxiliary space. Recursive sift-down may instead use O(log n) call-stack space.",
     "difficulty": "MEDIUM"
   },
   {
@@ -4207,10 +4213,10 @@
     "topicId": "heap",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "Which operation is O(n) in a binary heap when looking for an arbitrary value that is not known to be the root?",
+    "statement": "Which operation may require inspecting all n elements of a binary heap in the worst case?",
     "options": ["Search for an arbitrary value", "Peek at the root", "Compute a child index", "Read the array length"],
     "correctOptionIndex": 0,
-    "explanation": "Heap order only helps prune along some paths; in the worst case an arbitrary value search may inspect every element.",
+    "explanation": "Heap order only helps prune some paths; searching for an arbitrary value may inspect every element, giving O(n) worst-case time. The root, array length and child index can be obtained in O(1) time.",
     "difficulty": "MEDIUM"
   },
   {
@@ -4295,10 +4301,15 @@
     "topicId": "graphs",
     "lessonId": "lesson_graphs_1",
     "type": "MULTIPLE_CHOICE",
-    "statement": "In an undirected graph, what does the degree of a vertex count?",
-    "options": ["The number of edges incident to it", "The number of vertices in the whole graph", "The length of the longest path", "The number of cycles containing it"],
+    "statement": "In a simple undirected graph (no self-loops or parallel edges), what does the degree of a vertex count?",
+    "options": [
+      "The number of edges incident to it",
+      "The number of vertices in the whole graph",
+      "The length of the longest path",
+      "The number of cycles containing it"
+    ],
     "correctOptionIndex": 0,
-    "explanation": "An undirected vertex's degree is the number of edges connected to it. In the example, D touches BD, CD, and DE, so its degree is 3.",
+    "explanation": "In a simple undirected graph, degree counts incident edges. In the example D touches BD, CD and DE, giving degree 3. In an undirected graph allowing self-loops, each self-loop contributes two to degree.",
     "difficulty": "EASY"
   },
   {
@@ -4317,7 +4328,7 @@
     "topicId": "graphs",
     "lessonId": "lesson_graphs_1",
     "type": "CODE_OUTPUT",
-    "statement": "For the graph with edges AB, AC, BD, CD, DE, what is the degree of D?\n\n```text\nBD, CD, DE\n```",
+    "statement": "For the simple undirected graph with edges AB, AC, BD, CD, DE, what is the degree of D?\n\n```text\nBD, CD, DE\n```",
     "options": ["3", "2", "4", "5"],
     "correctOptionIndex": 0,
     "explanation": "Exactly three edges touch D: BD, CD, and DE. Degree counts incident edges.",
@@ -4438,10 +4449,13 @@
     "topicId": "graphs",
     "lessonId": "lesson_graphs_5",
     "type": "TRUE_FALSE",
-    "statement": "In undirected DFS, seeing the parent vertex again is by itself proof of a cycle.",
-    "options": ["True", "False"],
+    "statement": "In DFS of a simple undirected graph, seeing the parent vertex again is by itself proof of a cycle.",
+    "options": [
+      "True",
+      "False"
+    ],
     "correctOptionIndex": 1,
-    "explanation": "The parent edge is the edge used to reach the current vertex. It must be ignored; a visited neighbor other than the parent indicates a cycle.",
+    "explanation": "The parent edge is the edge used to reach the current vertex. In a simple undirected graph it must be ignored; a visited non-parent neighbor indicates a cycle.",
     "difficulty": "MEDIUM"
   },
   {
@@ -4482,7 +4496,7 @@
     "topicId": "graphs",
     "lessonId": "lesson_graphs_6",
     "type": "CODE_OUTPUT",
-    "statement": "Given predecessor links E←D, D←B, B←A, what path is reconstructed from A to E?\n\n```text\nFollow links backward from E, then reverse.\n```",
+    "statement": "In an unweighted graph, BFS from A records predecessor links E←D, D←B, B←A. What path is reconstructed from A to E?\n\n```text\nFollow links backward from E, then reverse.\n```",
     "options": ["A-B-D-E", "A-C-D-E", "E-D-B-A", "A-D-E"],
     "correctOptionIndex": 0,
     "explanation": "Following predecessors backward yields E,D,B,A. Reversing gives A,B,D,E, a three-edge shortest path.",
@@ -4548,8 +4562,13 @@
     "topicId": "graphs",
     "lessonId": "lesson_graphs_8",
     "type": "CODE_OUTPUT",
-    "statement": "For edges A→C, B→C, B→D, C→E, D→E, after removing A and then B, which vertices enter Kahn's queue?\n\n```text\nInitially the queue is [A, B].\n```",
-    "options": ["C then D", "D then C", "E then C", "Only E"],
+    "statement": "For edges A→C, B→C, B→D, C→E, D→E, after removing A and then B, which vertices enter Kahn's queue?\n\n```text\nInitially the queue is [A, B].\nProcess B's outgoing neighbors in the order C, D.\n```",
+    "options": [
+      "C then D",
+      "D then C",
+      "E then C",
+      "Only E"
+    ],
     "correctOptionIndex": 0,
     "explanation": "Removing A reduces C's in-degree to 1. Removing B reduces C and D to 0, so enqueue C then D as stated by the alphabetical tie-breaking order.",
     "difficulty": "MEDIUM"
@@ -4592,10 +4611,10 @@
     "topicId": "graphs",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "When is a simple scan implementation of Dijkstra commonly O(V²) time?",
+    "statement": "For a simple graph with adjacency lists, when is a scan-based implementation of Dijkstra commonly O(V²) time?",
     "options": ["When it scans all unprocessed vertices to select the next minimum", "When it uses BFS on an unweighted graph", "When it stores predecessors", "When every edge is undirected"],
     "correctOptionIndex": 0,
-    "explanation": "Scanning up to V vertices to choose the next minimum for each of V selections costs O(V²); relaxing adjacency lists adds O(E).",
+    "explanation": "Scanning up to V vertices to choose the next minimum for each of V selections costs O(V²); relaxing adjacency lists adds O(E). For a simple graph E = O(V²), so the total O(V² + E) simplifies to O(V²).",
     "difficulty": "MEDIUM"
   },
   {
@@ -4603,10 +4622,13 @@
     "topicId": "graphs",
     "lessonId": null,
     "type": "TRUE_FALSE",
-    "statement": "A directed acyclic graph always has at least one vertex with in-degree zero.",
-    "options": ["True", "False"],
+    "statement": "Every finite nonempty directed acyclic graph has at least one vertex with in-degree zero.",
+    "options": [
+      "True",
+      "False"
+    ],
     "correctOptionIndex": 0,
-    "explanation": "If every vertex had an incoming edge, repeatedly following incoming edges in a finite graph would eventually repeat a vertex and create a directed cycle. Thus a DAG has a source.",
+    "explanation": "If every vertex of a finite nonempty graph had an incoming edge, repeatedly following incoming edges would eventually repeat a vertex and create a directed cycle. A finite nonempty DAG therefore has a source.",
     "difficulty": "MEDIUM"
   },
   {
@@ -4614,8 +4636,13 @@
     "topicId": "graphs",
     "lessonId": null,
     "type": "CODE_OUTPUT",
-    "statement": "A Kahn run outputs 5 vertices from a graph containing 6 vertices. What can be concluded?\n\n```text\nprocessedCount < V\n```",
-    "options": ["The directed graph contains a cycle", "The graph is disconnected", "All edge weights are negative", "The graph has no edges"],
+    "statement": "Kahn's algorithm terminates with an empty queue after outputting 5 vertices from a directed graph containing 6 vertices. What can be concluded?\n\n```text\nprocessedCount < V\n```",
+    "options": [
+      "The directed graph contains a cycle",
+      "The graph is disconnected",
+      "All edge weights are negative",
+      "The graph has no edges"
+    ],
     "correctOptionIndex": 0,
     "explanation": "When no zero-in-degree vertex remains but vertices are still unprocessed, the remaining subgraph contains a directed cycle.",
     "difficulty": "MEDIUM"
@@ -4636,10 +4663,15 @@
     "topicId": "graphs",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "During DFS of an undirected graph, when does an edge to an already visited neighbor indicate a cycle?",
-    "options": ["When the neighbor is not the parent vertex", "Whenever the neighbor is visited, including the parent", "Only when that neighbor has in-degree zero", "Only when the graph has edge weights"],
+    "statement": "During DFS of a simple undirected graph, when does an edge to an already visited neighbor indicate a cycle?",
+    "options": [
+      "When the neighbor is not the parent vertex",
+      "Whenever the neighbor is visited, including the parent",
+      "Only when that neighbor has in-degree zero",
+      "Only when the graph has edge weights"
+    ],
     "correctOptionIndex": 0,
-    "explanation": "In undirected DFS, ignore the edge back to the parent used to reach the current vertex; a visited neighbor other than that parent indicates a cycle. Directed cycle detection uses a different rule, such as an edge to a vertex on the active recursion path.",
+    "explanation": "For a simple undirected graph, ignore the edge back to the parent used to reach the current vertex; a visited non-parent neighbor indicates a cycle. Multigraphs require distinguishing edge identities. Directed DFS uses a different rule, such as an edge to a vertex on the active recursion path.",
     "difficulty": "MEDIUM"
   },
   {
@@ -4725,13 +4757,13 @@
     "topicId": "backtracking",
     "lessonId": "lesson_backtracking_2",
     "type": "TRUE_FALSE",
-    "statement": "Restoring array element order after recursive permutation calls ensures subsequent choices start from the original input state.",
+    "statement": "Undoing each swap after a recursive permutation call restores the array to its state before that choice at the current decision level.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. Undoing swaps (backtracking) maintains the array state required for alternative choices.",
+    "explanation": "True. Each recursive level undoes its own swap. Earlier choices remain in place while alternative choices at this level are explored.",
     "difficulty": "EASY"
   },
   {
@@ -4739,15 +4771,15 @@
     "topicId": "backtracking",
     "lessonId": "lesson_backtracking_3",
     "type": "MULTIPLE_CHOICE",
-    "statement": "Why does combination generation pass a `startIndex` parameter to recursive calls?",
+    "statement": "Why does the shown combination-sum algorithm with distinct positive candidate values pass a startIndex parameter to recursive calls?",
     "options": [
-      "To ensure candidates are chosen in left-to-right order and prevent duplicate combinations",
+      "To use nondecreasing candidate indices and avoid counting different orders of the same combination",
       "To sort the array automatically",
       "To limit recursion depth to O(1)",
       "To calculate the hash code of current candidates"
     ],
     "correctOptionIndex": 0,
-    "explanation": "`startIndex` prevents selecting earlier elements again, ensuring distinct combinations like [1, 2] are not duplicated as [2, 1].",
+    "explanation": "startIndex prevents selecting an earlier index. The reuse variant can select the same index again, so indices are nondecreasing. With distinct candidate values, this avoids counting [1, 2] and [2, 1] separately; duplicate candidate values would require additional handling.",
     "difficulty": "MEDIUM"
   },
   {
@@ -4771,13 +4803,13 @@
     "topicId": "backtracking",
     "lessonId": "lesson_backtracking_3",
     "type": "TRUE_FALSE",
-    "statement": "Pruning stops recursion immediately when a branch violates search constraints, such as cumulative sum exceeding the target.",
+    "statement": "In the combination-sum search with positive candidates, pruning stops recursion when the cumulative sum exceeds the target.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. Bounding functions prune invalid branches early to save execution time.",
+    "explanation": "True. Every further choice increases the sum, so an overshooting branch cannot reach the target. This pruning rule is not generally safe with negative candidates.",
     "difficulty": "EASY"
   },
   {
@@ -4817,13 +4849,13 @@
     "topicId": "backtracking",
     "lessonId": "lesson_backtracking_4",
     "type": "TRUE_FALSE",
-    "statement": "Main and anti-diagonals on an NxN board can be checked in O(1) time using row-column sum and difference indices.",
+    "statement": "With boolean occupancy arrays, main and anti-diagonal conflicts on an NxN board can be checked in O(1) time using row-column sum and difference indices.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. `row - col + N` identifies main diagonals and `row + col` identifies anti-diagonals in O(1) time.",
+    "explanation": "True. Index the main-diagonal occupancy array by row - col + N and the anti-diagonal array by row + col, as in the lesson. With arrays of sufficient size, direct lookup takes O(1) time.",
     "difficulty": "EASY"
   },
   {
@@ -4831,7 +4863,7 @@
     "topicId": "backtracking",
     "lessonId": "lesson_backtracking_5",
     "type": "MULTIPLE_CHOICE",
-    "statement": "Why must a cell in a 2D matrix pathfinding search be temporarily marked as visited during backtracking?",
+    "statement": "Why is a cell temporarily marked as visited along the current path in the lesson's grid backtracking search?",
     "options": [
       "To prevent infinite recursion cycles between adjacent cells",
       "To sort grid row values",
@@ -4839,7 +4871,7 @@
       "To clear the matrix memory allocations"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Marking visited cells prevents moving back and forth endlessly between neighboring grid cells.",
+    "explanation": "Marking a cell while it belongs to the current path prevents revisiting it and forming a cycle. Unmarking on return allows alternative paths to use it. For existence alone, DFS with a persistent visited set is also possible.",
     "difficulty": "EASY"
   },
   {
@@ -4877,15 +4909,15 @@
     "topicId": "backtracking",
     "lessonId": "lesson_backtracking_6",
     "type": "MULTIPLE_CHOICE",
-    "statement": "What is the primary difference between Brute Force and Backtracking?",
+    "statement": "What is the main difference between an unpruned exhaustive candidate search and the constraint-pruning Backtracking shown in this lesson?",
     "options": [
-      "Backtracking prunes invalid branches early, while Brute Force generates and checks all candidates unconditionally",
+      "Backtracking can reject invalid partial choices before generating their complete candidates",
       "Brute Force uses dynamic programming memoization",
       "Backtracking only works on linear arrays",
       "Brute Force always runs in polynomial time"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Backtracking applies bounding functions to prune invalid subtrees early, whereas Brute Force evaluates every candidate.",
+    "explanation": "Constraint-pruning backtracking rejects invalid partial choices and skips their descendants. An unpruned exhaustive search generates complete candidates for checking; a search for any valid solution can still stop at its first match.",
     "difficulty": "EASY"
   },
   {
@@ -4955,15 +4987,15 @@
     "topicId": "backtracking",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "In subset and combination backtracking, what technique prevents generating duplicate permutations like [1,2] and [2,1]?",
+    "statement": "With distinct candidate values, which technique prevents counting [1, 2] and [2, 1] as separate combinations in subset or combination backtracking?",
     "options": [
-      "Passing a startIndex parameter so elements are selected strictly in left-to-right order",
+      "Passing startIndex so chosen indices are nondecreasing (strictly increasing when reuse is forbidden)",
       "Clearing the array after each choice",
       "Doubling the array capacity on each call",
       "Using a queue instead of call stack"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Enforcing i >= startIndex ensures elements are picked in ascending index order, avoiding duplicate combinations.",
+    "explanation": "The startIndex restriction prevents selecting earlier indices. Advance to i + 1 to prohibit reuse, or keep i to permit reuse. Duplicate input values require additional duplicate handling.",
     "difficulty": "MEDIUM"
   },
   {
@@ -4987,13 +5019,13 @@
     "topicId": "backtracking",
     "lessonId": null,
     "type": "TRUE_FALSE",
-    "statement": "Pruning reduces average execution time by abandoning invalid search branches before reaching leaf nodes.",
+    "statement": "Sound pruning can reduce search work by abandoning branches that cannot lead to valid solutions before reaching leaf nodes.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. Bounding functions detect dead ends early and skip entire subtrees.",
+    "explanation": "True. A sound pruning test skips descendants that cannot yield a valid solution. Actual running time also depends on the cost of the tests and how many branches are pruned.",
     "difficulty": "EASY"
   },
   {
@@ -5001,15 +5033,15 @@
     "topicId": "backtracking",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "What is the worst-case time complexity for generating all permutations of N distinct items?",
+    "statement": "What is the tightest worst-case time complexity for explicitly generating and writing all length-N permutations of N distinct items, for N >= 1?",
     "options": [
-      "O(N!)",
+      "O(N * N!)",
       "O(2ᴺ)",
       "O(N²)",
       "O(N log N)"
     ],
     "correctOptionIndex": 0,
-    "explanation": "There are N! unique permutations, requiring O(N!) time to generate all arrangements.",
+    "explanation": "There are N! permutations, and writing each length-N permutation requires N element outputs. The output alone costs Theta(N * N!), which the standard backtracking enumeration with copying can achieve.",
     "difficulty": "MEDIUM"
   },
   {
@@ -5049,7 +5081,7 @@
     "topicId": "dynamic_programming",
     "lessonId": "lesson_dynamic_programming_1",
     "type": "MULTIPLE_CHOICE",
-    "statement": "What two core properties must a problem exhibit to be efficiently solvable by Dynamic Programming?",
+    "statement": "Which two properties commonly make Dynamic Programming useful for optimization problems?",
     "options": [
       "Optimal substructure and overlapping subproblems",
       "Randomized state transitions and linear memory",
@@ -5057,7 +5089,7 @@
       "Divide and conquer with zero recombination work"
     ],
     "correctOptionIndex": 0,
-    "explanation": "DP requires optimal substructure (optimal solution composed of optimal subproblem solutions) and overlapping subproblems (subproblems solved repeatedly).",
+    "explanation": "Optimization DP uses optimal substructure and gains efficiency by reusing overlapping subproblems. DP can also solve counting and feasibility problems with suitable state recurrences, without an optimization objective.",
     "difficulty": "EASY"
   },
   {
@@ -5087,7 +5119,7 @@
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. Memoization stores computed subproblem states in a lookup table so subsequent requests return instantly in O(1) time.",
+    "explanation": "Memoization caches computed states, avoiding redundant recursive work. Array indexing can be O(1); hash lookup is typically expected O(1) under suitable assumptions. Other memo structures may have different lookup costs.",
     "difficulty": "EASY"
   },
   {
@@ -5141,7 +5173,7 @@
     "topicId": "dynamic_programming",
     "lessonId": "lesson_dynamic_programming_3",
     "type": "MULTIPLE_CHOICE",
-    "statement": "In the Coin Change problem, what is the initial value assigned to unreachable DP amount states before computing transitions?",
+    "statement": "In the infinity-sentinel minimum-coin DP implementation shown in the lesson, what is the initial value for positive amount states before computing transitions?",
     "options": [
       "Infinity (or a sentinel larger than any possible coin count)",
       "Zero",
@@ -5149,7 +5181,7 @@
       "The coin denomination"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Unreachable amount states are initialized to infinity so min transitions can correctly overwrite them.",
+    "explanation": "Initialize dp[0] to 0 and positive amount states to infinity (or a sufficiently large sentinel). A finite min transition can then improve a reachable state. Other implementations may use a different guarded sentinel.",
     "difficulty": "EASY"
   },
   {
@@ -5157,7 +5189,7 @@
     "topicId": "dynamic_programming",
     "lessonId": "lesson_dynamic_programming_3",
     "type": "CODE_OUTPUT",
-    "statement": "What is the minimum coins needed to make amount 3 using coin denominations [1, 2]?\n\n```pseudocode\n// dp[0]=0, coins=[1, 2], amount=3\n// dp[1]=1, dp[2]=1, dp[3] = min(dp[3-1]+1, dp[3-2]+1) = min(2, 2) = 2\nprint(dp[3])\n```",
+    "statement": "What is the minimum coins needed to make amount 3 using unlimited copies of coin denominations [1, 2]?\n\n```pseudocode\nprint(coinChange([1, 2], 3))\n```",
     "options": [
       "2",
       "1",
@@ -5203,7 +5235,7 @@
     "topicId": "dynamic_programming",
     "lessonId": "lesson_dynamic_programming_4",
     "type": "CODE_OUTPUT",
-    "statement": "What value is computed at dp[2] in a 1D rolling array after 1 row of transitions for a 3x3 grid?\n\n```pseudocode\n// Initial row: [1, 1, 1]\n// Update row: dp[1] += dp[0], dp[2] += dp[1]\nprint(dp[2])\n```",
+    "statement": "What value is computed at dp[2] in a 1D rolling array after the first row of transitions for a 3x3 grid?\n\n```pseudocode\ndp = [1, 1, 1]\nfor c from 1 to 2 do\n    dp[c] = dp[c] + dp[c - 1]\nend for\nprint(dp[2])\n```",
     "options": [
       "3",
       "1",
@@ -5249,7 +5281,7 @@
     "topicId": "dynamic_programming",
     "lessonId": "lesson_dynamic_programming_5",
     "type": "CODE_OUTPUT",
-    "statement": "What is the maximum knapsack value for weights [2, 3] and values [3, 4] with capacity 5?\n\n```pseudocode\n// Weights [2, 3], Values [3, 4], Capacity 5\n// Max value choosing items (weight 2+3=5, value 3+4=7)\nprint(knapsack)\n```",
+    "statement": "What is the maximum 0/1 knapsack value for weights [2, 3] and values [3, 4] with capacity 5?\n\n```pseudocode\nprint(knapsack([2, 3], [3, 4], 5))\n```",
     "options": [
       "7",
       "6",
@@ -5373,7 +5405,7 @@
     "topicId": "dynamic_programming",
     "lessonId": null,
     "type": "CODE_OUTPUT",
-    "statement": "What is fibMemo(4) using top-down memoization starting from [-1, -1, -1, -1, -1]?\n\n```pseudocode\n// fib(4) = fib(3) + fib(2) = 2 + 1 = 3\nprint(fibMemo(4, memo))\n```",
+    "statement": "What is fibMemo(4) using top-down memoization starting from [-1, -1, -1, -1, -1]?\n\n```pseudocode\nmemo = [-1, -1, -1, -1, -1]\nprint(fibMemo(4, memo))\n```",
     "options": [
       "3",
       "5",
@@ -5403,7 +5435,7 @@
     "topicId": "dynamic_programming",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "What is the time complexity of the 0/1 Knapsack problem with N items and capacity W?",
+    "statement": "For N >= 1 items and integer capacity W >= 1, what is the tightest worst-case running time of the conventional 0/1 Knapsack DP that fills the complete capacity table?",
     "options": [
       "O(N * W)",
       "O(2ᴺ)",
@@ -5411,7 +5443,7 @@
       "O(N + W)"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Filling the 2D or 1D table takes N items multiplied by W capacity steps, resulting in O(N * W) pseudo-polynomial time.",
+    "explanation": "The table processes N items and W + 1 capacity values (including zero), with initialization. This is Theta(N * W) for N, W >= 1 and is pseudo-polynomial in W.",
     "difficulty": "MEDIUM"
   },
   {
@@ -5467,7 +5499,7 @@
     "topicId": "branch_bound",
     "lessonId": "lesson_branch_bound_1",
     "type": "CODE_OUTPUT",
-    "statement": "What is returned by this state-space search function when node cost is 8 and incumbent cost is 10?\n\n```pseudocode\nfunction searchBranchBound(node, incumbentCost)\n    if node.cost < incumbentCost then return node.cost\n    return incumbentCost\nend function\nprint(searchBranchBound({cost: 8}, 10))\n```",
+    "statement": "What is returned by this state-space search function when the node represents a complete feasible solution with cost 8 and the incumbent feasible cost is 10?\n\n```pseudocode\nfunction searchBranchBound(node, incumbentCost)\n    if node.cost < incumbentCost then return node.cost\n    return incumbentCost\nend function\nprint(searchBranchBound({cost: 8}, 10))\n```",
     "options": [
       "8",
       "10",
@@ -5475,7 +5507,7 @@
       "-1"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Since node.cost (8) < incumbentCost (10), the new better cost 8 is returned as the updated incumbent.",
+    "explanation": "The node is a complete feasible solution and its cost 8 improves the incumbent cost 10. Return 8. A bound or partial cost alone is not a feasible incumbent.",
     "difficulty": "MEDIUM"
   },
   {
@@ -5497,7 +5529,7 @@
     "topicId": "branch_bound",
     "lessonId": "lesson_branch_bound_2",
     "type": "MULTIPLE_CHOICE",
-    "statement": "In a minimization problem, under what condition can a subtree be safely pruned?",
+    "statement": "In minimization Branch and Bound with a feasible incumbent, when does a valid lower bound alone justify pruning if only one optimal solution or the optimal value is required?",
     "options": [
       "When the node's lower bound is greater than or equal to the current incumbent cost",
       "When the node's upper bound is zero",
@@ -5505,7 +5537,7 @@
       "When the depth of the tree exceeds 10"
     ],
     "correctOptionIndex": 0,
-    "explanation": "If a partial state's lower bound already meets or exceeds the best solution found so far, exploring further cannot yield a strictly better minimum.",
+    "explanation": "A valid lower bound greater than or equal to the incumbent cannot yield a strictly better minimum. Equality can be pruned when only one optimum or its value is needed, but not generally when enumerating all optimal solutions.",
     "difficulty": "MEDIUM"
   },
   {
@@ -5529,13 +5561,13 @@
     "topicId": "branch_bound",
     "lessonId": "lesson_branch_bound_2",
     "type": "TRUE_FALSE",
-    "statement": "For maximization problems, subtrees are pruned when their optimistic upper bound is less than or equal to the current incumbent value.",
+    "statement": "In maximization Branch and Bound, if only one optimal solution or its value is required, a subtree can be pruned when its valid optimistic upper bound is less than or equal to the feasible incumbent value.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. If the maximum possible value down a branch cannot surpass the incumbent, the branch is suboptimal and pruned.",
+    "explanation": "True. No solution in the subtree can exceed the incumbent. Equality may still contain additional optimal solutions if the task requires enumerating all ties.",
     "difficulty": "EASY"
   },
   {
@@ -5605,7 +5637,7 @@
     "topicId": "branch_bound",
     "lessonId": "lesson_branch_bound_4",
     "type": "CODE_OUTPUT",
-    "statement": "What upper bound is computed if items are [weight 2, value 40] and capacity is 2 with current value 0?\n\n```pseudocode\n// capacity=2, item(weight=2, value=40)\nprint(computeUpperBound(2.0, 0.0, 0.0, items, 0))\n```",
+    "statement": "What upper bound is computed for one remaining item of weight 2 and value 40, capacity 2, current weight 0 and current value 0?\n\n```pseudocode\nitems = [{weight: 2, value: 40}]\nprint(fractionalUpperBound(2.0, 0.0, 0.0, items, 0))\n```",
     "options": [
       "40.0",
       "20.0",
@@ -5667,15 +5699,15 @@
     "topicId": "branch_bound",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "When is a node pruned in a Branch and Bound minimization problem?",
+    "statement": "When does a valid lower bound alone justify pruning a minimization Branch and Bound node with a feasible incumbent, if only one optimum or its value is required?",
     "options": [
       "When its lower bound is >= current incumbent cost",
-      "When its lower bound is <= current incumbent cost",
+      "When its lower bound is strictly less than the current incumbent cost",
       "When its depth is odd",
       "When its weight is zero"
     ],
     "correctOptionIndex": 0,
-    "explanation": "For minimization, if a subtree's best possible lower bound meets or exceeds the incumbent cost, it is pruned.",
+    "explanation": "A valid lower bound >= incumbent cost rules out a strict improvement. A smaller lower bound alone does not justify pruning. Equality pruning need not preserve all optimal solutions.",
     "difficulty": "MEDIUM"
   },
   {
@@ -5721,7 +5753,7 @@
       "It eliminates the need for an incumbent"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Fractional relaxation is an optimistic upper bound computable quickly via greedy ratio sorting.",
+    "explanation": "Fractional relaxation gives a valid optimistic upper bound for 0/1 knapsack under the lesson assumptions. Sorting N items by value-to-weight ratio takes O(N log N); scanning the remaining items for one bound takes O(N) once sorted. Sorting need not be repeated at each node.",
     "difficulty": "MEDIUM"
   },
   {
@@ -5729,7 +5761,7 @@
     "topicId": "branch_bound",
     "lessonId": null,
     "type": "CODE_OUTPUT",
-    "statement": "What is the priority queue poll order for min-heap bounds [14, 6, 19, 10]?\n\n```pseudocode\n// Min-heap priority queue with values [14, 6, 19, 10]\n// Poll all elements sequentially\nprint(poll(), poll())\n```",
+    "statement": "What are the first two bounds polled from a min-heap priority queue containing [14, 6, 19, 10]?\n\n```pseudocode\n// Min-heap priority queue initialized with [14, 6, 19, 10]\nprint(poll(), poll())\n```",
     "options": [
       "6, 10",
       "14, 6",
@@ -5753,7 +5785,495 @@
       "It prevents all recursive function calls"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Best-First search targets the most promising bounds first, rapidly improving the incumbent and pruning ineffective branches.",
+    "explanation": "Best-First search prioritizes promising bounds, which may lead to a good feasible incumbent early and enable more pruning. It is not guaranteed to beat DFS on every instance, and its live-node queue may require more memory.",
     "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_introduction_ds_1",
+    "topicId": "introduction_ds",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "A program stores the names of 30 students in an ordered collection. Which part is a data structure?",
+    "options": [
+      "The ordered collection of names",
+      "The text type of one name",
+      "The steps for finding a name",
+      "The instruction that prints a name"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "The collection organizes multiple values. A data type describes a value, while an algorithm describes the steps that operate on data.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_ds_2",
+    "topicId": "introduction_ds",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "What does an abstract data type (ADT) specify?",
+    "options": [
+      "The exact memory addresses of every element",
+      "The operations and their expected behavior",
+      "The programming language used",
+      "The physical size of every implementation"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "An ADT specifies the operations and their behavior, independently of the representation used to implement them.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_ds_3",
+    "topicId": "introduction_ds",
+    "lessonId": null,
+    "type": "TRUE_FALSE",
+    "statement": "A stack can be implemented using either an array or a linked list while preserving its LIFO behavior.",
+    "options": [
+      "True",
+      "False"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "The stack ADT defines last-in, first-out behavior. The array or linked list is an implementation choice.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_ds_4",
+    "topicId": "introduction_ds",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "A photo viewer frequently opens an image at a known numeric position. Which structure most directly supports indexed access?",
+    "options": [
+      "Queue",
+      "Stack",
+      "Array",
+      "Singly linked list"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "An array supports direct access by index. A singly linked list generally requires following earlier links, and stacks and queues restrict the intended access order.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_ds_5",
+    "topicId": "introduction_ds",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "An editor must undo the most recent un-undone action before any earlier action. Which ADT fits this rule?",
+    "options": [
+      "Queue",
+      "Stack",
+      "Array index lookup",
+      "FIFO waiting line"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "A stack removes the most recently added action first, matching the required undo order.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_ds_6",
+    "topicId": "introduction_ds",
+    "lessonId": null,
+    "type": "CODE_OUTPUT",
+    "statement": "What does this queue operation print?\n\n```pseudocode\nq = [4, 6]\nq.addToBack(9)\nq.removeFromFront()\nq.addToBack(2)\nprint(q.removeFromFront())\n```",
+    "options": [
+      "9",
+      "4",
+      "2",
+      "6"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "The first removal takes 4. After appending 2, the queue is [6, 9, 2], so the second removal returns 6.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_introduction_ds_7",
+    "topicId": "introduction_ds",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "Why can inserting into the middle of an array while preserving order require more work than relinking nodes at an already-known linked-list position?",
+    "options": [
+      "Array insertion always sorts the entire array",
+      "Later array elements may need to move",
+      "Linked lists always use less memory",
+      "An array cannot store multiple values"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "With available array capacity, later elements may need to shift. A linked list can update links when the relevant position is already known; locating that position may have its own cost.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_introduction_ds_8",
+    "topicId": "introduction_ds",
+    "lessonId": null,
+    "type": "TRUE_FALSE",
+    "statement": "Choosing an appropriate data structure depends on the operations and access order required by the problem.",
+    "options": [
+      "True",
+      "False"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "Different structures support different operations and access rules. There is no universal best structure.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_algo_1",
+    "topicId": "introduction_algo",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "Two programs in different languages follow the same precise steps to solve a problem. What can they share?",
+    "options": [
+      "The same source code necessarily",
+      "The same algorithm",
+      "The same execution time necessarily",
+      "The same memory layout necessarily"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "An algorithm describes the plan independently of the programming language. Different programs can implement the same plan.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_algo_2",
+    "topicId": "introduction_algo",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "Which instruction fails the definiteness requirement for an algorithm unless it is made more precise?",
+    "options": [
+      "Return the larger of two numbers",
+      "Add 1 to the counter",
+      "Repeat exactly five times",
+      "Choose a suitable number somehow"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "A step must be unambiguous. Without a rule for selecting the number, different executions may interpret the instruction differently.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_algo_3",
+    "topicId": "introduction_algo",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "Which requirement is violated by a procedure that never terminates on a valid input?",
+    "options": [
+      "Finiteness",
+      "Input definition",
+      "Data representation",
+      "Sorting order"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "Finiteness requires termination after a finite number of steps for valid inputs.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_algo_4",
+    "topicId": "introduction_algo",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "A maximum-of-two algorithm returns a if a > b and returns b otherwise. Why is the equal-input case correct?",
+    "options": [
+      "The algorithm must return both inputs",
+      "The else branch always returns a smaller value",
+      "When a equals b, b is also a maximum",
+      "Equality prevents the algorithm from terminating"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "For equal inputs, returning either value meets the maximum requirement. The else branch handles equality without needing a special case.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_introduction_algo_5",
+    "topicId": "introduction_algo",
+    "lessonId": null,
+    "type": "TRUE_FALSE",
+    "statement": "Passing several example inputs is sufficient by itself to prove an algorithm correct for every valid input.",
+    "options": [
+      "True",
+      "False"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "Examples can reveal bugs, but a general correctness argument must cover all valid inputs and establish termination.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_algo_6",
+    "topicId": "introduction_algo",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "An array has 40 elements. A valid index is already known. How many element accesses does reading that index require in the usual array model?",
+    "options": [
+      "40",
+      "1",
+      "20",
+      "0"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "Reading a known valid index takes one element access, independent of array length in the usual model.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_introduction_algo_7",
+    "topicId": "introduction_algo",
+    "lessonId": null,
+    "type": "CODE_OUTPUT",
+    "statement": "How many equality comparisons does this search perform?\n\n```pseudocode\na = [8, 2, 5, 2]\ncount = 0\nfor i from 0 to length(a) - 1 do\n    count = count + 1\n    if a[i] == 2 then\n        break\n    end if\nend for\nprint(count)\n```",
+    "options": [
+      "4",
+      "3",
+      "2",
+      "1"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "It compares 8 first and 2 second, then stops at the first match. The counter is incremented once for each comparison.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_introduction_algo_8",
+    "topicId": "introduction_algo",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "A search checks every element of an unsorted array when a target is absent. Which is the most informative asymptotic upper bound among these choices for its comparison count?",
+    "options": [
+      "O(1)",
+      "O(log n)",
+      "O(n squared)",
+      "O(n)"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "It performs n comparisons. O(n) is a tighter upper bound than a quadratic bound and describes the linear growth.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_linked_list_6",
+    "topicId": "linked_list",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "An empty null-terminated singly linked list has no allocated nodes. Which condition represents its state?",
+    "options": [
+      "head.next == head",
+      "head == null",
+      "head.data == 0",
+      "head points to a tail node"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "An empty list has no first node, so head is null. Accessing head.next or head.data would be invalid.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_linked_list_7",
+    "topicId": "linked_list",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "In a null-terminated singly linked list containing 8 → 3 → 8 → 6, what is the zero-based position returned by a search that stops at the first occurrence of 8?",
+    "options": [
+      "2",
+      "3",
+      "0",
+      "-1"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "The first node contains 8, so the search returns index 0 without examining the second occurrence.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_linked_list_8",
+    "topicId": "linked_list",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "A circular singly linked list contains distinct nodes A, B, C, D in that order. Starting at B, follow next exactly six times. Which node is reached?",
+    "options": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "The successive nodes are C, D, A, B, C, D. One lap uses four links; two more links reach D.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_greedy_9",
+    "topicId": "greedy",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "Independent stops cost 7, 2, 5, and 3 distance units. With a budget of 10, each stop usable once, which selection maximizes the number of stops?",
+    "options": [
+      "7 and 3",
+      "2 and 7",
+      "2, 3, and 5",
+      "3 and 5"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "Choosing the three smallest costs uses exactly 10. All four cost 17, so three is optimal.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_greedy_10",
+    "topicId": "greedy",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "The candidates are not sorted. A greedy shortest-first algorithm uses a comparison sort taking Theta(n log n) time, followed by a linear scan. What is its total time complexity?",
+    "options": [
+      "Theta(n)",
+      "Theta(n log n)",
+      "Theta(log n)",
+      "Theta(n squared)"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "Sorting dominates the linear scan, so the combined time is Theta(n log n).",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_greedy_11",
+    "topicId": "greedy",
+    "lessonId": null,
+    "type": "TRUE_FALSE",
+    "statement": "To maximize the number of independent positive-cost stops visited within a fixed budget, replacing a chosen stop with a cheaper unchosen stop preserves the number of chosen stops and cannot increase their total cost.",
+    "options": [
+      "True",
+      "False"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "This exchange preserves cardinality and weakly decreases cost. It explains why choosing the cheapest stops is safe for this particular objective.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_greedy_12",
+    "topicId": "greedy",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "For unlimited coins of values 1, 5, 7, compare largest-first greedy with an optimal solution for amount 10. What are their respective coin counts?",
+    "options": [
+      "2 and 2",
+      "4 and 3",
+      "3 and 2",
+      "4 and 2"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "Largest-first takes 7 + 1 + 1 + 1 (four coins). Two 5s make 10; one coin cannot, so the optimum is two.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_graphs_9",
+    "topicId": "graphs",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "In a simple undirected graph with five vertices, edges AB and BC are the only edges. How many vertices have degree zero?",
+    "options": [
+      "1",
+      "2",
+      "3",
+      "0"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "A, B, C are incident to edges; the other two vertices are isolated and have degree zero.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_graphs_10",
+    "topicId": "graphs",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "For a simple directed graph containing only the edge A → B (and vertices A, B, C), what are the adjacency matrix entries M[A,B] and M[B,A], respectively?",
+    "options": [
+      "1, 1",
+      "0, 1",
+      "1, 0",
+      "0, 0"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "A directed edge sets the entry from A to B. The reverse entry stays zero because B → A does not exist.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_graphs_11",
+    "topicId": "graphs",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "BFS starts at A in an undirected graph with edges AB, AC, BD, CE, DE. Neighbors are examined alphabetically and vertices are marked when enqueued. What is the queue immediately after processing B?",
+    "options": [
+      "D, C",
+      "C, D",
+      "C, E",
+      "B, C, D"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "Processing A enqueues B then C. Removing B and discovering D appends D after C. A is already marked.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_graphs_12",
+    "topicId": "graphs",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "Kahn's algorithm runs on vertices A, B, C, D, E with directed edges A→B, B→C, C→B, C→D, A→E. Which vertices remain unprocessed when its queue becomes empty?",
+    "options": [
+      "B, C",
+      "D, E",
+      "A, E",
+      "B, C, D"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "A is initially ready. Removing it makes E ready but B still depends on C. The B–C cycle blocks both vertices and also D, which depends on C. E is processed. Not every unprocessed vertex must itself belong to a cycle.",
+    "difficulty": "HARD"
+  },
+  {
+    "id": "q_brute_force_9",
+    "topicId": "brute_force",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "A brute-force algorithm tests 12 candidates, each costing exactly four primitive checks. No candidate succeeds. How many primitive checks are performed?",
+    "options": [
+      "12",
+      "16",
+      "48",
+      "4"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "All 12 candidates must be tested. Each costs four checks, giving 12 × 4 = 48.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_brute_force_10",
+    "topicId": "brute_force",
+    "lessonId": null,
+    "type": "CODE_OUTPUT",
+    "statement": "What does the exhaustive minimum search print?\n\n```pseudocode\nvalues = [9, 4, 7, 2, 5]\nbest = values[0]\nfor v in values do\n    if v < best then\n        best = v\n    end if\nend for\nprint(best)\n```",
+    "options": [
+      "9",
+      "4",
+      "5",
+      "2"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "The running minimum starts at 9, becomes 4, then 2. No later value improves it.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_brute_force_11",
+    "topicId": "brute_force",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "If an exhaustive search has not found a valid candidate after checking only half of the allowed candidates, and has no additional proof, which conclusion is justified?",
+    "options": [
+      "No solution exists",
+      "No checked candidate is valid yet",
+      "The first unchecked candidate must be valid",
+      "The optimal solution has been found"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "Only the examined candidates have been ruled out. A valid answer may still exist in the unexamined half.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_brute_force_12",
+    "topicId": "brute_force",
+    "lessonId": null,
+    "type": "MULTIPLE_CHOICE",
+    "statement": "An exhaustive pair search counts ALL unordered index pairs i < j whose values sum to 4 in [2, 2, 2, 1, 3, 3]. How many pairs match, and how many pairs are examined?",
+    "options": [
+      "3 matches, 15 checks",
+      "5 matches, 15 checks",
+      "5 matches, 6 checks",
+      "6 matches, 30 checks"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "The three 2s give 3 distinct index pairs. The single 1 pairs with each of the two 3s, adding 2. All 6 choose 2 = 15 pairs are examined because the task counts every match.",
+    "difficulty": "HARD"
   }
 ]

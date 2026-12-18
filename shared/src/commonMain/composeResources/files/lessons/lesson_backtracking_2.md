@@ -14,6 +14,12 @@ To generate permutations of an array `arr`:
 An alternative to element swapping is maintaining a `visited` or `used` boolean array:
 - Iterate through all input elements. If `used[i]` is false, mark `used[i] = true`, append `arr[i]` to the current permutation list, recurse, and then unmark `used[i] = false` upon backtracking.
 
+## Repeated values: positions versus unique arrangements
+
+For `[1, 1, 2]`, treating each input position as distinct gives `3! = 6` positional permutations. There are only three distinct value arrangements: `[1, 1, 2]`, `[1, 2, 1]`, and `[2, 1, 1]`. Each appears twice in the positional enumeration because the two occurrences of `1` can exchange identities.
+
+For unique value arrangements, one approach is to sort the values and use a `used` array. At each depth, skip a candidate at index `i` when `i > 0`, its value equals the preceding value, and the preceding occurrence is not used in the current partial permutation. This removes redundant choices at that depth while preserving the ability to use both copies of a value. For multiplicities `m1, m2, ...` summing to N, the number of unique value arrangements is `N! / (m1! * m2! * ...)`. The existing visualizer and the code below demonstrate positional enumeration; this additional example explains how the unique-value variant differs.
+
 ### Code Example: Generating All Permutations
 
 The following code generates all permutations of `[1, 2]` using element swapping and backtracking. It prints one empty arrangement for an empty input. If values repeat, treating positions as distinct can print the same value arrangement multiple times; per-level duplicate skipping is needed for unique value permutations. Printing N! permutations of length N takes O(N * N!) output time and O(N) recursion space, excluding output storage.

@@ -8,6 +8,8 @@ Typical binary-heap costs are:
 - Peek at the highest-priority item: `O(1)` for a non-empty heap.
 - Extract that item: `O(log n)` heap work, assuming end removal does not copy storage. Empty-queue behavior and equal-priority tie order depend on the implementation.
 
+The visualizer in this lesson demonstrates Heap Sort. To see the heap operations that support a priority queue, revisit Heap Insertion and Sift Up, and Extracting the Root and Sift Down in the preceding lessons.
+
 ## Heap Sort with a Max-Heap
 
 Heap Sort sorts an array in place by first making a **max-heap**, then repeatedly swapping the root (the largest remaining value) with the last item in the unsorted prefix. Shrink the heap boundary and sift the new root down. The sorted suffix grows from right to left.

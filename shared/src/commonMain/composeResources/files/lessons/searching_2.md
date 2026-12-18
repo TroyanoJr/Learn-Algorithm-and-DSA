@@ -10,6 +10,7 @@ Imagine checking every door along a hallway sequentially until you find the room
 - **Works on Unsorted Data**: Does not require input to be sorted beforehand.
 - **Best-Case `O(1)`**: Target is located at index `0` on the very first comparison.
 - **Worst-Case `O(N)`**: Target is at the last index or missing entirely, requiring `N` comparisons.
+- **Average-Case `O(N)`**: For N >= 1, if the target occurs exactly once and is equally likely to be at any index, the expected number of comparisons is `(N + 1) / 2`. An unsuccessful search checks all N elements. For a linked list, sequential node traversal also takes O(N) time in the worst case; it does not require random index access.
 - **Auxiliary Space `O(1)`**: Operates in-place using only a loop variable.
 
 ### Code Example

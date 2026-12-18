@@ -2,6 +2,8 @@
 
 **Divide and Conquer** is a powerful algorithmic paradigm that solves a complex problem by breaking it down into smaller, manageable subproblems of the same type, solving those subproblems recursively, and then combining their results to solve the original problem.
 
+**Before you continue:** Recursion Fundamentals introduces base cases and progress toward smaller inputs; Recursion Patterns and Trade-offs explains call-stack costs. These concepts make the divide, conquer, and combine phases easier to follow.
+
 ## The Three Steps of Divide and Conquer
 
 Every divide-and-conquer algorithm operates through three distinct phases:

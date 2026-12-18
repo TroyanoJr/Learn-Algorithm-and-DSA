@@ -39,6 +39,7 @@ class HomeViewModelTest {
             val state = withTimeout(10_000) { model.uiState.first { !it.isLoading } }
             assertEquals(1, state.userStats.completedLessons)
             assertEquals(100, state.userStats.totalXp)
+            assertEquals(0, state.userStats.streakDays)
             assertEquals(90, state.dsTotalLessons + state.algoTotalLessons)
             assertEquals(1, state.dsCompletedLessons + state.algoCompletedLessons)
             assertEquals(1, state.progress.overallProgress)

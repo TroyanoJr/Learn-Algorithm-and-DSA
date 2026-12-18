@@ -3,7 +3,6 @@ package com.example.learndsandalgorithm.presentation.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.learndsandalgorithm.data.mock.mockActivities
-import com.example.learndsandalgorithm.data.mock.mockUserStats
 import com.example.learndsandalgorithm.data.repository.LessonAccessService
 import com.example.learndsandalgorithm.data.repository.LessonAccessDecision
 import com.example.learndsandalgorithm.data.repository.ContentRepositoryImpl
@@ -41,7 +40,7 @@ import kotlinx.coroutines.ensureActive
 internal fun homeRefreshDelay(state: HomeUiState, now: Long?): Long {
     val evaluated = state.accessEvaluatedAtMillis ?: return 60_000L
     val elapsed = ((now ?: evaluated) - evaluated).coerceAtLeast(0L)
-    return (state.accessRefreshDelayMillis - elapsed).coerceAtLeast(1L)
+    return (state.accessRefreshDelayMillis - elapsed).coerceAtLeast(1L).coerceAtMost(60_000L)
 }
 
 internal suspend fun scheduleHomeRefresh(state: HomeUiState, now: Long?,
@@ -228,7 +227,7 @@ class HomeViewModel(
                 }
 
                 val stats = UserStats(
-                    streakDays = mockUserStats.streakDays,
+                    streakDays = try { progressRepository.currentStudyStreak() } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 },
                     totalXp = totalXp,
                     completedLessons = completedCount
                 )

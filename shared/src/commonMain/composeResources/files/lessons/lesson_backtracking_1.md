@@ -2,6 +2,8 @@
 
 **Backtracking** is a systematic algorithmic technique for solving constraint satisfaction and optimization problems by building candidates incrementally and abandoning a candidate (**backtracking**) as soon as it is determined that the candidate cannot lead to a valid solution.
 
+**Before you continue:** Review Recursion Fundamentals and Brute Force Fundamentals if needed. A recursive call explores a choice; restoring mutable state lets the next choice start from the correct partial solution. Backtracking can, for example, construct a timetable while rejecting assignments that conflict with already scheduled classes.
+
 ## The Choice, Explore, Undo Paradigm
 
 Backtracking explores a decision space modeled as an implicit **state-space tree**. At each step, the algorithm executes three fundamental actions:

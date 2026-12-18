@@ -63,6 +63,49 @@ private class TestLessonViewModel(content: ContentRepository, progress: Progress
 
 class LessonViewModelTest {
 
+    @Test fun revisitingCompletedLessonNeverRecordsAnotherDayOrXp() = runBlocking {
+        val clock = object : com.example.learndsandalgorithm.data.repository.StudyClock {
+            var day = 0L
+            override fun nowMillis() = day * 86_400_000L
+            override fun localDay(epochMillis: Long) = epochMillis / 86_400_000L
+        }
+        val progress = SettingsProgressRepository(MapSettings(), clock)
+        val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson))
+        val first = TestLessonViewModel(content, progress, Dispatchers.Unconfined)
+        first.loadLesson(testLesson.id)
+        first.markLessonCompleted()
+        assertEquals(1, progress.currentStudyStreak())
+        clock.day = 1
+        first.markLessonCompleted()
+        assertEquals(1, progress.currentStudyStreak())
+        val reopened = TestLessonViewModel(content, progress, Dispatchers.Unconfined)
+        reopened.loadLesson(testLesson.id)
+        assertEquals(1, progress.currentStudyStreak())
+        reopened.markLessonCompleted()
+        reopened.markLessonCompleted()
+        assertEquals(1, progress.currentStudyStreak())
+        clock.day = 2
+        assertEquals(0, progress.currentStudyStreak())
+        assertEquals(testLesson.xp, progress.getTotalXp())
+    }
+
+    @Test fun staleLessonStateWithAlreadyCompletedResultDoesNotRecordStudy() = runBlocking {
+        val delegate = SettingsProgressRepository(MapSettings())
+        var studyCalls = 0
+        val progress = object : ProgressRepository by delegate {
+            override fun recordStudyDay(): Boolean { studyCalls++; return delegate.recordStudyDay() }
+        }
+        val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson))
+        val model = TestLessonViewModel(content, progress, Dispatchers.Unconfined)
+        model.loadLesson(testLesson.id)
+        delegate.markLessonCompleted(testLesson.id, testLesson.xp)
+        model.markLessonCompleted()
+        assertTrue((model.uiState.value as LessonUiState.Success).isCompleted)
+        assertEquals(0, studyCalls)
+        assertEquals(0, delegate.currentStudyStreak())
+        assertEquals(testLesson.xp, delegate.getTotalXp())
+    }
+
     private val testLesson = Lesson(
         id = "lesson_arrays_1",
         topicId = "arrays",
@@ -170,12 +213,14 @@ class LessonViewModelTest {
         assertFalse(state.isCompleted)
         assertEquals(null, state.completionEvent)
         assertTrue(state.completionError)
+        assertEquals(0, delegate.currentStudyStreak())
         fail = false
         model.markLessonCompleted()
         val recovered = model.uiState.value as LessonUiState.Success
         assertTrue(recovered.isCompleted)
         assertFalse(recovered.completionError)
         assertEquals(LessonCompletionEvent(testLesson.id, testLesson.xp), recovered.completionEvent)
+        assertEquals(1, delegate.currentStudyStreak())
     }
 
     @Test

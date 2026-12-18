@@ -28,6 +28,17 @@ class Knapsack01DpTraceTest {
     }
 
     @Test
+    fun evaluationBadgeUsesReadableCapacityLabel() {
+        val trace = Knapsack01DpTrace.createTrace()
+        assertEquals(16, trace.size)
+        val step = trace[13]
+        assertEquals(Knapsack01Action.EVALUATE_ITEM_CAP, step.action)
+        assertEquals("EVAL B AT CAP 3: EX=3 vs INC=4", step.badgeText)
+        assertTrue(trace.none { " @ CAP " in it.badgeText })
+        assertEquals(7L, trace.last().dpTable[5])
+    }
+
+    @Test
     fun largeValuesRemainExactInTraceAndPresentation() {
         val trace = Knapsack01DpTrace.createTrace(listOf(Knapsack01Item("A", 1, Int.MAX_VALUE), Knapsack01Item("B", 1, Int.MAX_VALUE)), 2)
         assertEquals(4294967294L, trace.last().dpTable[2])

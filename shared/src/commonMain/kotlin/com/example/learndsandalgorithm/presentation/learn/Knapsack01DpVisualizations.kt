@@ -60,7 +60,7 @@ internal fun Knapsack01DpVisualizationCard(
     if (isExpanded) {
         val statusText = when (step.action) {
             Knapsack01Action.INIT -> "0/1 KNAPSACK DP: CAPACITY ${step.capacity}"
-            Knapsack01Action.EVALUATE_ITEM_CAP -> "EVAL ITEM ${step.currentItemIndex?.let { step.items[it].name }} @ CAP ${step.currentCap}: EX=${step.excludeVal} vs INC=${step.includeVal}"
+            Knapsack01Action.EVALUATE_ITEM_CAP -> "EVAL ITEM ${step.currentItemIndex?.let { step.items[it].name }} AT CAP ${step.currentCap}: EX=${step.excludeVal} vs INC=${step.includeVal}"
             Knapsack01Action.UPDATE_DP -> "UPDATE dp[${step.currentCap}] = ${step.dpTable[step.currentCap ?: 0]}"
             Knapsack01Action.FINISHED -> "0/1 KNAPSACK COMPLETE · MAX VALUE = ${step.dpTable[step.capacity]}"
         }

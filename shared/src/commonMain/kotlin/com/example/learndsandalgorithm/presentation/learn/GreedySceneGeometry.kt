@@ -369,8 +369,20 @@ internal object ActivitySelectionSceneBuilder {
                 val intervalText = "${activity.start}–${activity.finish}"
                 val barWidth = barRight - barLeft
                 add("activity-bar-$index", barLeft, y + (if (compact) 3f else 2f), barWidth, if (compact) 9f else 16f, "", barTone, 9)
-                if (barWidth >= intervalText.length * 7f + 12f) {
-                    add("activity-interval-text-$index", barLeft, y, barWidth, if (compact) 14f else 20f, intervalText, tone, 9, false, textHorizontalPaddingDp = 2f)
+                // Preserve the exact interval geometry. Short bars get a label in the
+                // adjacent free part of the same timeline row, not a wider fake bar.
+                val labelWidthNeeded = intervalText.length * 7f + 12f
+                val labelGap = 4f
+                val freeRight = track.first + track.second - barRight - labelGap
+                val freeLeft = barLeft - track.first - labelGap
+                val intervalLabel = when {
+                    barWidth >= labelWidthNeeded -> barLeft to barWidth
+                    freeRight >= labelWidthNeeded -> (barRight + labelGap) to labelWidthNeeded
+                    freeLeft >= labelWidthNeeded -> (barLeft - labelGap - labelWidthNeeded) to labelWidthNeeded
+                    else -> null // Exact endpoints remain in activity-label for exceptional tiny panes.
+                }
+                intervalLabel?.let { (labelLeft, labelWidth) ->
+                    add("activity-interval-text-$index", labelLeft, y, labelWidth, if (compact) 14f else 20f, intervalText, tone, 9, false, textHorizontalPaddingDp = 2f)
                 }
             }
             if (current) {

@@ -12,7 +12,8 @@ import kotlinx.serialization.json.Json
 private data class StoredProgress(val version: Int, val completed: Set<String>, val totalXp: Int)
 
 class SettingsProgressRepository(
-    private val settings: Settings = Settings()
+    private val settings: Settings = Settings(),
+    private val studyClock: StudyClock = SystemStudyClock
 ) : ProgressRepository {
 
     override fun resetProgress() {
@@ -21,6 +22,8 @@ class SettingsProgressRepository(
             readProgress()
             // Keep an authoritative empty record so interrupted legacy-key deletion cannot resurrect progress.
             writeVerified(StoredProgress(1, emptySet(), 0))
+            settings.remove(KEY_STREAK)
+            check(KEY_STREAK !in settings.keys) { "Study streak reset could not be verified" }
             val keys = settings.keys.filter { it == KEY_COMPLETED_LESSON_IDS || it == KEY_TOTAL_XP || it.startsWith(KEY_PREFIX_LESSON_ANSWERS) }
             keys.forEach { settings.remove(it) }
         }
@@ -28,6 +31,7 @@ class SettingsProgressRepository(
 
     companion object {
         private const val KEY_PROGRESS_RECORD = "lesson_progress_v1"
+        private const val KEY_STREAK = "study_streak_v1"
         private const val KEY_COMPLETED_LESSON_IDS = "completed_lesson_ids"
         private const val KEY_TOTAL_XP = "total_xp"
         private const val KEY_PREFIX_LESSON_ANSWERS = "lesson_answers_"
@@ -48,6 +52,36 @@ class SettingsProgressRepository(
     }
 
     private val json = Json { encodeDefaults = true }
+
+    override fun currentStudyStreak(): Int = synchronized(progressWriteLock) {
+        val record = readStreak() ?: return@synchronized 0
+        val now = studyClock.nowMillis()
+        val today = studyClock.localDay(now)
+        if (now < record.lastMillis || today < record.lastDay || today - record.lastDay > 1) 0 else record.count
+    }
+
+    override fun recordStudyDay() = synchronized(progressWriteLock) {
+        val now = studyClock.nowMillis()
+        val today = studyClock.localDay(now)
+        val previous = readStreak()
+        if (previous != null && (now < previous.lastMillis || today < previous.lastDay)) return@synchronized false
+        if (previous != null && today == previous.lastDay) return@synchronized true
+        if (previous != null && studyClock.localDay(previous.lastMillis) >= today) return@synchronized false
+        val next = StudyStreakRecord(today, now, if (previous != null && today - previous.lastDay == 1L)
+            (previous.count.toLong() + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else 1)
+        val encoded = json.encodeToString(next)
+        settings.putString(KEY_STREAK, encoded)
+        check(readStreak() == next) { "Study streak write could not be verified" }
+        true
+    }
+
+    private fun readStreak(): StudyStreakRecord? {
+        val raw = settings.getStringOrNull(KEY_STREAK) ?: run {
+            check(KEY_STREAK !in settings.keys) { "Study streak is unreadable" }
+            return null
+        }
+        return json.decodeFromString<StudyStreakRecord>(raw).also { require(it.count > 0) }
+    }
 
     private fun decode(raw: String): StoredProgress {
         val record = json.decodeFromString<StoredProgress>(raw)

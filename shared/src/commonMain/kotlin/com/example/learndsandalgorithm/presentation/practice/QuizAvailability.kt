@@ -16,7 +16,7 @@ class QuizAvailability(
 
     suspend fun generalQuestions(topics: List<Topic>): Map<String, List<Question>> {
         val raw = topics.flatMap { content.getQuestionsByTopic(it.id) }.filter { it.lessonId == null }
-        return eligible(raw).filter { it.lessonId == null }.distinctBy { it.id }.groupBy { it.topicId }
+        return eligible(raw).filter { it.lessonId == null && isValidQuickQuestion(it) }.distinctBy { it.id }.groupBy { it.topicId }
     }
 
     suspend fun quickQuestions(topics: List<Topic>): List<Question> =

@@ -17,4 +17,6 @@ interface ProgressRepository {
     fun saveQuestionAnswer(lessonId: String, questionId: String, originalOptionIndex: Int)
     fun getQuestionAnswers(lessonId: String): Map<String, Int>
     fun resetProgress()
+    fun recordStudyDay(): Boolean = false
+    fun currentStudyStreak(): Int = 0
 }

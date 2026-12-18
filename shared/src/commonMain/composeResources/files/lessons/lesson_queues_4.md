@@ -22,6 +22,8 @@ For capacity 4, enqueue A, B, C, dequeue twice, then enqueue D and E:
 
 After the final enqueue, the rear wrapped to index 0 for E. Logical order remains C, D, E although storage occupies both ends of the array.
 
+The visualizer uses a second capacity-4 example: enqueue A, B, C, D; dequeue A and B; then enqueue E and F. D occupies index 3 before the removals. E and F reuse indices 0 and 1. The final logical order is C, D, E, F, with front index 2 and next rear index 2. The buffer is full, not empty: a maintained size distinguishes these states even when the indices coincide.
+
 ### Code Example
 
 Each version adds two jobs and processes them in arrival order. The empty check prevents removal from an empty queue.

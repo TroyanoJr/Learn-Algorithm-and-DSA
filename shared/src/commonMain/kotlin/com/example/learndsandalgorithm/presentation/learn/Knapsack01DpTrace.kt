@@ -99,7 +99,7 @@ internal object Knapsack01DpTrace {
                         inc = inc,
                         action = Knapsack01Action.EVALUATE_ITEM_CAP,
                         explanation = "Item ${item.name} at Capacity $c: Compare Exclude (${ex}) vs Include (${item.value} + dp[${c - item.weight}] = $inc).",
-                        badgeText = "EVAL ${item.name} @ CAP $c: EX=$ex vs INC=$inc"
+                        badgeText = "EVAL ${item.name} AT CAP $c: EX=$ex vs INC=$inc"
                     )
                 )
 

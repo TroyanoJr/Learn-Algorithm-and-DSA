@@ -12,6 +12,11 @@ import com.example.learndsandalgorithm.presentation.practice.prepareQuizQuestion
 import com.example.learndsandalgorithm.presentation.practice.shuffleQuizQuestionOrder
 import com.example.learndsandalgorithm.presentation.practice.loadQuickQuizPool
 import com.example.learndsandalgorithm.presentation.practice.selectQuickQuizQuestions
+import com.example.learndsandalgorithm.presentation.learn.shuffleQuestionOptionsWithMapping
+import com.example.learndsandalgorithm.presentation.practice.toSnapshot
+import com.example.learndsandalgorithm.presentation.practice.fromSnapshot
+import com.example.learndsandalgorithm.presentation.practice.matchesCanonicalSnapshot
+import com.example.learndsandalgorithm.presentation.practice.quizCorrectCount
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -36,9 +41,9 @@ class ContentRepositoryTest {
         val topics = repository.getTopics()
         val pool = loadQuickQuizPool(repository, topics)
         assertEquals(19, topics.size)
-        assertEquals(403, pool.size)
-        assertEquals(403, pool.map { it.id }.toSet().size)
-        assertEquals(133, pool.count { it.lessonId == null })
+        assertEquals(434, pool.size)
+        assertEquals(434, pool.map { it.id }.toSet().size)
+        assertEquals(164, pool.count { it.lessonId == null })
         assertEquals(270, pool.count { it.lessonId != null })
         assertEquals(topics.map { it.id }.toSet(), pool.map { it.topicId }.toSet())
         val selected = selectQuickQuizQuestions(pool, kotlin.random.Random(42))
@@ -523,10 +528,10 @@ class ContentRepositoryTest {
     @Test
     fun testLinkedListTopicQuizQuestions() = runBlocking {
         val linkedListQuizQuestions = repository.getQuestionsByTopic("linked_list")
-        assertEquals(5, linkedListQuizQuestions.size, "Linked List topic quiz should return 5 questions with lessonId == null")
+        assertEquals(8, linkedListQuizQuestions.size, "Linked List topic quiz should return 8 questions with lessonId == null")
         assertTrue(linkedListQuizQuestions.all { it.lessonId == null }, "All topic quiz questions must have lessonId == null")
         val uniqueIds = linkedListQuizQuestions.map { it.id }.toSet()
-        assertEquals(5, uniqueIds.size, "All 5 topic quiz questions must have unique IDs")
+        assertEquals(8, uniqueIds.size, "All 8 topic quiz questions must have unique IDs")
     }
 
     @Test
@@ -548,8 +553,12 @@ class ContentRepositoryTest {
         val backtrackingQuizQuestions = repository.getQuestionsByTopic("backtracking")
         val dpQuizQuestions = repository.getQuestionsByTopic("dynamic_programming")
         val bbQuizQuestions = repository.getQuestionsByTopic("branch_bound")
-        val quizTotal = arraysQuizQuestions.size + searchQuizQuestions.size + sortingQuizQuestions.size + linkedListQuizQuestions.size + stackQuizQuestions.size + queueQuizQuestions.size + iterationQuizQuestions.size + hashTablesQuizQuestions.size + treesQuizQuestions.size + divideConquerQuizQuestions.size + bruteForceQuizQuestions.size + greedyQuizQuestions.size + heapQuizQuestions.size + graphQuizQuestions.size + backtrackingQuizQuestions.size + dpQuizQuestions.size + bbQuizQuestions.size
-        assertEquals(133, quizTotal, "Topic quizzes should return exactly 133 questions with lessonId == null")
+        val introDsQuiz = repository.getQuestionsByTopic("introduction_ds")
+        val introAlgoQuiz = repository.getQuestionsByTopic("introduction_algo")
+        assertEquals(8, introDsQuiz.size)
+        assertEquals(8, introAlgoQuiz.size)
+        val quizTotal = introDsQuiz.size + introAlgoQuiz.size + arraysQuizQuestions.size + searchQuizQuestions.size + sortingQuizQuestions.size + linkedListQuizQuestions.size + stackQuizQuestions.size + queueQuizQuestions.size + iterationQuizQuestions.size + hashTablesQuizQuestions.size + treesQuizQuestions.size + divideConquerQuizQuestions.size + bruteForceQuizQuestions.size + greedyQuizQuestions.size + heapQuizQuestions.size + graphQuizQuestions.size + backtrackingQuizQuestions.size + dpQuizQuestions.size + bbQuizQuestions.size
+        assertEquals(164, quizTotal, "Topic quizzes should return exactly 164 questions with lessonId == null")
 
         var lessonQuestionsTotal = 0
         allLessonIds.forEach { lessonId ->
@@ -557,18 +566,18 @@ class ContentRepositoryTest {
             lessonQuestionsTotal += lessonQs.size
         }
         assertEquals(270, lessonQuestionsTotal, "Should load 270 lesson-specific questions")
-        assertEquals(403, quizTotal + lessonQuestionsTotal, "Total questions across quizzes and lessons must be 403")
+        assertEquals(434, quizTotal + lessonQuestionsTotal, "Total questions across quizzes and lessons must be 434")
     }
 
     @Test
     fun testAllQuestionIdsAreUnique() = runBlocking {
-        val quizQuestions = listOf("arrays", "linear_search", "sorting", "linked_list", "stack", "queues", "iteration_recursion", "hash_tables", "trees", "divide_conquer", "brute_force", "greedy", "heap", "graphs", "backtracking", "dynamic_programming", "branch_bound").flatMap { repository.getQuestionsByTopic(it) }
+        val quizQuestions = listOf("introduction_ds", "introduction_algo", "arrays", "linear_search", "sorting", "linked_list", "stack", "queues", "iteration_recursion", "hash_tables", "trees", "divide_conquer", "brute_force", "greedy", "heap", "graphs", "backtracking", "dynamic_programming", "branch_bound").flatMap { repository.getQuestionsByTopic(it) }
         val lessonQuestions = allLessonIds.flatMap { repository.getQuestionsByLessonId(it) }
         val allQuestions = quizQuestions + lessonQuestions
 
-        assertEquals(403, allQuestions.size, "Total collected questions must be 403")
+        assertEquals(434, allQuestions.size, "Total collected questions must be 434")
         val uniqueIds = allQuestions.map { it.id }.toSet()
-        assertEquals(403, uniqueIds.size, "All question IDs must be unique")
+        assertEquals(434, uniqueIds.size, "All question IDs must be unique")
     }
 
     @Test
@@ -586,15 +595,15 @@ class ContentRepositoryTest {
 
     @Test
     fun testExpandedQuestionTypesAndLessonMappings() = runBlocking {
-        val topicQuestions = listOf("arrays", "linear_search", "sorting", "linked_list", "stack", "queues", "iteration_recursion", "hash_tables", "trees", "divide_conquer", "brute_force", "greedy", "heap", "graphs", "backtracking", "dynamic_programming", "branch_bound")
+        val topicQuestions = listOf("introduction_ds", "introduction_algo", "arrays", "linear_search", "sorting", "linked_list", "stack", "queues", "iteration_recursion", "hash_tables", "trees", "divide_conquer", "brute_force", "greedy", "heap", "graphs", "backtracking", "dynamic_programming", "branch_bound")
             .flatMap { repository.getQuestionsByTopic(it) }
-        assertEquals(133, topicQuestions.size)
+        assertEquals(164, topicQuestions.size)
         assertTrue(topicQuestions.all { it.lessonId == null })
 
         val lessonQuestions = allLessonIds.flatMap { repository.getQuestionsByLessonId(it) }
         assertEquals(270, lessonQuestions.size)
         assertTrue(lessonQuestions.all { it.lessonId in allLessonIds })
-        assertEquals(403, topicQuestions.size + lessonQuestions.size)
+        assertEquals(434, topicQuestions.size + lessonQuestions.size)
         val registeredTopicIds = repository.getTopics().map { it.id }.toSet()
         assertTrue((topicQuestions + lessonQuestions).all { it.topicId in registeredTopicIds })
 
@@ -727,11 +736,11 @@ class ContentRepositoryTest {
         assertTrue(lessonFiveTrace.explanation.contains("prints 9 then 4 and stops"))
 
         val allLessonQuestions = allLessonIds.flatMap { repository.getQuestionsByLessonId(it) }
-        val allTopicQuestions = listOf("arrays", "linear_search", "sorting", "linked_list", "stack", "queues", "iteration_recursion", "hash_tables", "trees", "divide_conquer", "brute_force", "greedy", "heap", "graphs", "backtracking", "dynamic_programming", "branch_bound")
+        val allTopicQuestions = listOf("introduction_ds", "introduction_algo", "arrays", "linear_search", "sorting", "linked_list", "stack", "queues", "iteration_recursion", "hash_tables", "trees", "divide_conquer", "brute_force", "greedy", "heap", "graphs", "backtracking", "dynamic_programming", "branch_bound")
             .flatMap { repository.getQuestionsByTopic(it) }
         assertEquals(270, allLessonQuestions.size)
-        assertEquals(133, allTopicQuestions.size)
-        assertEquals(403, allLessonQuestions.size + allTopicQuestions.size)
+        assertEquals(164, allTopicQuestions.size)
+        assertEquals(434, allLessonQuestions.size + allTopicQuestions.size)
         allLessonIds.forEach { lessonId ->
             assertEquals(3, allLessonQuestions.count { it.lessonId == lessonId }, lessonId)
         }
@@ -744,10 +753,10 @@ class ContentRepositoryTest {
 
         val original = questions[0]
         assertEquals("q_lesson_arrays_1", original.id)
-        assertEquals("What is the index of the first element in a typical array?", original.statement)
+        assertEquals("What is the index of the first element in a nonempty zero-based array?", original.statement)
         assertEquals(listOf("0", "1", "-1", "2"), original.options)
         assertEquals(0, original.correctOptionIndex)
-        assertEquals("Arrays use zero-based indexing, so the first element is always stored at index 0.", original.explanation)
+        assertEquals("In the zero-based languages used in this lesson, the first element has index 0. Other indexing conventions exist.", original.explanation)
         assertEquals(QuestionType.MULTIPLE_CHOICE, original.type)
 
         val formulaQuestion = questions[1]
@@ -813,6 +822,36 @@ class ContentRepositoryTest {
     }
 
     @Test
+    fun testCatalogAnswerMappingAndPracticeSnapshotRoundTrip() = runBlocking {
+        val catalog = loadQuestionCatalog()
+        assertEquals(434, catalog.size)
+        catalog.forEach { original ->
+            assertEquals(original.options.size, original.options.toSet().size, original.id)
+            val mapping = shuffleQuestionOptionsWithMapping(original)
+            assertEquals(original.options.indices.toSet(), mapping.originalOptionIndices.toSet(), original.id)
+            assertEquals(original.options.size, mapping.originalOptionIndices.size, original.id)
+            mapping.originalOptionIndices.forEachIndexed { displayedIndex, originalIndex ->
+                assertEquals(original.options[originalIndex], mapping.question.options[displayedIndex], original.id)
+            }
+            assertEquals(original.correctOptionIndex,
+                mapping.originalOptionIndices[mapping.question.correctOptionIndex], original.id)
+            if (original.type == QuestionType.TRUE_FALSE) {
+                assertEquals(original.options.indices.toList(), mapping.originalOptionIndices, original.id)
+            }
+
+            val prepared = prepareQuizQuestions(listOf(original)).single()
+            val restored = requireNotNull(prepared.toSnapshot().fromSnapshot())
+            assertEquals(prepared, restored, original.id)
+            assertTrue(matchesCanonicalSnapshot(listOf(restored), listOf(original)), original.id)
+            assertEquals(1, quizCorrectCount(listOf(restored), mapOf(original.id to restored.correctOptionIndex)), original.id)
+            val incorrect = restored.options.indices.first { it != restored.correctOptionIndex }
+            assertEquals(0, quizCorrectCount(listOf(restored), mapOf(original.id to incorrect)), original.id)
+            assertFalse(matchesCanonicalSnapshot(listOf(restored.copy(statement = restored.statement + " changed")),
+                listOf(original)), original.id)
+        }
+    }
+
+    @Test
     fun invalidQuestionTypeIsObservableWithQuestionId() = runBlocking {
         val invalidRepository = ContentRepositoryImpl(
             readResourceText = { path ->
@@ -854,7 +893,7 @@ class ContentRepositoryTest {
         assertEquals(8, arraysQuiz.size, "Arrays topic quiz must have 8 questions")
         assertEquals(8, searchQuiz.size, "Searching topic quiz must have 8 questions")
         assertEquals(8, sortingQuiz.size, "Sorting topic quiz must have 8 questions")
-        assertEquals(5, linkedListQuiz.size, "Linked List topic quiz must have 5 questions")
+        assertEquals(8, linkedListQuiz.size, "Linked List topic quiz must have 8 questions")
 
         assertEquals(8, stackQuiz.size, "Stack topic quiz must have 8 questions")
         assertEquals(8, queuesQuiz.size, "Queues topic quiz must have 8 questions")
@@ -862,15 +901,19 @@ class ContentRepositoryTest {
         assertEquals(8, hashTablesQuiz.size, "Hash Tables topic quiz must have 8 questions")
         assertEquals(8, treesQuiz.size, "Trees topic quiz must have 8 questions")
         assertEquals(8, divideConquerQuiz.size, "Divide & Conquer topic quiz must have 8 questions")
-        assertEquals(8, bruteForceQuiz.size, "Brute Force topic quiz must have 8 questions")
-        assertEquals(8, greedyQuiz.size, "Greedy topic quiz must have 8 questions")
+        assertEquals(12, bruteForceQuiz.size, "Brute Force topic quiz must have 12 questions")
+        assertEquals(12, greedyQuiz.size, "Greedy topic quiz must have 12 questions")
         assertEquals(8, heapQuiz.size, "Heap topic quiz must have 8 questions")
-        assertEquals(8, graphsQuiz.size, "Graphs topic quiz must have 8 questions")
+        assertEquals(12, graphsQuiz.size, "Graphs topic quiz must have 12 questions")
         assertEquals(8, backtrackingQuiz.size, "Backtracking topic quiz must have 8 questions")
         assertEquals(8, dpQuiz.size, "Dynamic Programming topic quiz must have 8 questions")
         assertEquals(8, bbQuiz.size, "Branch and Bound topic quiz must have 8 questions")
-        val allQuizQuestions = arraysQuiz + searchQuiz + sortingQuiz + linkedListQuiz + stackQuiz + queuesQuiz + iterationQuiz + hashTablesQuiz + treesQuiz + divideConquerQuiz + bruteForceQuiz + greedyQuiz + heapQuiz + graphsQuiz + backtrackingQuiz + dpQuiz + bbQuiz
-        assertEquals(133, allQuizQuestions.size, "Total topic quiz questions must be 133")
+        val introDsQuiz = repository.getQuestionsByTopic("introduction_ds")
+        val introAlgoQuiz = repository.getQuestionsByTopic("introduction_algo")
+        assertEquals(8, introDsQuiz.size)
+        assertEquals(8, introAlgoQuiz.size)
+        val allQuizQuestions = introDsQuiz + introAlgoQuiz + arraysQuiz + searchQuiz + sortingQuiz + linkedListQuiz + stackQuiz + queuesQuiz + iterationQuiz + hashTablesQuiz + treesQuiz + divideConquerQuiz + bruteForceQuiz + greedyQuiz + heapQuiz + graphsQuiz + backtrackingQuiz + dpQuiz + bbQuiz
+        assertEquals(164, allQuizQuestions.size, "Total topic quiz questions must be 164")
         assertTrue(allQuizQuestions.all { it.lessonId == null }, "All topic quiz questions must have lessonId == null")
     }
 
@@ -934,7 +977,7 @@ class ContentRepositoryTest {
         assertEquals("q_linear_search_3", q6.id)
         assertEquals("linear_search", q6.topicId)
         assertNull(q6.lessonId)
-        assertEquals("What is the best-case time complexity of Linear Search?", q6.statement)
+        assertEquals("What is the tightest best-case time complexity of Linear Search on a nonempty array?", q6.statement)
         assertEquals(listOf("O(1)", "O(log n)", "O(n)", "O(n log n)"), q6.options)
         assertEquals(0, q6.correctOptionIndex)
         assertEquals("The best case occurs when the target element is at the very first index (index 0), taking O(1) time.", q6.explanation)
@@ -947,10 +990,10 @@ class ContentRepositoryTest {
         assertEquals("q_lesson_arrays_1", q1.id)
         assertEquals("arrays", q1.topicId)
         assertEquals("lesson_arrays_1", q1.lessonId)
-        assertEquals("What is the index of the first element in a typical array?", q1.statement)
+        assertEquals("What is the index of the first element in a nonempty zero-based array?", q1.statement)
         assertEquals(listOf("0", "1", "-1", "2"), q1.options)
         assertEquals(0, q1.correctOptionIndex)
-        assertEquals("Arrays use zero-based indexing, so the first element is always stored at index 0.", q1.explanation)
+        assertEquals("In the zero-based languages used in this lesson, the first element has index 0. Other indexing conventions exist.", q1.explanation)
 
         val q2 = repository.getQuestionsByLessonId("lesson_arrays_2").first()
         assertEquals("q_lesson_arrays_2", q2.id)
@@ -1019,7 +1062,7 @@ class ContentRepositoryTest {
         assertEquals("q_searching_4", q9.id)
         assertEquals("linear_search", q9.topicId)
         assertEquals("searching_4", q9.lessonId)
-        assertEquals("When searching for target 72 in the sorted array [4, 12, 19, 27, 33, 44, 51, 60, 72, 81, 95], how many comparisons does Binary Search take compared to Linear Search?", q9.statement)
+        assertEquals("When searching for target 72 in the sorted array [4, 12, 19, 27, 33, 44, 51, 60, 72, 81, 95], how many comparisons does Binary Search take compared to Linear Search? Count one element comparison per inspected array value, using the lesson's floor midpoint convention.", q9.statement)
         assertEquals(listOf("2 comparisons for Binary Search vs 9 comparisons for Linear Search", "11 comparisons for Binary Search vs 1 comparison for Linear Search", "5 comparisons for Binary Search vs 5 comparisons for Linear Search", "1 comparison for Binary Search vs 11 comparisons for Linear Search"), q9.options)
         assertEquals(0, q9.correctOptionIndex)
         assertEquals("Binary Search inspects midpoint 44 and then midpoint 72 (2 comparisons), while Linear Search checks each item sequentially from 4 up to 72 (9 comparisons).", q9.explanation)
@@ -1055,19 +1098,19 @@ class ContentRepositoryTest {
         assertEquals("q_sorting_4", q13.id)
         assertEquals("sorting", q13.topicId)
         assertEquals("sorting_4", q13.lessonId)
-        assertEquals("How does Insertion Sort perform when given an array that is already almost completely sorted?", q13.statement)
+        assertEquals("How does Insertion Sort perform on an almost sorted array of n elements with O(n) inversions?", q13.statement)
         assertEquals(listOf("It runs efficiently in near O(n) time with very few element shifts", "It takes O(n²) time regardless of initial order", "It throws an index out of bounds error", "It requires O(n log n) additional memory"), q13.options)
         assertEquals(0, q13.correctOptionIndex)
-        assertEquals("Insertion Sort is adaptive: if elements are already in order, it makes only 1 comparison per element and 0 shifts, taking O(n) time.", q13.explanation)
+        assertEquals("Insertion Sort is adaptive: each shift removes one inversion, and the total work is O(n + I) for I inversions. When I = O(n), the running time is O(n); sorted input has I = 0.", q13.explanation)
 
         val q14 = repository.getQuestionsByLessonId("sorting_5").first()
         assertEquals("q_sorting_5", q14.id)
         assertEquals("sorting", q14.topicId)
         assertEquals("sorting_5", q14.lessonId)
-        assertEquals("Which elementary sorting algorithm minimizes the total number of element swaps to at most O(n)?", q14.statement)
+        assertEquals("Which sorting algorithm repeatedly selects the minimum of the unsorted suffix and moves it to the next sorted position using at most one swap per pass?", q14.statement)
         assertEquals(listOf("Selection Sort", "Bubble Sort", "Insertion Sort", "Merge Sort"), q14.options)
         assertEquals(0, q14.correctOptionIndex)
-        assertEquals("Selection Sort performs at most 1 swap per pass (n - 1 total swaps max), minimizing memory write operations.", q14.explanation)
+        assertEquals("Selection Sort makes at most n - 1 element swaps. This bounds its swaps, not all memory writes, and does not imply that it always performs fewer writes than every other sorting algorithm.", q14.explanation)
     }
 
     @Test
@@ -1205,7 +1248,7 @@ class ContentRepositoryTest {
         val questions = loadQuestionCatalog()
         assertEquals(19, topics.size)
         assertEquals(90, lessons.size)
-        assertEquals(403, questions.size)
+        assertEquals(434, questions.size)
         assertEquals(allLessonIds.toSet(), lessons.map { it.id }.toSet())
 
         val lessonDirectory = sequenceOf(

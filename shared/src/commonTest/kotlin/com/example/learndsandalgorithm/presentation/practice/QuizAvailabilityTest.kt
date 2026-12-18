@@ -14,7 +14,7 @@ class QuizAvailabilityTest {
         assertEquals("Coming Soon", practiceUnavailableLabel(implemented = false))
     }
 
-    private class Fixture {
+    private class Fixture(generalTransform: (List<Question>) -> List<Question> = { it }) {
         val topics = listOf("arrays", "trees").mapIndexed { i, id ->
             Topic(id, id, TopicCategory.DATA_STRUCTURES, TopicLevel.FOUNDATION, i)
         }
@@ -25,7 +25,7 @@ class QuizAvailabilityTest {
         )
         private fun q(id: String, topic: String, lesson: String? = null) = Question(
             id, topic, id, listOf("a", "b"), 0, "explanation", QuestionDifficulty.EASY, lesson)
-        val general = listOf(q("q_arrays_1", "arrays"), q("q_arrays_2", "arrays"), q("q_trees_3", "trees"))
+        val general = generalTransform(listOf(q("q_arrays_1", "arrays"), q("q_arrays_2", "arrays"), q("q_trees_3", "trees")))
         val specific = (0 until 8).map { q("free-$it", "arrays", "lesson_arrays_1") } +
             q("locked-array", "arrays", "lesson_arrays_4") + q("locked-tree", "trees", "lesson_trees_4")
         val content = object : ContentRepository {
@@ -76,6 +76,29 @@ class QuizAvailabilityTest {
         assertFailsWith<IllegalStateException> { requireTopicQuestions(counts, "missing") }
         assertFailsWith<IllegalStateException> { requireTopicQuestions(counts, "trees") }
         assertEquals(counts["arrays"], requireTopicQuestions(counts, "arrays"))
+    }
+
+    @Test fun malformedGeneralQuestionsDoNotEnterEitherQuizPool() = runBlocking {
+        val f = Fixture { questions ->
+            questions.map { q ->
+                when (q.id) {
+                    "q_arrays_1" -> q.copy(correctOptionIndex = q.options.size)
+                    "q_arrays_2" -> q.copy(type = QuestionType.TRUE_FALSE, options = listOf("False", "True"))
+                    else -> q
+                }
+            }
+        }
+        val unrestricted = f.unrestricted.generalQuestions(f.topics)
+        assertEquals(setOf("trees"), unrestricted.keys)
+        assertEquals(listOf("q_trees_3"), unrestricted.getValue("trees").map { it.id })
+        assertEquals(1, prepareQuizQuestions(unrestricted.values.flatten()).size)
+        assertTrue(f.enforced.generalQuestions(f.topics).isEmpty())
+        val quick = f.unrestricted.quickQuestions(f.topics)
+        assertFalse(quick.any { it.id == "q_arrays_1" || it.id == "q_arrays_2" })
+        assertTrue(quick.any { it.id == "q_trees_3" })
+        val enforcedQuick = f.enforced.quickQuestions(f.topics)
+        assertEquals(8, enforcedQuick.size)
+        assertEquals(8, selectQuickQuizQuestions(enforcedQuick, Random(2)).size)
     }
 
     @Test fun genuineRetryPreservesQuestionAndOptionOrderAndRechecksAccess(): Unit = runBlocking {

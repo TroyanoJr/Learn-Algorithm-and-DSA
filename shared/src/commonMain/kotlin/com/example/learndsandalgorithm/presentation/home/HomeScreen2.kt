@@ -356,6 +356,13 @@ fun HomeStatistics(userStats: UserStats) {
             icon = IconTrophy,
             iconTint = OrangeAccent
         )
+        StatCard(
+            modifier = Modifier.weight(1f),
+            value = "${userStats.streakDays}",
+            label = if (userStats.streakDays == 1) "day\nstreak" else "days\nstreak",
+            icon = IconBolt,
+            iconTint = OrangeAccent
+        )
     }
 }
 

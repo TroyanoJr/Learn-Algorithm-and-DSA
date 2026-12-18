@@ -2,6 +2,8 @@
 
 **Dynamic Programming (DP)** is a powerful algorithmic technique used to solve complex problems by breaking them down into simpler, overlapping subproblems, solving each subproblem once, and storing their solutions to avoid redundant computations.
 
+**Before you continue:** Recursion Fundamentals explains calls and base cases. Divide & Conquer Fundamentals explains decomposing a problem into smaller instances. Here the important new idea is reusing results when the same state recurs, rather than solving it again.
+
 ## When to Use Dynamic Programming
 
 For optimization problems, two useful properties are:
