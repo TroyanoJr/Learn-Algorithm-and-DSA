@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.core.advertising
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import com.example.learndsandalgorithm.data.repository.CompletionResult
 import com.example.learndsandalgorithm.data.repository.LessonAccessService
 import com.example.learndsandalgorithm.data.repository.LessonSession
@@ -32,14 +35,14 @@ class LearnCompletionBridge(
     private val queue = Channel<Queued>(64)
     private val mutableReliable = MutableStateFlow(true)
     private val latest = MutableStateFlow(Latest(0, null))
-    private val invocationLock = Any()
-    private val submissionLock = Any()
+    private val invocationLock = ReentrantMonitor()
+    private val submissionLock = ReentrantMonitor()
     private val consumer: Job
     /** A continuation owner must not authorize advertising once accounting becomes uncertain. */
     val accountingReliable = mutableReliable.asStateFlow()
     fun isLatestAccounted(lessonId: String): Boolean = mutableReliable.value && latest.value.lessonId == lessonId
     /** Prevent completion replacement from racing the final SDK invocation. */
-    internal fun runIfLatestAccounted(lessonId: String, action: () -> Unit): Boolean = synchronized(invocationLock) {
+    internal fun runIfLatestAccounted(lessonId: String, action: () -> Unit): Boolean = withMonitor(invocationLock) {
         if (!isLatestAccounted(lessonId)) false else { action(); true }
     }
 
@@ -51,24 +54,24 @@ class LearnCompletionBridge(
                     item as Queued.Completion
                     try {
                         val result = policy.lessonCompleted(item.completion)
-                        synchronized(invocationLock) {
+                        withMonitor(invocationLock) {
                             if (result != PolicyRecordResult.COUNTED && result != PolicyRecordResult.DUPLICATE)
                                 mutableReliable.value = false
                             if (result == PolicyRecordResult.COUNTED)
                                 latest.compareAndSet(Latest(item.generation, null), Latest(item.generation, item.completion.lessonId))
                         }
                     } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { synchronized(invocationLock) { mutableReliable.value = false } }
+                    catch (_: Exception) { withMonitor(invocationLock) { mutableReliable.value = false } }
                 }
-            } finally { synchronized(invocationLock) { mutableReliable.value = false }; queue.close() }
+            } finally { withMonitor(invocationLock) { mutableReliable.value = false }; queue.close() }
         }
-        consumer.invokeOnCompletion { synchronized(invocationLock) { mutableReliable.value = false }; queue.close() }
+        consumer.invokeOnCompletion { withMonitor(invocationLock) { mutableReliable.value = false }; queue.close() }
     }
 
     override fun submit(session: LessonSession, completion: CompletionResult.Completed) {
         if (!access.isActive(session, completion.lessonId) || session.lesson.id != completion.lessonId) return
-        synchronized(submissionLock) {
-            val item = synchronized(invocationLock) {
+        withMonitor(submissionLock) {
+            val item = withMonitor(invocationLock) {
                 val old = latest.value
                 if (old.generation == Long.MAX_VALUE) { mutableReliable.value = false; return }
                 val generation = old.generation + 1
@@ -76,14 +79,14 @@ class LearnCompletionBridge(
                 Queued.Completion(generation, completion)
             }
             // trySend can resume the consumer inline; never call it while holding invocationLock.
-            if (queue.trySend(item).isFailure) synchronized(invocationLock) { mutableReliable.value = false }
+            if (queue.trySend(item).isFailure) withMonitor(invocationLock) { mutableReliable.value = false }
         }
     }
 
     /** Wait for earlier completion submissions without creating an advertising opportunity. */
     suspend fun awaitPreviousEvents(): Boolean {
         val done = CompletableDeferred<Unit>()
-        synchronized(submissionLock) {
+        withMonitor(submissionLock) {
             if (!mutableReliable.value || queue.trySend(Queued.Barrier(done)).isFailure) return false
         }
         return select {

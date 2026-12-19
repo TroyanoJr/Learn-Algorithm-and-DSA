@@ -29,6 +29,7 @@ data class RecommendedPracticeInfo(
 
 data class HomeUiState(
     val userStats: UserStats = UserStats(),
+    val statisticsAvailable: Boolean = true,
     val progress: Progress = Progress(),
     val topics: List<Topic> = emptyList(),
     val continueLearning: ContinueLearningInfo? = null,

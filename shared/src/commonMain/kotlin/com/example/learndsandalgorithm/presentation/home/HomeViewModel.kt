@@ -66,6 +66,21 @@ internal fun permanentlyFreeGeneralQuestions(topicId: String, lessons: List<Less
 internal fun canonicalCompletedCount(lessons: List<Lesson>, completedIds: Set<String>): Int =
     lessons.count { it.id in completedIds }
 
+internal fun readStudyStreak(repository: ProgressRepository): Int? = try {
+    repository.currentStudyStreak()
+} catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+
+internal fun educationalStats(repository: ProgressRepository, lessons: List<Lesson>, completedIds: Set<String>, totalXp: Int): UserStats =
+    UserStats(streakDays = readStudyStreak(repository), totalXp = totalXp,
+        completedLessons = canonicalCompletedCount(lessons, completedIds))
+
+internal suspend fun loadEducationalStats(repository: ProgressRepository, content: ContentRepository): UserStats {
+    val completed = repository.getCompletedLessonIds()
+    val xp = repository.getTotalXp()
+    val lessons = content.getTopics().flatMap { content.getLessonsByTopic(it.id) }
+    return educationalStats(repository, lessons, completed, xp)
+}
+
 internal fun curriculumProgressPercent(lessons: List<Lesson>, completedIds: Set<String>): Int =
     if (lessons.isEmpty()) 0 else (lessons.count { it.id in completedIds } * 100 / lessons.size).coerceIn(0, 100)
 
@@ -148,23 +163,25 @@ class HomeViewModel(
                 val totalXp = progressRepository.getTotalXp()
 
                 val allTopics = contentRepository.getTopics()
+                val lessonsByTopic = allTopics.associate { topic ->
+                    topic.id to contentRepository.getLessonsByTopic(topic.id)
+                }
                 val availableTopics = allTopics.filter { topic ->
-                    contentRepository.getLessonsByTopic(topic.id).isNotEmpty()
+                    lessonsByTopic[topic.id].orEmpty().isNotEmpty()
                 }
 
-                val allLessons = availableTopics.flatMap { contentRepository.getLessonsByTopic(it.id) }
-                val completedCount = canonicalCompletedCount(allLessons, completedIds)
+                val allLessons = availableTopics.flatMap { lessonsByTopic[it.id].orEmpty() }
                 val overallPercent = curriculumProgressPercent(allLessons, completedIds)
 
                 // Data Structures vs Algorithms category calculations
                 val dsTopics = availableTopics.filter { it.category == TopicCategory.DATA_STRUCTURES }
-                val dsLessons = dsTopics.flatMap { contentRepository.getLessonsByTopic(it.id) }
+                val dsLessons = dsTopics.flatMap { lessonsByTopic[it.id].orEmpty() }
                 val dsCompletedCount = dsLessons.count { it.id in completedIds }
                 val dsTotalCount = dsLessons.size
                 val dsPercent = if (dsTotalCount > 0) ((dsCompletedCount.toFloat() / dsTotalCount) * 100).toInt().coerceIn(0, 100) else 0
 
                 val algoTopics = availableTopics.filter { it.category == TopicCategory.ALGORITHMS }
-                val algoLessons = algoTopics.flatMap { contentRepository.getLessonsByTopic(it.id) }
+                val algoLessons = algoTopics.flatMap { lessonsByTopic[it.id].orEmpty() }
                 val algoCompletedCount = algoLessons.count { it.id in completedIds }
                 val algoTotalCount = algoLessons.size
                 val algoPercent = if (algoTotalCount > 0) ((algoCompletedCount.toFloat() / algoTotalCount) * 100).toInt().coerceIn(0, 100) else 0
@@ -208,7 +225,7 @@ class HomeViewModel(
                 }
                 val quizTopics = availableTopics.filter { !questionPools[it.id].isNullOrEmpty() }
                 val targetTopic = quizTopics.firstOrNull { topic ->
-                    val topicLessons = contentRepository.getLessonsByTopic(topic.id)
+                    val topicLessons = lessonsByTopic[topic.id].orEmpty()
                     topicLessons.any { it.id !in completedIds }
                 } ?: quizTopics.firstOrNull()
                 val activeRecommendedInfo = targetTopic?.let { topic ->
@@ -218,7 +235,7 @@ class HomeViewModel(
                 // Recent Topics Progress (topics with at least 1 completed lesson)
                 val recentTopicsMap = mutableMapOf<String, Int>()
                 for (topic in availableTopics) {
-                    val topicLessons = contentRepository.getLessonsByTopic(topic.id)
+                    val topicLessons = lessonsByTopic[topic.id].orEmpty()
                     val completedInTopic = topicLessons.count { it.id in completedIds }
                     if (completedInTopic > 0) {
                         val percent = ((completedInTopic.toFloat() / topicLessons.size) * 100).toInt()
@@ -226,11 +243,7 @@ class HomeViewModel(
                     }
                 }
 
-                val stats = UserStats(
-                    streakDays = try { progressRepository.currentStudyStreak() } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 },
-                    totalXp = totalXp,
-                    completedLessons = completedCount
-                )
+                val stats = educationalStats(progressRepository, allLessons, completedIds, totalXp)
 
                 val progress = Progress(
                     overallProgress = overallPercent,
@@ -243,6 +256,7 @@ class HomeViewModel(
                 _uiState.update {
                     it.copy(
                         userStats = stats,
+                        statisticsAvailable = true,
                         progress = progress,
                         topics = availableTopics,
                         continueLearning = activeContinueInfo,
@@ -271,7 +285,7 @@ class HomeViewModel(
                 throw e
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
-                _uiState.update { it.copy(isLoading = false, isRefreshing = false, recommendedPractice = null, continueLearning = null,
+                _uiState.update { it.copy(isLoading = false, isRefreshing = false, statisticsAvailable = false, recommendedPractice = null, continueLearning = null,
                     activePasses = emptyList(), pendingUnlocks = emptyList(), verifiedPremium = null,
                     accessInformationAvailable = false, accessEvaluatedAtMillis = null,
                     accessRefreshDelayMillis = 60_000L, accessRefreshRevision = it.accessRefreshRevision + 1) }

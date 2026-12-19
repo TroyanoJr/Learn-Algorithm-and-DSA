@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.core.advertising
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,7 +63,7 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
         val pending: Entry? = null, val lastAcknowledged: Entry? = null, val active: Active? = null,
         val namespace: String? = null, val issued: Long = 0, val issuedUnbound: Boolean = false, val legacy: Boolean = false,
         val migrationBaseline: Long = 0, val issuedOwner: String? = null)
-    companion object { private val lock = Any(); private val failedKeys = mutableSetOf<Any>() }
+    companion object { private val lock = ReentrantMonitor(); private val failedKeys = mutableSetOf<Any>() }
     private val json = Json { encodeDefaults = true }
     private fun validNamespace(value: String) = value.length == 32 && value.all { it in '0'..'9' || it in 'a'..'f' }
     private fun issuedId(namespace: String, number: Long) = "practice-$namespace-$number"
@@ -137,13 +140,13 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
     )
 
     internal fun readCutoverSnapshot():
-            ProducerCutoverRead<CutoverSnapshot> = synchronized(lock) {
+            ProducerCutoverRead<CutoverSnapshot> = withMonitor(lock) {
 
         try {
             check(storage.coordinationKey !in failedKeys)
 
             val raw = storage.read()
-                ?: return@synchronized ProducerCutoverRead.Missing
+                ?: return@withMonitor ProducerCutoverRead.Missing
 
             val state = load(raw)
 
@@ -180,12 +183,12 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
 
 
     /** Caller must independently establish that missing storage is a clean cutover. */
-    fun initializeCleanBaseline(watermark: Long): Boolean = synchronized(lock) {
+    fun initializeCleanBaseline(watermark: Long): Boolean = withMonitor(lock) {
         check(storage.coordinationKey !in failedKeys) { "Practice producer storage is unavailable" }
-        if (watermark < 0 || watermark == Long.MAX_VALUE) return@synchronized false
+        if (watermark < 0 || watermark == Long.MAX_VALUE) return@withMonitor false
         if (storage.read() != null) {
             val state = load()
-            return@synchronized !state.legacy && state.migrationBaseline == watermark && state.watermark == watermark &&
+            return@withMonitor !state.legacy && state.migrationBaseline == watermark && state.watermark == watermark &&
                 state.pending == null &&
                     state.active == null &&
                     state.lastAcknowledged == null &&
@@ -196,7 +199,7 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
         store(State(watermark = watermark, migrationBaseline = watermark))
         true
     }
-    private fun capture(candidate: PracticeCompletion) = synchronized(lock) {
+    private fun capture(candidate: PracticeCompletion) = withMonitor(lock) {
         require(candidate.completed && !candidate.confirmed)
         val entry = Entry(candidate.attemptId, candidate.questionIds.toList(), candidate.answeredIds.toList(), candidate.activeMillis)
         require(validEntry(entry))
@@ -205,7 +208,7 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
         val existing = state.pending
         if (existing != null) {
             check(existing.copy(sequence = null) == entry) { "An earlier Practice candidate remains unresolved" }
-            return@synchronized
+            return@withMonitor
         }
         val bound = state.active
         check(bound != null && bound.attempt == entry.attempt && bound.questions == entry.questions) { "Practice attempt identity was not durably bound" }
@@ -217,7 +220,7 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
     fun newTracker(questionValid: (String) -> Boolean): PracticeAttemptTracker =
         PracticeAttemptTracker(questionValid, PracticeCandidateSink { capture(it) })
 
-    override suspend fun next(): String? = withContext(Dispatchers.Default) { synchronized(lock) {
+    override suspend fun next(): String? = withContext(Dispatchers.Default) { withMonitor(lock) {
         val state = load()
         if (state.legacy ||
             state.pending != null ||
@@ -226,9 +229,9 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
             state.issued == Long.MAX_VALUE ||
             state.watermark == Long.MAX_VALUE
         )
-            return@synchronized null
+            return@withMonitor null
         val owner = processAuthority?.currentIdentity
-        if (processAuthority != null && (owner == null || !validNamespace(owner))) return@synchronized null
+        if (processAuthority != null && (owner == null || !validNamespace(owner))) return@withMonitor null
         val namespace = state.namespace ?: newNamespace().also { require(validNamespace(it)) }
         val number = state.issued + 1
         store(state.copy(namespace = namespace, issued = number, issuedUnbound = true, issuedOwner = owner))
@@ -237,31 +240,31 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
 
     /** A prior process cannot continue its unfinished attempt. A qualifying durable
      * completion is never discarded here and is handled by the existing bridge. */
-    internal fun recoverPreviousAttempt(): Boolean = synchronized(lock) {
+    internal fun recoverPreviousAttempt(): Boolean = withMonitor(lock) {
         val state = load()
-        if (state.legacy) return@synchronized false
-        if (state.active == null && !state.issuedUnbound) return@synchronized true
-        val owner = state.issuedOwner ?: return@synchronized false
-        if (processAuthority?.verifiesPreviousOwner(owner) != true || state.pending != null) return@synchronized false
+        if (state.legacy) return@withMonitor false
+        if (state.active == null && !state.issuedUnbound) return@withMonitor true
+        val owner = state.issuedOwner ?: return@withMonitor false
+        if (processAuthority?.verifiesPreviousOwner(owner) != true || state.pending != null) return@withMonitor false
         store(state.copy(active = null, issuedUnbound = false, issuedOwner = null))
         true
     }
 
     /** The dispatcher calls this only after its tracker accepts the corresponding event. */
     fun eventDelegate(questionValid: (String) -> Boolean): PracticeAttemptEvents = object : PracticeAttemptEvents, PracticeAttemptAdmission {
-        override fun acceptsStart(attemptId: String, questionIds: List<String>): Boolean = synchronized(lock) {
+        override fun acceptsStart(attemptId: String, questionIds: List<String>): Boolean = withMonitor(lock) {
             val state = load()
             val active = Active(attemptId, questionIds.toList())
             if (state.legacy || state.pending != null || state.lastAcknowledged?.attempt == attemptId ||
                 !validId(attemptId) || questionIds.isEmpty() || questionIds.toSet().size != questionIds.size ||
-                !questionIds.all { validId(it) && questionValid(it) }) return@synchronized false
+                !questionIds.all { validId(it) && questionValid(it) }) return@withMonitor false
             state.active == active || (state.active == null && state.issuedUnbound && state.namespace != null &&
                 attemptId == issuedId(state.namespace, state.issued))
         }
         override fun acceptsRestore(
             attemptId: String,
             questionIds: List<String>
-        ): Boolean = synchronized(lock) {
+        ): Boolean = withMonitor(lock) {
             val state = load()
 
             !state.legacy &&
@@ -279,31 +282,31 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
             val active = Active(attemptId, questionIds.toList())
             require(validId(active.attempt) && active.questions.isNotEmpty() && active.questions.toSet().size == active.questions.size &&
                 active.questions.all { validId(it) && questionValid(it) })
-            synchronized(lock) {
+            withMonitor(lock) {
                 val state = load()
                 check(!state.legacy && state.pending == null && state.lastAcknowledged?.attempt != attemptId)
-                if (state.active == active) return@synchronized
+                if (state.active == active) return@withMonitor
                 check(state.active == null && state.issuedUnbound && state.namespace != null &&
                     attemptId == issuedId(state.namespace, state.issued)) { "Practice identity was not durably issued" }
                 store(state.copy(active = active, issuedUnbound = false))
             }
         }
         override fun restored(attemptId: String, questionIds: List<String>, restorationOwner: Any, previousOwner: Any?) {
-            synchronized(lock) { check(load().active == Active(attemptId, questionIds)) }
+            withMonitor(lock) { check(load().active == Active(attemptId, questionIds)) }
         }
         override fun answered(attemptId: String, questionId: String, screenOwner: Any) = Unit
         override fun completed(attemptId: String, screenOwner: Any) {
-            synchronized(lock) {
+            withMonitor(lock) {
                 val state = load()
                 check(!state.legacy)
-                if (state.pending?.attempt == attemptId) return@synchronized
+                if (state.pending?.attempt == attemptId) return@withMonitor
                 check(state.active?.attempt == attemptId) { "Completed Practice identity is unresolved" }
                 // The tracker accepted completion but emitted no qualifying candidate.
                 store(state.copy(active = null))
             }
         }
         override fun abandoned(attemptId: String, screenOwner: Any) {
-            synchronized(lock) {
+            withMonitor(lock) {
                 val state = load()
                 check(!state.legacy && state.active?.attempt == attemptId)
                 store(state.copy(active = null))
@@ -312,31 +315,31 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
     }
 
     override suspend fun oldest(): PendingPracticeCompletion? {
-        val original = synchronized(lock) { load().pending } ?: return null
-        if (synchronized(lock) { load().legacy }) return null
+        val original = withMonitor(lock) { load().pending } ?: return null
+        if (withMonitor(lock) { load().legacy }) return null
         if (original.sequence != null) return original.record()
         val verified = try { verifier.verifiesOriginal(original.completion(false)) }
             catch (e: CancellationException) { throw e } catch (_: Exception) { false }
         if (!verified) return null
-        return synchronized(lock) {
+        return withMonitor(lock) {
             val state = load()
-            if (state.pending != original || state.watermark == Long.MAX_VALUE) return@synchronized null
+            if (state.pending != original || state.watermark == Long.MAX_VALUE) return@withMonitor null
             val assigned = original.copy(sequence = state.watermark + 1)
             store(state.copy(pending = assigned))
             assigned.record()
         }
     }
 
-    override suspend fun acknowledge(record: PendingPracticeCompletion, result: PolicyRecordResult): Boolean = synchronized(lock) {
-        if (result !in setOf(PolicyRecordResult.COUNTED, PolicyRecordResult.DUPLICATE, PolicyRecordResult.COOLDOWN)) return@synchronized false
+    override suspend fun acknowledge(record: PendingPracticeCompletion, result: PolicyRecordResult): Boolean = withMonitor(lock) {
+        if (result !in setOf(PolicyRecordResult.COUNTED, PolicyRecordResult.DUPLICATE, PolicyRecordResult.COOLDOWN)) return@withMonitor false
         val state = load()
-        if (state.legacy) return@synchronized false
-        val entry = state.pending ?: return@synchronized state.lastAcknowledged?.record() == record
-        if (entry.sequence == null || entry.record() != record) return@synchronized false
+        if (state.legacy) return@withMonitor false
+        val entry = state.pending ?: return@withMonitor state.lastAcknowledged?.record() == record
+        if (entry.sequence == null || entry.record() != record) return@withMonitor false
         store(state.copy(watermark = entry.sequence, pending = null, lastAcknowledged = entry))
         true
     }
-    override suspend fun noUnresolvedRecords(): Boolean = synchronized(lock) { load().let { !it.legacy && !it.issuedUnbound && it.pending == null && it.active == null } }
+    override suspend fun noUnresolvedRecords(): Boolean = withMonitor(lock) { load().let { !it.legacy && !it.issuedUnbound && it.pending == null && it.active == null } }
     private fun matchesCurrent(state: State, record: PendingPracticeCompletion): Boolean {
         val acknowledged = state.lastAcknowledged ?: return false
         val namespace = state.namespace ?: return false
@@ -344,27 +347,27 @@ class DurablePracticeCompletions(private val storage: PracticeCompletionStorage,
             acknowledged.attempt == issuedId(namespace, state.issued) && acknowledged.record() == record
     }
     override suspend fun stillAuthorized(record: PendingPracticeCompletion): Boolean {
-        val matches = synchronized(lock) { matchesCurrent(load(), record) }
+        val matches = withMonitor(lock) { matchesCurrent(load(), record) }
         if (!matches) return false
         return try { verifier.stillAuthorized(record.completion.copy(questionIds = record.completion.questionIds.toList(),
             answeredIds = record.completion.answeredIds.toList())) }
         catch (e: CancellationException) { throw e } catch (_: Exception) { false }
     }
-    override fun authorizationCurrent(record: PendingPracticeCompletion): Boolean = synchronized(lock) {
-        if (!matchesCurrent(load(), record)) return@synchronized false
+    override fun authorizationCurrent(record: PendingPracticeCompletion): Boolean = withMonitor(lock) {
+        if (!matchesCurrent(load(), record)) return@withMonitor false
         try { verifier.authorizationCurrent(record.completion.copy(questionIds = record.completion.questionIds.toList(),
             answeredIds = record.completion.answeredIds.toList())) } catch (_: Exception) { false }
     }
-    override fun runIfAuthorized(record: PendingPracticeCompletion, action: () -> Unit): Boolean = synchronized(lock) {
-        if (!matchesCurrent(load(), record)) return@synchronized false
-        val atomic = verifier as? AtomicPracticeEvidenceVerifier ?: return@synchronized false
+    override fun runIfAuthorized(record: PendingPracticeCompletion, action: () -> Unit): Boolean = withMonitor(lock) {
+        if (!matchesCurrent(load(), record)) return@withMonitor false
+        val atomic = verifier as? AtomicPracticeEvidenceVerifier ?: return@withMonitor false
         atomic.runIfAuthorized(record.completion.copy(questionIds = record.completion.questionIds.toList(),
             answeredIds = record.completion.answeredIds.toList()), action)
     }
-    override fun verifies(sequence: PracticeSequence, disposition: PracticeSequenceDisposition): Boolean = synchronized(lock) {
+    override fun verifies(sequence: PracticeSequence, disposition: PracticeSequenceDisposition): Boolean = withMonitor(lock) {
         val state = load()
-        if (state.legacy) return@synchronized false
-        val entry = state.pending ?: return@synchronized false
+        if (state.legacy) return@withMonitor false
+        val entry = state.pending ?: return@withMonitor false
         disposition == PracticeSequenceDisposition.COMPLETED && entry.sequence == sequence.number && entry.attempt == sequence.attemptId
     }
 }

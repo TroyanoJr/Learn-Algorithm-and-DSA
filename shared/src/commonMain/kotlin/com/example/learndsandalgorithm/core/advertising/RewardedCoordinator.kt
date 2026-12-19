@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.core.advertising
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import com.example.learndsandalgorithm.data.repository.*
 import com.example.learndsandalgorithm.domain.model.*
 import com.example.learndsandalgorithm.domain.repository.ContentRepository
@@ -339,7 +342,7 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
                 if (intent == null) invokeLegacy()
             } else {
                 var outcome = RewardedInvocation.NEVER_INVOKED
-                val window = Any()
+                val window = ReentrantMonitor()
                 var open = true
                 var currentCheck: (() -> Boolean)? = {
                     presentationCurrent() && host() === initialHost && gateway.initialized() && gateway.commercial &&
@@ -349,18 +352,18 @@ class RewardedCoordinator<H : Any, A : Any> internal constructor(
                     repository.ifExactRewardBinding(target, generated) {
                         val token = captured.token
                         if (token != null) gate.tryRunIfOwned(token) {
-                            synchronized(window) {
+                            withMonitor(window) {
                                 captured.invoked = true
                                 update(RewardedPhase.PRESENTING, captured)
                                 val invokeAtomic = {
                                     outcome = atomic.showIfCurrent(ad, initialHost, generated,
-                                        { synchronized(window) { open && currentCheck?.invoke() == true } }, earned, terminal)
+                                        { withMonitor(window) { open && currentCheck?.invoke() == true } }, earned, terminal)
                                 }
                                 if (intent == null) invokeAtomic() else intent.runIfActive(invokeAtomic)
                             }
                         }
                     }
-                } finally { synchronized(window) { open = false; currentCheck = null } }
+                } finally { withMonitor(window) { open = false; currentCheck = null } }
                 if (outcome == RewardedInvocation.NEVER_INVOKED) {
                     captured.invoked = false
                     abortBeforeShow(captured, if (!presentationCurrent()) "Presentation cancelled" else "Authorization changed before SDK invocation")

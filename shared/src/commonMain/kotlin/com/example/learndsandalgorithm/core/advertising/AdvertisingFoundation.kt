@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.core.advertising
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,9 +34,9 @@ class AdvertisingPermissionState : AdvertisingConsentProvider {
     private val mutablePermission = MutableStateFlow(AdvertisingConsent.UNKNOWN)
     val permission = mutablePermission.asStateFlow()
     private val operationalPermission = MutableStateFlow(AdvertisingConsent.UNKNOWN)
-    private val invocationLock = Any()
+    private val invocationLock = ReentrantMonitor()
     fun update(permission: AdvertisingConsent, requiredFormPending: Boolean = false) {
-        synchronized(invocationLock) {
+        withMonitor(invocationLock) {
             operationalPermission.value = if (requiredFormPending) AdvertisingConsent.UNKNOWN else permission
             mutablePermission.value = permission
         }
@@ -41,7 +44,7 @@ class AdvertisingPermissionState : AdvertisingConsentProvider {
     override suspend fun requestPermission() = operationalPermission.value
 
     /** Only the short final invocation belongs here; updates serialize with this action. */
-    fun runIfPermitted(action: () -> Unit): Boolean = synchronized(invocationLock) {
+    fun runIfPermitted(action: () -> Unit): Boolean = withMonitor(invocationLock) {
         if (operationalPermission.value != AdvertisingConsent.GRANTED) false else { action(); true }
     }
 }

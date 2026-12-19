@@ -17,7 +17,7 @@ class SettingsProgressRepository(
 ) : ProgressRepository {
 
     override fun resetProgress() {
-        synchronized(progressWriteLock) {
+        progressWriteLock.withLock {
             // Never replace unreadable or corrupt progress with an empty record.
             readProgress()
             // Keep an authoritative empty record so interrupted legacy-key deletion cannot resurrect progress.
@@ -35,7 +35,7 @@ class SettingsProgressRepository(
         private const val KEY_COMPLETED_LESSON_IDS = "completed_lesson_ids"
         private const val KEY_TOTAL_XP = "total_xp"
         private const val KEY_PREFIX_LESSON_ANSWERS = "lesson_answers_"
-        private val progressWriteLock = Any()
+        private val progressWriteLock = ProgressLock()
     }
 
     override fun getProgress(): Progress {
@@ -53,20 +53,20 @@ class SettingsProgressRepository(
 
     private val json = Json { encodeDefaults = true }
 
-    override fun currentStudyStreak(): Int = synchronized(progressWriteLock) {
-        val record = readStreak() ?: return@synchronized 0
+    override fun currentStudyStreak(): Int = progressWriteLock.withLock {
+        val record = readStreak() ?: return@withLock 0
         val now = studyClock.nowMillis()
         val today = studyClock.localDay(now)
         if (now < record.lastMillis || today < record.lastDay || today - record.lastDay > 1) 0 else record.count
     }
 
-    override fun recordStudyDay() = synchronized(progressWriteLock) {
+    override fun recordStudyDay() = progressWriteLock.withLock {
         val now = studyClock.nowMillis()
         val today = studyClock.localDay(now)
         val previous = readStreak()
-        if (previous != null && (now < previous.lastMillis || today < previous.lastDay)) return@synchronized false
-        if (previous != null && today == previous.lastDay) return@synchronized true
-        if (previous != null && studyClock.localDay(previous.lastMillis) >= today) return@synchronized false
+        if (previous != null && (now < previous.lastMillis || today < previous.lastDay)) return@withLock false
+        if (previous != null && today == previous.lastDay) return@withLock true
+        if (previous != null && studyClock.localDay(previous.lastMillis) >= today) return@withLock false
         val next = StudyStreakRecord(today, now, if (previous != null && today - previous.lastDay == 1L)
             (previous.count.toLong() + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else 1)
         val encoded = json.encodeToString(next)
@@ -117,12 +117,12 @@ class SettingsProgressRepository(
         return record
     }
 
-    override fun getCompletedLessonIds(): Set<String> = synchronized(progressWriteLock) { readProgress().completed }
-    override fun getTotalXp(): Int = synchronized(progressWriteLock) { readProgress().totalXp }
+    override fun getCompletedLessonIds(): Set<String> = progressWriteLock.withLock { readProgress().completed }
+    override fun getTotalXp(): Int = progressWriteLock.withLock { readProgress().totalXp }
 
     override fun markLessonCompleted(lessonId: String, xp: Int): CompletionResult {
         if (lessonId.isBlank() || lessonId != lessonId.trim()) return CompletionResult.Unconfirmed
-        return synchronized(progressWriteLock) {
+        return progressWriteLock.withLock {
             try {
                 val current = readProgress()
                 if (lessonId in current.completed) CompletionResult.AlreadyCompleted
@@ -140,7 +140,7 @@ class SettingsProgressRepository(
 
     override fun saveQuestionAnswer(lessonId: String, questionId: String, originalOptionIndex: Int) {
         if (lessonId.isBlank() || questionId.isBlank() || originalOptionIndex < 0) return
-        synchronized(progressWriteLock) {
+        progressWriteLock.withLock {
             val key = KEY_PREFIX_LESSON_ANSWERS + lessonId
             val currentAnswers = getQuestionAnswers(lessonId).toMutableMap()
             currentAnswers[questionId] = originalOptionIndex

@@ -27,6 +27,9 @@ import com.example.learndsandalgorithm.presentation.theme.*
 import com.example.learndsandalgorithm.core.platform.applicationVersion
 import com.example.learndsandalgorithm.domain.model.UserStats
 import com.example.learndsandalgorithm.presentation.home.HomeStatistics
+import com.example.learndsandalgorithm.presentation.home.loadEducationalStats
+import com.example.learndsandalgorithm.domain.repository.ContentRepository
+import kotlinx.coroutines.CancellationException
 
 private val Orange = Color(0xFFFA6E13)
 private val Secondary = Color(0xFF9CA3AF)
@@ -42,7 +45,7 @@ internal fun formatPlaybackSpeed(speed: Float): String =
 
 @Composable
 internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferencesRepository, progressRepository: ProgressRepository,
-    monetizationRepository: MonetizationRepository, onOpenPremium: () -> Unit, onReset: () -> Unit, onOpenMyPasses: () -> Unit = {},
+    monetizationRepository: MonetizationRepository, contentRepository: ContentRepository, onOpenPremium: () -> Unit, onReset: () -> Unit, onOpenMyPasses: () -> Unit = {},
     extraContent: (@Composable () -> Unit)? = null,
     entitlementObservation: StateFlow<CommercialEntitlement>? = null, billing: PremiumBillingActions? = null) {
     val (premiumState, _) = rememberPremiumEntitlement(monetizationRepository, entitlementObservation)
@@ -53,8 +56,20 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
     var speedDialog by remember { mutableStateOf(false) }
     var resetDialog by remember { mutableStateOf(false) }
     var statsDialog by remember { mutableStateOf(false) }
+    var statistics by remember { mutableStateOf<UserStats?>(null) }
+    var statsLoading by remember { mutableStateOf(false) }
     var aboutDialog by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(statsDialog) {
+        if (statsDialog) {
+            statistics = null
+            statsLoading = true
+            try { statistics = loadEducationalStats(progressRepository, contentRepository) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { statistics = null }
+            finally { statsLoading = false }
+        }
+    }
     Column(Modifier.fillMaxSize().background(Color(0xFF111115))) {
         Row(Modifier.fillMaxWidth().padding(AppSpacing.medium)) {
             Box(Modifier.size(AppTouchTarget.minimum).semantics { contentDescription = "Back to Home" }.clickable { onBack() }, contentAlignment = Alignment.Center) {
@@ -104,10 +119,12 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
             runCatching { preferences.setDefaultSpeed(value) }.onSuccess { speed = value; speedDialog = false }.onFailure { error = "Could not save playback speed." }
         } } }
     }, confirmButton = { TextButton(onClick = { speedDialog = false }) { Text("Close") } })
-    if (resetDialog) AlertDialog(onDismissRequest = { resetDialog = false }, title = { Text("Reset Progress?") }, text = { Text("Completed lessons, saved lesson answers, and earned XP will be permanently reset. Purchases, passes, reward progress, and preferences will be preserved.") },
+    if (resetDialog) AlertDialog(onDismissRequest = { resetDialog = false }, title = { Text("Reset Progress?") }, text = { Text("Completed lessons, saved lesson answers, earned XP, and study streak will be permanently reset. Purchases, passes, reward progress, and preferences will be preserved.") },
         confirmButton = { TextButton(onClick = { resetDialog = false; runCatching { resetProgressIfConfirmed(true, progressRepository) }.onSuccess { onReset() }.onFailure { onReset(); error = "Could not reset progress. Some data may remain." } }) { Text("Reset Progress") } },
         dismissButton = { TextButton(onClick = { resetDialog = false }) { Text("Cancel") } })
-    if (statsDialog) AlertDialog(onDismissRequest = { statsDialog = false }, title = { Text("Learning Statistics") }, text = { HomeStatistics(UserStats(totalXp = progressRepository.getTotalXp(), completedLessons = progressRepository.getCompletedLessonIds().size)) }, confirmButton = { TextButton(onClick = { statsDialog = false }) { Text("Close") } })
+    if (statsDialog) AlertDialog(onDismissRequest = { statsDialog = false }, title = { Text("Learning Statistics") }, text = {
+        if (statsLoading) CircularProgressIndicator() else HomeStatistics(statistics)
+    }, confirmButton = { TextButton(onClick = { statsDialog = false }) { Text("Close") } })
     if (aboutDialog) AlertDialog(onDismissRequest = { aboutDialog = false }, title = { Text("Learn DS and Algorithms") }, text = { Text("Learn data structures and algorithms through lessons, visualizations, and practice.") }, confirmButton = { TextButton(onClick = { aboutDialog = false }) { Text("Close") } })
     error?.let { message -> AlertDialog(onDismissRequest = { error = null }, title = { Text("Unable to complete action") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { error = null }) { Text("Close") } }) }
 }

@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.core.advertising
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -39,7 +42,7 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
     data class Pending(val ids: RewardedIds, val sequence: RewardedPolicySequence, val fact: RewardedSequenceFact?)
 
     companion object {
-        private val lock = Any()
+        private val lock = ReentrantMonitor()
         private val failedKeys = mutableSetOf<Any>()
     }
     private val json = Json { encodeDefaults = true }
@@ -133,13 +136,13 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
     )
 
     internal fun readCutoverSnapshot():
-            ProducerCutoverRead<CutoverSnapshot> = synchronized(lock) {
+            ProducerCutoverRead<CutoverSnapshot> = withMonitor(lock) {
 
         try {
             check(storage.coordinationKey !in failedKeys)
 
             val raw = storage.read()
-                ?: return@synchronized ProducerCutoverRead.Missing
+                ?: return@withMonitor ProducerCutoverRead.Missing
 
             val state = load(raw)
 
@@ -171,12 +174,12 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
 
 
     /** Caller must independently establish that missing storage is a clean cutover. */
-    fun initializeCleanBaseline(watermark: Long): Boolean = synchronized(lock) {
+    fun initializeCleanBaseline(watermark: Long): Boolean = withMonitor(lock) {
         check(storage.coordinationKey !in failedKeys) { "Rewarded producer storage is unavailable" }
-        if (watermark < 0 || watermark == Long.MAX_VALUE) return@synchronized false
+        if (watermark < 0 || watermark == Long.MAX_VALUE) return@withMonitor false
         if (storage.read() != null) {
             val state = load()
-            return@synchronized state.migrationBaseline == watermark && state.watermark == watermark &&
+            return@withMonitor state.migrationBaseline == watermark && state.watermark == watermark &&
                 state.pending == null && state.lastAcknowledged == null && !state.issuedUnbound && state.issued == 0L && state.namespace == null
         }
         store(State(watermark = watermark, migrationBaseline = watermark))
@@ -207,7 +210,7 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
     }
 
     /** One durable identity is issued before the repository reservation and before sequence allocation. */
-    override fun next(): RewardedIds = synchronized(lock) {
+    override fun next(): RewardedIds = withMonitor(lock) {
         val state = load()
         check(state.pending == null && !state.issuedUnbound) { "A Rewarded identity requires recovery" }
         check(state.issued < Long.MAX_VALUE && state.watermark < Long.MAX_VALUE) { "Rewarded identity sequence exhausted" }
@@ -221,15 +224,15 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
     }
 
     /** Recovery cannot free an unbound identity without independent exact no-reservation proof. */
-    fun abandonUnbound(ids: RewardedIds, proof: RewardedUnboundIdentityProof): Boolean = synchronized(lock) {
+    fun abandonUnbound(ids: RewardedIds, proof: RewardedUnboundIdentityProof): Boolean = withMonitor(lock) {
         val state = load()
-        if (!state.issuedUnbound || state.namespace == null || ids != issuedIds(state.namespace, state.issued)) return@synchronized false
-        if (!proof.verifies(ids)) return@synchronized false
+        if (!state.issuedUnbound || state.namespace == null || ids != issuedIds(state.namespace, state.issued)) return@withMonitor false
+        if (!proof.verifies(ids)) return@withMonitor false
         store(state.copy(issuedUnbound = false))
         true
     }
 
-    fun unbound(): RewardedIds? = synchronized(lock) {
+    fun unbound(): RewardedIds? = withMonitor(lock) {
         val state = load()
         if (state.issuedUnbound) issuedIds(checkNotNull(state.namespace), state.issued) else null
     }
@@ -242,39 +245,39 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
         }
     }
 
-    override suspend fun allocate(ids: RewardedIds): RewardedPolicySequence? = synchronized(lock) {
-        if (!validId(ids.sessionId) || !validId(ids.presentationId) || !validId(ids.eventId)) return@synchronized null
+    override suspend fun allocate(ids: RewardedIds): RewardedPolicySequence? = withMonitor(lock) {
+        if (!validId(ids.sessionId) || !validId(ids.presentationId) || !validId(ids.eventId)) return@withMonitor null
         val state = load()
         state.pending?.let { current ->
-            return@synchronized if (current.ids() == ids && current.fact == null) current.sequence() else null
+            return@withMonitor if (current.ids() == ids && current.fact == null) current.sequence() else null
         }
-        if (!state.issuedUnbound || state.namespace == null || ids != issuedIds(state.namespace, state.issued)) return@synchronized null
-        if (state.watermark == Long.MAX_VALUE || state.lastAcknowledged?.ids() == ids) return@synchronized null
+        if (!state.issuedUnbound || state.namespace == null || ids != issuedIds(state.namespace, state.issued)) return@withMonitor null
+        if (state.watermark == Long.MAX_VALUE || state.lastAcknowledged?.ids() == ids) return@withMonitor null
         val entry = Entry(state.watermark + 1, ids.sessionId, ids.presentationId, ids.eventId, owner = state.issuedOwner)
         store(state.copy(pending = entry, issuedUnbound = false))
         entry.sequence()
     }
 
     override suspend fun recordResolution(ids: RewardedIds, sequence: RewardedPolicySequence,
-        fact: RewardedSequenceFact): Boolean = synchronized(lock) {
-        if (fact == RewardedSequenceFact.START || fact == RewardedSequenceFact.PREVIOUS_PROCESS_ENDED) return@synchronized false
+        fact: RewardedSequenceFact): Boolean = withMonitor(lock) {
+        if (fact == RewardedSequenceFact.START || fact == RewardedSequenceFact.PREVIOUS_PROCESS_ENDED) return@withMonitor false
         val state = load()
-        val current = state.pending ?: return@synchronized state.lastAcknowledged?.let {
+        val current = state.pending ?: return@withMonitor state.lastAcknowledged?.let {
             it.matches(ids, sequence) && it.fact == fact
         } == true
-        if (!current.matches(ids, sequence) || (current.fact != null && current.fact != fact)) return@synchronized false
-        if (fact == RewardedSequenceFact.NEVER_INVOKED && current.earnedObserved) return@synchronized false
+        if (!current.matches(ids, sequence) || (current.fact != null && current.fact != fact)) return@withMonitor false
+        if (fact == RewardedSequenceFact.NEVER_INVOKED && current.earnedObserved) return@withMonitor false
         if (current.fact == null) store(state.copy(pending = current.copy(fact = fact)))
         true
     }
 
     override suspend fun acknowledgeResolution(ids: RewardedIds, sequence: RewardedPolicySequence,
-        fact: RewardedSequenceFact): Boolean = synchronized(lock) {
+        fact: RewardedSequenceFact): Boolean = withMonitor(lock) {
         val state = load()
-        val current = state.pending ?: return@synchronized state.lastAcknowledged?.let {
+        val current = state.pending ?: return@withMonitor state.lastAcknowledged?.let {
             it.matches(ids, sequence) && it.fact == fact
         } == true
-        if (!current.matches(ids, sequence) || current.fact != fact || fact == RewardedSequenceFact.START) return@synchronized false
+        if (!current.matches(ids, sequence) || current.fact != fact || fact == RewardedSequenceFact.START) return@withMonitor false
         // Preserve every potentially presented identity. Only NEVER_INVOKED entries can be
         // compacted without an external proof that no callback is still possible.
         val history = state.history + listOfNotNull(state.lastAcknowledged?.takeIf {
@@ -288,36 +291,36 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
         result: PresentationTerminal): Boolean = recordResolution(ids, sequence,
         if (result == PresentationTerminal.DISMISSED) RewardedSequenceFact.DISMISSED else RewardedSequenceFact.TERMINAL_FAILURE)
 
-    override fun verifies(sequence: RewardedPolicySequence, fact: RewardedSequenceFact): Boolean = synchronized(lock) {
-        val entry = load().pending ?: return@synchronized false
+    override fun verifies(sequence: RewardedPolicySequence, fact: RewardedSequenceFact): Boolean = withMonitor(lock) {
+        val entry = load().pending ?: return@withMonitor false
         entry.sequence() == sequence && if (fact == RewardedSequenceFact.START) true else
             entry.fact == fact && (fact != RewardedSequenceFact.PREVIOUS_PROCESS_ENDED ||
                 entry.owner?.let { processAuthority?.verifiesPreviousOwner(it) } == true)
     }
 
     /** A copy of the original pending identity and fact, never an invented terminal outcome. */
-    fun pending(): Pending? = synchronized(lock) { load().pending?.let { Pending(it.ids(), it.sequence(), it.fact) } }
+    fun pending(): Pending? = withMonitor(lock) { load().pending?.let { Pending(it.ids(), it.sequence(), it.fact) } }
 
     /** Record only process termination, never a guessed SDK outcome. */
-    internal fun recordPreviousProcessEnded(): Boolean = synchronized(lock) {
+    internal fun recordPreviousProcessEnded(): Boolean = withMonitor(lock) {
         val state = load()
-        val entry = state.pending ?: return@synchronized true
-        if (entry.fact != null && entry.fact != RewardedSequenceFact.PREVIOUS_PROCESS_ENDED) return@synchronized true
-        val owner = entry.owner ?: return@synchronized false
-        if (processAuthority?.verifiesPreviousOwner(owner) != true) return@synchronized false
+        val entry = state.pending ?: return@withMonitor true
+        if (entry.fact != null && entry.fact != RewardedSequenceFact.PREVIOUS_PROCESS_ENDED) return@withMonitor true
+        val owner = entry.owner ?: return@withMonitor false
+        if (processAuthority?.verifiesPreviousOwner(owner) != true) return@withMonitor false
         if (entry.fact == null) store(state.copy(pending = entry.copy(fact = RewardedSequenceFact.PREVIOUS_PROCESS_ENDED)))
         true
     }
 
-    internal fun previousUnbound(): RewardedIds? = synchronized(lock) {
+    internal fun previousUnbound(): RewardedIds? = withMonitor(lock) {
         val state = load()
-        val owner = state.issuedOwner ?: return@synchronized null
-        if (!state.issuedUnbound || processAuthority?.verifiesPreviousOwner(owner) != true) return@synchronized null
+        val owner = state.issuedOwner ?: return@withMonitor null
+        if (!state.issuedUnbound || processAuthority?.verifiesPreviousOwner(owner) != true) return@withMonitor null
         issuedIds(checkNotNull(state.namespace), state.issued)
     }
 
     /** Only persisted terminal or never-invoked evidence, never a timeout, can archive a binding. */
-    internal fun terminalWithoutEarned(ids: RewardedIds): Boolean = synchronized(lock) {
+    internal fun terminalWithoutEarned(ids: RewardedIds): Boolean = withMonitor(lock) {
         val state = load()
         (state.history + listOfNotNull(state.lastAcknowledged, state.pending)).any {
             it.ids() == ids && (it.fact == RewardedSequenceFact.NEVER_INVOKED || it.fact == RewardedSequenceFact.DISMISSED ||
@@ -325,7 +328,7 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
         }
     }
 
-    internal fun hasEarnedWithoutTimestamp(): Boolean = synchronized(lock) {
+    internal fun hasEarnedWithoutTimestamp(): Boolean = withMonitor(lock) {
         val state = load()
         (state.history + listOfNotNull(state.lastAcknowledged, state.pending)).any {
             it.earnedObserved && it.earnedAtMillis == null
@@ -337,17 +340,17 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
         ids: RewardedIds,
         earnedAtMillis: Long?,
         provenance: RewardProvenance
-    ): Boolean = synchronized(lock) {
+    ): Boolean = withMonitor(lock) {
         if (provenance != RewardProvenance.GOOGLE_REWARDED_SDK)
-            return@synchronized false
-        if (earnedAtMillis != null && earnedAtMillis < 0) return@synchronized false
+            return@withMonitor false
+        if (earnedAtMillis != null && earnedAtMillis < 0) return@withMonitor false
         val state = load()
         val entry = state.pending?.takeIf { it.ids() == ids } ?: state.lastAcknowledged?.takeIf { it.ids() == ids }
             ?: state.history.singleOrNull { it.ids() == ids }
-            ?: return@synchronized false
-        if (entry.fact == RewardedSequenceFact.NEVER_INVOKED) return@synchronized false
+            ?: return@withMonitor false
+        if (entry.fact == RewardedSequenceFact.NEVER_INVOKED) return@withMonitor false
         if (entry.earnedObserved)
-            return@synchronized entry.earnedAtMillis == earnedAtMillis &&
+            return@withMonitor entry.earnedAtMillis == earnedAtMillis &&
                 entry.earnedProvenance == provenance
         val updated = entry.copy(
             earnedObserved = true,
@@ -365,7 +368,7 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
     /** Replay every recorded callback against its original durable authorization. Evidence
      * that conflicts with current lesson progress remains in the repository until eligible. */
     internal suspend fun recoverEarned(repository: MonetizationRepository): Boolean {
-        val entries = synchronized(lock) {
+        val entries = withMonitor(lock) {
             val state = load()
             (state.history + listOfNotNull(state.lastAcknowledged, state.pending)).filter {
                 it.earnedObserved && it.earnedProvenance == RewardProvenance.GOOGLE_REWARDED_SDK &&
@@ -396,7 +399,7 @@ class DurableRewardedSequences(private val storage: RewardedSequenceStorage,
         for (entry in entries) {
             if (!repository.compactSettledAuthorization(entry.ids(), checkNotNull(entry.earnedAtMillis),
                     checkNotNull(entry.earnedProvenance))) continue
-            synchronized(lock) {
+            withMonitor(lock) {
                 val state = load()
                 if (state.history.any { it == entry })
                     store(state.copy(history = state.history.filterNot { it == entry }))

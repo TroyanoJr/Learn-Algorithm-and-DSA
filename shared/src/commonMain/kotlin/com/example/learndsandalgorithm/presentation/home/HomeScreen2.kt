@@ -227,7 +227,7 @@ fun HomeScreenContent(
         verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
     ) {
         HomeHeader(onOpenSettings)
-        HomeStatistics(uiState.userStats)
+        HomeStatistics(uiState.userStats.takeIf { uiState.statisticsAvailable })
         if (uiState.continueLearning != null) {
             ContinueLearningSection(
                 info = uiState.continueLearning,
@@ -334,9 +334,9 @@ fun HomeHeader(onOpenSettings: () -> Unit = {}) {
 }
 
 @Composable
-fun HomeStatistics(userStats: UserStats) {
-    val formattedXp = formatNumberWithCommas(userStats.totalXp)
-    val lessonLabel = if (userStats.completedLessons == 1) "lesson\ncompleted" else "lessons\ncompleted"
+fun HomeStatistics(userStats: UserStats?) {
+    val formattedXp = userStats?.totalXp?.let(::formatNumberWithCommas) ?: "—"
+    val lessonLabel = if (userStats == null) "lessons\nunavailable" else if (userStats.completedLessons == 1) "lesson\ncompleted" else "lessons\ncompleted"
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -345,21 +345,21 @@ fun HomeStatistics(userStats: UserStats) {
         StatCard(
             modifier = Modifier.weight(1f),
             value = formattedXp,
-            label = "total\nXP",
+            label = if (userStats == null) "XP\nunavailable" else "total\nXP",
             icon = IconBolt,
             iconTint = OrangeAccent
         )
         StatCard(
             modifier = Modifier.weight(1f),
-            value = "${userStats.completedLessons}",
+            value = userStats?.completedLessons?.toString() ?: "—",
             label = lessonLabel,
             icon = IconTrophy,
             iconTint = OrangeAccent
         )
         StatCard(
             modifier = Modifier.weight(1f),
-            value = "${userStats.streakDays}",
-            label = if (userStats.streakDays == 1) "day\nstreak" else "days\nstreak",
+            value = userStats?.streakDays?.toString() ?: "—",
+            label = if (userStats?.streakDays == null) "streak\nunavailable" else if (userStats?.streakDays == 1) "day\nstreak" else "days\nstreak",
             icon = IconBolt,
             iconTint = OrangeAccent
         )
@@ -597,7 +597,7 @@ fun RecentTopicsSection(uiState: HomeUiState) {
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "RECENT TOPICS",
+            text = "TOPICS STUDIED",
             style = AppTypography.sectionHeader,
             color = TextSecondary
         )

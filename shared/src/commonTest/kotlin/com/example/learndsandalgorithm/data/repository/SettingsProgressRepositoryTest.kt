@@ -15,6 +15,25 @@ import kotlin.test.assertFailsWith
 import com.example.learndsandalgorithm.presentation.navigation.resetProgressIfConfirmed
 
 class SettingsProgressRepositoryTest {
+    @Test fun progressLockIsReentrantAndReleasedAfterFailure() {
+        val lock = ProgressLock()
+        assertEquals(42, lock.withLock { lock.withLock { 42 } })
+        assertFailsWith<IllegalStateException> { lock.withLock { error("failure") } }
+        assertEquals(7, lock.withLock { 7 })
+    }
+
+    @Test fun concurrentDuplicateCompletionAwardsXpOnceAcrossInstances() = runBlocking {
+        val settings = MapSettings()
+        val first = SettingsProgressRepository(settings)
+        val second = SettingsProgressRepository(settings)
+        val results = (0 until 30).map { index -> async(Dispatchers.Default) {
+            (if (index % 2 == 0) first else second).markLessonCompleted("same_lesson", 50)
+        } }.awaitAll()
+        assertEquals(1, results.count { it is CompletionResult.Completed })
+        assertEquals(29, results.count { it == CompletionResult.AlreadyCompleted })
+        assertEquals(50, first.getTotalXp())
+        assertEquals(setOf("same_lesson"), second.getCompletedLessonIds())
+    }
 
     @Test fun authoritativeRecordPreservesLegacyAndResetCannotResurrect() {
         val settings = MapSettings().apply {
@@ -174,6 +193,8 @@ class SettingsProgressRepositoryTest {
         progress.markLessonCompleted("old_lesson", 50)
         progress.saveQuestionAnswer("old_lesson", "q1", 1)
         progress.saveQuestionAnswer("unregistered_lesson", "q2", 0)
+        progress.recordStudyDay()
+        assertEquals(1, progress.currentStudyStreak())
         preferences.setDefaultSpeed(1.5f)
         settings.putString("purchase_entitlement", "preserve")
         assertFalse(resetProgressIfConfirmed(false, progress))
@@ -183,6 +204,7 @@ class SettingsProgressRepositoryTest {
         progress.resetProgress()
         assertTrue(progress.getCompletedLessonIds().isEmpty())
         assertEquals(0, progress.getTotalXp())
+        assertEquals(0, progress.currentStudyStreak())
         assertTrue(progress.getQuestionAnswers("old_lesson").isEmpty())
         assertTrue(progress.getQuestionAnswers("unregistered_lesson").isEmpty())
         assertEquals(1.5f, preferences.getDefaultSpeed())

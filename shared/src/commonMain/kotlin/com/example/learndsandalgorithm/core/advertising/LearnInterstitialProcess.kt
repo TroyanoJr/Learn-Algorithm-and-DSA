@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.core.advertising
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import com.example.learndsandalgorithm.data.repository.LessonAccessService
 import com.example.learndsandalgorithm.domain.model.LessonAccess
 import kotlinx.coroutines.CancellationException
@@ -20,13 +23,13 @@ import kotlinx.coroutines.withContext
 /** Contains no screen, navigation callback or platform host. Invalidations are irreversible. */
 class LearnRouteLease {
     private val valid = MutableStateFlow(true)
-    private val invocationLock = Any()
+    private val invocationLock = ReentrantMonitor()
     val isCurrent: Boolean get() = valid.value
-    fun invalidate() { synchronized(invocationLock) { valid.value = false } }
+    fun invalidate() { withMonitor(invocationLock) { valid.value = false } }
 
     /** Serialize the final, non-suspending invocation with this lease's revocation.
      * Other authorization sources must still be serialized by the platform gateway. */
-    fun invokeWhileCurrent(invoke: () -> Unit): Boolean = synchronized(invocationLock) {
+    fun invokeWhileCurrent(invoke: () -> Unit): Boolean = withMonitor(invocationLock) {
         if (!valid.value) false else { invoke(); true }
     }
 }

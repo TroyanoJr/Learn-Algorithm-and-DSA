@@ -20,6 +20,95 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.*
 
 class HomeViewModelTest {
+    @Test fun eachHomeRefreshReadsEachTopicOnceAndUsesFreshCatalog(): Unit = runBlocking {
+        val source = productionTestContentRepository()
+        val counts = mutableMapOf<String, Int>()
+        var excludeFirstArrayLesson = false
+        val content = object : ContentRepository by source {
+            override suspend fun getLessonsByTopic(topicId: String): List<com.example.learndsandalgorithm.domain.model.Lesson> {
+                counts[topicId] = (counts[topicId] ?: 0) + 1
+                return source.getLessonsByTopic(topicId).filterNot {
+                    excludeFirstArrayLesson && it.id == "lesson_arrays_1"
+                }
+            }
+        }
+        val model = HomeViewModel(content, MockProgressRepository(), mainDispatcher = Dispatchers.Unconfined)
+        try {
+            val initial = withTimeout(10_000) { model.uiState.first { !it.isLoading } }
+            assertEquals(source.getTopics().map { it.id }.toSet(), counts.keys)
+            assertTrue(counts.values.all { it == 1 })
+            assertEquals(90, initial.dsTotalLessons + initial.algoTotalLessons)
+            counts.clear()
+            excludeFirstArrayLesson = true
+            model.loadHomeData(refresh = true)
+            val updated = withTimeout(10_000) { model.uiState.first { it.accessRefreshRevision > initial.accessRefreshRevision } }
+            assertEquals(source.getTopics().map { it.id }.toSet(), counts.keys)
+            assertTrue(counts.values.all { it == 1 })
+            assertEquals(89, updated.dsTotalLessons + updated.algoTotalLessons)
+            assertEquals(initial.dsTotalLessons - 1, updated.dsTotalLessons)
+        } finally { model.dispose() }
+    }
+    @Test fun progressReadFailureHidesStatisticsAndSubsequentRefreshRecovers(): Unit = runBlocking {
+        val content = productionTestContentRepository()
+        val stored = MockProgressRepository().apply { markLessonCompleted("lesson_arrays_1", 25) }
+        var fail = true
+        val progress = object : ProgressRepository by stored {
+            override fun getTotalXp(): Int {
+                if (fail) error("unavailable")
+                return stored.getTotalXp()
+            }
+        }
+        val model = HomeViewModel(content, progress, mainDispatcher = Dispatchers.Unconfined)
+        try {
+            assertFalse(model.uiState.value.statisticsAvailable)
+            assertFailsWith<IllegalStateException> { loadEducationalStats(progress, content) }
+            fail = false
+            model.loadHomeData(refresh = true)
+            assertTrue(model.uiState.value.statisticsAvailable)
+            assertEquals(loadEducationalStats(progress, content), model.uiState.value.userStats)
+        } finally { model.dispose() }
+    }
+    @Test fun homeAndSettingsUsePersistedStatisticsAndRecoverFromStreakReadFailure(): Unit = runBlocking {
+        val content = productionTestContentRepository()
+        val clock = object : StudyClock {
+            var day = 0L
+            override fun nowMillis() = day * 86_400_000L
+            override fun localDay(epochMillis: Long) = epochMillis / 86_400_000L
+        }
+        val stored = SettingsProgressRepository(com.russhwolf.settings.MapSettings(), clock)
+        stored.markLessonCompleted("lesson_arrays_1", 25)
+        stored.markLessonCompleted("obsolete_lesson", 75)
+        var fail = false
+        val progress = object : ProgressRepository by stored {
+            override fun currentStudyStreak(): Int {
+                if (fail) error("unavailable")
+                return stored.currentStudyStreak()
+            }
+        }
+        val model = HomeViewModel(content, progress, mainDispatcher = Dispatchers.Unconfined)
+        try {
+            assertEquals(0, loadEducationalStats(progress, content).streakDays)
+            stored.recordStudyDay()
+            clock.day = 1
+            stored.recordStudyDay()
+            model.loadHomeData(refresh = true)
+            val expected = loadEducationalStats(progress, content)
+            assertEquals(2, expected.streakDays)
+            assertEquals(1, expected.completedLessons)
+            assertEquals(100, expected.totalXp)
+            assertEquals(expected, model.uiState.value.userStats)
+            fail = true
+            model.loadHomeData(refresh = true)
+            assertNull(model.uiState.value.userStats.streakDays)
+            assertNull(loadEducationalStats(progress, content).streakDays)
+            assertEquals(2, stored.currentStudyStreak())
+            fail = false
+            model.loadHomeData(refresh = true)
+            assertEquals(expected, model.uiState.value.userStats)
+            assertEquals(expected, loadEducationalStats(progress, content))
+            assertTrue("obsolete_lesson" in stored.getCompletedLessonIds())
+        } finally { model.dispose() }
+    }
     @Test fun commercialFailurePreservesEducationalStateAndSafePractice(): Unit = runBlocking {
         val content = productionTestContentRepository()
         val progress = MockProgressRepository().apply {

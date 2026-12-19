@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.core.advertising
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import com.example.learndsandalgorithm.presentation.practice.QuizMonotonicClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,7 +51,7 @@ class PracticeAttemptDispatcher(
     }
     private data class Stamped(val event: Event, val millis: Long)
     private val events = Channel<Stamped>(64)
-    private val submissionLock = Any()
+    private val submissionLock = ReentrantMonitor()
     private val reliable = MutableStateFlow(true)
     val accountingReliable = reliable.asStateFlow()
     private val worker: Job
@@ -125,7 +128,7 @@ class PracticeAttemptDispatcher(
     suspend fun awaitStopped() { worker.join() }
 
     private fun enqueue(event: Event): Boolean {
-        synchronized(submissionLock) {
+        withMonitor(submissionLock) {
             if (!reliable.value) return false
             val now = if (tracker == null) 0L else try { clock?.nowMillis() ?: -1L }
                 catch (_: Exception) { -1L }

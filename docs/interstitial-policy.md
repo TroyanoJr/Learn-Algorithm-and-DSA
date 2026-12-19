@@ -1,5 +1,13 @@
 # Interstitial policy contract
 
+> Reconciliation (Batch 4.6H.2): the owner-confirmed Batch 4.5 simplification supersedes
+> older statements below about a 20–30 minute interval, 20-minute Rewarded cooldown,
+> three-per-session cap and repeated-question-set cooldown. The approved values are a fixed
+> 15-minute active-use interval, 10-minute Rewarded dismissal cooldown, five per UTC day,
+> no per-session cap and no repeated-quiz cooldown. On December 18, 2026 the owner also
+> removed first-session suppression and the two-activity minimum. Other historical sections
+> below are not evidence that the earlier integration prerequisites remain current.
+
 This is shared, provider-neutral policy infrastructure. It does not load or show an ad, initialize
 an SDK, modify educational progress, or enable commercial advertising. The existing Debug test-ad
 controls are separate. E1/E2 must not connect these APIs until the platform prerequisites below are

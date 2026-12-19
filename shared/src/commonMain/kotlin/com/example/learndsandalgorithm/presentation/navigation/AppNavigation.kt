@@ -613,7 +613,7 @@ fun AppNavigation(
                     onLesson = { id -> if (isMyPassesOpen && pendingLessonId == null) requestLesson(id) },
                     lessonRequestPending = pendingLessonId != null, entitlementObservation = entitlementObservation,
                     onRewardSettled = { homeViewModel.loadHomeData() }, rewarded = rewardedAcquisition)
-                isSettingsOpen -> SettingsScreen(onBack = { closeSettings() }, preferences = playbackPreferences,
+                isSettingsOpen -> SettingsScreen(onBack = { closeSettings() }, preferences = playbackPreferences, contentRepository = contentRepository,
                     progressRepository = progressRepository, monetizationRepository = monetizationRepository,
                     onOpenMyPasses = { openMyPasses(MyPassesOrigin.SETTINGS) },
                     onOpenPremium = {

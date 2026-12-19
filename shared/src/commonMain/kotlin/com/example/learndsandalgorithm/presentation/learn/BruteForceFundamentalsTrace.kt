@@ -29,11 +29,22 @@ internal data class BruteForceFundamentalsTraceStep(
 
 internal object BruteForceFundamentalsTrace {
 
+    /** Prefixes share one private, frozen array; indexed access remains constant-time. */
+    private class CandidatePrefix(
+        private val entries: Array<CandidateEvaluation>,
+        override val size: Int
+    ) : AbstractList<CandidateEvaluation>() {
+        override fun get(index: Int): CandidateEvaluation {
+            if (index !in 0 until size) throw IndexOutOfBoundsException("index: $index, size: $size")
+            return entries[index]
+        }
+    }
+
     fun stepsForSquareSearch(
         range: IntRange = 1..5,
         target: Int = 16
     ): List<BruteForceFundamentalsTraceStep> {
-        val steps = mutableListOf<BruteForceFundamentalsTraceStep>()
+        val steps = mutableListOf<Pair<BruteForceFundamentalsTraceStep, Int>>()
         val evaluations = mutableListOf<CandidateEvaluation>()
         var foundSol: Int? = null
 
@@ -51,12 +62,17 @@ internal object BruteForceFundamentalsTrace {
             currentCandidate = candidate,
             currentSquare = square,
             foundSolution = foundSol,
-            evaluatedCandidates = evaluations.toList(),
+            evaluatedCandidates = emptyList(),
             event = event,
             explanation = explanation,
             badgeText = badgeText,
             isTerminal = isTerminal
-        )
+        ) to evaluations.size
+
+        fun finished(): List<BruteForceFundamentalsTraceStep> {
+            val frozen = evaluations.toTypedArray()
+            return steps.map { (step, count) -> step.copy(evaluatedCandidates = CandidatePrefix(frozen, count)) }
+        }
 
         // Step 0: Ready
         steps.add(
@@ -85,7 +101,7 @@ internal object BruteForceFundamentalsTrace {
                         badgeText = "MATCH FOUND: x = $candidate"
                     )
                 )
-                return steps
+                return finished()
             } else {
                 steps.add(
                     snapshot(
@@ -109,6 +125,6 @@ internal object BruteForceFundamentalsTrace {
             )
         )
 
-        return steps
+        return finished()
     }
 }

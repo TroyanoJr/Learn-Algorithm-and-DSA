@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,8 +24,9 @@ internal suspend fun advancePlaybackAfterDelay(
     wait: suspend (Long) -> Unit = { delay(it) }
 ) {
     if (!state.isPlaying || state.isCompleted) return
+    val generation = state.playbackGeneration
     wait(delayMillis)
-    if (state.isPlaying && !state.isCompleted) state.stepIndex++
+    if (state.playbackGeneration == generation && state.isPlaying && !state.isCompleted) state.stepIndex++
 }
 
 internal class VisualizerPlaybackState(
@@ -40,18 +42,30 @@ internal class VisualizerPlaybackState(
     }
 
     var stepIndex by mutableIntStateOf(savedStepIndex.coerceIn(minStepIndex, maxStepIndex))
-    var isPlaying by mutableStateOf(false)
+    internal var playbackGeneration by mutableLongStateOf(0L)
+        private set
+    private var playing by mutableStateOf(false)
+    var isPlaying: Boolean
+        get() = playing
+        set(value) {
+            if (playing != value) {
+                playbackGeneration++
+                playing = value
+            }
+        }
 
     val safeStepIndex: Int get() = stepIndex.coerceIn(minStepIndex, maxStepIndex)
     val isCompleted: Boolean get() = stepCount == 0 || safeStepIndex >= maxStepIndex
     val canGoPrevious: Boolean get() = safeStepIndex > minStepIndex
 
     fun reset() {
+        playbackGeneration++
         isPlaying = false
         stepIndex = initialStep
     }
 
     fun previous() {
+        playbackGeneration++
         isPlaying = false
         if (canGoPrevious) {
             stepIndex--
@@ -59,6 +73,7 @@ internal class VisualizerPlaybackState(
     }
 
     fun next() {
+        playbackGeneration++
         isPlaying = false
         if (!isCompleted) {
             if (safeStepIndex < 0) {
@@ -110,7 +125,7 @@ internal fun rememberVisualizerPlaybackState(
         )
     }
 
-    LaunchedEffect(state.isPlaying, state.safeStepIndex, state.stepCount, key, speed) {
+    LaunchedEffect(state.isPlaying, state.safeStepIndex, state.stepCount, state.playbackGeneration, key, speed) {
         if (state.isPlaying && !state.isCompleted) {
             advancePlaybackAfterDelay(state, playbackDelay(stepDelayMillis, speed))
         } else if (state.isCompleted) {

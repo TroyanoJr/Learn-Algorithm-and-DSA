@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.core.advertising
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -54,26 +57,26 @@ class PracticeCompletionBridge(
     private val lastDelivery = MutableStateFlow<PolicyRecordResult?>(null)
     val lastDeliveryResult: PolicyRecordResult? get() = lastDelivery.value
     private val reliable = MutableStateFlow(true)
-    private val invocationLock = Any()
+    private val invocationLock = ReentrantMonitor()
     internal fun sharesPolicy(candidate: InterstitialPolicy): Boolean = policy === candidate
     internal fun hasAtomicAuthorization(): Boolean = producer is AtomicPracticeCompletionProducer
     /** A lost producer event cannot be repaired by guessing which operation it described. */
-    fun suppress() { synchronized(invocationLock) { reliable.value = false; latestCounted.value = null } }
+    fun suppress() { withMonitor(invocationLock) { reliable.value = false; latestCounted.value = null } }
 
     /** Null means that accounting is empty or uncertain; it is never presentation permission. */
     fun isLatestCounted(attemptId: String): Boolean = reliable.value && latestCounted.value?.completion?.attemptId == attemptId
 
-    fun isAuthorizationCurrent(attemptId: String): Boolean = synchronized(invocationLock) {
-        if (!reliable.value) return@synchronized false
-        val record = latestCounted.value?.takeIf { it.completion.attemptId == attemptId } ?: return@synchronized false
+    fun isAuthorizationCurrent(attemptId: String): Boolean = withMonitor(invocationLock) {
+        if (!reliable.value) return@withMonitor false
+        val record = latestCounted.value?.takeIf { it.completion.attemptId == attemptId } ?: return@withMonitor false
         val current = try { producer.authorizationCurrent(record.snapshot()) } catch (_: Exception) { false }
         current && reliable.value && latestCounted.value === record
     }
 
     /** The producer must also serialize its own authorization revocations with invocation. */
-    internal fun runIfCurrent(attemptId: String, action: () -> Unit): Boolean = synchronized(invocationLock) {
-        if (!isLatestCounted(attemptId) || !isAuthorizationCurrent(attemptId)) return@synchronized false
-        val record = latestCounted.value ?: return@synchronized false
+    internal fun runIfCurrent(attemptId: String, action: () -> Unit): Boolean = withMonitor(invocationLock) {
+        if (!isLatestCounted(attemptId) || !isAuthorizationCurrent(attemptId)) return@withMonitor false
+        val record = latestCounted.value ?: return@withMonitor false
         if (producer is AtomicPracticeCompletionProducer) producer.runIfAuthorized(record.snapshot(), action)
         else { action(); true } // Legacy test producers are not a platform authorization authority.
     }
@@ -93,7 +96,7 @@ class PracticeCompletionBridge(
     suspend fun deliverOldest(
         recovery: Boolean = false
     ): PolicyRecordResult = delivery.withLock {
-        val prior = synchronized(invocationLock) {
+        val prior = withMonitor(invocationLock) {
             val previous = latestCounted.value
             latestCounted.value = null
             if (recovery) null else previous
@@ -101,7 +104,7 @@ class PracticeCompletionBridge(
         if (!reliable.value) return@withLock PolicyRecordResult.BLOCKED
         try {
             val supplied = producer.oldest() ?: run {
-                if (producer.noUnresolvedRecords()) synchronized(invocationLock) { if (reliable.value) latestCounted.value = prior }
+                if (producer.noUnresolvedRecords()) withMonitor(invocationLock) { if (reliable.value) latestCounted.value = prior }
                 return@withLock PolicyRecordResult.UNCONFIRMED
             }
             val record = supplied.snapshot()
@@ -120,7 +123,7 @@ class PracticeCompletionBridge(
                 )
             ) return@withLock PolicyRecordResult.BLOCKED
             if (!producer.acknowledge(record.snapshot(), result)) return@withLock PolicyRecordResult.BLOCKED
-            synchronized(invocationLock) {
+            withMonitor(invocationLock) {
                 if (!recovery &&
                     result == PolicyRecordResult.COUNTED &&
                     reliable.value) latestCounted.value = record
@@ -133,11 +136,11 @@ class PracticeCompletionBridge(
 
     /** The policy independently verifies the original producer's permanent-abandonment proof. */
     suspend fun abandonOldest(): PolicyRecordResult = delivery.withLock {
-        val prior = synchronized(invocationLock) { latestCounted.value.also { latestCounted.value = null } }
+        val prior = withMonitor(invocationLock) { latestCounted.value.also { latestCounted.value = null } }
         if (!reliable.value) return@withLock PolicyRecordResult.BLOCKED
         try {
             val sequence = producer.oldestAbandonment() ?: run {
-                if (producer.noUnresolvedRecords()) synchronized(invocationLock) { if (reliable.value) latestCounted.value = prior }
+                if (producer.noUnresolvedRecords()) withMonitor(invocationLock) { if (reliable.value) latestCounted.value = prior }
                 return@withLock PolicyRecordResult.UNCONFIRMED
             }
             val result = policy.abandonPracticeSequence(sequence)

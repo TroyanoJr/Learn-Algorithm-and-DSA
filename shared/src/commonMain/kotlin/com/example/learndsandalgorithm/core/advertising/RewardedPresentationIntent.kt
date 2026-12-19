@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.core.advertising
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import com.example.learndsandalgorithm.data.repository.RewardedSelectionLease
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -11,7 +14,7 @@ import kotlinx.coroutines.selects.select
 class RewardedPresentationIntent {
     internal var selectionLease: RewardedSelectionLease? = null
     private val active = MutableStateFlow(true)
-    private val invocationLock = Any()
+    private val invocationLock = ReentrantMonitor()
     private var neverInvokedCleanup: (suspend () -> Unit)? = null
     fun setNeverInvokedCleanup(cleanup: suspend () -> Unit) { neverInvokedCleanup = cleanup }
     suspend fun resolveNeverInvoked() {
@@ -20,10 +23,10 @@ class RewardedPresentationIntent {
         neverInvokedCleanup = null
     }
     fun isActive(): Boolean = active.value
-    fun cancel() { synchronized(invocationLock) { active.value = false } }
+    fun cancel() { withMonitor(invocationLock) { active.value = false } }
 
     /** Linearizes dismissal against the non-suspending platform SDK invocation. */
-    fun runIfActive(action: () -> Unit): Boolean = synchronized(invocationLock) {
+    fun runIfActive(action: () -> Unit): Boolean = withMonitor(invocationLock) {
         if (!active.value) false else { action(); true }
     }
 

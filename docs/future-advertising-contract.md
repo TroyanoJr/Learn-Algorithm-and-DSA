@@ -1,5 +1,11 @@
 # Future advertising transition contract
 
+> Historical contract: the owner-confirmed Batch 4.5 simplification supersedes its 20–30 minute
+> interval, 20-minute Rewarded cooldown, three-per-session cap and repeated-question-set
+> cooldown. The approved replacements are 15 minutes active use, 10 minutes after Rewarded
+> dismissal, five per UTC day, and no session cap or repeated-quiz cooldown. The owner removed
+> first-session suppression and the two-activity minimum on December 18, 2026. See the 4.6H.2-R1 handoff.
+
 This records the approved future Batch 4.3 policy. Advertising is not implemented here. Production advertising remains disabled until Billing integration and entitlement verification have been validated. AdMob is the initial provider; integration should remain provider-neutral where appropriate, and development must use test advertisements and simulations.
 
 The approved products are a Lesson Pass requiring two rewarded ads for 12 hours of access to its lesson and Lifetime Premium providing permanent access without advertising. There is no Topic Pass. Rewarded advertisements do not award educational XP.

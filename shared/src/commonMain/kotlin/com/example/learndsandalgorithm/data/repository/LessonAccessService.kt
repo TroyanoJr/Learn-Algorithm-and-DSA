@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.data.repository
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import com.example.learndsandalgorithm.domain.model.Lesson
 import com.example.learndsandalgorithm.domain.model.FreeLessonCatalog
 import com.example.learndsandalgorithm.domain.model.LessonAccess
@@ -67,7 +70,7 @@ class LessonAccessService(
     val enforcementEnabled: Boolean = false
 ) {
     private var active: LessonSession? = null
-    private val activeLock = Any()
+    private val activeLock = ReentrantMonitor()
     fun currentTimeMillis(): Long = monetization.currentTimeMillis()
 
     /** Reads one synchronized entitlement snapshot and validates all display targets against the catalog. */
@@ -104,19 +107,19 @@ class LessonAccessService(
 
     internal fun activate(session: LessonSession, verified: LessonSession = session) {
         require(session.issuer === this)
-        synchronized(activeLock) {
+        withMonitor(activeLock) {
             session.commitAuthorization(verified)
             active = session
         }
     }
     fun isActive(session: LessonSession?, lessonId: String): Boolean =
-        synchronized(activeLock) { session != null && session.issuer === this && active === session && session.lesson.id == lessonId }
-    fun activeSessionFor(lessonId: String?): LessonSession? = synchronized(activeLock) { active?.takeIf { it.lesson.id == lessonId } }
+        withMonitor(activeLock) { session != null && session.issuer === this && active === session && session.lesson.id == lessonId }
+    fun activeSessionFor(lessonId: String?): LessonSession? = withMonitor(activeLock) { active?.takeIf { it.lesson.id == lessonId } }
     /** The action is non-suspending and must not wait for another session operation. */
-    internal fun runIfActive(lessonId: String, action: () -> Unit): Boolean = synchronized(activeLock) {
+    internal fun runIfActive(lessonId: String, action: () -> Unit): Boolean = withMonitor(activeLock) {
         if (active?.lesson?.id != lessonId) false else { action(); true }
     }
-    fun close() { synchronized(activeLock) { active = null } }
+    fun close() { withMonitor(activeLock) { active = null } }
 }
 
 internal sealed interface LessonAuthorization {

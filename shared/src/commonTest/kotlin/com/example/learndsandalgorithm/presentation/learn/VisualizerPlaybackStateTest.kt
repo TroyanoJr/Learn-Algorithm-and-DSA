@@ -14,6 +14,43 @@ import com.example.learndsandalgorithm.data.repository.PlaybackPreferencesReposi
 import com.russhwolf.settings.MapSettings
 
 class VisualizerPlaybackStateTest {
+    @Test fun pauseAndResumeBeforeAnOldDelayFinishesDoesNotAdvanceTheNewRun() = runBlocking {
+        val state = VisualizerPlaybackState(initialStep = 0, stepCount = 3)
+        state.togglePlayback()
+        val oldGate = CompletableDeferred<Unit>()
+        val old = launch(start = CoroutineStart.UNDISPATCHED) {
+            advancePlaybackAfterDelay(state, 1000) { oldGate.await() }
+        }
+        state.togglePlayback()
+        state.togglePlayback()
+        val newGate = CompletableDeferred<Unit>()
+        val current = launch(start = CoroutineStart.UNDISPATCHED) {
+            advancePlaybackAfterDelay(state, 1000) { newGate.await() }
+        }
+        oldGate.complete(Unit)
+        old.join()
+        assertEquals(0, state.safeStepIndex)
+        assertTrue(state.isPlaying)
+        newGate.complete(Unit)
+        current.join()
+        assertEquals(1, state.safeStepIndex)
+    }
+
+    @Test fun directPauseAndResumeAlsoInvalidatesAnEarlierDelay() = runBlocking {
+        val state = VisualizerPlaybackState(initialStep = 0, stepCount = 3)
+        state.isPlaying = true
+        val gate = CompletableDeferred<Unit>()
+        val old = launch(start = CoroutineStart.UNDISPATCHED) {
+            advancePlaybackAfterDelay(state, 1000) { gate.await() }
+        }
+        state.isPlaying = false
+        state.isPlaying = true
+        gate.complete(Unit)
+        old.join()
+        assertEquals(0, state.safeStepIndex)
+        assertTrue(state.isPlaying)
+    }
+
     @Test fun savedDefaultInitializesNewVisualizerWithoutPersistingTemporaryChanges() {
         val preferences = PlaybackPreferencesRepository(MapSettings())
         preferences.setDefaultSpeed(1.5f)

@@ -1,5 +1,8 @@
 package com.example.learndsandalgorithm.core.advertising
 
+import com.example.learndsandalgorithm.core.platform.ReentrantMonitor
+import com.example.learndsandalgorithm.core.platform.withMonitor
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
@@ -19,7 +22,7 @@ class AdvertisingLifecycleBoundaries(
 ) : FullscreenBoundaryObserver {
     private data class Boundary(val generation: Long, val foreground: Boolean?, val observed: PolicyTime?,
         val activation: CompletableDeferred<Boolean>? = null, val suspendAccounting: Boolean? = null)
-    private val lock = Any()
+    private val lock = ReentrantMonitor()
     private val events = Channel<Boundary>(64)
     private var foreground = false
     private var foregroundKnown = false
@@ -53,7 +56,7 @@ class AdvertisingLifecycleBoundaries(
         worker.invokeOnCompletion { observationLost(); events.cancel() }
     }
 
-    private fun isReliable(): Boolean = synchronized(lock) { reliable }
+    private fun isReliable(): Boolean = withMonitor(lock) { reliable }
     fun observationIsReliable(): Boolean = isReliable()
 
     /** Capture a fresh boundary only after policy recovery; earlier observations accrue no time. */
@@ -61,68 +64,68 @@ class AdvertisingLifecycleBoundaries(
       while (true) {
         val completion = CompletableDeferred<Boolean>()
         var capturedRevision = 0L
-        val immediate = synchronized(lock) {
-            if (!reliable) return@synchronized LifecycleActivation.LOST
-            if (!foregroundKnown || !fullscreenKnown) return@synchronized LifecycleActivation.WAITING
-            val observed = try { clock.sample() } catch (_: Exception) { observationLost(); return@synchronized LifecycleActivation.LOST }
+        val immediate = withMonitor(lock) {
+            if (!reliable) return@withMonitor LifecycleActivation.LOST
+            if (!foregroundKnown || !fullscreenKnown) return@withMonitor LifecycleActivation.WAITING
+            val observed = try { clock.sample() } catch (_: Exception) { observationLost(); return@withMonitor LifecycleActivation.LOST }
             capturedRevision = observationRevision
             val generation = policy.noteUnsettledBoundary(foregroundChanged = true)
             active = true
             activationWaiter = completion
             practice.environmentChanged(foreground, fullscreen)
             if (events.trySend(Boundary(generation, foreground, observed, completion, false)).isFailure) {
-                observationLost(); return@synchronized LifecycleActivation.LOST
+                observationLost(); return@withMonitor LifecycleActivation.LOST
             }
             null
         }
         if (immediate != null) return immediate
         val success = completion.await()
-        synchronized(lock) { if (activationWaiter === completion) activationWaiter = null }
+        withMonitor(lock) { if (activationWaiter === completion) activationWaiter = null }
         if (!success || !isReliable()) return LifecycleActivation.LOST
-        if (synchronized(lock) { observationRevision == capturedRevision }) return LifecycleActivation.READY
+        if (withMonitor(lock) { observationRevision == capturedRevision }) return LifecycleActivation.READY
       }
     }
     /** Stop accounting while retaining real observations for a later activation. The caller must
      * serialize activation and pause and establish that no owned presentation is unresolved. */
     suspend fun pause(): Boolean {
         val completion = CompletableDeferred<Boolean>()
-        val immediate = synchronized(lock) {
-            if (!reliable) return@synchronized false
-            if (!active) return@synchronized true
-            val observed = try { clock.sample() } catch (_: Exception) { observationLost(); return@synchronized false }
+        val immediate = withMonitor(lock) {
+            if (!reliable) return@withMonitor false
+            if (!active) return@withMonitor true
+            val observed = try { clock.sample() } catch (_: Exception) { observationLost(); return@withMonitor false }
             val generation = policy.noteUnsettledBoundary(foregroundChanged = true)
             active = false
             activationWaiter = completion
             practice.environmentChanged(false, fullscreen)
             if (events.trySend(Boundary(generation, false, observed, completion)).isFailure) {
-                observationLost(); return@synchronized false
+                observationLost(); return@withMonitor false
             }
             null
         }
         if (immediate != null) return immediate
         val success = completion.await()
-        synchronized(lock) { if (activationWaiter === completion) activationWaiter = null }
+        withMonitor(lock) { if (activationWaiter === completion) activationWaiter = null }
         return success && isReliable()
     }
     /** Temporarily stop accounting without inventing a background event. Queued boundaries are
      * drained first; a later activate establishes a fresh anchor without crediting the gap. */
     suspend fun suspendAccounting(): Boolean {
         val completion = CompletableDeferred<Boolean>()
-        val immediate = synchronized(lock) {
-            if (!reliable) return@synchronized false
-            if (!active) return@synchronized true
+        val immediate = withMonitor(lock) {
+            if (!reliable) return@withMonitor false
+            if (!active) return@withMonitor true
             val generation = policy.noteUnsettledBoundary(foregroundChanged = true)
             active = false
             activationWaiter = completion
             practice.environmentChanged(false, fullscreen)
             if (events.trySend(Boundary(generation, null, null, completion, true)).isFailure) {
-                observationLost(); return@synchronized false
+                observationLost(); return@withMonitor false
             }
             null
         }
         if (immediate != null) return immediate
         val success = completion.await()
-        synchronized(lock) { if (activationWaiter === completion) activationWaiter = null }
+        withMonitor(lock) { if (activationWaiter === completion) activationWaiter = null }
         return success && isReliable()
     }
     suspend fun attach(gate: FullscreenGate): Boolean {
@@ -133,7 +136,7 @@ class AdvertisingLifecycleBoundaries(
         return true
     }
     private fun submit(value: Boolean?, isForeground: Boolean) {
-        synchronized(lock) {
+        withMonitor(lock) {
             if (!reliable) return
             if (isForeground) {
                 if (foregroundKnown && foreground == value) return
@@ -156,7 +159,7 @@ class AdvertisingLifecycleBoundaries(
     fun foregroundChanged(value: Boolean) = submit(value, isForeground = true)
     override fun changed(occupied: Boolean) = submit(occupied, isForeground = false)
     override fun observationLost() {
-        synchronized(lock) {
+        withMonitor(lock) {
             if (!reliable) return
             reliable = false
             activationWaiter?.complete(false)
