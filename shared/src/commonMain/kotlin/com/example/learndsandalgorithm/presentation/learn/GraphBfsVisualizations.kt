@@ -108,12 +108,13 @@ internal fun GraphBfsVisualizationCard(
 }
 
 @Composable
-private fun GraphBfsDetailsAndStepsContent(
+internal fun GraphBfsDetailsAndStepsContent(
     step: GraphBfsTraceStep,
     stepIndex: Int,
     totalSteps: Int,
     frame: GraphTransitionFrame,
-    scale: Float
+    scale: Float,
+    animateChanges: Boolean = true
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -135,17 +136,18 @@ private fun GraphBfsDetailsAndStepsContent(
             totalSteps = totalSteps, isCompleted = stepIndex == totalSteps - 1, compact = true
         )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.weight(1f)) { GraphQueueRow(items = step.queue, title = "QUEUE (FRONT → REAR):", frame = frame) }
-            GraphBfsVisitedPanel(step.visited, frame, Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { GraphQueueRow(items = step.queue, title = "QUEUE (FRONT → REAR):", frame = frame, animateChanges = animateChanges) }
+            GraphBfsVisitedPanel(step.visited, frame, Modifier.weight(1f), animateChanges)
         }
     }
 }
 
 @Composable
-private fun GraphBfsVisitedPanel(visited: List<String>, frame: GraphTransitionFrame, modifier: Modifier = Modifier) {
+private fun GraphBfsVisitedPanel(visited: List<String>, frame: GraphTransitionFrame, modifier: Modifier = Modifier, animateChanges: Boolean = true) {
     val set = visited.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "Empty"
     val order = visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty"
-    Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = modifier.fillMaxWidth().graphChangeHighlight(visited, frame)) {
+    val surfaceModifier = if (animateChanges) modifier.fillMaxWidth().graphChangeHighlight(visited, frame) else modifier.fillMaxWidth()
+    Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = surfaceModifier) {
         Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("VISITED SET / DISCOVERY ORDER", color = BlueAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("Set: $set", color = Color.White, fontSize = 11.sp)

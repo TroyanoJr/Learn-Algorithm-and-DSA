@@ -50,10 +50,11 @@ internal fun QuickSortPartitionSceneRenderer(
     val stepLayout = layout.stepLayouts.getValue(frame.scene.stepIndex)
     val meta = frame.meta
 
+    val bounds = visualizerSequenceCanvasBounds(sequence, frame.scene.stepIndex, frame, layout.requiredSceneWidth, layout.requiredSceneHeight)
     VisualizerCanvasViewport(
         modifier = modifier.fillMaxSize(),
         mode = VisualizerCanvasMode.HYBRID,
-        state = viewport
+        state = viewport, sequenceBounds = bounds, sequenceIdentity = sequence, requiresSequenceBounds = true
     ) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun drawCard(bounds: Rect2D, fill: Color, border: Color, stroke: Float = 1f, radius: Float = 6f) {

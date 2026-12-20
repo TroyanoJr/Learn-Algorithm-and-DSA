@@ -84,6 +84,7 @@ internal fun QuickSortPartitionVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = sceneFrames,
             statusText = statusText,
             isCompleted = playback.isCompleted,
             stepIndex = stepIndex,

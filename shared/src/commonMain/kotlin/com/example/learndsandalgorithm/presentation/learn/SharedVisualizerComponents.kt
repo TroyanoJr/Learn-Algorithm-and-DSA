@@ -61,6 +61,68 @@ internal fun visualizerStepHeaderNeedsStack(widthPx: Int, labelPx: Int, counterP
     widthPx < 0 || labelPx < 0 || counterPx < 0 || gapPx < 0 ||
         labelPx.toLong() + counterPx.toLong() + gapPx.toLong() > widthPx.toLong()
 
+internal data class VisualizerStepCardEntry(val displayedIndex: Int, val explanation: String, val footer: String? = null,
+    val prefix: List<VisualizerEssentialText> = emptyList())
+
+/** Report the same header branch, typography, padding and spacing used by StepsCard. */
+@Composable
+internal fun ReportStepsCardDetails(label: String, entries: List<VisualizerStepCardEntry>, index: Int, current: VisualizerStepCardEntry,
+    prefixSpacingPx: Int = 0) {
+    val base = LocalTextStyle.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labelStyle = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+    val counterStyle = base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
+    val explanationStyle = base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
+    val footerStyle = base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
+    fun texts(entry: VisualizerStepCardEntry) = entry.prefix + listOf(
+        VisualizerEssentialText(label, labelStyle),
+        VisualizerEssentialText("STEP ${entry.displayedIndex + 1} / ${entries.size}", counterStyle),
+        VisualizerEssentialText(entry.explanation, explanationStyle)
+    ) + listOfNotNull(entry.footer?.let { VisualizerEssentialText(it, footerStyle) })
+    val sequence = remember(entries, label, labelStyle, counterStyle, explanationStyle, footerStyle) { entries.map(::texts) }
+    val currentText = texts(current)
+    val prefixCount = current.prefix.size
+    val compatible = entries.all { it.prefix.size == prefixCount }
+    val metrics = remember(sequence, labelStyle, counterStyle, density, measurer, prefixCount, prefixSpacingPx) {
+        val padding = with(density) { 2 * 12.dp.roundToPx() }
+        VisualizerStepsCardMetrics(
+            labelWidthPx = measurer.measure(label, labelStyle, softWrap = false).size.width,
+            counterWidthsPx = if (compatible) sequence.associate { it[prefixCount + 1].text to measurer.measure(it[prefixCount + 1].text, counterStyle, softWrap = false).size.width } else emptyMap(),
+            headerGapPx = with(density) { 8.dp.roundToPx() },
+            sectionGapPx = with(density) { 4.dp.roundToPx() },
+            prefixCount = prefixCount,
+            prefixSpacingPx = prefixSpacingPx,
+            cardHorizontalPaddingPx = if (prefixCount > 0) padding else 0,
+            cardVerticalPaddingPx = if (prefixCount > 0) padding else 0
+        )
+    }
+    val padding = if (prefixCount > 0) 0 else with(density) { 2 * 12.dp.roundToPx() }
+    ReportVisualizerDetails(VisualizerDetailsRequirements(currentText, padding, padding,
+        visualizerVerifiedDetailsSequence(sequence, currentText, index, entries.size), metrics))
+}
+
+/** Iteration/recursion panels place a three-line decision column above an ordinary StepsCard. */
+@Composable
+internal fun ReportSimpleDecisionSteps(heading: String, complexity: String, badges: List<String>, explanations: List<String>,
+    index: Int, currentBadge: String, currentExplanation: String) {
+    val base = LocalTextStyle.current
+    val headingStyle = base.merge(TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold))
+    val badgeStyle = base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold))
+    val complexityStyle = base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))
+    fun prefix(badge: String) = listOf(VisualizerEssentialText(heading, headingStyle),
+        VisualizerEssentialText(badge, badgeStyle), VisualizerEssentialText(complexity, complexityStyle))
+    val entries = remember(badges, explanations, heading, complexity, headingStyle, badgeStyle, complexityStyle) {
+        if (badges.size != explanations.size) emptyList() else badges.indices.map { i ->
+            VisualizerStepCardEntry(i, explanations[i], prefix = prefix(badges[i]))
+        }
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val spacing = with(density) { 2.dp.roundToPx() + 4.dp.roundToPx() + 8.dp.roundToPx() }
+    ReportStepsCardDetails("Steps", entries, index,
+        VisualizerStepCardEntry(index, currentExplanation, prefix = prefix(currentBadge)), spacing)
+}
+
 /** Reports the common operation/metadata plus StepsCard layout without dropping any lines. */
 @Composable
 internal fun ReportOperationStepsDetails(

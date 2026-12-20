@@ -50,7 +50,9 @@ internal fun RecursiveBinarySearchSceneRenderer(
         entity.slotKey.substringAfterLast(':').toInt()
     }
 
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewport) {
+    val bounds = visualizerSequenceCanvasBounds(sequence, frame.scene.stepIndex, frame, layout.requiredSceneWidth, layout.requiredSceneHeight)
+    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewport,
+        sequenceBounds = bounds, sequenceIdentity = sequence, requiresSequenceBounds = true) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun text(
                 value: String,

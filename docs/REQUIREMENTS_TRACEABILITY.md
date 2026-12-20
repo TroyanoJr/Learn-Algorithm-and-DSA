@@ -747,3 +747,46 @@ For each physical check also verify full scene, operation, complete explanation,
 Remaining technical conflict: `VisualizerDetailsRequirements` and `measureVisualizerDetails` only describe a flat list of text at one width; the Graph panels contain actual weighted rows, FlowRow wrapping, stateful highlights, padding and nested StepsCard layout. A bounded current layout measurement can reflect a clipped panel, while a single current-step measurement cannot certify other steps or candidate widths. Reporting just text or the bounded size would falsely authorize a valid allocation. Measuring separate hidden copies would duplicate stateful compositions, and an iterative candidate-width layout would introduce feedback and a new allocation mechanism, both outside the owner's constraints. This checkpoint does not assert that every possible implementation is impossible; it records that no complete, faithful implementation was established within those constraints. All eight details integrations remain OPEN, and scene reports alone do not enable modal allocation. No device-specific deficit was measured.
 
 R1-G3 remains NOT SOURCE-COMPLETE; VIS-009 / VIS-017 and R1-G2 limitations remain OPEN. The owner performs compilation and regression; no Gradle, compilation, tests, installation, application, emulator, staging or commit was performed in this continuation. Do not start R1-G4 or R2.
+
+## R1-G3 / R1-G4 controlled source checkpoint (VIS-009 / VIS-017)
+
+Owner baseline: 2,027 passing tests (1,752 Shared and 275 Android), zero failures/errors/skips; Debug/Release compilation, Debug APK and diff checks passed. This precedes the following uncompiled and untested changes. R1-G3, R1-G4, VIS-009 and VIS-017 remain OPEN; R1-G2 visual limitations remain open.
+
+Before: search, sorting and iteration panels lacked complete StepsCard requirements for the existing modal candidate allocator. After: their existing cards report every step with their header row/stack decision, typography, spacing and padding; iteration 1-3 also report decision and complexity lines. Fixed scene canvases report existing sequence bounds only when the current frame matches. The modal caches the added StepsCard metrics. Rendering, playback and gestures remain unchanged. Source reporting does not prove fit.
+
+| Actual dispatcher ID | Current status and individual acceptance target |
+| --- | --- |
+| lesson_graphs_1 | Existing guarded scene report; composed details open. Check each topic, explanation, graph and controls. |
+| lesson_graphs_2 | Existing guarded representation report; composed details open. Check every representation, table and explanation. |
+| lesson_graphs_3 | Existing scene report; BFS probe prototype only, not connected to allocation. Check queue, visited state and every explanation. |
+| lesson_graphs_4 | Existing scene report; stack and visited details open. Check every step. |
+| lesson_graphs_5 | Existing scene report; topic-dependent details open. Check all topics and steps. |
+| lesson_graphs_6 | Existing scene report; queue, distances, predecessors and path open. Check every step. |
+| lesson_graphs_7 | Existing scene report; Dijkstra probe prototype only, not connected to allocation. Check queue, table and explanations. |
+| lesson_graphs_8 | Existing scene report; ready/order flows and indegree table open. Check every step. |
+| searching_2 | Scene and complete StepsCard reporting added; check linear search steps and footer. |
+| searching_3 | Scene and complete StepsCard reporting added; check binary search and conditional footer. |
+| sorting_2 | Scene and complete StepsCard reporting added; check bubble sort steps and motion. |
+| sorting_3 | Scene and complete StepsCard reporting added; check selection sort steps and motion. |
+| sorting_4 | Scene and complete StepsCard reporting added; check insertion sort steps and motion. |
+| lesson_iteration_recursion_1 | Scene and decision/StepsCard reporting added; check all loop steps and complexity. |
+| lesson_iteration_recursion_2 | Scene and decision/StepsCard reporting added; check nested loop steps and complexity. |
+| lesson_iteration_recursion_3 | Scene and decision/StepsCard reporting added; check recursion steps and stack complexity. |
+| lesson_iteration_recursion_4 | Scene reporting only; structured scrolling tradeoffs details open. Check theory and conditional content. |
+| lesson_divide_conquer_1 | Fixed-scene reporting only; structured details open. Check phases and details rows. |
+| lesson_divide_conquer_2 | Fixed-scene reporting only; structured details open. Check search decisions and details rows. |
+| lesson_divide_conquer_3 | Fixed-scene reporting only; structured details open. Check split/merge state and rows. |
+| lesson_divide_conquer_4 | Fixed-scene reporting only; structured details open. Check playback modes and merge state. |
+| lesson_divide_conquer_5 | Fixed-scene reporting only; structured details open. Check partition state and details. |
+| lesson_divide_conquer_6 | Separate recursion-tree renderer and structured details not integrated. Check comparisons and steps. |
+| lesson_greedy_1 | Responsive scene and structured details not integrated. Check scenarios and steps. |
+| lesson_greedy_2 | Responsive scene and structured details not integrated. Check coin rows and steps. |
+| lesson_greedy_3 | Viewport-dependent scene overflow feeds details; not integrated. Check activities and overflow details. |
+| lesson_greedy_4 | Responsive scene and structured details not integrated. Check items, values, fractions and steps. |
+| lesson_greedy_5 | Responsive scene and structured details not integrated. Check examples and all states. |
+
+Searching and sorting IDs have no lesson_ prefix in the dispatcher. For each lesson also check portrait, short landscape, supported accessibility font scales, complete current operation and explanation, essential values/formulas, readable full scene and controls simultaneously, no essential scrolling/clipping/truncation, and animation, pan, zoom and reset where provided. Record actual dimensions, font scale and measured deficits for each failure. No device-specific deficit was measured here.
+
+GraphStructuredProbeSession reuses BFS and Dijkstra panels with playback effects disabled, measures all steps at a supplied width with unbounded height, caches only per measure pass, and rejects invalid widths or mismatched current steps. Height alone cannot establish that weighted children did not clip; this is not connected to the modal allocator and does not authorize an allocation. Compose parity fixtures need an owner-supplied UI test host and are not standalone tests. Owner validation at candidate widths/font scales and a sound incomplete-content rejection strategy are required before wiring or propagation to other Graph lessons. The existing flat-text contract cannot faithfully represent the remaining structured rows and viewport-dependent overflow. No infeasibility or physical acceptance is claimed.
+
+Focused source assertions cover StepsCard row/stack boundaries, prefix width, candidate allocation, invalid metrics, scene sequence mismatch and Graph probe sequence/result validation. They are unexecuted. Probe/live fixtures are unexecuted and need a Compose UI runner. The owner must compile and run full regression and visually inspect every listed lesson. No Gradle, compilation, tests, APK, installation, application, emulator, staging or commit was performed.

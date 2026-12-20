@@ -53,10 +53,11 @@ internal fun MergeSortFundamentalsSceneRenderer(
     val rightEntities = rightScene.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
     val outputEntities = outputScene.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
 
+    val bounds = visualizerSequenceCanvasBounds(sequence, frame.scene.stepIndex, frame, layout.requiredSceneWidth, layout.requiredSceneHeight)
     VisualizerCanvasViewport(
         modifier = modifier.fillMaxSize(),
         mode = VisualizerCanvasMode.HYBRID,
-        state = viewport
+        state = viewport, sequenceBounds = bounds, sequenceIdentity = sequence, requiresSequenceBounds = true
     ) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun drawTextInBounds(

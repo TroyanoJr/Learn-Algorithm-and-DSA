@@ -9,6 +9,21 @@ import kotlin.test.assertTrue
 class GraphSceneBuilderTest {
 
     @Test
+    fun graphProbeRequiresTheActualCurrentStepAndKeepsEveryMeasuredHeight() {
+        val steps = GraphBfsTrace.stepsForBfs()
+        assertTrue(graphProbeSequenceMatches(steps, 0, steps.first()))
+        assertFalse(graphProbeSequenceMatches(steps, steps.size, steps.first()))
+        assertFalse(graphProbeSequenceMatches(emptyList<GraphBfsTraceStep>(), 0, steps.first()))
+        val result = GraphStructuredProbeResult(240, listOf(70, 120, 90))
+        assertEquals(120, result.maximumHeightPx)
+        assertEquals(listOf(70, 120, 90), result.stepHeightsPx)
+        assertEquals(true, graphProbeHeightFits(result, 240, 3, 120))
+        assertEquals(false, graphProbeHeightFits(result, 240, 3, 119))
+        assertNull(graphProbeHeightFits(result, 241, 3, 120))
+        assertNull(graphProbeHeightFits(result, 240, 4, 120))
+    }
+
+    @Test
     fun sceneEnvelopeRequiresStableGraphGeometryAcrossTheSequence() {
         val scenes = GraphSceneBuilder.buildBfsScenes(GraphBfsTrace.stepsForBfs("A"))
         assertTrue(graphSequenceHasStableGeometry(scenes))

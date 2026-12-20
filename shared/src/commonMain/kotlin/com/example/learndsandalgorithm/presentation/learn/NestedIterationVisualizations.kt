@@ -74,6 +74,7 @@ internal fun NestedIterationVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = Unit,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -100,6 +101,7 @@ internal fun NestedIterationVisualizationCard(
             detailsContent = {
                 NestedIterationDetailsAndStepsContent(
                     step = step,
+                    sequence = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -214,10 +216,14 @@ private fun NestedIterationVisualizationContent(step: NestedIterationStep, scale
 @Composable
 private fun NestedIterationDetailsAndStepsContent(
     step: NestedIterationStep,
+    sequence: List<NestedIterationStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
+    ReportSimpleDecisionSteps("NESTED LOOP DECISION", "Complexity: O(M × N) Time, O(1) Auxiliary Space",
+        remember(sequence) { sequence.map { it.badgeText } }, remember(sequence) { sequence.map { it.explanation } },
+        stepIndex, step.badgeText, step.explanation)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp * scale)

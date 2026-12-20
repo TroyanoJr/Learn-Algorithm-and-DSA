@@ -75,6 +75,7 @@ internal fun IterationFundamentalsVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = Unit,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -101,6 +102,7 @@ internal fun IterationFundamentalsVisualizationCard(
             detailsContent = {
                 IterationFundamentalsDetailsAndStepsContent(
                     step = step,
+                    sequence = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -220,10 +222,14 @@ private fun IterationFundamentalsVisualizationContent(step: IterationFundamental
 @Composable
 private fun IterationFundamentalsDetailsAndStepsContent(
     step: IterationFundamentalsStep,
+    sequence: List<IterationFundamentalsStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
+    ReportSimpleDecisionSteps("ITERATION DECISION", "Complexity: O(N) Time, O(1) Space",
+        remember(sequence) { sequence.map { it.badgeText } }, remember(sequence) { sequence.map { it.explanation } },
+        stepIndex, step.badgeText, step.explanation)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp * scale)

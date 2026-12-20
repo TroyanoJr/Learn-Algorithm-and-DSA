@@ -70,6 +70,7 @@ internal fun DivideConquerFundamentalsVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = sceneFrames,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,

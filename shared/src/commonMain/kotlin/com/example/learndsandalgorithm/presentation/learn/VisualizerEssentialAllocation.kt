@@ -10,11 +10,25 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Text and its actual rendering style, retained so a parent can measure candidate pane widths. */
 internal data class VisualizerEssentialText(val text: String, val style: TextStyle)
+
+internal fun <T> visualizerSequenceFrameIsCurrent(sequence: List<T>, index: Int, current: T): Boolean =
+    sequence.isNotEmpty() && sequence.getOrNull(index) == current
+
+/** Report a sequence-sized canvas only for the actual frame at the reported index. */
+@Composable
+internal fun <T> visualizerSequenceCanvasBounds(sequence: List<T>, index: Int, current: T,
+    widthDp: Float, heightDp: Float): IntSize? {
+    if (!visualizerSequenceFrameIsCurrent(sequence, index, current) ||
+        !widthDp.isFinite() || !heightDp.isFinite() || widthDp <= 0f || heightDp <= 0f) return null
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return with(density) { IntSize(widthDp.dp.roundToPx(), heightDp.dp.roundToPx()) }
+}
 
 /** Preserve equal panes when they fit; otherwise share surplus after reserving both contents. */
 internal fun visualizerEssentialSplitWeights(available: Int, first: Int, second: Int): Pair<Float, Float> {
@@ -31,7 +45,20 @@ internal data class VisualizerDetailsRequirements(
     val horizontalPaddingPx: Int,
     val verticalPaddingPx: Int,
     /** All steps in the current scenario, or null when a stable envelope is unavailable. */
-    val sequence: List<List<VisualizerEssentialText>>? = null
+    val sequence: List<List<VisualizerEssentialText>>? = null,
+    val stepsCard: VisualizerStepsCardMetrics? = null
+)
+
+/** Geometry needed for the existing StepsCard header row/stack decision. */
+internal data class VisualizerStepsCardMetrics(
+    val labelWidthPx: Int,
+    val counterWidthsPx: Map<String, Int>,
+    val headerGapPx: Int,
+    val sectionGapPx: Int,
+    val prefixCount: Int = 0,
+    val prefixSpacingPx: Int = 0,
+    val cardHorizontalPaddingPx: Int = 0,
+    val cardVerticalPaddingPx: Int = 0
 )
 
 /** A missing report may be transient; an explicitly invalid report is never replaced. */
@@ -425,9 +452,33 @@ internal fun measureVisualizerDetails(
     if (requirements.horizontalPaddingPx < 0 || requirements.verticalPaddingPx < 0 ||
         outerWidthPx <= requirements.horizontalPaddingPx
     ) return null
-    val content = measureVisualizerEssentialText(
-        outerWidthPx - requirements.horizontalPaddingPx, requirements.text, measureHeight
-    ) ?: return null
+    val contentWidth = outerWidthPx - requirements.horizontalPaddingPx
+    val card = requirements.stepsCard
+    val content = if (card == null) {
+        measureVisualizerEssentialText(contentWidth, requirements.text, measureHeight) ?: return null
+    } else {
+        val all = requirements.text
+        if (card.prefixCount < 0 || card.prefixCount > all.size || card.prefixSpacingPx < 0 ||
+            card.cardHorizontalPaddingPx < 0 || card.cardVerticalPaddingPx < 0 ||
+            contentWidth <= card.cardHorizontalPaddingPx) return null
+        val prefix = all.take(card.prefixCount)
+        val items = all.drop(card.prefixCount)
+        if (items.size !in 3..4 || card.labelWidthPx < 0 || card.headerGapPx < 0 || card.sectionGapPx < 0) return null
+        val cardWidth = contentWidth - card.cardHorizontalPaddingPx
+        val counterWidth = card.counterWidthsPx[items[1].text] ?: return null
+        if (counterWidth < 0) return null
+        val labelHeight = measureHeight(items[0].text, items[0].style, cardWidth)
+        val counterHeight = measureHeight(items[1].text, items[1].style, cardWidth)
+        if (labelHeight < 0 || counterHeight < 0) return null
+        val stack = visualizerStepHeaderNeedsStack(cardWidth, card.labelWidthPx, counterWidth, card.headerGapPx)
+        val header = if (stack) labelHeight.toLong() + counterHeight else maxOf(labelHeight, counterHeight).toLong()
+        val body = measureVisualizerEssentialText(cardWidth, items.drop(2), measureHeight) ?: return null
+        val prefixHeight = measureVisualizerEssentialText(contentWidth, prefix, measureHeight) ?: return null
+        val total = header + body + card.sectionGapPx.toLong() * (items.size - 2) + prefixHeight +
+            card.prefixSpacingPx.toLong() + card.cardVerticalPaddingPx
+        if (total > Int.MAX_VALUE) return null
+        total.toInt()
+    }
     val total = content.toLong() + requirements.verticalPaddingPx.toLong()
     return if (total <= Int.MAX_VALUE) total.toInt() else null
 }

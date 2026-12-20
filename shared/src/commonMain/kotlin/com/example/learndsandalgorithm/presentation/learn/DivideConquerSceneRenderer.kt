@@ -40,10 +40,11 @@ internal fun DivideConquerSceneRenderer(
     val viewport = rememberVisualizerCanvasState(key = "divide_conquer_fundamentals")
     val textMeasurer = rememberTextMeasurer()
 
+    val bounds = visualizerSequenceCanvasBounds(sequence, frame.scene.stepIndex, frame, layout.requiredSceneWidth, layout.requiredSceneHeight)
     VisualizerCanvasViewport(
         modifier = modifier.fillMaxSize(),
         mode = VisualizerCanvasMode.HYBRID,
-        state = viewport
+        state = viewport, sequenceBounds = bounds, sequenceIdentity = sequence, requiresSequenceBounds = true
     ) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun drawTextInBounds(

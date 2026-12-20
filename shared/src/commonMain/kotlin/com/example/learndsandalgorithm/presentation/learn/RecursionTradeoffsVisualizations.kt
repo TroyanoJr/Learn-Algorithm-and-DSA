@@ -132,6 +132,7 @@ internal fun RecursionTradeoffsVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = Unit,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,

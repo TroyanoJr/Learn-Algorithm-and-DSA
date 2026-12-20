@@ -50,6 +50,7 @@ internal fun MergeSortFundamentalsVisualizationCard(
         }
         VisualizerModal(
             title = title,
+            allocationScenarioKey = sceneFrames,
             statusText = when (step.event) {
                 MergeStepEvent.START -> "READY · MERGING TWO SORTED HALVES"
                 MergeStepEvent.COMPARE -> "COMPARING Left[${step.i}] vs Right[${step.j}]"

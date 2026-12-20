@@ -51,10 +51,11 @@ internal fun MergeSortFullSceneRenderer(
     val bufferEntities = bufferScene.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
     val step = frame.meta.traceStep
 
+    val bounds = visualizerSequenceCanvasBounds(sequence, frame.scene.stepIndex, frame, layout.requiredSceneWidth, layout.requiredSceneHeight)
     VisualizerCanvasViewport(
         modifier = modifier.fillMaxSize(),
         mode = VisualizerCanvasMode.HYBRID,
-        state = viewport
+        state = viewport, sequenceBounds = bounds, sequenceIdentity = sequence, requiresSequenceBounds = true
     ) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun drawTextInBounds(

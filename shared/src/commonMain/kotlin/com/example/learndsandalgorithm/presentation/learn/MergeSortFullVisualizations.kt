@@ -90,6 +90,7 @@ internal fun MergeSortFullVisualizationCard(
         }
         VisualizerModal(
             title = title,
+            allocationScenarioKey = playbackMode to sceneFrames,
             statusText = MergeSortFullSceneBuilder.statusText(step),
             isCompleted = playback.isCompleted,
             stepIndex = visibleStepIndex,

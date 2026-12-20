@@ -35,6 +35,7 @@ internal fun SortingBarVisualizationCard(
 
     VisualizerModal(
         title = title,
+        allocationScenarioKey = viewportKey,
         statusText = frame.meta.statusText,
         statusColor = if (frame.meta.isTerminal) SortingGreen else SortingBlue,
         isCompleted = frame.meta.isTerminal,
@@ -54,6 +55,9 @@ internal fun SortingBarVisualizationCard(
         },
         visualContent = { SearchSortSceneRenderer(frame, frames, Modifier.fillMaxSize(), viewportKey, transitionEpoch, viewportState) },
         detailsContent = {
+            val entries = remember(frames) { frames.mapIndexed { index, item -> VisualizerStepCardEntry(index, item.meta.explanation) } }
+            ReportStepsCardDetails("Sorting Step", entries, playback.safeStepIndex,
+                VisualizerStepCardEntry(playback.safeStepIndex, frame.meta.explanation))
             StepsCard(
                 label = "Sorting Step",
                 explanation = frame.meta.explanation,

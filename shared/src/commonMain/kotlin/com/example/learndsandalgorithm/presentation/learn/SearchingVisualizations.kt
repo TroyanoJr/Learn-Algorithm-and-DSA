@@ -76,6 +76,7 @@ private fun SearchVisualizationModal(
     }
     VisualizerModal(
         title = title,
+        allocationScenarioKey = viewportKey,
         statusText = frame.meta.statusText,
         statusColor = statusColor,
         isCompleted = frame.meta.isTerminal,
@@ -93,6 +94,13 @@ private fun SearchVisualizationModal(
         },
         visualContent = { SearchSortSceneRenderer(frame, frames, Modifier.fillMaxSize(), viewportKey) },
         detailsContent = {
+            val entries = remember(frames, detailsLabel) {
+                frames.map { item -> VisualizerStepCardEntry(
+                    SearchSortSceneBuilder.teachingStepIndex(item.scene.stepIndex, frames.size), item.meta.explanation, footer(item)
+                ) }
+            }
+            ReportStepsCardDetails(detailsLabel, entries, playback.safeStepIndex,
+                VisualizerStepCardEntry(SearchSortSceneBuilder.teachingStepIndex(frame.scene.stepIndex, frames.size), frame.meta.explanation, footer(frame)))
             StepsCard(
                 label = detailsLabel,
                 explanation = frame.meta.explanation,

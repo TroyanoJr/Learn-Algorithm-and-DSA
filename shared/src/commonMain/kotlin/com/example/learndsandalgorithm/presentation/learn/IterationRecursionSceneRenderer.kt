@@ -46,7 +46,12 @@ internal fun IterationRecursionSceneRenderer(
     val viewport = rememberVisualizerCanvasState(key = viewportKey)
     val measurer = rememberTextMeasurer()
 
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewport) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val bounds = if (sequence.isNotEmpty() && sequence.getOrNull(frame.scene.stepIndex) == frame) with(density) {
+        androidx.compose.ui.unit.IntSize(layout.requiredSceneWidth.dp.roundToPx(), layout.requiredSceneHeight.dp.roundToPx())
+    } else null
+    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewport,
+        sequenceBounds = bounds, sequenceIdentity = sequence, requiresSequenceBounds = true) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun card(bounds: Rect2D, fill: Color = IrBackground, border: Color = IrBorder, radius: Float = 8f, stroke: Float = 1f) {
                 drawRoundRect(fill, Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx()), Size(bounds.width.dp.toPx(), bounds.height.dp.toPx()), CornerRadius(radius.dp.toPx()))

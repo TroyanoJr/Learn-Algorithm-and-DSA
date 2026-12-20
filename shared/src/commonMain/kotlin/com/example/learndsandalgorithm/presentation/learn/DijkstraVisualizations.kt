@@ -127,12 +127,13 @@ internal fun DijkstraVisualizationCard(
 }
 
 @Composable
-private fun DijkstraDetailsAndStepsContent(
+internal fun DijkstraDetailsAndStepsContent(
     step: DijkstraTraceStep,
     stepIndex: Int,
     totalSteps: Int,
     frame: GraphTransitionFrame,
-    scale: Float
+    scale: Float,
+    animateChanges: Boolean = true
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -179,7 +180,9 @@ private fun DijkstraDetailsAndStepsContent(
                             color = if (v == step.currentVertex) Color(0xFF2A1C12) else Color(0xFF181824),
                             shape = RoundedCornerShape(4.dp),
                             border = BorderStroke(1.dp, if (v == step.currentVertex) OrangeAccent else CardBorderColor),
-                            modifier = Modifier.weight(1f).padding(horizontal = 1.dp * scale).graphChangeHighlight(dVal to pVal, frame)
+                            modifier = Modifier.weight(1f).padding(horizontal = 1.dp * scale).let {
+                                if (animateChanges) it.graphChangeHighlight(dVal to pVal, frame) else it
+                            }
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 2.dp * scale, vertical = 1.dp * scale),
@@ -195,8 +198,9 @@ private fun DijkstraDetailsAndStepsContent(
         }
 
         val queueItems = step.priorityQueue.map { "(${it.first}, ${it.second})" }
-        Box(Modifier.fillMaxWidth().graphChangeHighlight(queueItems, frame)) {
-            DijkstraPriorityQueueCard(items = queueItems, frame = frame)
+        val queueModifier = if (animateChanges) Modifier.fillMaxWidth().graphChangeHighlight(queueItems, frame) else Modifier.fillMaxWidth()
+        Box(queueModifier) {
+            DijkstraPriorityQueueCard(items = queueItems, frame = frame, animateChanges = animateChanges)
         }
     }
 }
@@ -224,8 +228,8 @@ private fun DijkstraHeaderContent(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DijkstraPriorityQueueCard(items: List<String>, frame: GraphTransitionFrame) {
-    val motion = rememberGraphSequenceMotion(items, frame)
+private fun DijkstraPriorityQueueCard(items: List<String>, frame: GraphTransitionFrame, animateChanges: Boolean = true) {
+    val motion = if (animateChanges) rememberGraphSequenceMotion(items, frame) else emptySet<Int>() to 1f
     Surface(
         color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth()
@@ -243,7 +247,7 @@ private fun DijkstraPriorityQueueCard(items: List<String>, frame: GraphTransitio
                     Surface(
                         color = Color(0xFF122838), shape = RoundedCornerShape(4.dp),
                         border = BorderStroke(1.dp, OrangeAccent),
-                        modifier = Modifier.graphInsertedItem(index, motion)
+                        modifier = if (animateChanges) Modifier.graphInsertedItem(index, motion) else Modifier
                     ) {
                         Text(item, color = OrangeAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))

@@ -65,7 +65,12 @@ internal fun SearchSortSceneRenderer(
         if (previous != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
     }
 
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, state) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val bounds = if (sequence.isNotEmpty() && sequence.getOrNull(frame.scene.stepIndex) == frame) with(density) {
+        androidx.compose.ui.unit.IntSize(layout.requiredSceneWidth.dp.roundToPx(), layout.requiredSceneHeight.dp.roundToPx())
+    } else null
+    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, state,
+        sequenceBounds = bounds, sequenceIdentity = sequence, requiresSequenceBounds = true) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun text(
                 value: String,

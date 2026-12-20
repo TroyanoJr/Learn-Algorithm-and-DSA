@@ -176,14 +176,16 @@ internal fun GraphQueueRow(
     title: String = "QUEUE (FRONT → REAR):",
     items: List<String>,
     frame: GraphTransitionFrame,
-    accentColor: Color = GraphBlueAccent
+    accentColor: Color = GraphBlueAccent,
+    animateChanges: Boolean = true
 ) {
-    val motion = rememberGraphSequenceMotion(items, frame)
+    val motion = if (animateChanges) rememberGraphSequenceMotion(items, frame) else emptySet<Int>() to 1f
+    val surfaceModifier = if (animateChanges) Modifier.fillMaxWidth().graphChangeHighlight(items, frame) else Modifier.fillMaxWidth()
     Surface(
         color = Color(0xFF13131C),
         shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, GraphCardBorderColor),
-        modifier = Modifier.fillMaxWidth().graphChangeHighlight(items, frame)
+        modifier = surfaceModifier
     ) {
         Column(
             modifier = Modifier.padding(4.dp).fillMaxWidth(),
@@ -203,7 +205,7 @@ internal fun GraphQueueRow(
                             color = Color(0xFF122838),
                             shape = RoundedCornerShape(4.dp),
                             border = BorderStroke(1.dp, accentColor),
-                            modifier = Modifier.graphInsertedItem(index, motion)
+                            modifier = if (animateChanges) Modifier.graphInsertedItem(index, motion) else Modifier
                         ) {
                             Text(
                                 text = item,

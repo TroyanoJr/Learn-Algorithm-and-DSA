@@ -124,7 +124,7 @@ private fun AdaptiveVisualizerRow(
             referenceScene = visualizerSceneReference(referenceScene, scene, sequence != null)
         }
         val outcome = remember(owner, widthPx, heightPx, gapPx, visualWeight, requirements?.sequence,
-            requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, referenceScene, referenceHeap,
+            requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, requirements?.stepsCard, referenceScene, referenceHeap,
             scene, responsiveHeap, hasInvalidSceneEnvelope, density, measurer) {
             val reference = referenceScene
             val heap = referenceHeap
@@ -217,7 +217,7 @@ private fun AdaptiveVisualizerColumn(
             referenceScene = visualizerSceneReference(referenceScene, scene, sequence != null)
         }
         val outcome = remember(owner, widthPx, heightPx, gapPx, visualWeight, requirements?.sequence,
-            requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, referenceScene, referenceHeap,
+            requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, requirements?.stepsCard, referenceScene, referenceHeap,
             scene, responsiveHeap, hasInvalidSceneEnvelope, density, measurer) {
             val reference = referenceScene
             val heap = referenceHeap

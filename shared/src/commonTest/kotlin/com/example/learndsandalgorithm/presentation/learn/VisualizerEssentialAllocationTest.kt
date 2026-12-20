@@ -9,6 +9,57 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntSize
 
 class VisualizerEssentialAllocationTest {
+    @Test fun sequenceCanvasRejectsMissingOrMismatchedFrames() {
+        val sequence = listOf("first", "second")
+        assertTrue(visualizerSequenceFrameIsCurrent(sequence, 1, "second"))
+        assertFalse(visualizerSequenceFrameIsCurrent(sequence, 1, "first"))
+        assertFalse(visualizerSequenceFrameIsCurrent(sequence, 2, "second"))
+        assertFalse(visualizerSequenceFrameIsCurrent(emptyList<String>(), 0, "first"))
+    }
+    @Test fun stepsCardMeasurementMatchesItsHeaderRowAndStackBoundaries() {
+        val style = TextStyle()
+        val items = listOf(VisualizerEssentialText("label", style), VisualizerEssentialText("counter", style),
+            VisualizerEssentialText("explanation", style), VisualizerEssentialText("footer", style))
+        val requirements = VisualizerDetailsRequirements(items, 0, 0, listOf(items),
+            VisualizerStepsCardMetrics(40, mapOf("counter" to 30), 8, 4))
+        val measure: (String, TextStyle, Int) -> Int = { text, _, _ -> when (text) {
+            "label" -> 10; "counter" -> 12; "explanation" -> 20; else -> 8
+        } }
+        assertEquals(48, measureVisualizerDetails(requirements, 78, measure))
+        assertEquals(58, measureVisualizerDetails(requirements, 77, measure))
+        assertNull(measureVisualizerDetails(requirements.copy(stepsCard = requirements.stepsCard!!.copy(counterWidthsPx = emptyMap())), 78, measure))
+    }
+
+    @Test fun stepsCardAllocationExpandsUntilTheActualHeaderFitsOnOneRow() {
+        val style = TextStyle()
+        val items = listOf("label", "counter", "explanation").map { VisualizerEssentialText(it, style) }
+        val requirements = VisualizerDetailsRequirements(items, 0, 0, listOf(items),
+            VisualizerStepsCardMetrics(40, mapOf("counter" to 30), 8, 4))
+        val scene = VisualizerSceneRequirements(100, 40, 1f, false)
+        val allocation = allocateVisualizerHorizontalPanes(240, 40, 10, 60, scene, requirements) { text, _, _ ->
+            when (text) { "label" -> 10; "counter" -> 12; else -> 20 }
+        }
+        assertEquals(78, allocation?.detailsWidthPx)
+        assertEquals(36, allocation?.requiredDetailsHeightPx)
+    }
+
+    @Test fun stepsCardMeasurementKeepsDecisionPrefixAtOuterWidth() {
+        val style = TextStyle()
+        val items = listOf("decision", "badge", "complexity", "label", "counter", "explanation")
+            .map { VisualizerEssentialText(it, style) }
+        val requirements = VisualizerDetailsRequirements(items, 0, 0, listOf(items),
+            VisualizerStepsCardMetrics(40, mapOf("counter" to 30), 8, 4,
+                prefixCount = 3, prefixSpacingPx = 14, cardHorizontalPaddingPx = 24, cardVerticalPaddingPx = 24))
+        val widths = mutableListOf<Pair<String, Int>>()
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            widths.add(text to width)
+            when (text) { "label" -> 10; "counter" -> 12; "explanation" -> 20; else -> 10 }
+        }
+        assertEquals(104, measureVisualizerDetails(requirements, 102, measure))
+        assertTrue(widths.contains("decision" to 102))
+        assertTrue(widths.contains("explanation" to 78))
+        assertEquals(114, measureVisualizerDetails(requirements, 101, measure))
+    }
     @Test fun essentialSplitReservesBothTextsWhenEqualHalvesWouldScroll() {
         assertEquals(1f to 1f, visualizerEssentialSplitWeights(100, 40, 45))
         val (first, second) = visualizerEssentialSplitWeights(100, 75, 20)
