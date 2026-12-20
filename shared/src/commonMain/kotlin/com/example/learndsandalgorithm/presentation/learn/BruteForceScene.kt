@@ -39,6 +39,15 @@ internal data class BruteForceSceneFrame(
 internal object BruteForceSceneBuilder {
     fun fundamentals(steps: List<BruteForceFundamentalsTraceStep>): List<BruteForceSceneFrame> =
         steps.mapIndexed { index, step ->
+            // Preserve first-match semantics even for externally supplied duplicate evaluations.
+            // Looking up each candidate by scanning the growing history makes a full scene
+            // sequence cubic in its range length; build one index per frame instead.
+            val evaluationsByCandidate = mutableMapOf<Int, CandidateEvaluation>()
+            step.evaluatedCandidates.forEach { evaluation ->
+                if (evaluation.candidate !in evaluationsByCandidate) {
+                    evaluationsByCandidate[evaluation.candidate] = evaluation
+                }
+            }
             val meta = BruteForceTeachingMeta(
                 lesson = BruteForceLesson.FUNDAMENTALS,
                 eventName = step.event.name,
@@ -53,7 +62,7 @@ internal object BruteForceSceneBuilder {
                 evaluations = step.evaluatedCandidates
             )
             frame(index, meta, (step.rangeMin..step.rangeMax).map { candidate ->
-                val evaluation = step.evaluatedCandidates.firstOrNull { it.candidate == candidate }
+                val evaluation = evaluationsByCandidate[candidate]
                 VisualEntity(
                     visualKey = "fundamentals:candidate:$candidate",
                     elementId = "fundamentals:candidate:$candidate",

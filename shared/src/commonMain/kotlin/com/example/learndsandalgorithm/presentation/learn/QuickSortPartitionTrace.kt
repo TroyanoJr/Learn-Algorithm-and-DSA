@@ -82,7 +82,8 @@ internal object QuickSortPartitionTrace {
                 i = i,
                 j = low,
                 event = QuickPartitionEvent.SELECT_PIVOT,
-                explanation = "Select pivot element at arr[$high] = $pivotVal. i boundary = $i (left of array). Pointer j will scan index $low to ${high - 1}.",
+                explanation = "Select pivot element at arr[$high] = $pivotVal. i boundary = $i (left of array). " +
+                    if (low == high) "There are no elements before the pivot to scan." else "Pointer j will scan index $low to ${high - 1}.",
                 badgeText = "PIVOT = $pivotVal AT INDEX $high"
             )
         )
@@ -144,7 +145,7 @@ internal object QuickSortPartitionTrace {
                 i = i,
                 j = high,
                 event = QuickPartitionEvent.PLACE_PIVOT,
-                swapped = Pair(finalPivotPos, high),
+                swapped = if (finalPivotPos == high) null else Pair(finalPivotPos, high),
                 finalPivotPos = finalPivotPos,
                 explanation = if (finalPivotPos == high) "Scan complete! Pivot $pivotVal is already at its final partition position $finalPivotPos; no exchange is needed." else
                     "Scan complete! SWAP pivot arr[$high] ($pivotVal) into its final sorted position at index $finalPivotPos (arr[$finalPivotPos]=$temp).",

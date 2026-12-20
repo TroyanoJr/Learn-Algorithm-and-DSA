@@ -231,7 +231,7 @@ internal fun DivideConquerTradeoffsSceneRenderer(
                 val depthText = if (scene.subPaneId == DivideConquerTradeoffsSceneBuilder.BALANCED_TREE_SCENE_ID) {
                     "DEPTH O(log N) · ${frame.meta.balancedNodes.maxOfOrNull { it.depth } ?: 0} edges / ${(frame.meta.balancedNodes.maxOfOrNull { it.depth } ?: 0) + 1} node levels"
                 } else {
-                    "DEPTH O(N) · ${(frame.meta.unbalancedNodes.maxOfOrNull { it.depth } ?: 0) + 1} calls / ${(frame.meta.unbalancedNodes.maxOfOrNull { it.depth } ?: 0) + 1} node levels"
+                    "DEPTH O(N) · ${frame.meta.unbalancedNodes.size} calls / ${(frame.meta.unbalancedNodes.maxOfOrNull { it.depth } ?: 0) + 1} node levels"
                 }
                 val workText = if (scene.subPaneId == DivideConquerTradeoffsSceneBuilder.BALANCED_TREE_SCENE_ID) {
                     "WORK / LEVEL O(N) · TOTAL O(N log N)"

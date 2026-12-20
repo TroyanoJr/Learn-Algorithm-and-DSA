@@ -7,6 +7,30 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BruteForceSceneBuilderTest {
+    @Test fun fundamentalsHistoryIndexPreservesFirstEvaluationAndCandidateStates() {
+        val trace = BruteForceFundamentalsTrace.stepsForSquareSearch(-16..16, -1)
+        val duplicate = trace.last().copy(evaluatedCandidates = listOf(
+            CandidateEvaluation(0, 0, false), CandidateEvaluation(0, 0, true)
+        ))
+        val frames = BruteForceSceneBuilder.fundamentals(trace + duplicate)
+        trace.forEachIndexed { index, step ->
+            frames[index].entities().forEachIndexed { offset, entity ->
+                val candidate = step.rangeMin + offset
+                val evaluation = step.evaluatedCandidates.firstOrNull { it.candidate == candidate }
+                val expected = when {
+                    evaluation?.isMatch == true -> EntityVisualState.TARGET
+                    step.event == FundamentalsSearchEvent.EVALUATE_CANDIDATE && candidate == step.currentCandidate -> EntityVisualState.ACTIVE
+                    evaluation != null -> EntityVisualState.VISITED
+                    else -> EntityVisualState.DEFAULT
+                }
+                assertEquals(expected, entity.visualState)
+            }
+        }
+        assertEquals(EntityVisualState.VISITED, frames.last().entities().single { it.dataValue == "0" }.visualState)
+        val reverseDuplicate = duplicate.copy(evaluatedCandidates = duplicate.evaluatedCandidates.reversed())
+        val reversed = BruteForceSceneBuilder.fundamentals(listOf(reverseDuplicate)).single()
+        assertEquals(EntityVisualState.TARGET, reversed.entities().single { it.dataValue == "0" }.visualState)
+    }
     @Test fun widenedValuesReachTheRenderedOperationWithoutWrapping() {
         val square = BruteForceSceneBuilder.fundamentals(
             BruteForceFundamentalsTrace.stepsForSquareSearch(65536..65536, 0)

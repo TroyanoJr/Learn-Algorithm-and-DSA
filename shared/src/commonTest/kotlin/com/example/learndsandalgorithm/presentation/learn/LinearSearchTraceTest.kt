@@ -7,6 +7,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LinearSearchTraceTest {
+    @Test fun comparisonSnapshotsShareAnImmutableCopyOfTheInput() {
+        val input = mutableListOf(4, 8, 2)
+        val steps = LinearSearchTrace.generate(input, 5)
+        input[0] = 99
+        assertTrue(steps.all { it.values == listOf(4, 8, 2) })
+        assertTrue(steps.all { it.values === steps.first().values })
+    }
     @Test
     fun defaultTraceExaminesValuesInOrderAndFindsTarget() {
         val steps = LinearSearchTrace.steps
@@ -63,6 +70,7 @@ class LinearSearchTraceTest {
         assertTrue(comparisons.all { it.result == LinearSearchResult.NOT_EQUAL && !it.isTerminal })
         assertTrue(comparisons.all { it.foundIndex == null })
         assertEquals("Check index 1: value 8 != target 5. Continue to the next index.", comparisons[1].explanation)
+        assertEquals("Check index 2: value 2 != target 5. No indices remain to check.", comparisons[2].explanation)
         assertNull(terminal.currentIndex)
         assertNull(terminal.examinedValue)
         assertNull(terminal.foundIndex)
@@ -96,6 +104,7 @@ class LinearSearchTraceTest {
         assertEquals(LinearSearchResult.FOUND, match.single().result)
         assertEquals(2, miss.size)
         assertEquals(LinearSearchResult.NOT_EQUAL, miss[0].result)
+        assertTrue(miss[0].explanation.contains("No indices remain to check"))
         assertEquals(LinearSearchResult.NOT_FOUND, miss[1].result)
         assertEquals(1, miss[1].inspectedCount)
     }

@@ -50,14 +50,20 @@ internal object QuickSortPartitionSceneBuilder {
 
         val frames = steps.mapIndexed { stepIndex, step ->
             if (stepIndex > 0 && step.event in setOf(QuickPartitionEvent.SWAP_ELEMENTS, QuickPartitionEvent.PLACE_PIVOT)) {
-                val (firstIndex, secondIndex) = step.swappedIndices
-                    ?: error("${step.event} must retain its swapped indices")
-                require(firstIndex in identitiesByIndex.indices && secondIndex in identitiesByIndex.indices) {
-                    "Swap indices must refer to existing array cells"
+                val swapped = step.swappedIndices
+                if (swapped == null) {
+                    require(step.event == QuickPartitionEvent.PLACE_PIVOT && step.finalPivotPosition == step.high) {
+                        "Only a pivot already in place can omit swapped indices"
+                    }
+                } else {
+                    val (firstIndex, secondIndex) = swapped
+                    require(firstIndex in identitiesByIndex.indices && secondIndex in identitiesByIndex.indices) {
+                        "Swap indices must refer to existing array cells"
+                    }
+                    val identity = identitiesByIndex[firstIndex]
+                    identitiesByIndex[firstIndex] = identitiesByIndex[secondIndex]
+                    identitiesByIndex[secondIndex] = identity
                 }
-                val identity = identitiesByIndex[firstIndex]
-                identitiesByIndex[firstIndex] = identitiesByIndex[secondIndex]
-                identitiesByIndex[secondIndex] = identity
             }
 
             require(identitiesByIndex.size == step.array.size) { "Array size changed during one partition" }

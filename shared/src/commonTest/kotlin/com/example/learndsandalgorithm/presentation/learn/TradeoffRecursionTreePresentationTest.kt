@@ -33,7 +33,7 @@ class TradeoffRecursionTreePresentationTest {
             val unbalanced = tradeoffTreePresentationModel(frame, TradeoffTreeSelection.UNBALANCED)
             assertEquals(n - 1, balanced.nodes.maxOf { it.depth })
             assertTrue(balanced.annotations.depth.contains("${n - 1} edges / $n node levels"))
-            assertTrue(unbalanced.annotations.depth.contains("$n calls / $n node levels"))
+            assertTrue(unbalanced.annotations.depth.contains("${unbalanced.nodes.size} calls / $n node levels"))
         }
     }
 
@@ -43,6 +43,7 @@ class TradeoffRecursionTreePresentationTest {
         val terminal = frames.last()
         val balanced = tradeoffTreePresentationModel(terminal, TradeoffTreeSelection.BALANCED)
         val unbalanced = tradeoffTreePresentationModel(terminal, TradeoffTreeSelection.UNBALANCED)
+        assertTrue(unbalanced.annotations.depth.contains("19 calls / 10 node levels"))
 
         assertEquals("BALANCED RECURSION · N/2 + N/2", balanced.title)
         assertEquals("ABSTRACT UNBALANCED SPLIT · 1 + (N−1)", unbalanced.title)
@@ -305,7 +306,7 @@ class TradeoffRecursionTreePresentationTest {
         )
         assertEquals(
             TradeoffTreeAnnotations(
-                "DEPTH O(N) · 10 calls / 10 node levels",
+                "DEPTH O(N) · 19 calls / 10 node levels",
                 "CHAIN SIZES N + … + 1 = 55 · O(N²)",
                 "Abstract split; extreme Quick Sort pivot leaves 0 and N−1"
             ), tradeoffTreePresentationModel(frame, TradeoffTreeSelection.UNBALANCED).annotations

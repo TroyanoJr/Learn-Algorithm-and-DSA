@@ -19,6 +19,13 @@ internal data class LinearSearchTraceStep(
 )
 
 internal object LinearSearchTrace {
+    /** One immutable copy can safely back every snapshot in this read-only search. */
+    private class InputSnapshot(input: List<Int>) : AbstractList<Int>() {
+        private val entries = input.toIntArray()
+        override val size: Int get() = entries.size
+        override fun get(index: Int): Int = entries[index]
+    }
+
     const val target = 10
 
     val values = listOf(4, 8, 2, 7, 5, 9, 1, 6, 3, 10)
@@ -26,11 +33,12 @@ internal object LinearSearchTrace {
     val steps: List<LinearSearchTraceStep> = generate(values, target)
 
     fun generate(input: List<Int>, target: Int): List<LinearSearchTraceStep> = buildList {
-        for ((index, value) in input.withIndex()) {
+        val values = InputSnapshot(input)
+        for ((index, value) in values.withIndex()) {
             val found = value == target
             add(
                 LinearSearchTraceStep(
-                    values = input.toList(),
+                    values = values,
                     target = target,
                     currentIndex = index,
                     examinedValue = value,
@@ -40,6 +48,8 @@ internal object LinearSearchTrace {
                     isTerminal = found,
                     explanation = if (found) {
                         "Check index $index: value $value == target $target. Target found at index $index."
+                    } else if (index == values.lastIndex) {
+                        "Check index $index: value $value != target $target. No indices remain to check."
                     } else {
                         "Check index $index: value $value != target $target. Continue to the next index."
                     }
@@ -50,15 +60,15 @@ internal object LinearSearchTrace {
 
         add(
             LinearSearchTraceStep(
-                values = input.toList(),
+                values = values,
                 target = target,
                 currentIndex = null,
                 examinedValue = null,
                 result = LinearSearchResult.NOT_FOUND,
                 foundIndex = null,
-                inspectedCount = input.size,
+                inspectedCount = values.size,
                 isTerminal = true,
-                explanation = "Target $target not found after inspecting all ${input.size} items."
+                explanation = "Target $target not found after inspecting all ${values.size} items."
             )
         )
     }

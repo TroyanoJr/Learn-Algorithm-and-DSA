@@ -61,6 +61,7 @@ internal object SearchSortSceneBuilder {
         if (frameCount <= 0) 0 else sceneStepIndex.coerceIn(0, frameCount - 1)
 
     fun buildLinearSearchFrames(steps: List<LinearSearchTraceStep>, values: List<Int>, target: Int): List<SearchSortSceneFrame> {
+        val comparisonCount = steps.count { it.currentIndex != null }
         val initial = frame(
             stepIndex = 0,
             values = values,
@@ -98,7 +99,7 @@ internal object SearchSortSceneBuilder {
                     statusText = when {
                         found -> "FOUND AT INDEX ${step.foundIndex} ✓"
                         notFound -> "NOT FOUND"
-                        else -> "STEP ${index + 1} OF ${steps.count { it.currentIndex != null }}"
+                        else -> "STEP ${index + 1} OF $comparisonCount"
                     },
                     isTerminal = step.isTerminal
                 )

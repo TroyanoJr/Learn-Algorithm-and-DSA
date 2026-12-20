@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class QuickSortPartitionTraceTest {
     @Test fun nonemptyContractAndEqualPivotPartitionAreExplicit() {
@@ -17,8 +18,35 @@ class QuickSortPartitionTraceTest {
             assertEquals(input.sorted(), last.array.sorted())
             assertTrue(last.explanation.contains("≤ ${last.pivotValue}"))
             val place = steps.first { it.event == QuickPartitionEvent.PLACE_PIVOT }
-            if (place.finalPivotPosition == place.high) assertTrue(place.explanation.contains("no exchange"))
+            if (place.finalPivotPosition == place.high) {
+                assertTrue(place.explanation.contains("no exchange"))
+                assertNull(place.swappedIndices)
+                val frames = QuickSortPartitionSceneBuilder.build(steps)
+                val placementIndex = frames.indexOfFirst { it.meta.event == QuickPartitionEvent.PLACE_PIVOT }
+                val frame = frames[placementIndex]
+                assertNull(frame.meta.swappedIndices)
+                val before = frames[placementIndex - 1].scene.subScenes.single { it.subPaneId == QuickSortPartitionSceneBuilder.ARRAY_SCENE_ID }
+                val after = frame.scene.subScenes.single { it.subPaneId == QuickSortPartitionSceneBuilder.ARRAY_SCENE_ID }
+                assertEquals(before.entities.map { it.elementId to it.slotKey }, after.entities.map { it.elementId to it.slotKey })
+            }
         }
+    }
+
+    @Test fun pivotPlacementMetadataDistinguishesRealExchangeAndSelfPlacement() {
+        val moved = QuickSortPartitionTrace.stepsForPartition(listOf(3, 1, 2))
+        val movedStep = moved.first { it.event == QuickPartitionEvent.PLACE_PIVOT }
+        assertEquals(1 to 2, movedStep.swappedIndices)
+        assertEquals(movedStep.swappedIndices, QuickSortPartitionSceneBuilder.build(moved)
+            .first { it.meta.event == QuickPartitionEvent.PLACE_PIVOT }.meta.swappedIndices)
+        val invalid = moved.map { if (it.event == QuickPartitionEvent.PLACE_PIVOT) it.copy(swappedIndices = null) else it }
+        assertFailsWith<IllegalArgumentException> { QuickSortPartitionSceneBuilder.build(invalid) }
+    }
+
+    @Test fun singletonPivotExplainsThatNoScanIsNeeded() {
+        val steps = QuickSortPartitionTrace.stepsForPartition(listOf(5))
+        val select = steps.single { it.event == QuickPartitionEvent.SELECT_PIVOT }
+        assertTrue(select.explanation.contains("no elements before the pivot"))
+        assertTrue(steps.none { it.event == QuickPartitionEvent.SCAN_COMPARE })
     }
 
     @Test

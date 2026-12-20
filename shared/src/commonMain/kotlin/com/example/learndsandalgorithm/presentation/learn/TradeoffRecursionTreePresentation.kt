@@ -103,7 +103,7 @@ internal fun tradeoffTreePresentationModel(
         TradeoffTreeSelection.UNBALANCED -> {
             val n = frame.meta.source.inputN
             val levels = (frame.meta.unbalancedNodes.maxOfOrNull { it.depth } ?: 0) + 1
-            val calls = levels
+            val calls = frame.meta.unbalancedNodes.size
             sourceNodes = frame.meta.unbalancedNodes
             sceneId = DivideConquerTradeoffsSceneBuilder.UNBALANCED_TREE_SCENE_ID
             title = "ABSTRACT UNBALANCED SPLIT · 1 + (N−1)"

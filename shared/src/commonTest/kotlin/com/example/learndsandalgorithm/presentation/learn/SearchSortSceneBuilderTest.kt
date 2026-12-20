@@ -91,6 +91,11 @@ class SearchSortSceneBuilderTest {
         val singleFrames = SearchSortSceneBuilder.buildLinearSearchFrames(singleTrace, listOf(9), 9)
         assertEquals(0, singleFrames.last().meta.foundIndex)
         assertEquals(EntityVisualState.TARGET, entityAt(singleFrames.last(), 0).visualState)
+
+        val missing = listOf(1, 2, 3)
+        val missingFrames = SearchSortSceneBuilder.buildLinearSearchFrames(LinearSearchTrace.generate(missing, 9), missing, 9)
+        assertEquals(listOf("STEP 1 OF 3", "STEP 2 OF 3", "STEP 3 OF 3", "NOT FOUND"),
+            missingFrames.drop(1).map { it.meta.statusText })
     }
 
     @Test
