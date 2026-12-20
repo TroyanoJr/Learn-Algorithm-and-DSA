@@ -92,11 +92,18 @@ internal fun LinkedListSceneRenderer(
         val sequenceBounds = LinkedListSceneLayout.sequenceBounds(sequence, widthDp, heightDp, textScale, reservedSlots)
         val canvasWidthDp = maxOf(widthDp, sequenceBounds.first)
         val canvasHeightDp = maxOf(heightDp, sequenceBounds.second)
+        val density = LocalDensity.current
+        val bounds = if (sequence.isNotEmpty() && sequence.getOrNull(scene.stepIndex) == scene) with(density) {
+            androidx.compose.ui.unit.IntSize(canvasWidthDp.dp.roundToPx(), canvasHeightDp.dp.roundToPx())
+        } else null
 
         VisualizerCanvasViewport(
             modifier = modifier.fillMaxSize(),
             mode = VisualizerCanvasMode.HYBRID,
-            state = viewportState
+            state = viewportState,
+            sequenceBounds = bounds,
+            sequenceIdentity = sequence,
+            requiresSequenceBounds = true
         ) {
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, canvasHeightDp.dp)

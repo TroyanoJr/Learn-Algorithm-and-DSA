@@ -16,6 +16,15 @@ import kotlin.math.roundToInt
 /** Text and its actual rendering style, retained so a parent can measure candidate pane widths. */
 internal data class VisualizerEssentialText(val text: String, val style: TextStyle)
 
+/** Preserve equal panes when they fit; otherwise share surplus after reserving both contents. */
+internal fun visualizerEssentialSplitWeights(available: Int, first: Int, second: Int): Pair<Float, Float> {
+    if (available <= 0 || first < 0 || second < 0 || first.toLong() + second > available) return 1f to 1f
+    val half = available / 2f
+    if (first <= half && second <= half) return 1f to 1f
+    val spare = (available - first - second) / 2f
+    return (first + spare).coerceAtLeast(1f) to (second + spare).coerceAtLeast(1f)
+}
+
 /** Width-independent description of essential text and the panel's horizontal/vertical padding. */
 internal data class VisualizerDetailsRequirements(
     val text: List<VisualizerEssentialText>,

@@ -75,6 +75,7 @@ internal fun TopologicalSortVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = Unit,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -99,7 +100,8 @@ internal fun TopologicalSortVisualizationCard(
                     scene = scene,
                     nodeClearanceDp = 36f,
                     modifier = Modifier.fillMaxSize(),
-                    viewportState = viewportState
+                    viewportState = viewportState,
+                    sequence = scenes
                 )
             },
             detailsContent = {

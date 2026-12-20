@@ -24,13 +24,18 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-internal fun DoublyLinkedListSceneRenderer(scene: VisualizationScene, slots: List<String>, modifier: Modifier = Modifier, viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()) {
+internal fun DoublyLinkedListSceneRenderer(scene: VisualizationScene, slots: List<String>, modifier: Modifier = Modifier, viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(), sequence: List<VisualizationScene> = listOf(scene), index: Int = 0) {
     val textMeasurer = rememberTextMeasurer()
     val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val sub = scene.subScenes.single()
     val layout = DoublyLinkedListSceneLayout.calculate(scene, slots)
     val canvasSize = linkedVariantCanvasSize(layout.width, layout.height, textScale)
-    VisualizerCanvasViewport(modifier = modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID, state = viewportState) {
+    val density = LocalDensity.current
+    val bounds = if (sequence.isNotEmpty() && sequence.getOrNull(index) == scene) with(density) {
+        androidx.compose.ui.unit.IntSize(canvasSize.first.dp.roundToPx(), canvasSize.second.dp.roundToPx())
+    } else null
+    VisualizerCanvasViewport(modifier = modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID, state = viewportState,
+        sequenceBounds = bounds, sequenceIdentity = sequence, requiresSequenceBounds = true) {
         Canvas(Modifier.size(canvasSize.first.dp, canvasSize.second.dp)) {
           scale(textScale, textScale, pivot = Offset.Zero) {
             fun pt(point: Point2D) = Offset(point.x.dp.toPx(), point.y.dp.toPx())

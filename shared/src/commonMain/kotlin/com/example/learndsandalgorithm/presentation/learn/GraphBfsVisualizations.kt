@@ -71,6 +71,7 @@ internal fun GraphBfsVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = Unit,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -91,7 +92,7 @@ internal fun GraphBfsVisualizationCard(
                 isExpanded = false
             },
             visualContent = {
-                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportState = viewportState)
+                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes)
             },
             detailsContent = {
                 GraphBfsDetailsAndStepsContent(

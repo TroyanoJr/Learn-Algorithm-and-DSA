@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +49,18 @@ private val RedAccent = Color(0xFFEF4444)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 internal val stackImplementationViews = listOf("Array", "Linked list")
+
+private fun stackStatus(step: StackTraceStep): String = when (step.event) {
+    StackTraceEvent.START -> "READY"
+    StackTraceEvent.PUSH -> "PUSH ${step.operationValue ?: step.values.lastOrNull()}"
+    StackTraceEvent.POP -> "POPPED ${step.returnedValue}"
+    StackTraceEvent.PEEK -> "TOP ${step.returnedValue}"
+    StackTraceEvent.UNDERFLOW -> "EMPTY ACCESS"
+    StackTraceEvent.DELIMITER_MATCH -> "MATCH ${step.operationValue}"
+    StackTraceEvent.DELIMITER_MISMATCH, StackTraceEvent.UNMATCHED_CLOSER -> "INVALID CLOSER ${step.operationValue}"
+    StackTraceEvent.OVERFLOW -> "FULL"
+    StackTraceEvent.COMPLETE -> if (step.validationIncomplete) "VALIDATION INCOMPLETE" else if (step.isValid == false) "UNBALANCED" else "COMPLETE"
+}
 
 @Composable
 internal fun StackVisualizationCard(
@@ -121,17 +139,7 @@ internal fun StackVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            StackTraceEvent.START -> "READY"
-            StackTraceEvent.PUSH -> "PUSH ${step.operationValue ?: step.values.lastOrNull()}"
-            StackTraceEvent.POP -> "POPPED ${step.returnedValue}"
-            StackTraceEvent.PEEK -> "TOP ${step.returnedValue}"
-            StackTraceEvent.UNDERFLOW -> "EMPTY ACCESS"
-            StackTraceEvent.DELIMITER_MATCH -> "MATCH ${step.operationValue}"
-            StackTraceEvent.DELIMITER_MISMATCH, StackTraceEvent.UNMATCHED_CLOSER -> "INVALID CLOSER ${step.operationValue}"
-            StackTraceEvent.OVERFLOW -> "FULL"
-            StackTraceEvent.COMPLETE -> if (step.validationIncomplete) "VALIDATION INCOMPLETE" else if (step.isValid == false) "UNBALANCED" else "COMPLETE"
-        }
+        val statusText = stackStatus(step)
 
         val statusColor = when (step.event) {
             StackTraceEvent.UNDERFLOW, StackTraceEvent.OVERFLOW, StackTraceEvent.DELIMITER_MISMATCH, StackTraceEvent.UNMATCHED_CLOSER -> RedAccent
@@ -144,6 +152,8 @@ internal fun StackVisualizationCard(
         VisualizerModal(
             title = title,
             statusText = statusText,
+            allocationScenarioKey = demonstration to selectedView,
+            statusSequence = remember(steps) { steps.map(::stackStatus) },
             isCompleted = isCompleted,
             stepIndex = activeStepIndex,
             stepCount = steps.size,
@@ -182,6 +192,7 @@ internal fun StackVisualizationCard(
             detailsContent = {
                 StackDetailsAndStepsContent(
                     step = step,
+                    sequence = steps,
                     stepIndex = activeStepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -326,12 +337,45 @@ private fun StackVisualizationContent(
 }
 
 @Composable
-private fun StackDetailsAndStepsContent(step: StackTraceStep, stepIndex: Int, totalSteps: Int, scale: Float) {
+private fun StackDetailsAndStepsContent(step: StackTraceStep, sequence: List<StackTraceStep>, stepIndex: Int, totalSteps: Int, scale: Float) {
+    val base = LocalTextStyle.current
+    val heading = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+    val resultHeading = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+    val result = base.merge(TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold))
+    val values = base.merge(TextStyle(fontSize = 12.sp))
+    val operationHeading = base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))
+    val explanation = base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
+    fun texts(index: Int, item: StackTraceStep) = listOf(
+        VisualizerEssentialText("Steps · ${index + 1} / $totalSteps", heading),
+        VisualizerEssentialText("OPERATION RESULT", resultHeading),
+        VisualizerEssentialText(item.returnedValue ?: "—", result),
+        VisualizerEssentialText("Bottom → top: ${item.values.joinToString(prefix = "[", postfix = "]")}", values),
+        VisualizerEssentialText("CURRENT OPERATION", operationHeading),
+        VisualizerEssentialText(item.explanation, explanation)
+    )
+    val allTexts = remember(sequence, totalSteps, heading, resultHeading, result, values, operationHeading, explanation) { sequence.mapIndexed(::texts) }
+    val current = texts(stepIndex, step)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val padding = with(density) { 2 * 8.dp.roundToPx() }
+    val gaps = with(density) { 2 * (2.dp * scale).roundToPx() }
+    ReportVisualizerDetails(VisualizerDetailsRequirements(current, padding, padding + gaps,
+        visualizerVerifiedDetailsSequence(allTexts, current, stepIndex, totalSteps)))
     Surface(color = Color(0xFF161622), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+        val width = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
+        val height = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
+        fun measured(items: List<VisualizerEssentialText>) = measureVisualizerEssentialText(width, items) { text, style, available ->
+            measurer.measure(text, style, constraints = Constraints(maxWidth = available)).size.height
+        } ?: Int.MAX_VALUE
+        val fixed = measured(listOf(current[0], current[4]))
+        val first = (measured(current.subList(1, 4)).toLong() + gaps).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val weights = visualizerEssentialSplitWeights((height.toLong() - fixed).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
+            first, measured(listOf(current[5])))
+        Column(modifier = Modifier.fillMaxSize()) {
             Text("Steps · ${stepIndex + 1} / $totalSteps", color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             androidx.compose.runtime.key(stepIndex) {
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
+                Column(Modifier.fillMaxWidth().weight(weights.first).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
                     Text("OPERATION RESULT", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(
                         step.returnedValue ?: "—",
@@ -348,10 +392,11 @@ private fun StackDetailsAndStepsContent(step: StackTraceStep, stepIndex: Int, to
             }
             Text("CURRENT OPERATION", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             androidx.compose.runtime.key(stepIndex) {
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().weight(weights.second).verticalScroll(rememberScrollState())) {
                     Text(step.explanation, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
                 }
             }
+        }
         }
     }
 }

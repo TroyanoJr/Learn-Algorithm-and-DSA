@@ -20,6 +20,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,22 +52,53 @@ private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 
 @Composable
-private fun ArrayStepsAndOperation(frame: ArraySceneFrame) {
+private fun ArrayStepsAndOperation(frame: ArraySceneFrame, sequence: List<ArraySceneFrame>) {
+    val base = LocalTextStyle.current
+    val headingStyle = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+    val labelStyle = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+    val footerStyle = base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
+    val operationHeadingStyle = base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))
+    val explanationStyle = base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
+    fun texts(item: ArraySceneFrame) = listOf(
+        VisualizerEssentialText("Steps · ${item.snapshotIndex + 1} / ${item.snapshotCount}", headingStyle),
+        VisualizerEssentialText(item.detailsLabel, labelStyle)
+    ) + listOfNotNull(item.footer?.let { VisualizerEssentialText(it, footerStyle) }) + listOf(
+        VisualizerEssentialText("CURRENT OPERATION", operationHeadingStyle),
+        VisualizerEssentialText(item.explanation, explanationStyle)
+    )
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val allTexts = remember(sequence, headingStyle, labelStyle, footerStyle, operationHeadingStyle, explanationStyle) { sequence.map(::texts) }
+    val current = texts(frame)
+    val padding = with(density) { 2 * 8.dp.roundToPx() }
+    ReportVisualizerDetails(VisualizerDetailsRequirements(current, padding, padding,
+        visualizerVerifiedDetailsSequence(allTexts, current, frame.snapshotIndex, frame.snapshotCount)))
     Surface(color = Color(0xFF161622), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+        val width = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
+        val height = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
+        fun measured(items: List<VisualizerEssentialText>) = measureVisualizerEssentialText(width, items) { text, style, available ->
+            measurer.measure(text, style, constraints = Constraints(maxWidth = available)).size.height
+        } ?: Int.MAX_VALUE
+        val fixed = measured(listOf(current.first(), current[current.lastIndex - 1]))
+        val first = measured(current.subList(1, current.lastIndex - 1))
+        val second = measured(listOf(current.last()))
+        val weights = visualizerEssentialSplitWeights((height.toLong() - fixed).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), first, second)
+        Column(Modifier.fillMaxSize()) {
             Text("Steps · ${frame.snapshotIndex + 1} / ${frame.snapshotCount}", color = if (frame.isCompleted) GreenAccent else OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             androidx.compose.runtime.key(frame.snapshotIndex, frame.detailsLabel) {
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().weight(weights.first).verticalScroll(rememberScrollState())) {
                     Text(frame.detailsLabel, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     frame.footer?.let { Text(it, color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                 }
             }
             Text("CURRENT OPERATION", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             androidx.compose.runtime.key(frame.snapshotIndex, frame.detailsLabel) {
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().weight(weights.second).verticalScroll(rememberScrollState())) {
                     Text(frame.explanation, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
                 }
             }
+        }
         }
     }
 }
@@ -281,6 +317,8 @@ internal fun ArrayResizeExpandedDialog(
     VisualizerModal(
         title = "DYNAMIC ARRAY RESIZE",
         statusText = frame.statusText,
+        statusSequence = remember(sequence) { sequence.map { it.statusText } },
+        allocationScenarioKey = sequence,
         isCompleted = isCompleted,
         stepIndex = frame.snapshotIndex,
         stepCount = frame.snapshotCount,
@@ -297,7 +335,7 @@ internal fun ArrayResizeExpandedDialog(
             ArraySceneRenderer(frame, sequence, modifier = Modifier.fillMaxSize(), viewportKey = "array_resize", viewportState = viewportState)
         },
         detailsScrollable = false,
-        detailsContent = { ArrayStepsAndOperation(frame) }
+        detailsContent = { ArrayStepsAndOperation(frame, sequence) }
     )
 }
 
@@ -352,6 +390,8 @@ internal fun ArrayTraversalExpandedDialog(
     VisualizerModal(
         title = "ARRAY TRAVERSAL",
         statusText = frame.statusText,
+        statusSequence = remember(sequence) { sequence.map { it.statusText } },
+        allocationScenarioKey = sequence,
         statusColor = when {
             frame.statusText == "READY" -> TextSecondary
             frame.isCompleted -> GreenAccent
@@ -373,7 +413,7 @@ internal fun ArrayTraversalExpandedDialog(
             ArraySceneRenderer(frame, sequence, modifier = Modifier.fillMaxSize(), viewportKey = "array_traversal", viewportState = viewportState)
         },
         detailsScrollable = false,
-        detailsContent = { ArrayStepsAndOperation(frame) }
+        detailsContent = { ArrayStepsAndOperation(frame, sequence) }
     )
 }
 
@@ -442,6 +482,8 @@ internal fun ArrayInsertDeleteExpandedDialog(
     VisualizerModal(
         title = "INSERT & DELETE",
         statusText = frame.statusText,
+        statusSequence = remember(sequence) { sequence.map { it.statusText } },
+        allocationScenarioKey = operationMode,
         statusColor = when {
             frame.statusText == "READY" -> TextSecondary
             frame.isCompleted -> GreenAccent
@@ -481,7 +523,7 @@ internal fun ArrayInsertDeleteExpandedDialog(
             ArraySceneRenderer(frame, sequence, modifier = Modifier.fillMaxSize(), viewportKey = operationMode, viewportState = viewportState)
         },
         detailsScrollable = false,
-        detailsContent = { ArrayStepsAndOperation(frame) }
+        detailsContent = { ArrayStepsAndOperation(frame, sequence) }
     )
 }
 

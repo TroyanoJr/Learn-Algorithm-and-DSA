@@ -83,6 +83,7 @@ internal fun GraphComponentsCycleVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = selectedTopic,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -113,7 +114,7 @@ internal fun GraphComponentsCycleVisualizationCard(
                 )
             },
             visualContent = {
-                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportKey = selectedTopic, viewportState = viewportState)
+                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportKey = selectedTopic, viewportState = viewportState, sequence = scenes)
             },
             detailsContent = {
                 GraphComponentsCycleDetailsAndStepsContent(

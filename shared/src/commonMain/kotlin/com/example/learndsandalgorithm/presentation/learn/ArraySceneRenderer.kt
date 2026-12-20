@@ -120,7 +120,12 @@ internal fun ArraySceneRenderer(
         modifier.fillMaxSize()
     }
 
-    VisualizerCanvasViewport(viewportModifier, VisualizerCanvasMode.HYBRID, state) {
+    val sequenceBounds = if (sequence.isNotEmpty() && sequence.getOrNull(frame.snapshotIndex) == frame &&
+        frame.snapshotCount == sequence.size) with(density) {
+        androidx.compose.ui.unit.IntSize(layout.requiredSceneWidth.dp.roundToPx(), layout.requiredSceneHeight.dp.roundToPx())
+    } else null
+    VisualizerCanvasViewport(viewportModifier, VisualizerCanvasMode.HYBRID, state,
+        sequenceBounds, sequence, requiresSequenceBounds = true) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun drawTextIn(
                 text: String,

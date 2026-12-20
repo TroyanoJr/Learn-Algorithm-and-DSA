@@ -22,6 +22,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -41,6 +42,18 @@ private val GBlueAccent = Color(0xFF38BDF8)
 private val GGreenAccent = Color(0xFF10B981)
 private val GRedAccent = Color(0xFFEF4444)
 private val GTextPrimary = Color(0xFFFFFFFF)
+
+/** Graph layout consumes only adapted vertices and edges, not transient visual states. */
+internal fun graphSequenceHasStableGeometry(sequence: List<VisualizationScene>): Boolean {
+    if (sequence.isEmpty()) return false
+    val geometries = sequence.map { candidate ->
+        val graph = candidate.subScenes.firstOrNull { it.type == StructureType.GRAPH && it.subPaneId == "graph_main_pane" }
+            ?: candidate.subScenes.firstOrNull { it.type == StructureType.GRAPH } ?: return false
+        val adapted = runCatching { GraphSceneAdapter.adapt(graph) }.getOrNull() ?: return false
+        adapted.vertices to adapted.edges
+    }
+    return geometries.all { it == geometries.first() }
+}
 
 private fun lineSegmentsIntersect(
     p1: Offset, p2: Offset,
@@ -163,7 +176,8 @@ internal fun GraphSceneRenderer(
     nodeClearanceDp: Float = GraphSceneLayout.MIN_CLEARANCE_DP,
     modifier: Modifier = Modifier,
     viewportKey: Any? = graphViewportSequenceKey(scene.sceneId),
-    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(key = viewportKey)
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(key = viewportKey),
+    sequence: List<VisualizationScene> = emptyList()
 ) {
     val textMeasurer = rememberTextMeasurer()
     val relaxationPulse = remember { Animatable(0f) }
@@ -214,11 +228,19 @@ internal fun GraphSceneRenderer(
 
         val canvasWidthDp = maxOf(widthDp, layout.requiredWidth)
         val canvasHeightDp = maxOf(heightDp, layout.requiredHeight)
+        val stableSequence = remember(sequence) { graphSequenceHasStableGeometry(sequence) }
+        val density = LocalDensity.current
+        val sequenceBounds = if (stableSequence && sequence.getOrNull(scene.stepIndex) == scene) with(density) {
+            androidx.compose.ui.unit.IntSize(canvasWidthDp.dp.roundToPx(), canvasHeightDp.dp.roundToPx())
+        } else null
 
         VisualizerCanvasViewport(
             modifier = Modifier.fillMaxSize(),
             mode = VisualizerCanvasMode.HYBRID,
-            state = viewportState
+            state = viewportState,
+            sequenceBounds = sequenceBounds,
+            sequenceIdentity = sequence,
+            requiresSequenceBounds = sequence.isNotEmpty()
         ) {
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, canvasHeightDp.dp)

@@ -78,6 +78,7 @@ internal fun GraphFundamentalsVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = selectedTopic,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -108,7 +109,7 @@ internal fun GraphFundamentalsVisualizationCard(
                 )
             },
             visualContent = {
-                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportKey = selectedTopic, viewportState = viewportState)
+                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportKey = selectedTopic, viewportState = viewportState, sequence = scenes)
             },
             detailsContent = {
                 GraphFundamentalsDetailsAndStepsContent(

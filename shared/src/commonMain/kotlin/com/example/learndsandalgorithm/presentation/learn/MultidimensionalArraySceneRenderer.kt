@@ -18,7 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun MultidimensionalArraySceneRenderer(frame: MatrixSceneFrame, viewportState: VisualizerCanvasState) {
+internal fun MultidimensionalArraySceneRenderer(frame: MatrixSceneFrame, viewportState: VisualizerCanvasState,
+    sequence: List<MatrixSceneFrame> = listOf(frame), index: Int = 0) {
     val measurer = rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val measured = measurer.measure("65", TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)).size
@@ -26,7 +27,11 @@ internal fun MultidimensionalArraySceneRenderer(frame: MatrixSceneFrame, viewpor
     val indexSize = measurer.measure("5", TextStyle(fontSize = 11.sp)).size
     val contextSizes = listOf("Select a cell", "A[1][2] = 65", "2 × 2 + 1 = 5", "60 → 65").map { measurer.measure(it, TextStyle(fontSize = 10.sp)).size }
     val layout = with(density) { MultidimensionalArraySceneLayout.calculate(measured.width.toDp().value, measured.height.toDp().value, labelWidth.toDp().value, indexSize.width.toDp().value, indexSize.height.toDp().value, contextSizes.maxOf { it.width }.toDp().value, contextSizes.maxOf { it.height }.toDp().value) }
-    VisualizerCanvasViewport(Modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
+    val bounds = if (sequence.isNotEmpty() && sequence.getOrNull(index) == frame) with(density) {
+        androidx.compose.ui.unit.IntSize(layout.width.dp.roundToPx(), layout.height.dp.roundToPx())
+    } else null
+    VisualizerCanvasViewport(Modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState,
+        bounds, sequence, requiresSequenceBounds = true) {
         Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
             fun label(text: String, x: Float, y: Float, color: Color = Color(0xFF9CA3AF), size: Int = 11) {
                 drawText(measurer, text, topLeft = Offset(x.dp.toPx(), y.dp.toPx()), style = TextStyle(color = color, fontSize = size.sp))

@@ -32,12 +32,14 @@ internal fun CircularLinkedListVisualizationCard() {
     if (!autoExpand) ArrayWindowButton(text = "Open circular linked list visualizer") { expanded = true }
     if (expanded) VisualizerModal(
         title = "Circular linked lists", statusText = if (playback.isCompleted) "COMPLETE" else "STEP ${index + 1} / ${steps.size}",
+        allocationScenarioKey = scenario,
+        statusSequence = remember(steps) { steps.mapIndexed { i, _ -> if (i == steps.lastIndex) "COMPLETE" else "STEP ${i + 1} / ${steps.size}" } },
         isCompleted = playback.isCompleted, stepIndex = index, stepCount = steps.size, isPlaying = playback.isPlaying,
         onReset = { playback.reset(); viewport.reset() }, onPrevious = { playback.previous() }, onNext = { playback.next() },
         onTogglePlayback = { playback.togglePlayback() }, onClose = { playback.reset(); viewport.reset(); expanded = false },
         layoutMode = VisualizerLayoutMode.FULL_WIDTH, detailsScrollable = false,
         topContent = { VariantScenarioSelector(circularScenarioCategories, scenario) { scenario = it } },
-        visualContent = { key(scenario) { CircularLinkedListSceneRenderer(scenes[index], slots, Modifier.fillMaxSize(), viewport) } },
-        detailsContent = { VariantLinkedDetails(scenario, index, step.title, step.explanation, "• = reference · ∅ = null · blue NEXT · orange active · green visited") }
+        visualContent = { key(scenario) { CircularLinkedListSceneRenderer(scenes[index], slots, Modifier.fillMaxSize(), viewport, scenes, index) } },
+        detailsContent = { VariantLinkedDetails(scenario, index, step.title, step.explanation, "• = reference · ∅ = null · blue NEXT · orange active · green visited", remember(steps) { steps.map { VisualizerTimelineEntry(it.title, it.explanation) } }) }
     )
 }

@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ internal fun GraphRepresentationsVisualizationCard(
 ) {
     var selectedView by rememberSaveable { mutableStateOf(RepresentationView.ADJACENCY_LIST) }
     val steps = GraphRepresentationsTrace.stepsForView(selectedView)
+    val stableGeometry = remember(steps) { graphRepresentationsStableGeometry(steps) }
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
 
@@ -75,6 +77,7 @@ internal fun GraphRepresentationsVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = selectedView,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -108,7 +111,12 @@ internal fun GraphRepresentationsVisualizationCard(
                 VisualizerCanvasViewport(
                     modifier = Modifier.fillMaxSize(),
                     mode = VisualizerCanvasMode.HYBRID,
-                    state = viewportState
+                    state = viewportState,
+                    sequenceBounds = viewportState.contentSize.takeIf {
+                        stableGeometry && steps.getOrNull(stepIndex) == step && it.width > 0 && it.height > 0
+                    },
+                    sequenceIdentity = steps,
+                    requiresSequenceBounds = true
                 ) {
                     Box(Modifier.width(280.dp)) {
                         GraphRepresentationsVisualizationContent(step = step, scale = 1f)
@@ -125,6 +133,13 @@ internal fun GraphRepresentationsVisualizationCard(
             }
         )
     }
+}
+
+/** Within a view, inspected-vertex highlighting changes colors but not the displayed data or layout. */
+internal fun graphRepresentationsStableGeometry(steps: List<GraphRepresentationsTraceStep>): Boolean {
+    val first = steps.firstOrNull() ?: return false
+    return steps.all { it.view == first.view && it.vertices == first.vertices &&
+        it.adjList == first.adjList && it.adjMatrix == first.adjMatrix }
 }
 
 internal val graphRepresentationOptions = listOf(

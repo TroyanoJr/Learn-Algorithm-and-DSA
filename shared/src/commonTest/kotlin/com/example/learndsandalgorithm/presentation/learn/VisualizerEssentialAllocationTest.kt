@@ -9,6 +9,35 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntSize
 
 class VisualizerEssentialAllocationTest {
+    @Test fun essentialSplitReservesBothTextsWhenEqualHalvesWouldScroll() {
+        assertEquals(1f to 1f, visualizerEssentialSplitWeights(100, 40, 45))
+        val (first, second) = visualizerEssentialSplitWeights(100, 75, 20)
+        assertTrue(first / (first + second) * 100 >= 75)
+        assertTrue(second / (first + second) * 100 >= 20)
+        assertEquals(1f to 1f, visualizerEssentialSplitWeights(90, 75, 20))
+    }
+
+    @Test fun circularSequenceKeepsReportedCanvasDimensionsForEveryScenario() {
+        CircularLinkedListTrace.scenarios.forEach { scenario ->
+            val steps = CircularLinkedListTrace.steps(scenario)
+            val slots = CircularLinkedListSceneLayout.slots(scenario, steps)
+            val scenes = CircularLinkedListSceneBuilder.build(steps)
+            val sizes = scenes.map { CircularLinkedListSceneLayout.calculate(it, slots).let { layout -> layout.width to layout.height } }
+            assertEquals(1, sizes.distinct().size, scenario)
+        }
+    }
+
+    @Test fun stackSequencesSatisfySceneReportingGuard() {
+        StackDemonstration.entries.forEach { demonstration ->
+            val steps = StackTrace.stepsFor(demonstration)
+            val scenes = StackSceneBuilder.buildScenes(steps)
+            assertEquals(steps.size, scenes.size)
+            scenes.forEachIndexed { index, scene ->
+                assertEquals(index, scene.stepIndex)
+                assertEquals(steps.first().representation, steps[index].representation)
+            }
+        }
+    }
     @Test fun requiredMissingEnvelopeCannotReuseAnOlderSceneReference() {
         val actual = IntSize(120, 80)
         assertTrue(visualizerInvalidSceneEnvelope(true, null, actual))

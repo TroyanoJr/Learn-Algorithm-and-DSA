@@ -109,7 +109,12 @@ internal fun StackSceneRenderer(
         maxDepth, maxValueWidth, maxValueHeight, linked, includeEmpty, titleWidth, headerHeight,
         headTextWidth, headTextHeight, indexLabelWidth, nullLabelSize.first, nullLabelSize.second, pointerWidth, topMarkerWidth
     )
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
+    val bounds = if (sequence.isNotEmpty() && sequence.getOrNull(scene.stepIndex) == step &&
+        sequence.all { it.representation == step.representation }) with(density) {
+        androidx.compose.ui.unit.IntSize(layout.requiredSceneWidth.dp.roundToPx(), layout.requiredSceneHeight.dp.roundToPx())
+    } else null
+    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState,
+        bounds, sequence to selectedView, requiresSequenceBounds = true) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun drawTextIn(text: String, bounds: Rect2D, color: Color, fontSize: Int, bold: Boolean = false, alpha: Float = 1f) {
                 val result = measurer.measure(

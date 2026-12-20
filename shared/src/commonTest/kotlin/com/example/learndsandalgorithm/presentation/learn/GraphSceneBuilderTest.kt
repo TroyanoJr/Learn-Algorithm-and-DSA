@@ -9,6 +9,28 @@ import kotlin.test.assertTrue
 class GraphSceneBuilderTest {
 
     @Test
+    fun sceneEnvelopeRequiresStableGraphGeometryAcrossTheSequence() {
+        val scenes = GraphSceneBuilder.buildBfsScenes(GraphBfsTrace.stepsForBfs("A"))
+        assertTrue(graphSequenceHasStableGeometry(scenes))
+        assertFalse(graphSequenceHasStableGeometry(emptyList()))
+        val first = scenes.first()
+        val changed = first.copy(subScenes = first.subScenes.map { sub ->
+            if (sub.type == StructureType.GRAPH) sub.copy(entities = sub.entities.dropLast(1)) else sub
+        })
+        assertFalse(graphSequenceHasStableGeometry(listOf(first, changed)))
+    }
+
+    @Test
+    fun representationEnvelopeRequiresUnchangedViewAndData() {
+        RepresentationView.entries.forEach { view ->
+            val steps = GraphRepresentationsTrace.stepsForView(view)
+            assertTrue(graphRepresentationsStableGeometry(steps))
+            assertFalse(graphRepresentationsStableGeometry(listOf(steps.first(), steps.first().copy(vertices = emptyList()))))
+        }
+        assertFalse(graphRepresentationsStableGeometry(emptyList()))
+    }
+
+    @Test
     fun testBuildBfsScenesQueueOrdering() {
         val steps = GraphBfsTrace.stepsForBfs("A")
         val scenes = GraphSceneBuilder.buildBfsScenes(steps)

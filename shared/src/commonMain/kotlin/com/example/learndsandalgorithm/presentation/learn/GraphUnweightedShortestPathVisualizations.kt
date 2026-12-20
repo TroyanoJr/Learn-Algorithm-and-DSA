@@ -73,6 +73,7 @@ internal fun GraphUnweightedShortestPathVisualizationCard(
 
         VisualizerModal(
             title = title,
+            allocationScenarioKey = Unit,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
@@ -92,7 +93,7 @@ internal fun GraphUnweightedShortestPathVisualizationCard(
                 isExpanded = false
             },
             visualContent = {
-                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportState = viewportState)
+                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes)
             },
             detailsScrollable = false,
             detailsContent = {
