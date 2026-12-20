@@ -96,7 +96,8 @@ internal fun DpMemoizationVisualizationCard(
             },
             detailsContent = {
                 DynamicProgrammingDetailsPanel("TOP-DOWN MEMOIZATION DECISION", step.badgeText, statusColor,
-                    "Complexity: O(N) Time, O(N) Space", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Complexity: O(N) Time, O(N) Space", step.explanation, stepIndex, steps.size, isCompleted,
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

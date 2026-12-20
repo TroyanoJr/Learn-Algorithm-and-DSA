@@ -8,6 +8,53 @@ import kotlin.test.assertTrue
 class HeapSceneLayoutTest {
 
     @Test
+    fun sequenceNaturalLayoutReservesLaterLargerGeometry() {
+        val early = heapSequenceNaturalLayout(1 to 1)
+        val wholeSequence = heapSequenceNaturalLayout(7 to 8)
+        assertTrue(wholeSequence.requiredSceneWidth > early.requiredSceneWidth)
+        assertTrue(wholeSequence.requiredSceneHeight > early.requiredSceneHeight)
+        assertEquals(7, wholeSequence.treeNodeBounds.size)
+        assertEquals(8, wholeSequence.arrayCellBounds.size)
+        assertEquals(wholeSequence, heapSequenceNaturalLayout(7 to 8))
+    }
+
+    @Test
+    fun measuredBadgeAndMotionExtentsAreIncludedOutsideNaturalHeapBounds() {
+        val layout = heapSequenceNaturalLayout(1 to 1)
+        val static = heapSceneInsets(
+            layout, Point2D(20f, 20f), Point2D(24f, 30f),
+            Point2D(20f, 20f), Point2D(12f, 12f), animateSwaps = false
+        )
+        val animated = heapSceneInsets(
+            layout, Point2D(20f, 20f), Point2D(24f, 30f),
+            Point2D(20f, 20f), Point2D(12f, 12f), animateSwaps = true
+        )
+        assertTrue(static.top >= 14f) // root begins at 20dp; its badge needs 30dp plus a 4dp gap
+        assertTrue(animated.top >= static.top + 22f)
+        assertTrue(animated.left >= static.left)
+        assertTrue(animated.right >= static.right)
+        assertTrue(animated.bottom >= static.bottom)
+    }
+
+    @Test
+    fun sequenceGeometryExpandsForMeasuredValuesAndIndicesAtLargeFontScales() {
+        val metrics = HeapSequenceTextMetrics(
+            node = Point2D(70f, 40f), badge = Point2D(30f, 25f),
+            arrayValue = Point2D(85f, 50f), arrayIndex = Point2D(95f, 20f)
+        )
+        val layout = heapSequenceNaturalLayout(3 to 4, metrics)
+        val node = layout.treeNodeBounds.getValue("tree_slot:0")
+        val cell = layout.arrayCellBounds.getValue("array_slot:0")
+        val index = layout.arrayIndexLabelBounds.getValue("array_slot:0")
+        assertTrue(node.width >= sqrt(metrics.node.x * metrics.node.x + metrics.node.y * metrics.node.y) + 8f)
+        assertTrue(cell.width >= metrics.arrayValue.x + 4f)
+        assertTrue(cell.width >= metrics.arrayIndex.x + 4f)
+        assertTrue(cell.height >= metrics.arrayValue.y + 8f)
+        assertTrue(index.height >= metrics.arrayIndex.y + 4f)
+        assertTrue(layout.treeNodeBounds.getValue("tree_slot:1").top >= node.bottom + 8f)
+    }
+
+    @Test
     fun testEmptyHeapLayoutReturnsEmptyMaps() {
         val layout = HeapSceneLayout.calculateLayout(
             totalElements = 0,

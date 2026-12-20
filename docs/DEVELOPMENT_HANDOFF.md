@@ -1939,3 +1939,186 @@ Owner-reported baseline remains 1,986 tests (1,711 Shared and 275 Android). No G
 VIS-009 and VIS-017 remain open. The shared modal still scrolls the entire details pane and ellipsizes status; R2EducationalDetails still scrolls essentials on fallback and can scroll state/formulas labelled secondary. Existing heterogeneous opaque detail composables do not provide the shared modal with a reliable measured essential-content boundary; fully resolving this requires a safe shared content-aware interface and, where actual essential and readable-scene minima exceed the window, a concrete owner-reviewed layout decision. No actual device or Compose font measurements are asserted, including for the requested screen and font-scale matrix. No visualizer is accepted based on allocation arithmetic. Six Backtracking consumers have source changes; other families and the R1 playback-generation correction are preserved.
 
 Confirmed owner-reported baseline remains 1,986 tests (1,711 Shared + 275 Android). Physical acceptance is pending. No Gradle, compilation, tests, APK, installation, emulator, staging, commit or final Git validation was performed. R1.1 is partial; R2 was not started.
+
+
+## R1-FINAL — partial shared visibility work; R1 remains open
+
+Owner authorized adaptive shared layout refactoring. `VisualizerModal.kt` no longer ellipsizes the status to one line; it wraps, but extra header height and the unchanged weighted central panes need real constraint validation. `VisualizerEssentialAllocation.kt` provides a common measured fit check used by BacktrackingDetailsPanel and R2EducationalDetails. R2 measures every provided secondary entry as potentially essential and omits its secondary scroll when all measured text fits; its full-panel fallback is avoided if all actual content fits. Backtracking uses the shared predicate while retaining R1.1's complete explanation measurement. `VisualizerEssentialAllocationTest.kt` adds exact-fit, overflow and invalid-measurement assertions. Existing playback-generation correction and tests are unchanged.
+
+This is not completion: VisualizerModal still uses fixed pane weights and whole-details scrolling; R2 and Backtracking retain scroll fallbacks that can contain essential information. Opaque, internally scrollable/fillMaxSize consumer lambdas do not currently expose a reliable complete essential-content and readable-scene measurement to the modal. Complete adaptive allocation and stable playback sizing require connecting those measurements across affected consumers; do not claim the no-scroll contract or VIS-009/VIS-017 closed. No specific physical configuration has been proven infeasible. Per-visualizer, accessibility and device acceptance remain pending.
+
+Owner-reported baseline remains 1,986 tests (1,711 Shared + 275 Android). No Gradle, compilation, test execution, install, emulator, staging, commit or final Git validation was performed. R1 remains incomplete; R2 was not started.
+
+
+## R1 controlled goal — in progress
+
+The owner explicitly authorized internal shared API and measurement changes; the existing modal boundary is an engineering task, not an approval blocker. `VisualizerEssentialAllocation.kt` now represents the combined measured requirement and explicit deficit, rejecting invalid/non-finite dimensions. `R2EducationalDetails.kt` and `BacktrackingDetailsPanel.kt` use this same measured-space result for their actual fit decisions. `VisualizerEssentialAllocationTest.kt` adds exact-boundary, combined-deficit and invalid-input source assertions; no test was run. This is groundwork, not adaptive pane allocation: `VisualizerModal` still does not consume measured detail and readable-scene requirements, and essential scrolling remains. VIS-009/VIS-017 remain open; do not mark source complete. Owner baseline 1,986 remains unchanged. No build, test, application, emulator or final Git validation was executed.
+
+R1 controlled-goal continuation: `DynamicProgrammingDetailsPanel.kt` now also uses the common finite measured-space fit boundary; `VisualizerEssentialAllocationTest.kt` adds exact-fit, overflow and invalid-input coverage for that actual panel decision. This adds no pane negotiation and does not close the outstanding modal/consumer work. Automated tests and physical acceptance remain pending.
+
+
+### R1 controlled goal — measurement contract in progress
+
+`VisualizerEssentialAllocation.kt` now describes complete styled R2 detail text and padding, can measure that same content at a candidate outer width, and contains a per-modal requirements owner. `R2EducationalDetails.kt` publishes its current-step description and uses the common measurement path for its own fit decision. `VisualizerCanvasViewport.kt` reports its actual content bounds, automatic fit scale and user-interaction status within the modal; multiple viewport reports remain distinguishable and are removed on disposal. `VisualizerModal.kt` supplies the per-modal owners to visual and details content. The modal does not yet use these reports to change allocation: sequence-wide stability, scene readability and all non-R2 consumers must be addressed before that would be safe. Existing scrolling behavior remains and VIS-009/VIS-017 remain open.
+
+`VisualizerEssentialAllocationTest.kt` adds source cases for width-sensitive complete text and padding, invalid measurement and overflow. No tests or compilation were run. This is an intermediate architecture change, not source completion or physical acceptance. Owner-reported baseline remains 1,986; R2 has not started.
+
+
+### R1 controlled goal — first sequence-aware modal allocation
+
+`VisualizerModal.kt` now routes SPLIT_VIEW and FULL_WIDTH through `AdaptiveVisualizerRow`. When a consumer supplies every step's styled essential text and exactly one shared canvas has reported its measured bounds and fit, the modal uses `allocateVisualizerHorizontalPanes` to measure every step at candidate details widths and choose the narrowest fitting width that preserves the reported fitted scene footprint. The reference scene and step envelope are retained for the current constraints; without complete information, after prior user interaction, or when requirements cannot fit, the previous weighted split remains. STACKED and portrait remain unchanged. This is source-only and does not establish scene legibility, actual rendering or owner acceptance.
+
+The first integrated scenario envelopes are Heap Insert, Extract, Build and Sort; each provides all existing step explanations, operations and existing complexity/state text. Their existing traces, viewport and controls are unchanged. `VisualizerEssentialAllocationTest.kt` adds width-sensitive sequence, exact fit, missing requirements, user interaction and infeasible examples against the function used by the modal. Tests and compilation remain NOT EXECUTED. Other R2 details consumers and specialized panels are not yet connected; existing essential scroll paths remain and VIS-009/VIS-017 remain OPEN. User-reported baseline remains 1,986 tests; physical acceptance is pending and R2 is not started.
+
+R1 controlled-goal continuation: the same sequence-envelope contract is now connected for Heap Properties and Queue/Deque, in addition to the previously recorded four Heap lessons. Queue and Deque preserve their exact existing per-step operation and state strings. The scene reporter now waits until both viewport and content dimensions are positive before publishing a fit. Source tests and compilation remain unexecuted; remaining R2Details consumers, specialized panels, portrait/stacked allocation and essential scroll fallbacks remain open. No physical acceptance is claimed.
+
+
+### R1 controlled goal — stacked allocation and additional consumer contracts
+
+`VisualizerModal.kt` now applies the same sequence-aware measured allocation mechanism to STACKED and portrait layouts through `AdaptiveVisualizerColumn`; `allocateVisualizerVerticalPanes` reserves the maximum measured details height across the supplied sequence while retaining the recorded fitted-scene footprint. Missing reports, prior user interaction or infeasible dimensions retain the former weighted split. SPLIT_VIEW and FULL_WIDTH retain the previously recorded horizontal path. Reference scene measurement resets when window pixel dimensions, density, font scale or sequence changes; physical layout stability is not established.
+
+The four Trees R2EducationalDetails consumers and the four Hash Table R2EducationalDetails consumers now provide complete current-scenario essential text envelopes to the modal, preserving their existing displayed strings. Together with the five Heap and Queue/Deque consumers this integrates the currently identified R2EducationalDetails call sites; specialized panels and modal consumers outside R2EducationalDetails still need contracts. Hash Table Collision's separate inline presentation is not converted into a fullscreen view.
+
+`VisualizerEssentialAllocationTest.kt` adds production allocator source cases for stacked exact/overflow boundaries, scene interaction, missing envelope and a padded narrow-pane case. Automated execution and device acceptance are pending. The measured current scene footprint is a conservative protection, not proof of scene readability or a complete sequence-wide geometry envelope; height changes from a wrapping header and remaining scroll fallbacks still require resolution. VIS-009 and VIS-017 remain open; the 1,986 owner-reported baseline is unchanged. No builds, tests or application execution were performed.
+
+
+R1 controlled-goal continuation: BacktrackingDetailsPanel and DynamicProgrammingDetailsPanel now publish per-scenario text envelopes to the modal; their six Backtracking and six Dynamic Programming card callers provide every existing step's badge and explanation. Backtracking reports a conservative two-line Steps header and includes metadata, measured padding and spacing; Dynamic Programming reports all existing heading, operation, metadata, Steps and explanation text. The modal allocation path still requires a single shared measured canvas and a feasible allocation. Existing panel scroll fallbacks remain when the requirements cannot be placed, and actual visibility, complete scene geometry, header stability and all non-integrated specializations remain unverified. These are not accepted exceptions. No tests, compilation, device or application execution was performed; baseline remains 1,986.
+
+
+### R1 controlled goal — Branch and Bound and Steps headers
+
+`BranchBoundDetailsPanel.kt` reports every step's operation, metadata, Steps heading and explanation as required text; four existing Branch and Bound consumers supply their scenario sequences. The operation/metadata group now stacks at all widths so its measurement has a reliable full-width bound; colors and content are retained, but this changes the former wide-window side-by-side arrangement and requires owner visual review. The modal removes its outer details scroll for an integrated consumer only when a measured sequence and fitted scene produce an allocation; existing scrolling remains for missing or infeasible reports and is not accepted as satisfying VA.
+
+`SharedVisualizerComponents.kt` now measures the Steps label and counter and stacks them when their combined widths plus gap exceed the available width, avoiding the prior one-row collision. `VisualizerEssentialAllocationTest.kt` adds source cases for exact-fit, overflow, invalid and integer-overflow width checks. No tests, compilation or device checks were run. R1 remains in progress: specialized non-integrated panels, current-step fit fallbacks, sequence-wide scene footprint, header/viewport stability, and owner physical acceptance remain open. Baseline remains 1,986 owner-reported tests; R2 was not started.
+
+
+R1 controlled-goal continuation: Branch and Bound's four shared detail consumers and the three Brute Force/naive matching consumers now provide per-scenario operation, metadata and complete explanation envelopes for measured modal allocation. `SharedVisualizerComponents.kt` supplies the common operation/Steps reporter for the latter three; it includes every displayed complexity line, conservative stacked header measurement and card padding. The former Branch and Bound wide header now stacks operation and metadata, preserving their strings/colors but requiring visual review. When an integrated sequence and scene fit, the modal omits its outer details-scroll modifier; unknown or non-fitting cases retain existing scroll and remain non-compliant with VA. The Steps header width decision also receives boundary test source. No tests, compile or device checks have been run; 1,986 is still the owner baseline. Other specialized panels, scene geometry envelopes and header/layout stability remain open.
+
+
+## Controlled R1 checkpoint — IN_PROGRESS_PENDING_OWNER_REGRESSION
+
+The owner stopped implementation at this checkpoint and requested one focused static review. Do not start R2 or mark R1 source-complete. The controlled goal is paused for owner regression. No Gradle, compile, tests, applications, install, emulator, staging, commit, compression or final Git validation was performed by the agent. The owner-reported 1,986-test baseline remains unchanged. R1 source and tests have not been compiled or executed by the agent.
+
+### Exact unique paths modified since R1 began
+
+The following includes current working-tree changes plus `AGENTS.md` and the R1 playback source/test that are present in the owner-created commit 290afd9. It does not imply every line of the two historical documentation files originated in R1.
+
+- `AGENTS.md`
+- `docs/DEVELOPMENT_HANDOFF.md`
+- `docs/REQUIREMENTS_TRACEABILITY.md`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BacktrackingComplexityVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BacktrackingDetailsPanel.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BacktrackingFundamentalsVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BestFirstSearchVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BinaryTreeBstVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BoundsPruningVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BranchBoundDetailsPanel.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BranchBoundFundamentalsVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BruteForceFundamentalsVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BruteForcePairProblemsVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/BstOperationsVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/CoinChangeDpVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/CombinationsPruningVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/DequeVisualization.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/DpMemoizationVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/DpTabulationVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/DynamicProgrammingDetailsPanel.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/GridPathfindingVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/HashTableApplicationsVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/HashTableCollisionVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/HashTableOperationsVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/HashTableVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/HeapBuildVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/HeapExtractSiftDownVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/HeapInsertSiftUpVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/HeapPropertiesVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/HeapSortVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/Knapsack01DpVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/KnapsackBranchBoundVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/LcsDpVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/NQueensVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/NaiveStringMatchingVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/PermutationsVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/QueueVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/R2EducationalDetails.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/SharedVisualizerComponents.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/TreeFundamentalsVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/TreeTraversalsVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/UniquePathsDpVisualizations.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/VisualizerCanvasViewport.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/VisualizerEssentialAllocation.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/VisualizerModal.kt`
+- `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/VisualizerPlaybackState.kt`
+- `shared/src/commonTest/kotlin/com/example/learndsandalgorithm/presentation/learn/BacktrackingFundamentalsSceneTest.kt`
+- `shared/src/commonTest/kotlin/com/example/learndsandalgorithm/presentation/learn/VisualizerEssentialAllocationTest.kt`
+- `shared/src/commonTest/kotlin/com/example/learndsandalgorithm/presentation/learn/VisualizerPlaybackStateTest.kt`
+
+Total unique paths: 49.
+
+### Modal sequence-contract coverage
+
+These IDs have a source-level complete-step text contract connected to the shared modal; this is not evidence that every renderer path reports a scene or that any configuration is visually accepted. Hash Table Collision also has a separate inline path.
+
+Integrated (37): `lesson_queues_1`, `lesson_queues_2`, `lesson_queues_3`, `lesson_queues_4`, `lesson_queues_5`, `lesson_hash_tables_1`, `lesson_hash_tables_2`, `lesson_hash_tables_3`, `lesson_hash_tables_4`, `lesson_trees_1`, `lesson_trees_2`, `lesson_trees_3`, `lesson_trees_4`, `lesson_heap_1`, `lesson_heap_2`, `lesson_heap_3`, `lesson_heap_4`, `lesson_heap_5`, `lesson_brute_force_1`, `lesson_brute_force_2`, `lesson_brute_force_3`, `lesson_backtracking_1`, `lesson_backtracking_2`, `lesson_backtracking_3`, `lesson_backtracking_4`, `lesson_backtracking_5`, `lesson_backtracking_6`, `lesson_dynamic_programming_1`, `lesson_dynamic_programming_2`, `lesson_dynamic_programming_3`, `lesson_dynamic_programming_4`, `lesson_dynamic_programming_5`, `lesson_dynamic_programming_6`, `lesson_branch_bound_1`, `lesson_branch_bound_2`, `lesson_branch_bound_3`, `lesson_branch_bound_4`.
+
+Not yet integrated (42): `lesson_arrays_2`, `lesson_arrays_3`, `lesson_arrays_4`, `lesson_arrays_6`, `lesson_linked_list_1`, `lesson_linked_list_2`, `lesson_linked_list_3`, `lesson_linked_list_4`, `lesson_linked_list_6`, `lesson_linked_list_7`, `lesson_stack_1`, `lesson_stack_2`, `lesson_stack_3`, `lesson_stack_4`, `lesson_graphs_1`, `lesson_graphs_2`, `lesson_graphs_3`, `lesson_graphs_4`, `lesson_graphs_5`, `lesson_graphs_6`, `lesson_graphs_7`, `lesson_graphs_8`, `searching_2`, `searching_3`, `sorting_2`, `sorting_3`, `sorting_4`, `lesson_iteration_recursion_1`, `lesson_iteration_recursion_2`, `lesson_iteration_recursion_3`, `lesson_iteration_recursion_4`, `lesson_divide_conquer_1`, `lesson_divide_conquer_2`, `lesson_divide_conquer_3`, `lesson_divide_conquer_4`, `lesson_divide_conquer_5`, `lesson_divide_conquer_6`, `lesson_greedy_1`, `lesson_greedy_2`, `lesson_greedy_3`, `lesson_greedy_4`, `lesson_greedy_5`.
+
+### Focused static consistency findings
+
+- Composable signatures and visible callers were inspected using source searches: added optional sequence parameters are passed by named arguments in the changed integrations, and the matching step types exist. A complete compiler/type check was not possible; Compose `TextMeasurer`, effects, `BoxWithConstraints`, modifier scope and Kotlin overload/nullability compatibility remain owner-regression risks. `VisualizerModal` signature now includes optional `statusSequence`; unreviewed positional call patterns remain a compilation risk until owner compilation.
+- R2, Backtracking, Dynamic Programming, Branch and Bound and three Brute Force detail paths report scenario text. The modal only attempts allocation when it has a nonempty complete text sequence and exactly one reported shared canvas. Missing/multiple scene reports, invalid bounds, prior interaction or a solver returning null leave the previous weighted split. The reported canvas rectangle and first-step automatic fit do not prove all drawn labels fit or preserve readability across the whole sequence. Specialized non-shared renderers and the separate Hash Table Collision inline path are not established as integrated.
+- Details reporting uses `SideEffect`; scene reporting uses `SideEffect` and `DisposableEffect`; modal allocation observes snapshot state and retains its first scene reference for a sequence and pixel constraints. This avoids deliberate repeated scene-reference changes at fixed keys, but a full Compose feedback-loop audit is not proven. Only Queue, Deque, Heap Build, Heap Extract and Heap Sort currently provide a full `statusSequence`; other changing status strings can alter measured header height, central constraints and remembered pane split during playback. Scene geometry that changes after the captured first report, font/orientation changes, multiple viewports, user gestures and one-pixel rounding require owner testing and further source work.
+- The playback-generation correction and its two source cases remain present in the owner-created 290afd9 commit. `VisualizerPlaybackState` was not modified in this checkpoint. Playback/effect and viewport behavior have not been exercised.
+- Essential-content scrolling remains in `VisualizerModal.kt` when allocation is null, `R2EducationalDetails.kt`, `BacktrackingDetailsPanel.kt`, `DynamicProgrammingDetailsPanel.kt`, `ArrayVisualizations.kt`, `MultidimensionalArrayVisualization.kt`, `LinkedListVisualizations.kt`, `StackVisualizations.kt`, `HashTableOperationsVisualizations.kt`, `QuickSortPartitionVisualizations.kt`, `MergeSortFullVisualizations.kt`, `DivideConquerTradeoffsVisualizations.kt`, and `RecursionTradeoffsVisualizations.kt`. These are unresolved paths, not approved no-scroll exceptions. `VisualizerModal` still ellipsizes the title; individual scene labels may also have `maxLines=1`. Not every scrolling occurrence was proven essential, so classify individual lines in the next R1 continuation.
+- Regression source: `VisualizerEssentialAllocationTest.kt` adds 12 tests for header width, exact and invalid fit, deficit, DP boundary, width-dependent text, padding, status envelope and horizontal/vertical pane cases. `BacktrackingFundamentalsSceneTest.kt` adds one measured-region boundary test. The committed R1 `VisualizerPlaybackStateTest.kt` adds two stale-delay tests. Numerical assertions do not validate actual Compose text rendering or device visuals.
+- Commands/tools used during the Goal: read-only `Get-Content`, `rg`, `Select-Object`, `Measure-Object`, `git status --short`, `git log`, `git show`, and PowerShell-piped `python -` scripts for inventory/inspection; `python -` also appended checkpoint documentation. Source edits were made with `apply_patch`. The visible tool transcript is the exact per-invocation record. No Gradle/build/test/application commands were executed.
+
+Next: owner runs the requested regression, provides actual diagnostics/results, then explicitly resumes the R1 goal. Continue from the 42 unintegrated lesson IDs and the unresolved shared layout/scroll, stability and scene-bound issues; do not infer completion from a passing regression.
+
+Static signature follow-up: a text scan found 70 `VisualizerModal` call sites in the Learn directory and no first argument with a positional or unusual prefix; this reduces but does not eliminate signature risk. This is not Kotlin compilation and does not validate later arguments or Compose runtime behavior. The three Heap Build/Extract/Sort status-envelope edits that were already in flight when the owner issued the checkpoint completed before the review; no additional visualizer integration was started afterward.
+
+
+## R1-FIX-01 — JVM playback setter clash
+
+Owner reports intermediate regression failed at `:shared:compileAndroidMain`: `VisualizerPlaybackState.kt` had a JVM `setPlaying(Z)V` signature clash between the private `playing` property and the public `isPlaying` setter. Renamed only the private Compose `mutableStateOf` backing property to `playbackActive` and updated its getter/setter references. The `isPlaying` API, state observation, generation increments, manual controls, reset and stale-delay behavior remain structurally unchanged. Existing playback regression assertions were retained without modification. A focused source search found no remaining `playing` property or explicit competing setter in the affected class; compilation remains unverified.
+
+Changed source: `shared/src/commonMain/kotlin/com/example/learndsandalgorithm/presentation/learn/VisualizerPlaybackState.kt`. No Gradle, compilation, tests, installation, emulator, staging or commit was performed. The owner will rerun the intermediate regression. R1 remains paused and `IN_PROGRESS_PENDING_OWNER_REGRESSION`; no allocator change, additional visualizer integration or R2 work was performed. The previous 1,986-test baseline remains historical and unchanged.
+
+
+## R1 owner regression — 2,001 passed; continuation authorized
+
+Owner reports Shared 1,726 and Android 275 tests, total 2,001 passed (15 new), zero failures/errors/skips and Gradle exit 0; Debug APK generation, Debug and Release Kotlin compilation and diff check also succeeded. R1-FIX-01 playback setter rename is technically validated by this owner-run regression. This supersedes the earlier 1,986-test baseline for subsequent work; it does not establish device visual acceptance or completion of VIS-009/VIS-017. The owner authorizes resuming the existing R1 checkpoint: stabilize sequence-wide scene measurements, text/status and viewport ownership before continuing the 42 remaining visualizer integrations. Do not start R2. Subsequent changes require a new owner regression.
+
+## R1-G2 surgical preservation correction - incomplete source checkpoint
+
+Owner chose viewport-responsive Heap geometry, actual-child viewport fitting and gestures, historical Deque sizing when its samples cover actual content, and non-truncated title and status. Heap renderer again uses historical responsive sizing, including 40dp nodes and 48dp level spacing. The viewport no longer pads its child to the sequence envelope; it publishes the child's actual fit only when child and supplied envelope dimensions match. Deque measures historical samples alongside actual scenario values, labels and markers, expanding only when actual measurements require it. Existing assertions, playback-generation logic and scenario content remain. Source-only tests were added for the actual-child reporting boundary and fit; no test or build was run. Retained natural-Heap and padded-size helpers are now used only by pre-existing R1-G2 tests and do not validate renderer behavior.
+
+The restoration leaves Heap without the pane-independent scene report required by the current adaptive modal. Its weighted split and the R2 essential-scroll fallback can therefore remain active; no-scroll is not fulfilled and R1-G2 is not source-complete. The traceability register records this conflict and a candidate responsive-layout measurement approach for owner review, without implementing a new design. VIS-009/017 and individual physical-device acceptance remain open. The last validated baseline remains owner-reported 2,001 tests. No R1-G3 or R2 work was started.
+
+## R1-G2 continuation - owner decision checkpoint
+
+The previously recorded surgical renderer corrections were already present when this continuation began. No production or test source was changed in this continuation. Static inspection reconfirmed the pane-dependent Heap canvas, actual-child viewport report gate, weighted modal fallback and essential-content scroll paths. R1-G2 remains source-incomplete: complete explanations, operations and values/formulas cannot be guaranteed simultaneously with a readable scene and controls by the current fallback. No device-specific failure is asserted. The traceability register now records a conceptual candidate-pane proposal and individual pending physical acceptance for Heap 1-5 and Deque. The readable-scene criterion and infeasible-layout behavior require owner review before designing or implementing that proposal. Preserve the owner-reported 2,001-test baseline; no Gradle, compilation, tests, application, installation, emulator, staging or commit was performed. Do not advance to R1-G3 or R2.
+
+## R1-G2 responsive candidate allocation - incomplete source checkpoint
+
+Owner approved candidate evaluation. Heap now reports its actual initial fit and sequence counts separately from viewport geometry; the shared modal uses candidate evaluations of existing responsive Heap layout and full sequence details for both row and stacked modes. The allocation retains the observed initial automatic fit, keeps the reference through playback/gestures and caches the result. It does not change canvas geometry, actual-child measurement, gestures, content or controls. Focused source tests cover expanded details, both orientations, missing sequence and synthetic infeasibility; see the traceability record for exact constraints and before/after evidence. No tests or build were run.
+
+R1-G2 is NOT SOURCE-COMPLETE: essential-scroll and weighted fallback paths remain for unavailable or infeasible reports, including other existing consumers; actual readability and physical fit are not proven. Preserve the owner-reported 2,001-test baseline, individual pending device checks, and all prior deferred records. No R1-G3 or R2 work was started.
+
+## R1-G2 targeted allocation lifecycle - 2,015 baseline
+
+Owner reports 2,015 passed (1,740 Shared + 275 Android, 14 new; zero failures/errors/skips), Debug and Release compilation, Debug APK and diff check passed. This is the validated baseline before this continuation. The modal now retains complete details across transient missing reports only for explicitly keyed scenarios, scopes measurement ownership to scenario and layout configuration, and rejects explicitly unverified details instead of restoring old data. Heap 1-5, Queue and Deque supply keys. Production retention and scope source tests were added but not executed. See the traceability record for before/after, limits and physical acceptance.
+
+R1-G2 remains NOT SOURCE-COMPLETE: an allocator null still conflates invalid data with candidate infeasibility, reporting may initially observe old viewport state during configuration changes, and essential-scroll fallback remains. No real device constraint or deficit has been measured. Further source lifecycle work and owner regression/device checks are needed; do not start R1-G3 or R2. No Gradle, compilation, tests, application, installation, staging or commit was performed.
+
+## R1-G2 allocation outcomes and current viewport measurements
+
+The production modal now distinguishes valid allocation, missing/invalid measurement, stale/incompatible report, unsuccessful candidate search and measured text-only insufficiency; only the last carries actual measured width, available/required height and limiting content. The viewport report is tied to fresh layout geometry under the current owner, sequence and envelope, and Heap checks the resulting actual child dimensions against its existing responsive layout. Prior compatible-report retention and visual behavior are preserved. Added focused source tests are unexecuted; traceability records the synthetic deficit and source-grounded comparison. The last owner-validated baseline remains 2,015 tests; post-baseline changes are unverified.
+
+R1-G2 remains NOT SOURCE-COMPLETE: unintegrated reports and no-candidate layouts can still reach weighted and essential-scroll fallbacks; no specific real-device insufficiency was measured. Owner compilation/regression and physical checks are pending. Do not start R1-G3 or R2. No Gradle, compilation, tests, installation, application, staging or commit was performed in this continuation.
+
+## R1-G2 bounded goal checkpoint - envelope guard and remaining conflict
+
+Queue and Deque now explicitly require the scenario envelope they already compute; absent or invalid envelopes no longer allow an older retained scene reference to authorize allocation. Heap's responsive report is unchanged. Measurement snapshots are not updated outside a modal measurement owner. Added source assertions cover optional versus required envelopes and the production resolver's stale outcome; no source tests were executed. VIS-009 / VIS-017 before/after, the concrete fixed-scene allocator test constraint, the optional legacy Heap `FitToPane` reporting gap, and individual physical acceptance remain documented in the traceability register.
+
+R1-G2 remains NOT SOURCE-COMPLETE. The fixed-scene allocation preserves its observed fitted footprint and may have no candidate even when details would fit after reducing the scene; the acceptable visual tradeoff for an actually measured failure needs owner review. All five optional legacy Heap paths lack a full-scenario scene report. No real device insufficiency is asserted. Preserve the owner-reported 2,015-test validated baseline; later edits require owner regression. No Gradle, compilation, tests, installation, application, emulator, staging or commit was performed. Do not start R1-G3 or R2.

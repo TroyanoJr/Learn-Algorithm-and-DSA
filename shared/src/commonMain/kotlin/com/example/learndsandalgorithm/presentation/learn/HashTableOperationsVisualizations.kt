@@ -103,6 +103,7 @@ internal fun HashTableOperationsVisualizationCard(
             detailsContent = {
                 HashTableOperationsDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -296,10 +297,15 @@ private fun HashTableOperationsVisualizationContent(step: OperationsTraceStep, s
 @Composable
 private fun HashTableOperationsDetailsAndStepsContent(
     step: OperationsTraceStep,
+    steps: List<OperationsTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
+    fun details(item: OperationsTraceStep) = listOf(
+        R2SecondaryDetail("Size: ${item.size} / ${item.capacity}", TextPrimary),
+        R2SecondaryDetail(hashOperationsComplexity(item.activeOp), GreenAccent)
+    )
     R2EducationalDetails(
         stepKey = stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
         explanation = step.explanation, operation = step.badgeText,
@@ -309,10 +315,8 @@ private fun HashTableOperationsDetailsAndStepsContent(
             HashOpType.DELETE -> BlueAccent
             HashOpType.INSERT -> OrangeAccent
         },
-        secondary = listOf(
-            R2SecondaryDetail("Size: ${step.size} / ${step.capacity}", TextPrimary),
-            R2SecondaryDetail(hashOperationsComplexity(step.activeOp), GreenAccent)
-        )
+        secondary = details(step),
+        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) }
     )
 }
 

@@ -94,7 +94,8 @@ internal fun DpTabulationVisualizationCard(
             },
             detailsContent = {
                 DynamicProgrammingDetailsPanel("TABULATION DECISION", step.badgeText, statusColor,
-                    "Time O(N) · table O(N) · rolling-only O(1)", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Time O(N) · table O(N) · rolling-only O(1)", step.explanation, stepIndex, steps.size, isCompleted,
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

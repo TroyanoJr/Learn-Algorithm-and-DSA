@@ -61,12 +61,14 @@ internal fun BruteForcePairProblemsVisualizationCard(title: String = "Brute Forc
         onNext = playback::next,
         onClose = { playback.reset(); isExpanded = false },
         visualContent = { BruteForceSceneRenderer(frames[stepIndex], frames, Modifier.fillMaxSize(), "brute_force_pairs") },
-        detailsContent = { BruteForcePairDetails(step, stepIndex, steps.size) }
+        detailsContent = { BruteForcePairDetails(step, steps, stepIndex, steps.size) }
     )
 }
 
 @Composable
-private fun BruteForcePairDetails(step: BruteForcePairProblemsTraceStep, stepIndex: Int, totalSteps: Int) {
+private fun BruteForcePairDetails(step: BruteForcePairProblemsTraceStep, steps: List<BruteForcePairProblemsTraceStep>, stepIndex: Int, totalSteps: Int) {
+    ReportOperationStepsDetails("CURRENT PAIR STEP", listOf("Worst-case: O(N²) checks"),
+        steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) }, stepIndex)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("CURRENT PAIR STEP", color = PairSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)

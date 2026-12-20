@@ -109,6 +109,7 @@ internal fun HashTableVisualizationCard(
             detailsContent = {
                 HashTableDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -320,18 +321,20 @@ private fun HashTableVisualizationContent(step: HashTableTraceStep, scale: Float
 @Composable
 private fun HashTableDetailsAndStepsContent(
     step: HashTableTraceStep,
+    steps: List<HashTableTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    val occupiedCount = step.buckets.count { it != null }
+    fun details(item: HashTableTraceStep) = listOf(
+        R2SecondaryDetail("Occupied: ${item.buckets.count { it != null }} / ${item.capacity} buckets", TextPrimary),
+        R2SecondaryDetail("Capacity: ${item.capacity}", TextSecondary)
+    )
     R2EducationalDetails(
         stepKey = stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
         explanation = step.explanation, operation = step.badgeText,
         operationColor = if (step.event == HashTableEvent.COMPLETE) GreenAccent else OrangeAccent,
-        secondary = listOf(
-            R2SecondaryDetail("Occupied: $occupiedCount / ${step.capacity} buckets", TextPrimary),
-            R2SecondaryDetail("Capacity: ${step.capacity}", TextSecondary)
-        )
+        secondary = details(step),
+        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) }
     )
 }

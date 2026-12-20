@@ -94,7 +94,8 @@ internal fun UniquePathsDpVisualizationCard(
             },
             detailsContent = {
                 DynamicProgrammingDetailsPanel("2D GRID DP DECISION", step.badgeText, statusColor,
-                    "Time O(R·C) · grid O(R·C) · rolling-row O(C)", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Time O(R·C) · grid O(R·C) · rolling-row O(C)", step.explanation, stepIndex, steps.size, isCompleted,
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

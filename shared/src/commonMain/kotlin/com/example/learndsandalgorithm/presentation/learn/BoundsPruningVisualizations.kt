@@ -93,7 +93,8 @@ internal fun BoundsPruningVisualizationCard(
                 BoundsPruningSceneRenderer(scenes[stepIndex])
             },
             detailsContent = {
-                BranchBoundResponsiveDetails("PRUNING RULE VERDICT", step.badgeText, "Optimistic Bounds", step.explanation, stepIndex, steps.size, isCompleted, when { step.action == BoundsPruningAction.UPDATE_INCUMBENT || step.action == BoundsPruningAction.FINISHED -> GreenAccent; step.isPruned == true -> RedAccent; else -> OrangeAccent })
+                BranchBoundResponsiveDetails("PRUNING RULE VERDICT", step.badgeText, "Optimistic Bounds", step.explanation, stepIndex, steps.size, isCompleted, when { step.action == BoundsPruningAction.UPDATE_INCUMBENT || step.action == BoundsPruningAction.FINISHED -> GreenAccent; step.isPruned == true -> RedAccent; else -> OrangeAccent },
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

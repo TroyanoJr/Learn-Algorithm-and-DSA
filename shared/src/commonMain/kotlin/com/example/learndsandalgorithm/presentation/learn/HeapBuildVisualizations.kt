@@ -30,6 +30,15 @@ private val GreenAccent = Color(0xFF10B981)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 
+private fun heapBuildStatus(step: BuildHeapTraceStep): String = when (step.event) {
+    BuildHeapEvent.START -> "READY · BOTTOM-UP BUILD HEAP (O(N) TIME)"
+    BuildHeapEvent.START_INDEX_SIFT -> "PROCESSING PARENT INDEX ${step.activeParentIndex}"
+    BuildHeapEvent.COMPARE_CHILDREN -> "COMPARING WITH SMALLER CHILD AT INDEX ${step.smallerChildIndex}"
+    BuildHeapEvent.SWAP_DOWN -> "SIFTING DOWN: SWAPPED WITH CHILD"
+    BuildHeapEvent.INDEX_SIFT_DONE -> "INDEX ${step.activeParentIndex} SIFT-DOWN DONE"
+    BuildHeapEvent.BUILD_COMPLETE -> "BUILD HEAP COMPLETE"
+}
+
 @Composable
 internal fun HeapBuildVisualizationCard(
     title: String = "Building a Heap",
@@ -59,14 +68,7 @@ internal fun HeapBuildVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            BuildHeapEvent.START -> "READY · BOTTOM-UP BUILD HEAP (O(N) TIME)"
-            BuildHeapEvent.START_INDEX_SIFT -> "PROCESSING PARENT INDEX ${step.activeParentIndex}"
-            BuildHeapEvent.COMPARE_CHILDREN -> "COMPARING WITH SMALLER CHILD AT INDEX ${step.smallerChildIndex}"
-            BuildHeapEvent.SWAP_DOWN -> "SIFTING DOWN: SWAPPED WITH CHILD"
-            BuildHeapEvent.INDEX_SIFT_DONE -> "INDEX ${step.activeParentIndex} SIFT-DOWN DONE"
-            BuildHeapEvent.BUILD_COMPLETE -> "BUILD HEAP COMPLETE"
-        }
+        val statusText = heapBuildStatus(step)
 
         val statusColor = when (step.event) {
             BuildHeapEvent.BUILD_COMPLETE -> GreenAccent
@@ -75,8 +77,10 @@ internal fun HeapBuildVisualizationCard(
         }
 
         VisualizerModal(
+            allocationScenarioKey = Unit,
             title = title,
             statusText = statusText,
+            statusSequence = remember(steps) { steps.map(::heapBuildStatus) },
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -114,6 +118,7 @@ internal fun HeapBuildVisualizationCard(
             detailsContent = {
                 HeapBuildDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -252,9 +257,15 @@ private fun HeapBuildVisualizationContent(step: BuildHeapTraceStep, scale: Float
 @Composable
 private fun HeapBuildDetailsAndStepsContent(
     step: BuildHeapTraceStep,
+    steps: List<BuildHeapTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, listOf(R2SecondaryDetail("Complexity: O(N) Linear Time", GreenAccent), R2SecondaryDetail("Start index = floor(N/2) - 1 = ${step.array.size / 2 - 1}, the last non-leaf node.", TextSecondary)))
+    fun details(item: BuildHeapTraceStep) = listOf(
+        R2SecondaryDetail("Complexity: O(N) Linear Time", GreenAccent),
+        R2SecondaryDetail("Start index = floor(N/2) - 1 = ${item.array.size / 2 - 1}, the last non-leaf node.", TextSecondary)
+    )
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, details(step),
+        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) } })
 }

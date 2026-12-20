@@ -62,12 +62,14 @@ internal fun NaiveStringMatchingVisualizationCard(title: String = "Naive String 
         onNext = playback::next,
         onClose = { playback.reset(); isExpanded = false },
         visualContent = { BruteForceSceneRenderer(frames[stepIndex], frames, Modifier.fillMaxSize(), "naive_string_matching") },
-        detailsContent = { NaiveStringMatchingDetails(step, stepIndex, steps.size) }
+        detailsContent = { NaiveStringMatchingDetails(step, steps, stepIndex, steps.size) }
     )
 }
 
 @Composable
-private fun NaiveStringMatchingDetails(step: NaiveStringMatchingTraceStep, stepIndex: Int, totalSteps: Int) {
+private fun NaiveStringMatchingDetails(step: NaiveStringMatchingTraceStep, steps: List<NaiveStringMatchingTraceStep>, stepIndex: Int, totalSteps: Int) {
+    ReportOperationStepsDetails("CURRENT STEP", naiveStringMatchingComplexityLines(step.pattern),
+        steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) }, stepIndex)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("CURRENT STEP", color = StringSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)

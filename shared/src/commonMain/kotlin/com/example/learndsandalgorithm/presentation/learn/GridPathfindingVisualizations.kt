@@ -78,7 +78,8 @@ internal fun GridPathfindingVisualizationCard(
             },
             detailsContent = {
                 BacktrackingDetailsPanel("GRID PATH DECISION", step.badgeText, statusColor,
-                    "Upper Bound: O(4⁽ᴿˣᶜ⁾)", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Upper Bound: O(4⁽ᴿˣᶜ⁾)", step.explanation, stepIndex, steps.size, isCompleted,
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

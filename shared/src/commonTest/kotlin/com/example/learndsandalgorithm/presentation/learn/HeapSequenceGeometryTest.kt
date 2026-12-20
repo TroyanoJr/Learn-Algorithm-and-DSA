@@ -15,10 +15,14 @@ class HeapSequenceGeometryTest {
             assertEquals(scenes.maxOf { it.subScenes.first { sub -> sub.subPaneId == "heap_tree" }.entities.size }, treeCount)
             assertEquals(scenes.maxOf { it.subScenes.first { sub -> sub.subPaneId == "heap_array" }.entities.size }, arrayCount)
             val reference = HeapSceneLayout.calculateLayout(treeCount, arrayCount, 320f, 180f)
-            scenes.forEach { _ ->
+            val naturalSequence = heapSequenceNaturalLayout(treeCount to arrayCount)
+            scenes.forEach { scene ->
                 val layout = HeapSceneLayout.calculateLayout(treeCount, arrayCount, 320f, 180f)
                 assertEquals(reference.treeNodeBounds, layout.treeNodeBounds)
                 assertEquals(reference.arrayCellBounds, layout.arrayCellBounds)
+                val singleFrame = heapSequenceNaturalLayout(heapSequenceCounts(listOf(scene)))
+                assertTrue(naturalSequence.requiredSceneWidth >= singleFrame.requiredSceneWidth)
+                assertTrue(naturalSequence.requiredSceneHeight >= singleFrame.requiredSceneHeight)
             }
         }
         assertEquals(0 to 0, heapSequenceCounts(emptyList()))

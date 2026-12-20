@@ -30,6 +30,14 @@ private val GreenAccent = Color(0xFF10B981)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 
+private fun heapExtractStatus(step: ExtractSiftDownTraceStep): String = when (step.event) {
+    ExtractSiftDownEvent.START -> "READY · EXTRACT ROOT (${step.extractedMin})"
+    ExtractSiftDownEvent.SAVE_ROOT_MOVE_LAST -> "SAVED ROOT ${step.extractedMin} · MOVED LAST ITEM TO ROOT"
+    ExtractSiftDownEvent.COMPARE_CHILDREN -> "COMPARING WITH SMALLER CHILD AT INDEX ${step.smallerChildIndex}"
+    ExtractSiftDownEvent.SWAP_DOWN -> "SIFTING DOWN: SWAPPED WITH SMALLER CHILD"
+    ExtractSiftDownEvent.EXTRACT_COMPLETE -> "EXTRACTION COMPLETE"
+}
+
 @Composable
 internal fun HeapExtractSiftDownVisualizationCard(
     title: String = "Extracting the Root and Sift Down",
@@ -59,13 +67,7 @@ internal fun HeapExtractSiftDownVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            ExtractSiftDownEvent.START -> "READY · EXTRACT ROOT (${step.extractedMin})"
-            ExtractSiftDownEvent.SAVE_ROOT_MOVE_LAST -> "SAVED ROOT ${step.extractedMin} · MOVED LAST ITEM TO ROOT"
-            ExtractSiftDownEvent.COMPARE_CHILDREN -> "COMPARING WITH SMALLER CHILD AT INDEX ${step.smallerChildIndex}"
-            ExtractSiftDownEvent.SWAP_DOWN -> "SIFTING DOWN: SWAPPED WITH SMALLER CHILD"
-            ExtractSiftDownEvent.EXTRACT_COMPLETE -> "EXTRACTION COMPLETE"
-        }
+        val statusText = heapExtractStatus(step)
 
         val statusColor = when (step.event) {
             ExtractSiftDownEvent.EXTRACT_COMPLETE -> GreenAccent
@@ -74,8 +76,10 @@ internal fun HeapExtractSiftDownVisualizationCard(
         }
 
         VisualizerModal(
+            allocationScenarioKey = Unit,
             title = title,
             statusText = statusText,
+            statusSequence = remember(steps) { steps.map(::heapExtractStatus) },
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -113,6 +117,7 @@ internal fun HeapExtractSiftDownVisualizationCard(
             detailsContent = {
                 HeapExtractSiftDownDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -251,9 +256,12 @@ private fun HeapExtractSiftDownVisualizationContent(step: ExtractSiftDownTraceSt
 @Composable
 private fun HeapExtractSiftDownDetailsAndStepsContent(
     step: ExtractSiftDownTraceStep,
+    steps: List<ExtractSiftDownTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, listOf(R2SecondaryDetail("Sift-down work: O(log N)", GreenAccent)))
+    val complexity = listOf(R2SecondaryDetail("Sift-down work: O(log N)", GreenAccent))
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, complexity,
+        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, complexity) } })
 }

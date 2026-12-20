@@ -60,13 +60,15 @@ internal fun BruteForceFundamentalsVisualizationCard(title: String = "Brute Forc
         onClose = { playback.reset(); isExpanded = false },
         visualContent = { BruteForceSceneRenderer(frames[stepIndex], frames, Modifier.fillMaxSize(), "brute_force_fundamentals") },
         detailsContent = {
-            BruteForceFundamentalsDetails(step, stepIndex, steps.size)
+            BruteForceFundamentalsDetails(step, steps, stepIndex, steps.size)
         }
     )
 }
 
 @Composable
-private fun BruteForceFundamentalsDetails(step: BruteForceFundamentalsTraceStep, stepIndex: Int, totalSteps: Int) {
+private fun BruteForceFundamentalsDetails(step: BruteForceFundamentalsTraceStep, steps: List<BruteForceFundamentalsTraceStep>, stepIndex: Int, totalSteps: Int) {
+    ReportOperationStepsDetails("SEARCH STEP", listOf("Time: O(k) candidates"),
+        steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) }, stepIndex)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("SEARCH STEP", color = FundamentalsSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)

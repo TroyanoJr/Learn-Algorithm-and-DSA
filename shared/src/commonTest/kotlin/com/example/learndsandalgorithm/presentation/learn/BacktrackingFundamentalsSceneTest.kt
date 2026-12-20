@@ -37,6 +37,20 @@ class BacktrackingFundamentalsSceneTest {
         val constrained = backtrackingDetailsAllocation(160f, preferredOperation = 260f, minimumSteps = 90f)
         assertTrue(constrained.stepsHeight >= 90f)
     }
+
+    @Test
+    fun detailsAllocationPreservesBothMeasuredRegionsWheneverTheyFit() {
+        // The six-unit gap leaves 154 units for the two regions.
+        val allocation = backtrackingDetailsAllocation(160f, preferredOperation = 44f, minimumSteps = 110f)
+        assertEquals(44f, allocation.operationHeight, .001f)
+        assertEquals(110f, allocation.stepsHeight, .001f)
+        assertEquals(160f, allocation.operationHeight + allocation.stepsHeight + allocation.gap, .001f)
+
+        val infeasible = backtrackingDetailsAllocation(160f, preferredOperation = 60f, minimumSteps = 110f)
+        assertTrue(infeasible.operationHeight < 60f)
+        assertTrue(infeasible.stepsHeight < 110f)
+        assertEquals(160f, infeasible.operationHeight + infeasible.stepsHeight + infeasible.gap, .001f)
+    }
     @Test
     fun traceProducesBinaryTopologyAndPreservesAllSnapshots() {
         val trace = BacktrackingFundamentalsTrace.createTrace()

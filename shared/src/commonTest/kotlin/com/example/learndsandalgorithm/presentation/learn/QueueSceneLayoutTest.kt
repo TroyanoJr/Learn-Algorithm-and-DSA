@@ -6,6 +6,14 @@ import kotlin.test.assertTrue
 import androidx.compose.ui.unit.IntSize
 
 class QueueSceneLayoutTest {
+    @Test fun largeFrontLabelRemainsWithinTheSequenceScene() {
+        val layout = QueueSceneLayout.calculate(
+            QueueSceneLayoutArgs(capacity = 5, maxItems = 3, showLinked = true, frontTextHeightDp = 90f)
+        )
+        assertTrue(layout.linkedFrontBounds.top >= 0f)
+        assertTrue(layout.linkedFrontBounds.bottom <= layout.requiredSceneHeight)
+        assertTrue(layout.linkedNullBounds.bottom <= layout.requiredSceneHeight)
+    }
     @Test
     fun slotTransitionKeepsOldAndNewValuesThroughInsertionAndRemoval() {
         val entered = queueSlotGlyphs(null, "A", 0.5f).single()

@@ -98,7 +98,8 @@ internal fun KnapsackBranchBoundVisualizationCard(
                 KnapsackBranchBoundSceneRenderer(scenes[stepIndex])
             },
             detailsContent = {
-                BranchBoundResponsiveDetails("KNAPSACK B&B DECISION", step.badgeText, "Fractional Relaxation Bound", step.explanation, stepIndex, steps.size, isCompleted, when (step.action) { KnapsackBbAction.UPDATE_INCUMBENT, KnapsackBbAction.FINISHED -> GreenAccent; KnapsackBbAction.PRUNE_NODE, KnapsackBbAction.REJECT_INFEASIBLE -> RedAccent; else -> OrangeAccent })
+                BranchBoundResponsiveDetails("KNAPSACK B&B DECISION", step.badgeText, "Fractional Relaxation Bound", step.explanation, stepIndex, steps.size, isCompleted, when (step.action) { KnapsackBbAction.UPDATE_INCUMBENT, KnapsackBbAction.FINISHED -> GreenAccent; KnapsackBbAction.PRUNE_NODE, KnapsackBbAction.REJECT_INFEASIBLE -> RedAccent; else -> OrangeAccent },
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

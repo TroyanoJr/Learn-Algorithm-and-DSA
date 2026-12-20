@@ -144,6 +144,7 @@ internal fun BstOperationsVisualizationCard(
             detailsContent = {
                 BstOperationsDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -228,17 +229,22 @@ private fun BstOperationsVisualizationContent(step: BstOperationsTraceStep, scal
 @Composable
 private fun BstOperationsDetailsAndStepsContent(
     step: BstOperationsTraceStep,
+    steps: List<BstOperationsTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
+    fun details(item: BstOperationsTraceStep): List<R2SecondaryDetail> {
     val secondary = mutableListOf(
-        R2SecondaryDetail("BST: ${step.opType.detailsLabel()} · TARGET ${step.targetVal}", OrangeAccent),
+        R2SecondaryDetail("BST: ${item.opType.detailsLabel()} · TARGET ${item.targetVal}", OrangeAccent),
         R2SecondaryDetail("O(h + 1) · BALANCED O(log N) · SKEWED O(N)", GreenAccent),
-        R2SecondaryDetail("INSPECTING: " + (step.inspectedNodeId?.let { id ->
-            step.nodes.firstOrNull { it.id == id }?.let { "[${it.value}]" }
+        R2SecondaryDetail("INSPECTING: " + (item.inspectedNodeId?.let { id ->
+            item.nodes.firstOrNull { it.id == id }?.let { "[${it.value}]" }
         } ?: "NO NODE SELECTED"), TextSecondary)
     )
-    step.successorVal?.let { secondary.add(R2SecondaryDetail("SUCCESSOR: $it", BlueAccent)) }
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, secondary)
+    item.successorVal?.let { secondary.add(R2SecondaryDetail("SUCCESSOR: $it", BlueAccent)) }
+    return secondary
+    }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, details(step),
+        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) })
 }

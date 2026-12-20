@@ -1,0 +1,338 @@
+package com.example.learndsandalgorithm.presentation.learn
+
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.IntSize
+
+class VisualizerEssentialAllocationTest {
+    @Test fun requiredMissingEnvelopeCannotReuseAnOlderSceneReference() {
+        val actual = IntSize(120, 80)
+        assertTrue(visualizerInvalidSceneEnvelope(true, null, actual))
+        assertTrue(visualizerInvalidSceneEnvelope(true, null, null))
+        assertTrue(visualizerInvalidSceneEnvelope(true, IntSize(130, 80), actual))
+        assertFalse(visualizerInvalidSceneEnvelope(true, actual, actual))
+        assertFalse(visualizerInvalidSceneEnvelope(true, actual, null))
+        assertFalse(visualizerInvalidSceneEnvelope(false, null, actual))
+        val text = listOf(VisualizerEssentialText("operation", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(text, 0, 0, listOf(text))
+        val previous = VisualizerSceneRequirements(120, 80, 1f, false, "scenario")
+        val retained = visualizerSceneReference(previous, null, true)
+        assertEquals(previous, retained)
+        val outcome = resolveVisualizerAllocation(requirements, retained != null,
+            visualizerInvalidSceneEnvelope(true, null, actual), 200, 80, { _, _, _ -> 20 }) { measured ->
+            allocateVisualizerHorizontalPanes(300, 80, 10, 100, retained!!, requirements, measured)
+        }
+        assertEquals(VisualizerAllocationOutcome.StaleOrIncompatibleReport, outcome)
+    }
+    @Test fun viewportReportRequiresFreshMatchingMeasuredGeometry() {
+        val viewport = IntSize(200, 150)
+        val content = IntSize(100, 80)
+        val report = visualizerCurrentViewportMeasurement(viewport, content, viewport, content, "scenario", 1f, false)
+        assertEquals(viewport, report?.viewport)
+        assertEquals("scenario", report?.sequenceIdentity)
+        assertNull(visualizerCurrentViewportMeasurement(viewport, content, IntSize(201, 150), content, "scenario", 1f, false))
+        assertNull(visualizerCurrentViewportMeasurement(viewport, content, viewport, IntSize(101, 80), "scenario", 1f, false))
+        assertNull(visualizerCurrentViewportMeasurement(IntSize.Zero, content, IntSize.Zero, content, "scenario", 1f, false))
+    }
+
+    @Test fun productionResolverDistinguishesValidMissingStaleAndNoCandidate() {
+        val step = listOf(VisualizerEssentialText("required", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(step, 0, 0, listOf(step))
+        val scene = VisualizerSceneRequirements(60, 20, 1f, false)
+        val measure: (String, TextStyle, Int) -> Int = { _, _, _ -> 20 }
+        val valid = resolveVisualizerAllocation(requirements, true, false, 90, 20, measure) { measured ->
+            allocateVisualizerHorizontalPanes(100, 20, 10, 20, scene, requirements, measured)
+        }
+        assertTrue(valid is VisualizerAllocationOutcome.Valid)
+        assertEquals(VisualizerAllocationOutcome.MissingOrInvalidMeasurement,
+            resolveVisualizerAllocation<Int>(null, true, false, 90, 20, measure) { 1 })
+        assertEquals(VisualizerAllocationOutcome.StaleOrIncompatibleReport,
+            resolveVisualizerAllocation<Int>(requirements, true, true, 90, 20, measure) { 1 })
+        assertEquals(VisualizerAllocationOutcome.NoValidCandidate,
+            resolveVisualizerAllocation<Int>(requirements, true, false, 90, 20, measure) { null })
+        assertEquals(VisualizerAllocationOutcome.MissingOrInvalidMeasurement,
+            resolveVisualizerAllocation<Int>(requirements, true, false, 90, 20, { _, _, _ -> -1 }) { measured ->
+                measured("required", TextStyle(), 90); null
+            })
+    }
+
+    @Test fun deficitRequiresMeasuredEssentialContentExceedingAllAvailableHeight() {
+        val short = listOf(VisualizerEssentialText("short", TextStyle()))
+        val long = listOf(VisualizerEssentialText("limiting explanation and values", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(short, 0, 4, listOf(short, long))
+        val result = resolveVisualizerAllocation<Int>(requirements, true, false, 80, 30,
+            { text, _, _ -> if (text == "short") 10 else 40 }) { null }
+        assertEquals(VisualizerAllocationOutcome.InsufficientSpace(80, 30, 44, 1, long), result)
+    }
+    @Test fun allocationScopeChangesForScenarioAndGeometryInputs() {
+        val scope = VisualizerAllocationScope("scenario", 600, 300, 10, 1.6f, 4f, false, 2f, 1f)
+        assertEquals(scope, scope.copy())
+        assertFalse(scope == scope.copy(scenario = "other"))
+        assertFalse(scope == scope.copy(width = 601))
+        assertFalse(scope == scope.copy(height = 301))
+        assertFalse(scope == scope.copy(gap = 11))
+        assertFalse(scope == scope.copy(fontScale = 1.2f))
+        assertFalse(scope == scope.copy(density = 3f))
+        assertFalse(scope == scope.copy(detailsScrollable = true))
+    }
+    @Test fun missingDetailsMayReuseOnlyACompleteReportFromAStableScenario() {
+        val text = listOf(VisualizerEssentialText("operation and essential values", TextStyle()))
+        val complete = VisualizerDetailsRequirements(text, 4, 6, listOf(text))
+        assertEquals(complete, visualizerRetainedDetails(null, complete, true))
+        assertNull(visualizerRetainedDetails(null, complete, false))
+        assertNull(visualizerRetainedDetails(null, complete.copy(sequence = null), true))
+        assertNull(visualizerRetainedDetails(null, null, true))
+    }
+
+    @Test fun explicitlyInvalidOrChangedDetailsNeverReuseAnOldSequence() {
+        val old = listOf(VisualizerEssentialText("old scenario", TextStyle()))
+        val changed = listOf(VisualizerEssentialText("changed operation", TextStyle()))
+        val previous = VisualizerDetailsRequirements(old, 4, 6, listOf(old))
+        val invalid = VisualizerDetailsRequirements(changed, 4, 6, null)
+        val next = VisualizerDetailsRequirements(changed, 4, 6, listOf(changed))
+        assertEquals(invalid, visualizerRetainedDetails(invalid, previous, true))
+        assertEquals(next, visualizerRetainedDetails(next, previous, true))
+    }
+    @Test fun responsiveHeapRowFitsAllStepsWithoutReducingInitialFit() {
+        val short = listOf(VisualizerEssentialText("x", TextStyle()))
+        val long = listOf(VisualizerEssentialText("x".repeat(4000), TextStyle()))
+        val requirements = VisualizerDetailsRequirements(short, 0, 0, listOf(short, long))
+        val heap = ResponsiveHeapRequirements(3 to 3, 1f, "scenario")
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            ((text.length + width - 1) / width) * 20
+        }
+        val allocation = allocateResponsiveHeapRow(600, 300, 10, 150, heap, 1f, requirements, measure)!!
+        assertTrue(allocation.detailsWidthPx > 150)
+        assertTrue(allocation.requiredDetailsHeightPx <= 300)
+        assertEquals(1f, heapCandidateFit(heap.counts, allocation.visualWidthPx, 300, 1f))
+        assertNull(allocateResponsiveHeapRow(600, 300, 10, 150, heap, 1f,
+            requirements.copy(sequence = listOf(listOf(VisualizerEssentialText("x".repeat(100000), TextStyle())))), measure))
+        assertNull(allocateResponsiveHeapRow(600, 300, 10, 150, heap, 1f, requirements.copy(sequence = null), measure))
+    }
+
+    @Test fun responsiveHeapColumnReservesDetailsAndPreservesFit() {
+        val step = listOf(VisualizerEssentialText("x".repeat(600), TextStyle()))
+        val requirements = VisualizerDetailsRequirements(step, 0, 0, listOf(step))
+        val heap = ResponsiveHeapRequirements(3 to 3, 1f, "scenario")
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            ((text.length + width - 1) / width) * 20
+        }
+        val allocation = allocateResponsiveHeapColumn(300, 500, 10, 100, heap, 1f, requirements, measure)!!
+        assertEquals(40, allocation.requiredDetailsHeightPx)
+        assertEquals(1f, heapCandidateFit(heap.counts, 300, allocation.visualHeightPx, 1f))
+        assertNull(allocateResponsiveHeapColumn(300, 260, 10, 100, heap, 1f, requirements, measure))
+    }
+    @Test fun onlyActualChildFitCanAuthorizeAnIdenticalSequenceEnvelope() {
+        val viewport = IntSize(200, 150)
+        val actual = IntSize(100, 80)
+        val report = visualizerActualChildSceneReport(actual, actual, viewport, 1f, false, "scenario")
+        assertEquals(100, report?.widthPx)
+        assertEquals(80, report?.heightPx)
+        assertEquals(1f, report?.automaticFitScale)
+        assertNull(visualizerActualChildSceneReport(IntSize(120, 80), actual, viewport, 1f, false))
+        assertNull(visualizerActualChildSceneReport(IntSize(90, 80), actual, viewport, 1f, false))
+        assertNull(visualizerActualChildSceneReport(null, actual, viewport, 1f, false))
+    }
+    @Test fun detailsSequenceMustContainTheDisplayedOperationAndValues() {
+        val first = listOf(VisualizerEssentialText("first", TextStyle()))
+        val second = listOf(VisualizerEssentialText("operation and required value", TextStyle()))
+        val sequence = listOf(first, second)
+        assertEquals(sequence, visualizerVerifiedDetailsSequence(sequence, second, 1, 2))
+        assertNull(visualizerVerifiedDetailsSequence(sequence, first, 1, 2))
+        assertNull(visualizerVerifiedDetailsSequence(sequence, second, 1, 3))
+        assertNull(visualizerVerifiedDetailsSequence(sequence, second, 2, 2))
+    }
+    @Test fun sceneReferenceIsStableDuringPlaybackAndChangesOnlyForANewScenario() {
+        val first = VisualizerSceneRequirements(200, 100, 0.8f, false, "one")
+        val changedFrame = first.copy(widthPx = 160, automaticFitScale = 1f, hasUserInteracted = true)
+        assertEquals(first, visualizerSceneReference(first, changedFrame, true))
+        assertEquals(first, visualizerSceneReference(first, null, true))
+        val next = first.copy(widthPx = 250, sequenceIdentity = "two")
+        assertEquals(next, visualizerSceneReference(first, next, true))
+        assertNull(visualizerSceneReference(first, next.copy(hasUserInteracted = true), true))
+        assertNull(visualizerSceneReference(null, next, false))
+    }
+    @Test fun sceneReportRequiresAValidEnvelopeCoveringTheCurrentStep() {
+        val envelope = IntSize(200, 120)
+        val identity = "scenario"
+        val report = visualizerSequenceSceneReport(envelope, IntSize(100, 80), IntSize(150, 100), 0.75f, false, identity)!!
+        assertEquals(200, report.widthPx)
+        assertEquals(120, report.heightPx)
+        assertEquals(identity, report.sequenceIdentity)
+        assertNull(visualizerSequenceSceneReport(envelope, IntSize(201, 80), IntSize(150, 100), 0.75f, false))
+        assertNull(visualizerSequenceSceneReport(envelope, IntSize(100, 121), IntSize(150, 100), 0.75f, false))
+        assertTrue(visualizerSceneExceedsEnvelope(envelope, IntSize(201, 80)))
+        assertTrue(visualizerSceneExceedsEnvelope(envelope, IntSize(100, 121)))
+        assertFalse(visualizerSceneExceedsEnvelope(envelope, IntSize(200, 120)))
+        assertFalse(visualizerSceneExceedsEnvelope(null, IntSize(200, 120)))
+        assertNull(visualizerSequenceSceneReport(envelope, IntSize(100, 80), IntSize.Zero, 0.75f, false))
+        assertNull(visualizerSequenceSceneReport(envelope, IntSize(100, 80), IntSize(150, 100), Float.NaN, false))
+        assertNull(visualizerSequenceSceneReport(null, IntSize(100, 80), IntSize(150, 100), 1f, false))
+    }
+
+    @Test fun changingCurrentStepDoesNotChangeAllocationWhenSequenceIsUnchanged() {
+        val short = listOf(VisualizerEssentialText("short", TextStyle()))
+        val long = listOf(VisualizerEssentialText("long explanation with required values", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(short, 4, 6, listOf(short, long))
+        val scene = VisualizerSceneRequirements(60, 20, 1f, false)
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            ((text.length + width - 1) / width) * 10
+        }
+        val first = allocateVisualizerHorizontalPanes(180, 36, 4, 30, scene, requirements, measure)
+        assertEquals(first, allocateVisualizerHorizontalPanes(180, 36, 4, 30, scene, requirements.copy(text = long), measure))
+        assertTrue(first != null)
+    }
+
+    @Test fun horizontalAndVerticalAllocatorsRespectExactSequenceBoundaries() {
+        val step = listOf(VisualizerEssentialText("required", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(step, 0, 0, listOf(step))
+        val scene = VisualizerSceneRequirements(60, 40, 1f, false)
+        val measure: (String, TextStyle, Int) -> Int = { _, _, width -> if (width >= 30) 20 else 40 }
+        val horizontal = allocateVisualizerHorizontalPanes(100, 20, 10, 20, scene.copy(heightPx = 20), requirements, measure)
+        assertEquals(30, horizontal?.detailsWidthPx)
+        assertNull(allocateVisualizerHorizontalPanes(99, 20, 10, 20, scene.copy(heightPx = 20), requirements, measure))
+        val vertical = allocateVisualizerVerticalPanes(60, 70, 10, 10, scene, requirements, measure)
+        assertEquals(20, vertical?.detailsHeightPx)
+        assertEquals(40, vertical?.visualHeightPx)
+        assertNull(allocateVisualizerVerticalPanes(60, 69, 10, 10, scene, requirements, measure))
+        assertNull(allocateVisualizerVerticalPanes(60, 70, 10, 10, scene, requirements) { _, _, _ -> -1 })
+    }
+    @Test fun stepHeaderStacksOnlyWhenBothMeasuredLabelsAndGapCannotFit() {
+        assertFalse(visualizerStepHeaderNeedsStack(108, 40, 60, 8))
+        assertTrue(visualizerStepHeaderNeedsStack(107, 40, 60, 8))
+        assertTrue(visualizerStepHeaderNeedsStack(100, -1, 60, 8))
+        assertTrue(visualizerStepHeaderNeedsStack(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE, 0))
+    }
+    @Test fun acceptsExactFitAndRejectsContentExceedingTheAvailableRegion() {
+        assertTrue(visualizerEssentialsFit(154f, 44f, 110f))
+        assertFalse(visualizerEssentialsFit(154f, 60f, 110f))
+        assertTrue(visualizerEssentialsFit(0f, 0f))
+    }
+
+    @Test fun rejectsInvalidBoundsAndMeasurements() {
+        assertFalse(visualizerEssentialsFit(Float.NaN, 1f))
+        assertFalse(visualizerEssentialsFit(Float.POSITIVE_INFINITY, 1f))
+        assertFalse(visualizerEssentialsFit(10f, -1f))
+        assertFalse(visualizerEssentialsFit(10f, Float.NaN))
+    }
+
+    @Test fun reportsTheActualCombinedDeficitWithoutClassifyingRequiredContentAsOptional() {
+        val fits = visualizerEssentialSpace(154f, 44f, 110f)!!
+        assertTrue(fits.fits)
+        assertEquals(0f, fits.deficit)
+        val overflow = visualizerEssentialSpace(154f, 60f, 110f)!!
+        assertFalse(overflow.fits)
+        assertEquals(170f, overflow.required)
+        assertEquals(16f, overflow.deficit)
+        assertNull(visualizerEssentialSpace(100f, Float.NaN))
+        assertNull(visualizerEssentialSpace(Float.POSITIVE_INFINITY, 1f))
+    }
+
+    @Test fun dynamicProgrammingPanelUsesTheSameFiniteFitBoundary() {
+        assertTrue(DpDetailsFit(44f, 104f, 6f, 154f).fits)
+        assertFalse(DpDetailsFit(44f, 105f, 6f, 154f).fits)
+        assertFalse(DpDetailsFit(Float.NaN, 20f, 6f, 154f).fits)
+    }
+
+    @Test fun completeTextIsMeasuredAtTheRequestedWidthAndInvalidMeasurementsAreRejected() {
+        val items = listOf(
+            VisualizerEssentialText("12345678", TextStyle()),
+            VisualizerEssentialText("1234", TextStyle())
+        )
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            ((text.length + width - 1) / width) * 10
+        }
+        assertEquals(30, measureVisualizerEssentialText(4, items, measure))
+        assertEquals(20, measureVisualizerEssentialText(8, items, measure))
+        assertNull(measureVisualizerEssentialText(0, items, measure))
+        assertNull(measureVisualizerEssentialText(4, items) { _, _, _ -> -1 })
+        assertNull(measureVisualizerEssentialText(4, items) { _, _, _ -> Int.MAX_VALUE })
+        assertTrue(r2DetailsNeedFallback(Int.MAX_VALUE, Int.MAX_VALUE, 1))
+    }
+
+    @Test fun detailRequirementsUseTheSameInnerWidthAndPaddingAsThePanel() {
+        val requirements = VisualizerDetailsRequirements(
+            listOf(VisualizerEssentialText("12345678", TextStyle())),
+            horizontalPaddingPx = 4,
+            verticalPaddingPx = 6
+        )
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            ((text.length + width - 1) / width) * 10
+        }
+        assertEquals(26, measureVisualizerDetails(requirements, 8, measure))
+        assertEquals(16, measureVisualizerDetails(requirements, 12, measure))
+        assertNull(measureVisualizerDetails(requirements, 4, measure))
+    }
+
+    @Test fun statusEnvelopeUsesTheTallestWrappedVariantAtTheActualWidth() {
+        val variants = listOf(
+            VisualizerEssentialText("short", TextStyle()),
+            VisualizerEssentialText("longer status", TextStyle())
+        )
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            ((text.length + width - 1) / width) * 10
+        }
+        assertEquals(30, measureVisualizerStatusEnvelope(5, variants, measure))
+        assertEquals(20, measureVisualizerStatusEnvelope(7, variants, measure))
+        assertNull(measureVisualizerStatusEnvelope(0, variants, measure))
+        assertNull(measureVisualizerStatusEnvelope(5, emptyList(), measure))
+    }
+
+    @Test fun adaptiveColumnsFitEveryStepWithoutReducingTheMeasuredScene() {
+        val short = listOf(VisualizerEssentialText("x".repeat(40), TextStyle()))
+        val long = listOf(VisualizerEssentialText("x".repeat(320), TextStyle()))
+        val requirements = VisualizerDetailsRequirements(short, 20, 0, sequence = listOf(short, long))
+        val scene = VisualizerSceneRequirements(200, 40, 1f, false)
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            ((text.length + width - 1) / width) * 20
+        }
+        val allocation = allocateVisualizerHorizontalPanes(600, 40, 10, 120, scene, requirements, measure)!!
+        assertEquals(180, allocation.detailsWidthPx)
+        assertEquals(410, allocation.visualWidthPx)
+        assertEquals(40, allocation.requiredDetailsHeightPx)
+        assertTrue(allocation.visualWidthPx >= scene.widthPx)
+    }
+
+    @Test fun adaptiveColumnsRejectUnknownOrInfeasibleRequirements() {
+        val step = listOf(VisualizerEssentialText("x".repeat(320), TextStyle()))
+        val requirements = VisualizerDetailsRequirements(step, 20, 0, sequence = listOf(step))
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            ((text.length + width - 1) / width) * 20
+        }
+        val scene = VisualizerSceneRequirements(200, 40, 1f, false)
+        assertNull(allocateVisualizerHorizontalPanes(300, 40, 10, 80, scene, requirements, measure))
+        assertNull(allocateVisualizerHorizontalPanes(600, 40, 10, 120, scene.copy(hasUserInteracted = true), requirements, measure))
+        assertNull(allocateVisualizerHorizontalPanes(600, 40, 10, 120, scene, requirements.copy(sequence = null), measure))
+        assertNull(allocateVisualizerHorizontalPanes(600, 39, 10, 120, scene, requirements, measure))
+    }
+
+    @Test fun adaptiveColumnsCanExpandBeyondAnInitiallyTooNarrowPaddedPane() {
+        val text = listOf(VisualizerEssentialText("x", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(text, 20, 0, sequence = listOf(text))
+        val scene = VisualizerSceneRequirements(30, 20, 1f, false)
+        val allocation = allocateVisualizerHorizontalPanes(100, 20, 0, 10, scene, requirements) { _, _, _ -> 20 }!!
+        assertEquals(21, allocation.detailsWidthPx)
+        assertEquals(79, allocation.visualWidthPx)
+    }
+
+    @Test fun adaptiveStackReservesTheWholeSequenceAndTheMeasuredScene() {
+        val short = listOf(VisualizerEssentialText("x".repeat(20), TextStyle()))
+        val long = listOf(VisualizerEssentialText("x".repeat(80), TextStyle()))
+        val requirements = VisualizerDetailsRequirements(short, 0, 0, sequence = listOf(short, long))
+        val scene = VisualizerSceneRequirements(40, 100, 1f, false)
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            ((text.length + width - 1) / width) * 20
+        }
+        val allocation = allocateVisualizerVerticalPanes(40, 180, 10, 20, scene, requirements, measure)!!
+        assertEquals(130, allocation.visualHeightPx)
+        assertEquals(40, allocation.detailsHeightPx)
+        assertEquals(40, allocation.requiredDetailsHeightPx)
+        assertNull(allocateVisualizerVerticalPanes(40, 140, 10, 20, scene, requirements, measure))
+        assertNull(allocateVisualizerVerticalPanes(40, 180, 10, 20, scene.copy(hasUserInteracted = true), requirements, measure))
+        assertNull(allocateVisualizerVerticalPanes(40, 180, 10, 20, scene, requirements.copy(sequence = null), measure))
+    }
+}

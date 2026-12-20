@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
@@ -55,6 +56,41 @@ internal val VisualizerTextSecondary = Color(0xFF9CA3AF)
 
 internal val LocalAutoExpandVisualizer = compositionLocalOf { false }
 internal val LocalVisualizerClose = compositionLocalOf<() -> Unit> { {} }
+
+internal fun visualizerStepHeaderNeedsStack(widthPx: Int, labelPx: Int, counterPx: Int, gapPx: Int): Boolean =
+    widthPx < 0 || labelPx < 0 || counterPx < 0 || gapPx < 0 ||
+        labelPx.toLong() + counterPx.toLong() + gapPx.toLong() > widthPx.toLong()
+
+/** Reports the common operation/metadata plus StepsCard layout without dropping any lines. */
+@Composable
+internal fun ReportOperationStepsDetails(
+    heading: String,
+    metadata: List<String>,
+    sequence: List<VisualizerTimelineEntry>,
+    stepIndex: Int
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val base = LocalTextStyle.current
+    fun textFor(index: Int, entry: VisualizerTimelineEntry): List<VisualizerEssentialText> =
+        listOf(
+            VisualizerEssentialText(heading, base.merge(TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold))),
+            VisualizerEssentialText(entry.operation, base.merge(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)))
+        ) + metadata.map { VisualizerEssentialText(it, base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))) } + listOf(
+            VisualizerEssentialText("Steps", base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))),
+            VisualizerEssentialText("STEP ${index + 1} / ${sequence.size}", base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))),
+            VisualizerEssentialText(entry.explanation, base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp)))
+        )
+    val current = sequence.getOrNull(stepIndex) ?: return
+    ReportVisualizerDetails(VisualizerDetailsRequirements(
+        text = textFor(stepIndex, current),
+        horizontalPaddingPx = with(density) { 2 * 12.dp.roundToPx() },
+        verticalPaddingPx = with(density) {
+            8.dp.roundToPx() + 2 * 12.dp.roundToPx() + 4.dp.roundToPx() +
+                (metadata.size + 1) * 2.dp.roundToPx()
+        },
+        sequence = sequence.mapIndexed(::textFor)
+    ))
+}
 
 private enum class PlaybackGlyph { Replay, SkipPrevious, PlayArrow, Pause, SkipNext }
 
@@ -263,18 +299,30 @@ internal fun StepsCard(
             modifier = Modifier.padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 6.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(label, color = VisualizerOrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "STEP ${stepIndex + 1} / $totalSteps",
-                    color = if (isCompleted) VisualizerGreenAccent else VisualizerTextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val textMeasurer = rememberTextMeasurer()
+                val base = LocalTextStyle.current
+                val counter = "STEP ${stepIndex + 1} / $totalSteps"
+                val labelStyle = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                val counterStyle = base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                val labelWidth = textMeasurer.measure(label, labelStyle, softWrap = false).size.width
+                val counterWidth = textMeasurer.measure(counter, counterStyle, softWrap = false).size.width
+                val stack = visualizerStepHeaderNeedsStack(
+                    with(density) { maxWidth.roundToPx() }, labelWidth, counterWidth,
+                    with(density) { 8.dp.roundToPx() }
                 )
+                if (stack) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(label, color = VisualizerOrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(counter, color = if (isCompleted) VisualizerGreenAccent else VisualizerTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = VisualizerOrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(counter, color = if (isCompleted) VisualizerGreenAccent else VisualizerTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
             Text(explanation, color = VisualizerTextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
             if (footer != null) {

@@ -81,7 +81,8 @@ internal fun BacktrackingFundamentalsVisualizationCard(
                         BacktrackingFundamentalsAction.SOLUTION_FOUND, BacktrackingFundamentalsAction.FINISHED -> GreenAccent
                         BacktrackingFundamentalsAction.BACKTRACK -> RedAccent
                         else -> OrangeAccent
-                    }, "Tree: O(2ᴺ) · Output: O(N·2ᴺ)", step.explanation, stepIndex, steps.size, isCompleted)
+                    }, "Tree: O(2ᴺ) · Output: O(N·2ᴺ)", step.explanation, stepIndex, steps.size, isCompleted,
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

@@ -77,8 +77,10 @@ internal fun HeapPropertiesVisualizationCard(
         }
 
         VisualizerModal(
+            allocationScenarioKey = selectedTopic,
             title = title,
             statusText = statusText,
+            statusSequence = listOf(statusText),
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -128,6 +130,7 @@ internal fun HeapPropertiesVisualizationCard(
             detailsContent = {
                 HeapPropertiesDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -248,9 +251,12 @@ private fun HeapPropertiesVisualizationContent(step: HeapPropertiesTraceStep, sc
 @Composable
 private fun HeapPropertiesDetailsAndStepsContent(
     step: HeapPropertiesTraceStep,
+    steps: List<HeapPropertiesTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, listOf(R2SecondaryDetail("Root Access: O(1) Constant Time", GreenAccent)))
+    val complexity = listOf(R2SecondaryDetail("Root Access: O(1) Constant Time", GreenAccent))
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, complexity,
+        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, complexity) } })
 }

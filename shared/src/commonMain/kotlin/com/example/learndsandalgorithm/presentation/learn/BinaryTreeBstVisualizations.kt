@@ -154,6 +154,7 @@ internal fun BinaryTreeBstVisualizationCard(
             detailsContent = {
                 BinaryTreeBstDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -246,22 +247,27 @@ private fun BinaryTreeBstVisualizationContent(step: BinaryTreeBstTraceStep, scal
 @Composable
 private fun BinaryTreeBstDetailsAndStepsContent(
     step: BinaryTreeBstTraceStep,
+    steps: List<BinaryTreeBstTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    val presentation = bstPresentationState(step)
+    fun details(item: BinaryTreeBstTraceStep): List<R2SecondaryDetail> {
+    val presentation = bstPresentationState(item)
     val secondary = mutableListOf(
         R2SecondaryDetail("BST ORDERING RULE: left < parent < right", OrangeAccent),
         R2SecondaryDetail(presentation.label, presentation.accent)
     )
-    when (step.scenario) {
+    when (item.scenario) {
         BstComparisonScenario.VALID_BST -> secondary.add(R2SecondaryDetail("Root 5 · < 5 left · > 5 right", TextSecondary))
-        BstComparisonScenario.INVALID_BST_VIOLATION -> step.violationMessage?.let { secondary.add(R2SecondaryDetail(it, RedAccent)) }
+        BstComparisonScenario.INVALID_BST_VIOLATION -> item.violationMessage?.let { secondary.add(R2SecondaryDetail(it, RedAccent)) }
         BstComparisonScenario.BALANCED_VS_SKEWED -> {
             secondary.add(R2SecondaryDetail("SKEWED BINARY TREE (SORTED INPUT 1,2,3,4,5):", OrangeAccent))
             secondary.add(R2SecondaryDetail("↘ right: 1 → 2 → 3 → 4 → 5 · leaf: 5", TextPrimary))
         }
     }
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, secondary, presentation.accent)
+    return secondary
+    }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, details(step), bstPresentationState(step).accent,
+        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) })
 }

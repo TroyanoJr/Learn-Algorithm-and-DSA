@@ -119,6 +119,7 @@ internal fun TreeFundamentalsVisualizationCard(
             detailsContent = {
                 TreeFundamentalsDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -182,18 +183,22 @@ private fun TreeFundamentalsVisualizationContent(step: TreeFundamentalsTraceStep
 @Composable
 private fun TreeFundamentalsDetailsAndStepsContent(
     step: TreeFundamentalsTraceStep,
+    steps: List<TreeFundamentalsTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    val root = step.nodes.first { it.parentId == null }
-    val secondary = listOf(
-        R2SecondaryDetail("CURRENT CONCEPT: ${treeFundamentalsConceptTitle(step.concept)}", GreenAccent),
+    fun details(item: TreeFundamentalsTraceStep): List<R2SecondaryDetail> {
+        val root = item.nodes.first { it.parentId == null }
+        return listOf(
+        R2SecondaryDetail("CURRENT CONCEPT: ${treeFundamentalsConceptTitle(item.concept)}", GreenAccent),
         R2SecondaryDetail("TREE TERMINOLOGY & MEASUREMENTS", OrangeAccent),
-        R2SecondaryDetail("Root Height = ${root.height} | Tree Height = ${step.nodes.maxOf { it.height }} | Total Nodes = ${step.nodes.size}", TextSecondary)
-    ) + step.nodes.map { node ->
+        R2SecondaryDetail("Root Height = ${root.height} | Tree Height = ${item.nodes.maxOf { it.height }} | Total Nodes = ${item.nodes.size}", TextSecondary)
+    ) + item.nodes.map { node ->
         R2SecondaryDetail("${node.id}: d${node.depth} · h${node.height}" +
             (if (node.parentId == null) " · Root" else "") + (if (node.isLeaf) " · Leaf" else ""), TextPrimary)
     }
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, secondary)
+    }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, details(step),
+        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) })
 }

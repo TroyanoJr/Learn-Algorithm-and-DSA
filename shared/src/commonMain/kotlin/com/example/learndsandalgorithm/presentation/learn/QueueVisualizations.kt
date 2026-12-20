@@ -38,12 +38,22 @@ private val RedAccent = Color(0xFFEF4444)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 
+private fun queueOperation(step: QueueTraceStep): String = when (step.event) {
+    QueueTraceEvent.START -> "READY · CAPACITY ${step.capacity}"
+    QueueTraceEvent.ENQUEUE -> "ENQUEUED ${step.operationValue}"
+    QueueTraceEvent.DEQUEUE -> "DEQUEUED ${step.returnedValue}"
+    QueueTraceEvent.PEEK -> "FRONT ${step.returnedValue}"
+    QueueTraceEvent.UNDERFLOW, QueueTraceEvent.EMPTY_ACCESS -> "EMPTY ACCESS"
+    QueueTraceEvent.OVERFLOW -> "FULL"
+    QueueTraceEvent.COMPLETE -> "COMPLETE"
+}
+
 @Composable
 internal fun QueueVisualizationCard(
     demonstration: QueueDemonstration,
     title: String = "Queue Visualizer"
 ) {
-    val steps = QueueTrace.stepsFor(demonstration)
+    val steps = remember(demonstration) { QueueTrace.stepsFor(demonstration) }
     val scenes = remember(steps) { QueueSceneBuilder.buildScenes(steps) }
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable(demonstration) { mutableStateOf(autoExpand) }
@@ -65,15 +75,7 @@ internal fun QueueVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            QueueTraceEvent.START -> "READY · CAPACITY ${step.capacity}"
-            QueueTraceEvent.ENQUEUE -> "ENQUEUED ${step.operationValue}"
-            QueueTraceEvent.DEQUEUE -> "DEQUEUED ${step.returnedValue}"
-            QueueTraceEvent.PEEK -> "FRONT ${step.returnedValue}"
-            QueueTraceEvent.UNDERFLOW, QueueTraceEvent.EMPTY_ACCESS -> "EMPTY ACCESS"
-            QueueTraceEvent.OVERFLOW -> "FULL"
-            QueueTraceEvent.COMPLETE -> "COMPLETE"
-        }
+        val statusText = queueOperation(step)
 
         val statusColor = when (step.event) {
             QueueTraceEvent.COMPLETE -> GreenAccent
@@ -82,12 +84,14 @@ internal fun QueueVisualizationCard(
         }
 
         VisualizerModal(
+            allocationScenarioKey = demonstration,
             title = title,
             statusText = statusText,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
             isPlaying = isPlaying,
+            statusSequence = remember(steps) { steps.map(::queueOperation) },
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             detailsScrollable = false,
             statusColor = statusColor,
@@ -110,7 +114,7 @@ internal fun QueueVisualizationCard(
                 )
             },
             detailsContent = {
-                QueueDetailsAndStepsContent(step = step, stepIndex = stepIndex, totalSteps = steps.size, operation = statusText)
+                QueueDetailsAndStepsContent(step = step, steps = steps, stepIndex = stepIndex, totalSteps = steps.size, operation = statusText)
             }
         )
     }
@@ -202,15 +206,17 @@ private fun QueueVisualizationContent(step: QueueTraceStep, scale: Float) {
 }
 
 @Composable
-private fun QueueDetailsAndStepsContent(step: QueueTraceStep, stepIndex: Int, totalSteps: Int, operation: String) {
+private fun QueueDetailsAndStepsContent(step: QueueTraceStep, steps: List<QueueTraceStep>, stepIndex: Int, totalSteps: Int, operation: String) {
+    fun details(item: QueueTraceStep) = listOf(
+        R2SecondaryDetail("OPERATION RESULT", TextSecondary),
+        R2SecondaryDetail(item.returnedValue ?: "—", if (item.returnedValue != null) GreenAccent else TextPrimary, 18.sp),
+        R2SecondaryDetail("Logical front → rear: ${item.values.joinToString(prefix = "[", postfix = "]")}", TextPrimary),
+        R2SecondaryDetail("size ${item.size} / ${item.capacity}", TextSecondary)
+    )
     R2EducationalDetails(
         stepKey = stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
         explanation = step.explanation, operation = operation,
-        secondary = listOf(
-            R2SecondaryDetail("OPERATION RESULT", TextSecondary),
-            R2SecondaryDetail(step.returnedValue ?: "—", if (step.returnedValue != null) GreenAccent else TextPrimary, 18.sp),
-            R2SecondaryDetail("Logical front → rear: ${step.values.joinToString(prefix = "[", postfix = "]")}", TextPrimary),
-            R2SecondaryDetail("size ${step.size} / ${step.capacity}", TextSecondary)
-        )
+        secondary = details(step),
+        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, queueOperation(it), details(it)) } }
     )
 }

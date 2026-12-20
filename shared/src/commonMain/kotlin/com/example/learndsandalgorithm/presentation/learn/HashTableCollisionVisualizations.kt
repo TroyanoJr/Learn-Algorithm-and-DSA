@@ -170,6 +170,7 @@ internal fun HashTableCollisionVisualizationCard(
                                 ) {
                                     HashTableCollisionDetailsAndStepsContent(
                                         step = step,
+                                        steps = steps,
                                         stepIndex = stepIndex,
                                         totalSteps = steps.size,
                                         scale = 1f,
@@ -237,6 +238,7 @@ internal fun HashTableCollisionVisualizationCard(
             detailsContent = {
                 HashTableCollisionDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -499,22 +501,26 @@ private fun HashTableCollisionVisualizationContent(step: CollisionTraceStep, sca
 @Composable
 private fun HashTableCollisionDetailsAndStepsContent(
     step: CollisionTraceStep,
+    steps: List<CollisionTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float,
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val occupied = if (step.strategy == CollisionStrategy.SEPARATE_CHAINING) {
-            step.chainingBuckets.count { it.isNotEmpty() }
+    fun details(item: CollisionTraceStep): List<R2SecondaryDetail> {
+    val occupied = if (item.strategy == CollisionStrategy.SEPARATE_CHAINING) {
+            item.chainingBuckets.count { it.isNotEmpty() }
         } else {
-            step.linearSlots.count { it != null }
+            item.linearSlots.count { it != null }
         }
-        val tradeoffStr = if (step.strategy == CollisionStrategy.SEPARATE_CHAINING) {
+        val tradeoffStr = if (item.strategy == CollisionStrategy.SEPARATE_CHAINING) {
             "Tradeoff: Extra memory for linked nodes"
         } else {
             "Tradeoff: Primary clustering risk"
         }
+    return listOf(R2SecondaryDetail("Occupied buckets: $occupied / ${item.capacity}", TextPrimary), R2SecondaryDetail(tradeoffStr, TextSecondary))
+    }
 
     R2EducationalDetails(
         stepKey = step.strategy to stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
@@ -524,7 +530,8 @@ private fun HashTableCollisionDetailsAndStepsContent(
             step.event == CollisionTraceEvent.COMPLETE -> GreenAccent
             else -> OrangeAccent
         },
-        secondary = listOf(R2SecondaryDetail("Occupied buckets: $occupied / ${step.capacity}", TextPrimary), R2SecondaryDetail(tradeoffStr, TextSecondary))
+        secondary = details(step),
+        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) }
     )
 }
 

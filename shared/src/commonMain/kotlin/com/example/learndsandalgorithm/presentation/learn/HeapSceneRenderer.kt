@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -23,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 
 private val CanvasBranchDefaultColor = Color(0xFF38BDF8)
 private val CanvasBranchHighlightColor = Color(0xFFFA6E13)
@@ -44,6 +47,28 @@ internal fun HeapSceneRenderer(
     viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
     val textMeasurer = rememberTextMeasurer()
+    val requirementsOwner = LocalVisualizerSceneRequirements.current
+    val reportId = remember { Any() }
+    val density = LocalDensity.current.density
+    val measurement = requirementsOwner?.viewportMeasurements?.values?.singleOrNull()
+        ?.takeIf { it.sequenceIdentity == sequence }
+    val viewportSize = measurement?.viewport ?: androidx.compose.ui.unit.IntSize.Zero
+    val contentSize = measurement?.content ?: androidx.compose.ui.unit.IntSize.Zero
+    val candidateFit = heapCandidateFit(sequenceCounts, viewportSize.width, viewportSize.height, density)
+    val actualFit = if (viewportSize.width > 0 && viewportSize.height > 0 && contentSize.width > 0 && contentSize.height > 0)
+        minOf(1f, viewportSize.width.toFloat() / contentSize.width, viewportSize.height.toFloat() / contentSize.height) else null
+    DisposableEffect(requirementsOwner, reportId) {
+        onDispose { requirementsOwner?.responsiveHeaps?.remove(reportId) }
+    }
+    SideEffect {
+        if (requirementsOwner != null) {
+            if (measurement != null && !measurement.hasUserInteracted && candidateFit != null && actualFit != null &&
+                heapCandidateContentSize(sequenceCounts, viewportSize.width, viewportSize.height, density) == contentSize &&
+                candidateFit == actualFit) {
+                requirementsOwner.responsiveHeaps[reportId] = ResponsiveHeapRequirements(sequenceCounts, actualFit, sequence)
+            } else requirementsOwner.responsiveHeaps.remove(reportId)
+        }
+    }
     val lastIndex = remember(sequence, transitionEpoch) { intArrayOf(scene.stepIndex) }
     val fromIndex = remember(sequence, transitionEpoch, scene.stepIndex) {
         val old = lastIndex[0]
@@ -84,7 +109,8 @@ internal fun HeapSceneRenderer(
         VisualizerCanvasViewport(
             modifier = modifier.fillMaxSize(),
             mode = VisualizerCanvasMode.HYBRID,
-            state = viewportState
+            state = viewportState,
+            sequenceIdentity = sequence
         ) {
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, canvasHeightDp.dp)

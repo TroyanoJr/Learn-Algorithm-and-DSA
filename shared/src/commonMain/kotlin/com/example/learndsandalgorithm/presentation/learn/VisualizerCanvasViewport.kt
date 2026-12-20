@@ -3,6 +3,8 @@ package com.example.learndsandalgorithm.presentation.learn
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +58,17 @@ internal enum class VisualizerCanvasMode {
 internal enum class VisualizerCanvasVerticalAlignment { CENTER, TOP }
 
 internal enum class VisualizerCanvasInitialScale { AUTO_FIT, NATURAL }
+
+/**
+ * A sequence envelope provides a stable coordinate space even when a frame is
+ * smaller. Never mask a frame that exceeds the reported envelope.
+ */
+internal fun visualizerPaddedSceneSize(content: IntSize, envelope: IntSize?): IntSize {
+    if (content.width <= 0 || content.height <= 0 ||
+        envelope == null || envelope.width <= 0 || envelope.height <= 0
+    ) return content
+    return IntSize(maxOf(content.width, envelope.width), maxOf(content.height, envelope.height))
+}
 
 /**
  * State object holding scale, translation offsets, and viewport/content dimensions.
@@ -321,8 +334,49 @@ internal fun VisualizerCanvasViewport(
     modifier: Modifier = Modifier,
     mode: VisualizerCanvasMode = VisualizerCanvasMode.ZOOMABLE_PAN,
     state: VisualizerCanvasState = rememberVisualizerCanvasState(),
+    sequenceBounds: IntSize? = null,
+    sequenceIdentity: Any? = null,
+    requiresSequenceBounds: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val requirementsOwner = LocalVisualizerSceneRequirements.current
+    val sceneReportId = remember { Any() }
+    var measuredGeometry by remember(requirementsOwner, sequenceIdentity, sequenceBounds) {
+        mutableStateOf<Pair<IntSize, IntSize>?>(null)
+    }
+    val measuredViewport = state.viewportSize
+    val measuredContent = state.contentSize
+    val actualMeasurement = measuredGeometry?.let { (viewport, content) ->
+        visualizerCurrentViewportMeasurement(viewport, content, measuredViewport, measuredContent,
+            sequenceIdentity, state.autoFitScale, state.hasUserInteracted)
+    }
+    // The current fit scale describes the actual child. An envelope of another
+    // size cannot safely reuse it as an established fitted footprint.
+    val measuredScene = if (actualMeasurement == null) null else visualizerActualChildSceneReport(
+        envelope = sequenceBounds, currentContent = measuredContent, viewport = measuredViewport,
+        automaticFitScale = state.autoFitScale, hasUserInteracted = state.hasUserInteracted,
+        sequenceIdentity = sequenceIdentity
+    )
+    DisposableEffect(requirementsOwner, sceneReportId) {
+        onDispose {
+            requirementsOwner?.scenes?.remove(sceneReportId)
+            requirementsOwner?.invalidSceneEnvelopes?.remove(sceneReportId)
+            requirementsOwner?.viewportMeasurements?.remove(sceneReportId)
+        }
+    }
+    SideEffect {
+        if (requirementsOwner != null) {
+            if (actualMeasurement != null) requirementsOwner.viewportMeasurements[sceneReportId] = actualMeasurement
+            else requirementsOwner.viewportMeasurements.remove(sceneReportId)
+            if (measuredScene != null) requirementsOwner.scenes[sceneReportId] = measuredScene
+            else requirementsOwner.scenes.remove(sceneReportId)
+            if (visualizerInvalidSceneEnvelope(requiresSequenceBounds, sequenceBounds, actualMeasurement?.content)) {
+                requirementsOwner.invalidSceneEnvelopes[sceneReportId] = true
+            } else {
+                requirementsOwner.invalidSceneEnvelopes.remove(sceneReportId)
+            }
+        }
+    }
     val allowZoom = mode == VisualizerCanvasMode.ZOOMABLE_PAN || mode == VisualizerCanvasMode.HYBRID
     val allowPanX = mode == VisualizerCanvasMode.ZOOMABLE_PAN || mode == VisualizerCanvasMode.HYBRID ||
         mode == VisualizerCanvasMode.SCROLLABLE_HORIZONTAL || mode == VisualizerCanvasMode.SCROLLABLE_BOTH
@@ -377,6 +431,8 @@ internal fun VisualizerCanvasViewport(
         val cH = placeable?.height ?: 0
 
         state.updateContentSize(IntSize(cW, cH))
+        val geometry = IntSize(vW, vH) to IntSize(cW, cH)
+        if (requirementsOwner != null && measuredGeometry != geometry) measuredGeometry = geometry
 
         layout(vW, vH) {
             if (placeable != null && cW > 0 && cH > 0) {

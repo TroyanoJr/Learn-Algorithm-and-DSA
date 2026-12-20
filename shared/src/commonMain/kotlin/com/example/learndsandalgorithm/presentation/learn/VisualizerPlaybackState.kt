@@ -44,13 +44,13 @@ internal class VisualizerPlaybackState(
     var stepIndex by mutableIntStateOf(savedStepIndex.coerceIn(minStepIndex, maxStepIndex))
     internal var playbackGeneration by mutableLongStateOf(0L)
         private set
-    private var playing by mutableStateOf(false)
+    private var playbackActive by mutableStateOf(false)
     var isPlaying: Boolean
-        get() = playing
+        get() = playbackActive
         set(value) {
-            if (playing != value) {
+            if (playbackActive != value) {
                 playbackGeneration++
-                playing = value
+                playbackActive = value
             }
         }
 

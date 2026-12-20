@@ -25,15 +25,50 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntSize
+
+private fun dequePhysicalHeading(step: DequeStep): String =
+    step.rejection?.name?.replace('_', ' ') ?: "PHYSICAL SLOTS · F = FRONT, R = REAR"
+
+private fun dequeLogicalHeading(step: DequeStep): String =
+    "LOGICAL FRONT → REAR · SIZE ${step.size}/${step.capacity}"
+
+private fun dequeNextRearLabel(step: DequeStep): String =
+    if (step.size == 0) "Empty cursor: ${step.frontIndex} · next rear: ${step.nextRearIndex}"
+    else "Next rear: ${step.nextRearIndex}" + if (step.size == step.capacity) " (full, unavailable)" else ""
 
 @Composable
-internal fun DequeSceneRenderer(scene: VisualizationScene, step: DequeStep, viewport: VisualizerCanvasState, sequence: List<VisualizationScene>) {
+internal fun DequeSceneRenderer(scene: VisualizationScene, step: DequeStep, viewport: VisualizerCanvasState, sequence: List<VisualizationScene>, steps: List<DequeStep>) {
     val measurer = rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val value = measurer.measure("W", TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)).size
-    val labels = listOf("PHYSICAL SLOTS · F = FRONT, R = REAR", "LOGICAL FRONT → REAR · SIZE ${step.capacity}/${step.capacity}", "Next rear: ${step.capacity - 1} (full, unavailable)", "Empty cursor: ${step.capacity - 1} · next rear: ${step.capacity - 1}", "OVERFLOW", "UNDERFLOW", "EMPTY ACCESS", "${step.capacity - 1}").map { measurer.measure(it, TextStyle(fontSize = 10.sp)).size }
-    val marker = measurer.measure("F/R", TextStyle(fontSize = 9.sp)).size
-    val layout = with(density) { DequeSceneLayout.calculate(step.capacity, maxOf(value.width, marker.width).toDp().value, value.height.toDp().value, labels.maxOf { it.width }.toDp().value, labels.maxOf { it.height }.toDp().value, marker.height.toDp().value) }
+    val values = remember(steps) { steps.flatMap { it.slots.mapNotNull { item -> item?.value } }.distinct() }
+    val valueSizes = remember(values, density.density, density.fontScale, measurer) {
+        (values + "W").map { measurer.measure(it, TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)).size }
+    }
+    val layout = remember(steps, step.capacity, step.takeIf { steps.isEmpty() }, valueSizes, density.density, density.fontScale, measurer) {
+        val candidates = steps.ifEmpty { listOf(step) }
+        // Preserve every historical sizing sample. Actual scenario strings only
+        // enlarge its bounds if the font measures them wider or taller.
+        val historicalLabels = listOf(
+            "PHYSICAL SLOTS · F = FRONT, R = REAR",
+            "LOGICAL FRONT → REAR · SIZE ${step.capacity}/${step.capacity}",
+            "Next rear: ${step.capacity - 1} (full, unavailable)",
+            "Empty cursor: ${step.capacity - 1} · next rear: ${step.capacity - 1}",
+            "OVERFLOW", "UNDERFLOW", "EMPTY ACCESS", "${step.capacity - 1}"
+        )
+        val labels = (historicalLabels + candidates.flatMap { listOf(dequePhysicalHeading(it), dequeLogicalHeading(it), dequeNextRearLabel(it)) } +
+            (0 until step.capacity).map { it.toString() }).distinct()
+            .map { measurer.measure(it, TextStyle(fontSize = 10.sp)).size }
+        val markers = listOf("F/R", "F", "R").map { measurer.measure(it, TextStyle(fontSize = 9.sp)).size }
+        with(density) { DequeSceneLayout.calculate(step.capacity, maxOf(valueSizes.maxOf { it.width }, markers.maxOf { it.width }).toDp().value, valueSizes.maxOf { it.height }.toDp().value, labels.maxOf { it.width }.toDp().value, labels.maxOf { it.height }.toDp().value, markers.maxOf { it.height }.toDp().value) }
+    }
+    val stableGeometry = remember(steps, sequence) {
+        steps.isNotEmpty() && steps.size == sequence.size && steps.all { it.capacity == steps.first().capacity }
+    }
+    val sequenceBounds = if (stableGeometry && steps.getOrNull(scene.stepIndex) == step &&
+        sequence.getOrNull(scene.stepIndex) == scene) with(density) {
+        IntSize(layout.width.dp.roundToPx(), layout.height.dp.roundToPx())
+    } else null
     val previousIndex = remember(sequence) { intArrayOf(scene.stepIndex) }
     val fromIndex = remember(sequence, scene.stepIndex) {
         val old = previousIndex[0]
@@ -60,7 +95,8 @@ internal fun DequeSceneRenderer(scene: VisualizationScene, step: DequeStep, view
             id to target.copy(left = left)
         }
     }.toMap()
-    VisualizerCanvasViewport(Modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewport) {
+    VisualizerCanvasViewport(Modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewport, sequenceBounds, sequence,
+        requiresSequenceBounds = true) {
         Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
             fun text(s: String, x: Float, y: Float, color: Color = Color(0xFF9CA3AF), font: Int = 10) {
                 drawText(measurer, s, topLeft = Offset(x.dp.toPx(), y.dp.toPx()), style = TextStyle(color = color, fontSize = font.sp))
@@ -80,7 +116,7 @@ internal fun DequeSceneRenderer(scene: VisualizationScene, step: DequeStep, view
                     drawText(measured, topLeft = Offset(p.x + (sz.width - measured.size.width) / 2, p.y + (sz.height - measured.size.height) / 2))
                 }
             }
-            text(step.rejection?.name?.replace('_', ' ') ?: "PHYSICAL SLOTS · F = FRONT, R = REAR", layout.physicalHeading.left, layout.physicalHeading.top, if (step.rejected) Color(0xFFEF4444) else Color(0xFF9CA3AF))
+            text(dequePhysicalHeading(step), layout.physicalHeading.left, layout.physicalHeading.top, if (step.rejected) Color(0xFFEF4444) else Color(0xFF9CA3AF))
             val physical = scene.subScenes.first { it.subPaneId == "physical" }.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
             layout.physical.forEach { (i, bounds) ->
                 drawCell(bounds, physical[i], i == step.target)
@@ -94,7 +130,7 @@ internal fun DequeSceneRenderer(scene: VisualizationScene, step: DequeStep, view
                 if (marker.isNotEmpty()) centered(marker, layout.markers.getValue(i), if (marker.contains('F')) Color(0xFFFA6E13) else Color(0xFF38BDF8), 9)
             }
             val logical = scene.subScenes.first { it.subPaneId == "logical" }.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
-            text("LOGICAL FRONT → REAR · SIZE ${step.size}/${step.capacity}", layout.logicalHeading.left, layout.logicalHeading.top)
+            text(dequeLogicalHeading(step), layout.logicalHeading.left, layout.logicalHeading.top)
             layout.logical.forEach { (i, bounds) -> drawCell(bounds, logical[i], logical[i]?.visualState == EntityVisualState.ACTIVE, showValue = false) }
             fun movingValue(entity: VisualEntity, bounds: Rect2D, alpha: Float) {
                 val measured = measurer.measure(entity.dataValue, TextStyle(color = Color.White.copy(alpha = alpha), fontSize = 15.sp, fontWeight = FontWeight.Bold))
@@ -110,7 +146,7 @@ internal fun DequeSceneRenderer(scene: VisualizationScene, step: DequeStep, view
                 val alpha = (1f - progress.value * 3.5f).coerceIn(0f, 1f)
                 removed.forEach { entity -> oldTargets[entity.elementId]?.let { movingValue(entity, it, alpha) } }
             }
-            text(if (step.size == 0) "Empty cursor: ${step.frontIndex} · next rear: ${step.nextRearIndex}" else "Next rear: ${step.nextRearIndex}" + if (step.size == step.capacity) " (full, unavailable)" else "", layout.nextRearLabel.left, layout.nextRearLabel.top)
+            text(dequeNextRearLabel(step), layout.nextRearLabel.left, layout.nextRearLabel.top)
         }
     }
 }

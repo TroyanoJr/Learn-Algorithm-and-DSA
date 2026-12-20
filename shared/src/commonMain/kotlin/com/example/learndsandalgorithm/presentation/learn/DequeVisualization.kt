@@ -24,6 +24,9 @@ internal val dequeScenarioGroups = listOf(
 )
 internal val dequeScenarioNames = listOf("Insert Front", "Insert Rear", "Remove Front", "Remove Rear", "Peek Front", "Peek Rear", "Front wrap-around", "Rear wrap-around", "Empty operations", "Full operations", "Single-element transitions")
 
+private fun dequeStatus(step: DequeStep, index: Int): String =
+    if (step.rejected) "REJECTED" else if (step.completed) "COMPLETED" else "STEP ${index + 1}"
+
 @Composable
 internal fun DequeVisualizationCard() {
     var scenario by remember { mutableStateOf(DequeScenario.INSERT_FRONT) }
@@ -37,7 +40,9 @@ internal fun DequeVisualizationCard() {
     val step = steps[index]
     if (!auto) ArrayWindowButton("Open deque visualizer") { expanded = true }
     if (expanded) VisualizerModal(
-        title = "DOUBLE-ENDED QUEUE", statusText = if (step.rejected) "REJECTED" else if (step.completed) "COMPLETED" else "STEP ${index + 1}",
+        allocationScenarioKey = scenario,
+        title = "DOUBLE-ENDED QUEUE", statusText = dequeStatus(step, index),
+        statusSequence = remember(steps) { steps.mapIndexed { i, item -> dequeStatus(item, i) } },
         statusColor = if (step.rejected) Color(0xFFEF4444) else if (step.completed) Color(0xFF10B981) else Color(0xFF38BDF8),
         isCompleted = step.completed, stepIndex = index, stepCount = steps.size, isPlaying = playback.isPlaying,
         layoutMode = VisualizerLayoutMode.FULL_WIDTH, detailsScrollable = false,
@@ -55,15 +60,17 @@ internal fun DequeVisualizationCard() {
                 }
             }
         },
-        visualContent = { DequeSceneRenderer(scenes[index], step, viewport, scenes) },
+        visualContent = { DequeSceneRenderer(scenes[index], step, viewport, scenes, steps) },
         detailsContent = {
+            fun details(item: DequeStep) = listOf(
+                R2SecondaryDetail("Front: ${if (item.size == 0) "none" else item.frontIndex}; rear: ${item.rearIndex ?: "none"}; next rear: ${item.nextRearIndex}", Color(0xFF9CA3AF)),
+                R2SecondaryDetail("Result: ${item.result ?: if (item.rejected) "rejected" else "—"}", if (item.rejected) Color(0xFFEF4444) else Color(0xFF10B981))
+            )
             R2EducationalDetails(
                 stepKey = scenario to index, stepIndex = index, totalSteps = steps.size,
                 explanation = step.explanation, operation = step.operation,
-                secondary = listOf(
-                    R2SecondaryDetail("Front: ${if (step.size == 0) "none" else step.frontIndex}; rear: ${step.rearIndex ?: "none"}; next rear: ${step.nextRearIndex}", Color(0xFF9CA3AF)),
-                    R2SecondaryDetail("Result: ${step.result ?: if (step.rejected) "rejected" else "—"}", if (step.rejected) Color(0xFFEF4444) else Color(0xFF10B981))
-                )
+                secondary = details(step),
+                sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.operation, details(it)) } }
             )
         }
     )

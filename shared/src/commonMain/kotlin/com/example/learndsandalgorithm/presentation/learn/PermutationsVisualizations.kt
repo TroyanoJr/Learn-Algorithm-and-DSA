@@ -77,7 +77,8 @@ internal fun PermutationsVisualizationCard(
             },
             detailsContent = {
                 BacktrackingDetailsPanel("PERMUTATION DECISION", step.badgeText, statusColor,
-                    "Output: O(N·N!)", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Output: O(N·N!)", step.explanation, stepIndex, steps.size, isCompleted,
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

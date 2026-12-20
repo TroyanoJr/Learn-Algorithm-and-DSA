@@ -102,7 +102,9 @@ internal object QueueSceneLayout {
         val pointerLabels = slots.mapValues { (_, rect) -> Rect2D(rect.left, MARGIN, rect.width, pointerHeight) }
         val linkedFrontWidth = maxOf(58f, frontLabelWidthDp)
         val linkedLeft = MARGIN + linkedFrontWidth + 6f
-        val nodeHeight = maxOf(NODE_HEIGHT, linkedValueHeightDp + linkedNextHeightDp + 8f)
+        // Keep the front/rear label inside the scene even at large font scales.
+        val frontHeight = maxOf(30f, frontTextHeightDp + 12f)
+        val nodeHeight = maxOf(NODE_HEIGHT, linkedValueHeightDp + linkedNextHeightDp + 8f, frontHeight)
         val linked = (0 until maxItems.coerceAtLeast(0)).associate { index ->
             "queue_linked:$index" to Rect2D(linkedLeft + index * (nodeWidth + LINK_GAP), 0f, nodeWidth, nodeHeight)
         }.takeIf { showLinked }.orEmpty()
@@ -110,7 +112,6 @@ internal object QueueSceneLayout {
         val heading = Rect2D(MARGIN, headingTop, 0f, maxOf(16f, linkedHeadingHeightDp + 2f))
         val linkedNodeTop = heading.bottom + 8f
         val linkedNodes = linked.mapValues { (_, rect) -> rect.copy(top = linkedNodeTop) }
-        val frontHeight = maxOf(30f, frontTextHeightDp + 12f)
         val front = if (showLinked) Rect2D(MARGIN, linkedNodeTop + (nodeHeight - frontHeight) / 2f, linkedFrontWidth, frontHeight) else Rect2D(0f, 0f, 0f, 0f)
         val terminalBounds = if (showLinked) {
             Rect2D(linkedLeft + maxItems.coerceAtLeast(0) * (nodeWidth + LINK_GAP), front.top, maxOf(62f, terminalLabelWidthDp), front.height)

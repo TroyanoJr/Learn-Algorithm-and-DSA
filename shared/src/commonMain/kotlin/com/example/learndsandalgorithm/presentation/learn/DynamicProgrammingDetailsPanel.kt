@@ -26,18 +26,32 @@ import androidx.compose.ui.unit.sp
 internal data class DpDetailsFit(val operationHeight: Float, val stepsHeight: Float, val spacing: Float, val available: Float) {
     val required: Float get() = operationHeight + stepsHeight + spacing
     val deficit: Float get() = (required - available).coerceAtLeast(0f)
-    val fits: Boolean get() = deficit == 0f
+    val fits: Boolean get() = visualizerEssentialSpace(available, operationHeight, stepsHeight, spacing)?.fits == true
 }
 
 @Composable
 internal fun DynamicProgrammingDetailsPanel(
     heading: String, operation: String, operationColor: Color, metadata: String,
-    explanation: String, stepIndex: Int, totalSteps: Int, isCompleted: Boolean
+    explanation: String, stepIndex: Int, totalSteps: Int, isCompleted: Boolean,
+    sequence: List<VisualizerTimelineEntry>? = null
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val base = LocalTextStyle.current
         val measurer = rememberTextMeasurer()
+        fun textFor(index: Int, entry: VisualizerTimelineEntry) = listOf(
+            VisualizerEssentialText(heading, base.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold)),
+            VisualizerEssentialText(entry.operation, base.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)),
+            VisualizerEssentialText(metadata, base.copy(fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)),
+            VisualizerEssentialText("Steps · STEP ${index + 1} / $totalSteps", base.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold)),
+            VisualizerEssentialText(entry.explanation, base.copy(fontSize = 12.sp, lineHeight = 16.sp))
+        )
+        ReportVisualizerDetails(VisualizerDetailsRequirements(
+            text = textFor(stepIndex, VisualizerTimelineEntry(operation, explanation)),
+            horizontalPaddingPx = 0,
+            verticalPaddingPx = with(density) { 4 * 2.dp.roundToPx() },
+            sequence = sequence?.mapIndexed(::textFor)
+        ))
         val width = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
         val fit = remember(heading, operation, metadata, explanation, totalSteps, maxWidth, maxHeight,
             density.density, density.fontScale, base, measurer) {

@@ -30,6 +30,14 @@ private val GreenAccent = Color(0xFF10B981)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 
+private fun heapSortStatus(step: HeapSortTraceStep): String = when (step.event) {
+    HeapSortEvent.START -> "READY · HEAP SORT (IN-PLACE O(N log N))"
+    HeapSortEvent.BUILD_MAX_HEAP -> "MAX-HEAP BUILT · ROOT HAS MAXIMUM VALUE"
+    HeapSortEvent.SWAP_ROOT_TO_END -> "SWAPPED ROOT MAX TO END OF ACTIVE HEAP"
+    HeapSortEvent.SIFT_DOWN_ROOT -> "SIFTING NEW ROOT DOWN IN SHRINKING HEAP"
+    HeapSortEvent.SORT_COMPLETE -> "HEAP SORT COMPLETE"
+}
+
 @Composable
 internal fun HeapSortVisualizationCard(
     title: String = "Priority Queues and Heap Sort",
@@ -59,13 +67,7 @@ internal fun HeapSortVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            HeapSortEvent.START -> "READY · HEAP SORT (IN-PLACE O(N log N))"
-            HeapSortEvent.BUILD_MAX_HEAP -> "MAX-HEAP BUILT · ROOT HAS MAXIMUM VALUE"
-            HeapSortEvent.SWAP_ROOT_TO_END -> "SWAPPED ROOT MAX TO END OF ACTIVE HEAP"
-            HeapSortEvent.SIFT_DOWN_ROOT -> "SIFTING NEW ROOT DOWN IN SHRINKING HEAP"
-            HeapSortEvent.SORT_COMPLETE -> "HEAP SORT COMPLETE"
-        }
+        val statusText = heapSortStatus(step)
 
         val statusColor = when (step.event) {
             HeapSortEvent.SORT_COMPLETE -> GreenAccent
@@ -74,8 +76,10 @@ internal fun HeapSortVisualizationCard(
         }
 
         VisualizerModal(
+            allocationScenarioKey = Unit,
             title = title,
             statusText = statusText,
+            statusSequence = remember(steps) { steps.map(::heapSortStatus) },
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -116,6 +120,7 @@ internal fun HeapSortVisualizationCard(
             detailsContent = {
                 HeapSortDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -236,9 +241,12 @@ private fun HeapSortVisualizationContent(step: HeapSortTraceStep, scale: Float) 
 @Composable
 private fun HeapSortDetailsAndStepsContent(
     step: HeapSortTraceStep,
+    steps: List<HeapSortTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, listOf(R2SecondaryDetail("Time: O(N log N) Guaranteed", GreenAccent), R2SecondaryDetail("Aux Space: O(1) In-Place", BlueAccent)))
+    val complexity = listOf(R2SecondaryDetail("Time: O(N log N) Guaranteed", GreenAccent), R2SecondaryDetail("Aux Space: O(1) In-Place", BlueAccent))
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, complexity,
+        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, complexity) } })
 }

@@ -78,7 +78,8 @@ internal fun BacktrackingComplexityVisualizationCard(
             },
             detailsContent = {
                 BacktrackingDetailsPanel("COMPLEXITY & PRUNING VERDICT", step.badgeText, statusColor,
-                    "Pruning Efficiency", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Pruning Efficiency", step.explanation, stepIndex, steps.size, isCompleted,
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

@@ -34,6 +34,14 @@ private val GreenAccent = Color(0xFF10B981)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 
+private fun heapInsertStatus(step: InsertSiftUpTraceStep): String = when (step.event) {
+    InsertSiftUpEvent.START -> "READY · INSERT ${step.insertedValue}"
+    InsertSiftUpEvent.APPEND_VALUE -> "APPENDED ${step.insertedValue} AT INDEX ${step.currentIndex}"
+    InsertSiftUpEvent.COMPARE_PARENT -> "COMPARING WITH PARENT AT INDEX ${step.parentIndex}"
+    InsertSiftUpEvent.SWAP_UP -> "SIFTING UP: SWAPPED WITH PARENT"
+    InsertSiftUpEvent.SIFT_UP_COMPLETE -> "INSERTION COMPLETE"
+}
+
 @Composable
 internal fun HeapInsertSiftUpVisualizationCard(
     title: String = "Heap Insertion and Sift Up",
@@ -63,13 +71,7 @@ internal fun HeapInsertSiftUpVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            InsertSiftUpEvent.START -> "READY · INSERT ${step.insertedValue}"
-            InsertSiftUpEvent.APPEND_VALUE -> "APPENDED ${step.insertedValue} AT INDEX ${step.currentIndex}"
-            InsertSiftUpEvent.COMPARE_PARENT -> "COMPARING WITH PARENT AT INDEX ${step.parentIndex}"
-            InsertSiftUpEvent.SWAP_UP -> "SIFTING UP: SWAPPED WITH PARENT"
-            InsertSiftUpEvent.SIFT_UP_COMPLETE -> "INSERTION COMPLETE"
-        }
+        val statusText = heapInsertStatus(step)
 
         val statusColor = when (step.event) {
             InsertSiftUpEvent.SIFT_UP_COMPLETE -> GreenAccent
@@ -78,8 +80,10 @@ internal fun HeapInsertSiftUpVisualizationCard(
         }
 
         VisualizerModal(
+            allocationScenarioKey = Unit,
             title = title,
             statusText = statusText,
+            statusSequence = remember(steps) { steps.map(::heapInsertStatus) },
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -117,6 +121,7 @@ internal fun HeapInsertSiftUpVisualizationCard(
             detailsContent = {
                 HeapInsertSiftUpDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -255,9 +260,12 @@ private fun HeapInsertSiftUpVisualizationContent(step: InsertSiftUpTraceStep, sc
 @Composable
 private fun HeapInsertSiftUpDetailsAndStepsContent(
     step: InsertSiftUpTraceStep,
+    steps: List<InsertSiftUpTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, listOf(R2SecondaryDetail("Sift-up work: O(log N)", GreenAccent)))
+    val complexity = listOf(R2SecondaryDetail("Sift-up work: O(log N)", GreenAccent))
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, complexity,
+        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, complexity) } })
 }

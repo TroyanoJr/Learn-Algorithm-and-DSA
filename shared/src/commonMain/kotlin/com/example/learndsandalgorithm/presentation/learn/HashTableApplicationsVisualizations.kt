@@ -124,6 +124,7 @@ internal fun HashTableApplicationsVisualizationCard(
             detailsContent = {
                 HashTableApplicationsDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -457,14 +458,18 @@ private fun HashTableApplicationsVisualizationContent(step: ApplicationsTraceSte
 @Composable
 private fun HashTableApplicationsDetailsAndStepsContent(
     step: ApplicationsTraceStep,
+    steps: List<ApplicationsTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    val recommendation = when (step.scenario) {
+    fun details(item: ApplicationsTraceStep): List<R2SecondaryDetail> {
+    val recommendation = when (item.scenario) {
         ApplicationScenario.FREQUENCY_COUNTER -> "Expected O(1) per update; O(n) total"
         ApplicationScenario.RANGE_QUERY_COMPARISON -> "Rule: Use BST for range queries & order"
         ApplicationScenario.MUTABLE_KEY_PITFALL -> "Keep hash/equality fields stable"
+    }
+    return listOf(R2SecondaryDetail("SCENARIO RESULT", TextSecondary), R2SecondaryDetail(recommendation, GreenAccent))
     }
     R2EducationalDetails(
         stepKey = step.scenario to stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
@@ -474,6 +479,7 @@ private fun HashTableApplicationsDetailsAndStepsContent(
             ApplicationScenario.RANGE_QUERY_COMPARISON -> BlueAccent
             ApplicationScenario.FREQUENCY_COUNTER -> GreenAccent
         },
-        secondary = listOf(R2SecondaryDetail("SCENARIO RESULT", TextSecondary), R2SecondaryDetail(recommendation, GreenAccent))
+        secondary = details(step),
+        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) }
     )
 }

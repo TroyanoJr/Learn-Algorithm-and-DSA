@@ -28,6 +28,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntSize
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -41,6 +42,12 @@ private val QueueCanvasRed = Color(0xFFEF4444)
 private val QueueCanvasText = Color.White
 private val QueueCanvasSecondary = Color(0xFF9CA3AF)
 
+private data class QueueSceneMeasurement(
+    val layout: QueueSceneLayoutResult,
+    val linkedValueHeight: Float,
+    val linkedNextHeight: Float
+)
+
 @Composable
 internal fun QueueSceneRenderer(
     scene: VisualizationScene,
@@ -52,6 +59,11 @@ internal fun QueueSceneRenderer(
     val measurer = rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val values = remember(sequence) { sequence.flatMap { it.values }.distinct() }
+    val showLinked = step.representation == QueueRepresentation.ARRAY_AND_LINKED
+    // Text and geometry depend on the scenario and font configuration, not the
+    // playback frame. Avoid measuring every value and heading on each step.
+    val measurement = remember(sequence, values, step.capacity, step.size.takeIf { sequence.isEmpty() },
+        showLinked, density.density, density.fontScale, measurer) {
     val maxValueWidth = with(density) {
         maxOf(
             values.maxOfOrNull { value -> measurer.measure(value, TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)).size.width.toDp().value } ?: 28f,
@@ -85,7 +97,6 @@ internal fun QueueSceneRenderer(
         measurer.measure("NEXT •", TextStyle(fontSize = 7.sp, fontWeight = FontWeight.Bold)).size.height.toDp().value
     }
     val maxItems = sequence.maxOfOrNull { it.values.size } ?: step.size
-    val showLinked = step.representation == QueueRepresentation.ARRAY_AND_LINKED
     val layoutArgs = QueueSceneLayoutArgs(
         capacity = step.capacity,
         maxItems = maxItems,
@@ -112,7 +123,14 @@ internal fun QueueSceneRenderer(
             ).size.height.toDp().value
         } ?: 14f
     }
-    val layout = QueueSceneLayout.calculate(layoutArgs.copy(linkedHeadingHeightDp = linkedHeadingHeight))
+    QueueSceneMeasurement(
+        QueueSceneLayout.calculate(layoutArgs.copy(linkedHeadingHeightDp = linkedHeadingHeight)),
+        linkedValueHeight, linkedNextHeight
+    )
+    }
+    val layout = measurement.layout
+    val linkedValueHeight = measurement.linkedValueHeight
+    val linkedNextHeight = measurement.linkedNextHeight
     val previousIndex = remember(sequence) { intArrayOf(scene.stepIndex) }
     val fromIndex = remember(sequence, scene.stepIndex) {
         val old = previousIndex[0]
@@ -132,7 +150,14 @@ internal fun QueueSceneRenderer(
             id to target.copy(left = left)
         }
     }.toMap()
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
+    val stableGeometry = remember(sequence) {
+        sequence.isNotEmpty() && sequence.all { it.capacity == sequence.first().capacity && it.representation == sequence.first().representation }
+    }
+    val sequenceBounds = if (stableGeometry && sequence.getOrNull(scene.stepIndex) == step) with(density) {
+        IntSize(layout.requiredSceneWidth.dp.roundToPx(), layout.requiredSceneHeight.dp.roundToPx())
+    } else null
+    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState, sequenceBounds, sequence,
+        requiresSequenceBounds = true) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
             fun drawTextIn(text: String, bounds: Rect2D, color: Color, fontSize: Int, bold: Boolean = false, alpha: Float = 1f) {
                 val result = measurer.measure(

@@ -95,7 +95,8 @@ internal fun BestFirstSearchVisualizationCard(
                 BestFirstSearchSceneRenderer(scenes[stepIndex])
             },
             detailsContent = {
-                BranchBoundResponsiveDetails("PRIORITY QUEUE DECISION", step.badgeText, "Min-bound first", step.explanation, stepIndex, steps.size, isCompleted, when (step.action) { BestFirstAction.FOUND_FEASIBLE, BestFirstAction.FINISHED -> GreenAccent; BestFirstAction.PRUNE_REMAINING_PQ -> RedAccent; else -> OrangeAccent })
+                BranchBoundResponsiveDetails("PRIORITY QUEUE DECISION", step.badgeText, "Min-bound first", step.explanation, stepIndex, steps.size, isCompleted, when (step.action) { BestFirstAction.FOUND_FEASIBLE, BestFirstAction.FINISHED -> GreenAccent; BestFirstAction.PRUNE_REMAINING_PQ -> RedAccent; else -> OrangeAccent },
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

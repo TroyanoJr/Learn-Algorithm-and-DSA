@@ -5,9 +5,39 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class VisualizerCanvasViewportTest {
+    @Test
+    fun actualChildChangesDetermineFitWithoutApplyingASequenceEnvelope() {
+        val state = VisualizerCanvasState()
+        state.updateViewportSize(IntSize(200, 160))
+        state.updateContentSize(IntSize(100, 80))
+        assertEquals(1f, state.scale)
+        assertNull(visualizerActualChildSceneReport(IntSize(300, 200), state.contentSize, state.viewportSize, state.autoFitScale, false))
+        state.updateContentSize(IntSize(300, 200))
+        assertEquals(2f / 3f, state.scale, 0.001f)
+        assertEquals(IntSize(300, 200), state.contentSize)
+    }
+    @Test
+    fun sequenceEnvelopeKeepsViewportStateAcrossDifferentFrameSizes() {
+        val envelope = IntSize(300, 200)
+        val state = VisualizerCanvasState()
+        state.updateViewportSize(IntSize(200, 160))
+        state.updateContentSize(visualizerPaddedSceneSize(IntSize(80, 70), envelope))
+        assertEquals(2f / 3f, state.scale, 0.001f)
+        state.onTransform(2f, Offset(-20f, -10f), Offset(100f, 80f))
+        val scale = state.scale
+        val x = state.translationX
+        val y = state.translationY
+        state.updateContentSize(visualizerPaddedSceneSize(IntSize(250, 150), envelope))
+        assertEquals(scale, state.scale)
+        assertEquals(x, state.translationX)
+        assertEquals(y, state.translationY)
+        assertEquals(IntSize(301, 200), visualizerPaddedSceneSize(IntSize(301, 100), envelope))
+        assertNull(visualizerSequenceSceneReport(envelope, IntSize(301, 200), IntSize(200, 160), scale, true))
+    }
 
     @Test
     fun adaptiveFitEnlargesOnlyWhenBothDimensionsAllowAndDefaultRemainsOne() {

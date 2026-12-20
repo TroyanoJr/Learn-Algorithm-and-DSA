@@ -95,7 +95,8 @@ internal fun CoinChangeDpVisualizationCard(
             },
             detailsContent = {
                 DynamicProgrammingDetailsPanel("COIN CHANGE DP DECISION", step.badgeText, statusColor,
-                    "Time O((W+1)·(C+1)) · table O(W+1)", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Time O((W+1)·(C+1)) · table O(W+1)", step.explanation, stepIndex, steps.size, isCompleted,
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

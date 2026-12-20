@@ -77,7 +77,8 @@ internal fun CombinationsPruningVisualizationCard(
             },
             detailsContent = {
                 BacktrackingDetailsPanel("PRUNING DECISION", step.badgeText, statusColor,
-                    "Pruning Optimization", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Pruning Optimization", step.explanation, stepIndex, steps.size, isCompleted,
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

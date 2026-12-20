@@ -78,7 +78,8 @@ internal fun NQueensVisualizationCard(
             },
             detailsContent = {
                 BacktrackingDetailsPanel("N-QUEENS DECISION", step.badgeText, statusColor,
-                    "Checks: O(N·N!)", step.explanation, stepIndex, steps.size, isCompleted)
+                    "Checks: O(N·N!)", step.explanation, stepIndex, steps.size, isCompleted,
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }

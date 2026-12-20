@@ -133,6 +133,7 @@ internal fun TreeTraversalsVisualizationCard(
             detailsContent = {
                 TreeTraversalsDetailsAndStepsContent(
                     step = step,
+                    steps = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size,
                     scale = 1f
@@ -306,17 +307,22 @@ private fun TreeTraversalsVisualizationContent(step: TreeTraversalsTraceStep, sc
 @Composable
 private fun TreeTraversalsDetailsAndStepsContent(
     step: TreeTraversalsTraceStep,
+    steps: List<TreeTraversalsTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    val secondary = mutableListOf(R2SecondaryDetail("Visited: ${step.visitedNodes.size} / 7", GreenAccent))
-    if (step.order == TraversalOrder.LEVEL_ORDER) {
+    fun details(item: TreeTraversalsTraceStep): List<R2SecondaryDetail> {
+    val secondary = mutableListOf(R2SecondaryDetail("Visited: ${item.visitedNodes.size} / 7", GreenAccent))
+    if (item.order == TraversalOrder.LEVEL_ORDER) {
         secondary.add(R2SecondaryDetail("BFS QUEUE (FRONT → REAR): " +
-            (step.queueValues.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Queue empty"), BlueAccent))
+            (item.queueValues.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Queue empty"), BlueAccent))
     }
     secondary.add(R2SecondaryDetail(
-        (if (step.order == TraversalOrder.IN_ORDER) "VISITED SEQUENCE (SORTED ASCENDING): " else "VISITED SEQUENCE OUTPUT: ") +
-            (step.visitedNodes.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "No nodes visited yet"), GreenAccent))
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, secondary)
+        (if (item.order == TraversalOrder.IN_ORDER) "VISITED SEQUENCE (SORTED ASCENDING): " else "VISITED SEQUENCE OUTPUT: ") +
+            (item.visitedNodes.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "No nodes visited yet"), GreenAccent))
+    return secondary
+    }
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, details(step),
+        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) })
 }

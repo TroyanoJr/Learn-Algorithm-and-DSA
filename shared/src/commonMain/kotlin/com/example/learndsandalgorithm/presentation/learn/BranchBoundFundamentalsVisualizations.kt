@@ -94,7 +94,8 @@ internal fun BranchBoundFundamentalsVisualizationCard(
                 BranchBoundFundamentalsSceneRenderer(scenes[stepIndex])
             },
             detailsContent = {
-                BranchBoundResponsiveDetails("BRANCH & BOUND DECISION", step.badgeText, "Lower Bound Pruning", step.explanation, stepIndex, steps.size, isCompleted, when (step.action) { BbFundamentalsAction.FOUND_FEASIBLE, BbFundamentalsAction.FINISHED -> GreenAccent; BbFundamentalsAction.PRUNE_BRANCH -> RedAccent; else -> OrangeAccent })
+                BranchBoundResponsiveDetails("BRANCH & BOUND DECISION", step.badgeText, "Lower Bound Pruning", step.explanation, stepIndex, steps.size, isCompleted, when (step.action) { BbFundamentalsAction.FOUND_FEASIBLE, BbFundamentalsAction.FINISHED -> GreenAccent; BbFundamentalsAction.PRUNE_BRANCH -> RedAccent; else -> OrangeAccent },
+                    sequence = steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) })
             }
         )
     }
