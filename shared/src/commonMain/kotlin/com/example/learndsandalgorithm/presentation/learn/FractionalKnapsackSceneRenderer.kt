@@ -47,115 +47,11 @@ internal fun FractionalKnapsackSceneRenderer(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val textMeasurer = rememberTextMeasurer()
         val density = LocalDensity.current
-        // Measure from full-width fields first. Compact sharing is selected only after natural
-        // widths are known; measuring against provisional narrow shared fields inflates heights.
-        val baseLayout = remember(presentation, maxWidth) {
-            FractionalKnapsackSceneLayout.calculate(presentation, maxWidth.value)
-        }
-
-        fun extent(text: String, widthDp: Float, size: Float, weight: FontWeight): FractionalTextExtent {
-            val natural = textMeasurer.measure(
-                AnnotatedString(text),
-                TextStyle(fontSize = size.sp, fontWeight = weight),
-                maxLines = 1,
-                softWrap = false,
-                constraints = Constraints()
-            )
-            val wrapped = textMeasurer.measure(
-                AnnotatedString(text),
-                TextStyle(fontSize = size.sp, fontWeight = weight),
-                maxLines = Int.MAX_VALUE,
-                softWrap = true,
-                constraints = Constraints(maxWidth = with(density) { widthDp.dp.roundToPx() }.coerceAtLeast(1))
-            )
-            return with(density) {
-                FractionalTextExtent(
-                    naturalWidth = natural.size.width.toDp().value,
-                    wrappedHeight = ceil(wrapped.size.height.toDp().value)
-                )
-            }
-        }
-
-        fun maxExtent(values: List<Pair<String, Pair<Float, FontWeight>>>, width: Float): FractionalTextExtent {
-            val extents = values.map { (text, style) -> extent(text, width, style.first, style.second) }
-            return FractionalTextExtent(
-                naturalWidth = extents.maxOfOrNull { it.naturalWidth } ?: 0f,
-                wrappedHeight = extents.maxOfOrNull { it.wrappedHeight } ?: 1f
-            )
-        }
-
-        val itemExtents = presentation.sortedOccurrences.map { occurrence ->
-            val placement = baseLayout.items[occurrence.sortedIndex]
-            val itemFrames = presentation.frames.map { it.items[occurrence.sortedIndex] }
-            val item = occurrence.item
-            fun values(field: (FractionalItemFrame) -> String, fontSize: Float, weight: FontWeight) =
-                itemFrames.map { field(it) to (fontSize to weight) }
-            FractionalItemTextExtents(
-                state = maxExtent(itemFrames.map { itemFrame ->
-                    val percent = formatGreedyPercent(itemFrame.fraction)
-                    val state = when (itemFrame.state) {
-                        FractionalItemVisualState.FULL -> "100%"
-                        FractionalItemVisualState.PARTIAL -> percent
-                        FractionalItemVisualState.EVALUATING -> "TESTING"
-                        FractionalItemVisualState.PENDING -> "PENDING"
-                    }
-                    state to (9f to FontWeight.Bold)
-                }, placement.stateLabel.width),
-                name = extent("Item ${item.name}", placement.name.width, 10f, FontWeight.Bold),
-                weightValue = extent(
-                    "w:${formatGreedyDecimal(item.weight)} · v:${formatGreedyDecimal(item.value)}",
-                    placement.weightValue.width, 9f, FontWeight.Normal
-                ),
-                ratio = extent("RATIO ${formatGreedyDecimal(item.ratio)}", placement.ratio.width, 9f, FontWeight.Bold),
-                taken = maxExtent(values({ "TAKEN ${formatGreedyDecimal(it.takenWeight)}" }, 9f, FontWeight.Normal), placement.taken.width),
-                remaining = maxExtent(values({ "LEFT ${formatGreedyDecimal(it.remainingWeight)}" }, 9f, FontWeight.Normal), placement.remaining.width),
-                contribution = maxExtent(values({ "+${formatGreedyDecimal(it.valueContribution)} VALUE" }, 9f, FontWeight.Bold), placement.contribution.width),
-                fraction = maxExtent(values({ "FRACTION ${formatGreedyPercent(it.fraction)}" }, 9f, FontWeight.Normal), placement.fraction.width)
-            )
-        }
-
-        val headingText = "ITEMS SORTED BY VALUE / WEIGHT RATIO:"
-        val explanationText = "Ratio greedy is optimal when items can be divided."
-        val badgeText = "OPTIMAL FOR FRACTIONAL"
-        val resultContentWidth = (maxWidth.value - 16f - 20f).coerceAtLeast(1f)
-        val badgeNaturalExtent = extent(badgeText, resultContentWidth, 8f, FontWeight.Bold)
-        val resultBadgeWidth = maxOf(
-            minOf(138f, resultContentWidth * 0.45f),
-            (badgeNaturalExtent.naturalWidth + 12f).coerceAtMost(resultContentWidth)
-        ).coerceAtMost(resultContentWidth)
-        val resultExplanationWidth = if (resultContentWidth < 280f) resultContentWidth else resultContentWidth - resultBadgeWidth - 8f
-        val measuredExtents = FractionalKnapsackTextExtents(
-            capacityTitle = maxExtent(presentation.frames.map {
-                "KNAPSACK CAPACITY: ${formatGreedyDecimal(it.step.capacity)} W" to (10f to FontWeight.Bold)
-            }, baseLayout.capacityTitle.width),
-            capacityFilled = maxExtent(presentation.frames.map {
-                "FILLED ${formatGreedyDecimal(it.selectedWeight)} / ${formatGreedyDecimal(it.step.capacity)}" to (10f to FontWeight.Bold)
-            }, baseLayout.capacityFilled.width),
-            capacityRemaining = maxExtent(presentation.frames.map {
-                "REMAINING ${formatGreedyDecimal(it.remainingCapacity)}" to (9f to FontWeight.Bold)
-            }, baseLayout.capacityRemaining.width),
-            itemsHeading = extent(headingText, baseLayout.itemsHeading.width, 10f, FontWeight.Bold),
-            items = itemExtents,
-            resultHeading = extent("TOTAL KNAPSACK VALUE", resultContentWidth, 9f, FontWeight.Bold),
-            resultValue = maxExtent(presentation.frames.map {
-                "${formatGreedyDecimal(it.totalValue)} Value Units" to (16f to FontWeight.Bold)
-            }, resultContentWidth),
-            resultStatus = maxExtent(presentation.frames.map {
-                (if (it.isFinalResult) "FINAL RESULT" else "CURRENT RUNNING TOTAL") to (9f to FontWeight.Bold)
-            }, resultContentWidth),
-            usedCapacity = maxExtent(presentation.frames.map {
-                "WEIGHT ${formatGreedyDecimal(it.selectedWeight)} / ${formatGreedyDecimal(it.step.capacity)} · REMAINING ${formatGreedyDecimal(it.remainingCapacity)}" to (9f to FontWeight.Normal)
-            }, resultContentWidth),
-            optimalityExplanation = extent(explanationText, resultExplanationWidth, 9f, FontWeight.Normal),
-            optimalityBadge = extent(badgeText, (resultBadgeWidth - 6f).coerceAtLeast(1f), 8f, FontWeight.Bold)
-        )
+        val baseLayout = remember(presentation, maxWidth) { FractionalKnapsackSceneLayout.calculate(presentation, maxWidth.value) }
+        val measuredExtents = fractionalKnapsackMeasuredExtents(presentation, maxWidth.value, textMeasurer, density, baseLayout)
         val layout = remember(presentation, maxWidth, maxHeight, measuredExtents) {
-            FractionalKnapsackSceneLayout.calculate(
-                presentation = presentation,
-                viewportWidth = maxWidth.value,
-                textExtents = measuredExtents,
-                viewportHeight = maxHeight.value
-            )
+            FractionalKnapsackSceneLayout.calculate(presentation = presentation, viewportWidth = maxWidth.value,
+                textExtents = measuredExtents, viewportHeight = maxHeight.value)
         }
         VisualizerCanvasViewport(
             modifier = Modifier.fillMaxSize(),
@@ -163,7 +59,10 @@ internal fun FractionalKnapsackSceneRenderer(
             state = rememberVisualizerCanvasState(
                 key = "greedy-fractional-knapsack-dedicated",
                 initialScaleMode = VisualizerCanvasInitialScale.AUTO_FIT
-            )
+            ),
+            sequenceBounds = with(density) { androidx.compose.ui.unit.IntSize(layout.width.dp.roundToPx(), layout.height.dp.roundToPx()) },
+            sequenceIdentity = presentation,
+            requiresSequenceBounds = true
         ) {
             Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
                 fun measure(
@@ -329,4 +228,121 @@ internal fun FractionalKnapsackSceneRenderer(
             }
         }
     }
+}
+
+internal fun fractionalKnapsackMeasuredExtents(
+    presentation: FractionalKnapsackScenePresentation, viewportWidthDp: Float,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer, density: androidx.compose.ui.unit.Density,
+    precomputedBase: FractionalKnapsackSceneLayoutResult? = null
+): FractionalKnapsackTextExtents {
+        // Measure from full-width fields first. Compact sharing is selected only after natural
+        // widths are known; measuring against provisional narrow shared fields inflates heights.
+        val baseLayout = precomputedBase ?: FractionalKnapsackSceneLayout.calculate(presentation, viewportWidthDp)
+
+        fun extent(text: String, widthDp: Float, size: Float, weight: FontWeight): FractionalTextExtent {
+            val natural = textMeasurer.measure(
+                AnnotatedString(text),
+                TextStyle(fontSize = size.sp, fontWeight = weight),
+                maxLines = 1,
+                softWrap = false,
+                constraints = Constraints()
+            )
+            val wrapped = textMeasurer.measure(
+                AnnotatedString(text),
+                TextStyle(fontSize = size.sp, fontWeight = weight),
+                maxLines = Int.MAX_VALUE,
+                softWrap = true,
+                constraints = Constraints(maxWidth = with(density) { widthDp.dp.roundToPx() }.coerceAtLeast(1))
+            )
+            return with(density) {
+                FractionalTextExtent(
+                    naturalWidth = natural.size.width.toDp().value,
+                    wrappedHeight = ceil(wrapped.size.height.toDp().value)
+                )
+            }
+        }
+
+        fun maxExtent(values: List<Pair<String, Pair<Float, FontWeight>>>, width: Float): FractionalTextExtent {
+            val extents = values.map { (text, style) -> extent(text, width, style.first, style.second) }
+            return FractionalTextExtent(
+                naturalWidth = extents.maxOfOrNull { it.naturalWidth } ?: 0f,
+                wrappedHeight = extents.maxOfOrNull { it.wrappedHeight } ?: 1f
+            )
+        }
+
+        val itemExtents = presentation.sortedOccurrences.map { occurrence ->
+            val placement = baseLayout.items[occurrence.sortedIndex]
+            val itemFrames = presentation.frames.map { it.items[occurrence.sortedIndex] }
+            val item = occurrence.item
+            fun values(field: (FractionalItemFrame) -> String, fontSize: Float, weight: FontWeight) =
+                itemFrames.map { field(it) to (fontSize to weight) }
+            FractionalItemTextExtents(
+                state = maxExtent(itemFrames.map { itemFrame ->
+                    val percent = formatGreedyPercent(itemFrame.fraction)
+                    val state = when (itemFrame.state) {
+                        FractionalItemVisualState.FULL -> "100%"
+                        FractionalItemVisualState.PARTIAL -> percent
+                        FractionalItemVisualState.EVALUATING -> "TESTING"
+                        FractionalItemVisualState.PENDING -> "PENDING"
+                    }
+                    state to (9f to FontWeight.Bold)
+                }, placement.stateLabel.width),
+                name = extent("Item ${item.name}", placement.name.width, 10f, FontWeight.Bold),
+                weightValue = extent(
+                    "w:${formatGreedyDecimal(item.weight)} · v:${formatGreedyDecimal(item.value)}",
+                    placement.weightValue.width, 9f, FontWeight.Normal
+                ),
+                ratio = extent("RATIO ${formatGreedyDecimal(item.ratio)}", placement.ratio.width, 9f, FontWeight.Bold),
+                taken = maxExtent(values({ "TAKEN ${formatGreedyDecimal(it.takenWeight)}" }, 9f, FontWeight.Normal), placement.taken.width),
+                remaining = maxExtent(values({ "LEFT ${formatGreedyDecimal(it.remainingWeight)}" }, 9f, FontWeight.Normal), placement.remaining.width),
+                contribution = maxExtent(values({ "+${formatGreedyDecimal(it.valueContribution)} VALUE" }, 9f, FontWeight.Bold), placement.contribution.width),
+                fraction = maxExtent(values({ "FRACTION ${formatGreedyPercent(it.fraction)}" }, 9f, FontWeight.Normal), placement.fraction.width)
+            )
+        }
+
+        val headingText = "ITEMS SORTED BY VALUE / WEIGHT RATIO:"
+        val explanationText = "Ratio greedy is optimal when items can be divided."
+        val badgeText = "OPTIMAL FOR FRACTIONAL"
+        val resultContentWidth = (viewportWidthDp - 16f - 20f).coerceAtLeast(1f)
+        val badgeNaturalExtent = extent(badgeText, resultContentWidth, 8f, FontWeight.Bold)
+        val resultBadgeWidth = maxOf(
+            minOf(138f, resultContentWidth * 0.45f),
+            (badgeNaturalExtent.naturalWidth + 12f).coerceAtMost(resultContentWidth)
+        ).coerceAtMost(resultContentWidth)
+        val resultExplanationWidth = if (resultContentWidth < 280f) resultContentWidth else resultContentWidth - resultBadgeWidth - 8f
+        val measuredExtents = FractionalKnapsackTextExtents(
+            capacityTitle = maxExtent(presentation.frames.map {
+                "KNAPSACK CAPACITY: ${formatGreedyDecimal(it.step.capacity)} W" to (10f to FontWeight.Bold)
+            }, baseLayout.capacityTitle.width),
+            capacityFilled = maxExtent(presentation.frames.map {
+                "FILLED ${formatGreedyDecimal(it.selectedWeight)} / ${formatGreedyDecimal(it.step.capacity)}" to (10f to FontWeight.Bold)
+            }, baseLayout.capacityFilled.width),
+            capacityRemaining = maxExtent(presentation.frames.map {
+                "REMAINING ${formatGreedyDecimal(it.remainingCapacity)}" to (9f to FontWeight.Bold)
+            }, baseLayout.capacityRemaining.width),
+            itemsHeading = extent(headingText, baseLayout.itemsHeading.width, 10f, FontWeight.Bold),
+            items = itemExtents,
+            resultHeading = extent("TOTAL KNAPSACK VALUE", resultContentWidth, 9f, FontWeight.Bold),
+            resultValue = maxExtent(presentation.frames.map {
+                "${formatGreedyDecimal(it.totalValue)} Value Units" to (16f to FontWeight.Bold)
+            }, resultContentWidth),
+            resultStatus = maxExtent(presentation.frames.map {
+                (if (it.isFinalResult) "FINAL RESULT" else "CURRENT RUNNING TOTAL") to (9f to FontWeight.Bold)
+            }, resultContentWidth),
+            usedCapacity = maxExtent(presentation.frames.map {
+                "WEIGHT ${formatGreedyDecimal(it.selectedWeight)} / ${formatGreedyDecimal(it.step.capacity)} · REMAINING ${formatGreedyDecimal(it.remainingCapacity)}" to (9f to FontWeight.Normal)
+            }, resultContentWidth),
+            optimalityExplanation = extent(explanationText, resultExplanationWidth, 9f, FontWeight.Normal),
+            optimalityBadge = extent(badgeText, (resultBadgeWidth - 6f).coerceAtLeast(1f), 8f, FontWeight.Bold)
+        )
+        return measuredExtents
+}
+
+internal fun fractionalKnapsackMeasuredLayout(
+    presentation: FractionalKnapsackScenePresentation, viewportWidthDp: Float, viewportHeightDp: Float,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer, density: androidx.compose.ui.unit.Density
+): FractionalKnapsackSceneLayoutResult {
+    val extents = fractionalKnapsackMeasuredExtents(presentation, viewportWidthDp, textMeasurer, density)
+    return FractionalKnapsackSceneLayout.calculate(presentation = presentation, viewportWidth = viewportWidthDp,
+        textExtents = extents, viewportHeight = viewportHeightDp)
 }

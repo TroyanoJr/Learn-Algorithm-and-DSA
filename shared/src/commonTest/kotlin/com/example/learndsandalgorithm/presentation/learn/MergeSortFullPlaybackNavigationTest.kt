@@ -149,6 +149,22 @@ class MergeSortFullPlaybackNavigationTest {
     }
 
     @Test
+    fun fullExplanationAndAllMeasuredMetadataFitAtTheirCombinedBoundary() {
+        val exact = mergeSortFullDetailsAllocation(
+            availableHeightDp = 222f,
+            preferredStepsHeightDp = 120f,
+            minimumStepsHeightDp = 60f,
+            currentOperationHeightDp = 30f,
+            minimumMetadataHeightDp = 60f
+        )
+        assertFalse(exact.useLocalScrollFallback)
+        assertEquals(120f, exact.stepsHeightDp)
+        assertEquals(60f, exact.minimumMetadataHeightDp)
+        val short = mergeSortFullDetailsAllocation(221f, 120f, 60f, 30f, 60f)
+        assertEquals(119f, short.stepsHeightDp)
+    }
+
+    @Test
     fun longMultilineExplanationGetsAnInternalViewportAndRetainsItsBeginning() {
         val allocation = mergeSortFullDetailsAllocation(
             availableHeightDp = 140f,

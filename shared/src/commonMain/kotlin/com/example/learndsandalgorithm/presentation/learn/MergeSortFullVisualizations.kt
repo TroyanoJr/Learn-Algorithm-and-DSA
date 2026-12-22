@@ -92,6 +92,7 @@ internal fun MergeSortFullVisualizationCard(
             title = title,
             allocationScenarioKey = playbackMode to sceneFrames,
             statusText = MergeSortFullSceneBuilder.statusText(step),
+            statusSequence = remember(visibleSteps) { visibleSteps.map { MergeSortFullSceneBuilder.statusText(it.traceStep) } },
             isCompleted = playback.isCompleted,
             stepIndex = visibleStepIndex,
             stepCount = visibleSteps.size,
@@ -229,18 +230,14 @@ private fun MergeSortFullDetailsAndStepsContent(
                 maxLines = 1,
                 constraints = Constraints(maxWidth = stepsTextWidthPx)
             ).size.height
-            val stepsHeaderHeightPx = maxOf(
-                textMeasurer.measure(
-                    text = AnnotatedString("Steps"),
-                    style = stepsHeaderStyle,
-                    constraints = Constraints(maxWidth = stepsTextWidthPx / 2)
-                ).size.height,
-                textMeasurer.measure(
-                    text = AnnotatedString("STEP ${stepIndex + 1} / $totalSteps"),
-                    style = stepCounterStyle,
-                    constraints = Constraints(maxWidth = stepsTextWidthPx / 2)
-                ).size.height
-            )
+            val label = AnnotatedString("Steps")
+            val counter = AnnotatedString("STEP ${stepIndex + 1} / $totalSteps")
+            val labelWidth = textMeasurer.measure(label, stepsHeaderStyle, softWrap = false).size.width
+            val counterWidth = textMeasurer.measure(counter, stepCounterStyle, softWrap = false).size.width
+            val labelHeight = textMeasurer.measure(label, stepsHeaderStyle, constraints = Constraints(maxWidth = stepsTextWidthPx)).size.height
+            val counterHeight = textMeasurer.measure(counter, stepCounterStyle, constraints = Constraints(maxWidth = stepsTextWidthPx)).size.height
+            val stepsHeaderHeightPx = visualizerStepsHeaderHeight(stepsTextWidthPx, labelWidth, counterWidth,
+                with(density) { 8.dp.roundToPx() }, labelHeight, counterHeight)
             val operationHeaderHeightPx = textMeasurer.measure(
                 text = AnnotatedString("CURRENT OPERATION"),
                 style = operationHeaderStyle,
@@ -251,17 +248,20 @@ private fun MergeSortFullDetailsAndStepsContent(
                 style = operationValueStyle,
                 constraints = Constraints(maxWidth = operationTextWidthPx)
             ).size.height
-            val metadataLineHeightPx = textMeasurer.measure(
-                text = AnnotatedString("TIME COMPLEXITY: O(N log N)"),
-                style = metadataLineStyle,
-                constraints = Constraints(maxWidth = operationTextWidthPx)
-            ).size.height
+            val metadataHeightPx = listOf(
+                "TIME COMPLEXITY: O(N log N)" to metadataLineStyle,
+                "SPACE COMPLEXITY: O(N)" to metadataLineStyle,
+                "Auxiliary merge buffer stores up to N occurrences." to baseTextStyle.copy(fontSize = 9.sp)
+            ).sumOf { (text, style) ->
+                textMeasurer.measure(AnnotatedString(text), style,
+                    constraints = Constraints(maxWidth = operationTextWidthPx)).size.height
+            } + with(density) { 2 * 4.dp.roundToPx() }
             with(density) {
                 MergeSortFullMeasuredContentHeights(
                     stepsPreferredHeightDp = ((explanationHeightPx + stepsHeaderHeightPx).toDp() + 28.dp).value,
                     minimumStepsHeightDp = ((firstExplanationLineHeightPx + stepsHeaderHeightPx).toDp() + 28.dp).value,
                     currentOperationHeightDp = ((operationHeaderHeightPx + operationValueHeightPx).toDp() + 4.dp).value,
-                    minimumMetadataHeightDp = metadataLineHeightPx.toDp().value
+                    minimumMetadataHeightDp = metadataHeightPx.toDp().value
                 )
             }
         }

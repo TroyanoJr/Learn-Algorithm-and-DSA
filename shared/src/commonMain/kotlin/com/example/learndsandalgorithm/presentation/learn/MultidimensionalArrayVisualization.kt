@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Constraints
 
 @Composable
 internal fun MultidimensionalArrayVisualizationCard() {
@@ -86,10 +85,10 @@ internal fun MultidimensionalArrayVisualizationCard() {
             val density = LocalDensity.current
             val measurer = rememberTextMeasurer()
             BoxWithConstraints(Modifier.fillMaxSize()) {
-            val width = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
+            val width = with(density) { maxWidth.roundToPx() }
             val height = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
             fun measured(items: List<VisualizerEssentialText>) = measureVisualizerEssentialText(width, items) { text, style, available ->
-                measurer.measure(text, style, constraints = Constraints(maxWidth = available)).size.height
+                measurer.visualizerTextHeight(text, style, available)
             } ?: Int.MAX_VALUE
             val fixed = measured(listOf(current[0], current[4]))
             val first = measured(current.subList(1, 4))

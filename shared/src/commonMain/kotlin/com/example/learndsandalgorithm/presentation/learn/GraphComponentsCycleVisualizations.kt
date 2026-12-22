@@ -69,11 +69,14 @@ internal fun GraphComponentsCycleVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.topic) {
-            ComponentCycleTopic.CONNECTED_COMPONENTS -> "CONNECTED COMPONENTS DISCOVERY"
-            ComponentCycleTopic.UNDIRECTED_CYCLE -> if (step.cycleDetected) "UNDIRECTED CYCLE DETECTED!" else "UNDIRECTED CYCLE CHECK"
-            ComponentCycleTopic.DIRECTED_CYCLE -> if (step.cycleDetected) "DIRECTED BACK-EDGE CYCLE DETECTED!" else "DIRECTED CYCLE CHECK"
-        }
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.topic) {
+                ComponentCycleTopic.CONNECTED_COMPONENTS -> "CONNECTED COMPONENTS DISCOVERY"
+                ComponentCycleTopic.UNDIRECTED_CYCLE -> if (item.cycleDetected) "UNDIRECTED CYCLE DETECTED!" else "UNDIRECTED CYCLE CHECK"
+                ComponentCycleTopic.DIRECTED_CYCLE -> if (item.cycleDetected) "DIRECTED BACK-EDGE CYCLE DETECTED!" else "DIRECTED CYCLE CHECK"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
 
         val statusColor = when {
             step.cycleDetected -> RedAccent
@@ -85,6 +88,7 @@ internal fun GraphComponentsCycleVisualizationCard(
             title = title,
             allocationScenarioKey = selectedTopic,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,

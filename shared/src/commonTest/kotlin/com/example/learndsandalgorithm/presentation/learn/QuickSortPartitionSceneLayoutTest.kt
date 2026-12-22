@@ -236,6 +236,17 @@ class QuickSortPartitionSceneLayoutTest {
     }
 
     @Test
+    fun quickDetailsRequireSpaceForBothMetadataLinesAndTheirGap() {
+        val metadata = 20f + 20f + 3f
+        val exact = quickPartitionDetailsAllocation(145f, 50f, 50f, 40f, metadata, 6f)
+        assertFalse(quickPartitionMetadataNeedsExplicitAccess(exact))
+        assertEquals(metadata, exact.metadataHeight)
+        // The layout can drop its inter-section gap; 138 leaves only 42 for 43 of metadata.
+        val short = quickPartitionDetailsAllocation(138f, 50f, 50f, 40f, metadata, 6f)
+        assertTrue(quickPartitionMetadataNeedsExplicitAccess(short))
+    }
+
+    @Test
     fun quickDetailsAllocationHandlesLongTextMultilineBadgesAndNonFiniteMeasurements() {
         val longExplanation = quickPartitionDetailsAllocation(180f, 280f, 58f, 64f, 24f, 6f)
         assertFalse(longExplanation.localScrollFallback)

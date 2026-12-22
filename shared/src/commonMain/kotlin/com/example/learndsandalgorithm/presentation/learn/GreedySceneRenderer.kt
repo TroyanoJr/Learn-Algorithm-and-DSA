@@ -174,7 +174,8 @@ internal fun GreedyVisualizationModal(
     overflowHeading: String? = null,
     stepsFirstInDetails: Boolean = false,
     initialScaleMode: VisualizerCanvasInitialScale = VisualizerCanvasInitialScale.AUTO_FIT,
-    resetViewportWithPlayback: Boolean = false
+    resetViewportWithPlayback: Boolean = false,
+    statusSequence: List<String>? = null
 ) {
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
@@ -195,6 +196,7 @@ internal fun GreedyVisualizationModal(
         VisualizerModal(
             title = title,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = playback.isCompleted,
             stepIndex = stepIndex,
             stepCount = stepsCount,

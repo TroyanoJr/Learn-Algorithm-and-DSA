@@ -37,6 +37,7 @@ internal fun SortingBarVisualizationCard(
         title = title,
         allocationScenarioKey = viewportKey,
         statusText = frame.meta.statusText,
+        statusSequence = remember(frames) { frames.map { it.meta.statusText } },
         statusColor = if (frame.meta.isTerminal) SortingGreen else SortingBlue,
         isCompleted = frame.meta.isTerminal,
         stepIndex = playback.safeStepIndex,

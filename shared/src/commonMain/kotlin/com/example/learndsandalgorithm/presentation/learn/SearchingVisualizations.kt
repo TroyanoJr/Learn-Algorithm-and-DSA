@@ -78,6 +78,7 @@ private fun SearchVisualizationModal(
         title = title,
         allocationScenarioKey = viewportKey,
         statusText = frame.meta.statusText,
+        statusSequence = remember(frames) { frames.map { it.meta.statusText } },
         statusColor = statusColor,
         isCompleted = frame.meta.isTerminal,
         stepIndex = playback.safeStepIndex,

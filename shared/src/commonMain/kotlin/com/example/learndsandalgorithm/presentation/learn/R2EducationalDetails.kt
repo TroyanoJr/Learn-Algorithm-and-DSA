@@ -82,23 +82,25 @@ internal fun R2EducationalDetails(
     ReportVisualizerDetails(requirements)
     Surface(color = Color(0xFF161622), shape = RoundedCornerShape(12.dp), modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
-            val widthPx = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
+            val widthPx = with(density) { maxWidth.roundToPx() }
             val availablePx = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
             val constraints = Constraints(maxWidth = widthPx)
             val essentialText = requirements.text.take(4)
             fun measuredHeight(content: List<VisualizerEssentialText>): Int =
                 measureVisualizerEssentialText(widthPx, content) { text, style, width ->
-                    measurer.measure(text, style, constraints = Constraints(maxWidth = width)).size.height
+                    measurer.visualizerTextHeight(text, style, width)
                 } ?: Int.MAX_VALUE
             val essentialPx = measuredHeight(essentialText)
-            val secondaryLinePx = measurer.measure("Ag", baseStyle.merge(TextStyle(fontSize = 11.sp)), constraints = constraints).size.height
+            val secondaryLinePx = if (widthPx > 0) {
+                measurer.measure("Ag", baseStyle.merge(TextStyle(fontSize = 11.sp)), constraints = constraints).size.height
+            } else Int.MAX_VALUE
             // Some "secondary" entries contain current values or formulas. Treat every one as
             // essential until a caller explicitly establishes that it is optional.
             val outerWidth = widthPx.toLong() + requirements.horizontalPaddingPx
             val outerHeight = availablePx.toLong() + requirements.verticalPaddingPx
             val measuredDetails = if (outerWidth <= Int.MAX_VALUE) {
                 measureVisualizerDetails(requirements, outerWidth.toInt()) { text, style, width ->
-                    measurer.measure(text, style, constraints = Constraints(maxWidth = width)).size.height
+                    measurer.visualizerTextHeight(text, style, width)
                 }
             } else null
             val allFit = measuredDetails != null && outerHeight <= Int.MAX_VALUE &&

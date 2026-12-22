@@ -20,6 +20,7 @@ internal fun ActivitySelectionVisualizationCard(title: String = "Activity Select
     GreedyVisualizationModal(
         title = title,
         statusText = status,
+        statusSequence = remember(steps) { steps.map(::activitySelectionStatusText) },
         statusTone = tone,
         sceneForViewport = presentation.sceneForViewport,
         playback = playback,

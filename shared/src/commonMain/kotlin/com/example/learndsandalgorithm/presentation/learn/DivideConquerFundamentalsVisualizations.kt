@@ -3,6 +3,8 @@ package com.example.learndsandalgorithm.presentation.learn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,11 +60,15 @@ internal fun DivideConquerFundamentalsVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.phase) {
-            DivideConquerPhase.DIVIDE -> "1. DIVIDE SUBPROBLEMS"
-            DivideConquerPhase.CONQUER -> "2. CONQUER BASE CASES"
-            DivideConquerPhase.COMBINE -> if (step.isTerminal) "3. COMBINE FINAL RESULT" else "3. COMBINE MERGED RESULTS"
-        }
+        val structured = divideConquerFundamentalsStructuredDetails(steps, sceneFrames, stepIndex)
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.phase) {
+                DivideConquerPhase.DIVIDE -> "1. DIVIDE SUBPROBLEMS"
+                DivideConquerPhase.CONQUER -> "2. CONQUER BASE CASES"
+                DivideConquerPhase.COMBINE -> if (item.isTerminal) "3. COMBINE FINAL RESULT" else "3. COMBINE MERGED RESULTS"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
 
         val statusColor = when (step.phase) {
             DivideConquerPhase.DIVIDE -> OrangeAccent
@@ -71,7 +79,9 @@ internal fun DivideConquerFundamentalsVisualizationCard(
         VisualizerModal(
             title = title,
             allocationScenarioKey = sceneFrames,
+            structuredDetails = structured,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -102,6 +112,37 @@ internal fun DivideConquerFundamentalsVisualizationCard(
                 )
             }
         )
+    }
+}
+
+@Composable
+internal fun divideConquerFundamentalsStructuredDetails(
+    steps: List<FundamentalsTraceStep>, scenes: List<DivideConquerSceneFrame>, stepIndex: Int
+): VisualizerStructuredDetails {
+    val base = LocalTextStyle.current
+    val frames = remember(steps, base) {
+        steps.mapIndexed { index, step ->
+            StructuredWidthFrame(
+                header = listOf(
+                    VisualizerEssentialText("CURRENT PHASE", base.merge(TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText(step.badgeText, base.merge(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)))
+                ) + if (step.combinedValue == null) emptyList() else listOf(
+                    VisualizerEssentialText("max(${step.leftValue}, ${step.rightValue}) =", base.merge(TextStyle(fontSize = 10.sp))),
+                    VisualizerEssentialText("${step.combinedValue}", base.merge(TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)))
+                ),
+                card = listOf(
+                    VisualizerEssentialText("Steps", base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText("STEP ${index + 1} / ${steps.size}", base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText(step.explanation, base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp)))
+                )
+            )
+        }
+    }
+    val compatible = remember(steps, scenes) { DivideConquerSceneBuilder.build(steps) == scenes }
+    val measuredWidths = rememberStructuredMinimumWidths(frames)
+    val minimumWidths = if (compatible) measuredWidths else emptyMap()
+    return VisualizerStructuredDetails(scenes, steps.size, stepIndex, minimumWidths) { index, mode, _ ->
+        DivideConquerFundamentalsDetailsAndStepsContent(steps[index], index, steps.size, 1f, mode)
     }
 }
 
@@ -239,21 +280,24 @@ private fun PhaseBadge(text: String, isActive: Boolean, activeColor: Color) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DivideConquerFundamentalsDetailsAndStepsContent(
     step: FundamentalsTraceStep,
     stepIndex: Int,
     totalSteps: Int,
-    scale: Float
+    scale: Float,
+    cardDensity: DetailsDensity = DetailsDensity.NORMAL
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
+        verticalArrangement = Arrangement.spacedBy(structuredDetailsSpacing(cardDensity) * scale)
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("CURRENT PHASE", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
@@ -281,7 +325,8 @@ private fun DivideConquerFundamentalsDetailsAndStepsContent(
             explanation = step.explanation,
             stepIndex = stepIndex,
             totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
+            isCompleted = stepIndex == totalSteps - 1,
+            cardDensity = cardDensity
         )
     }
 }

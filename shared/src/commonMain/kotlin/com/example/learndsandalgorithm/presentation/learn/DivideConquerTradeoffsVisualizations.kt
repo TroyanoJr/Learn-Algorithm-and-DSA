@@ -81,6 +81,9 @@ internal fun DivideConquerTradeoffsVisualizationCard(
         VisualizerModal(
             title = title,
             statusText = "${phase.label.uppercase()} · N = ${step.inputN}",
+            statusSequence = remember(phases, steps) {
+                phases.map { item -> "${item.label.uppercase()} · N = ${steps[item.semanticStepIndex].inputN}" }
+            },
             isCompleted = playback.isCompleted,
             stepIndex = phaseIndex,
             stepCount = phases.size,

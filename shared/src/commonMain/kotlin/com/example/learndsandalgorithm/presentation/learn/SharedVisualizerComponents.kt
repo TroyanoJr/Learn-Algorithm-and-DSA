@@ -61,13 +61,32 @@ internal fun visualizerStepHeaderNeedsStack(widthPx: Int, labelPx: Int, counterP
     widthPx < 0 || labelPx < 0 || counterPx < 0 || gapPx < 0 ||
         labelPx.toLong() + counterPx.toLong() + gapPx.toLong() > widthPx.toLong()
 
+internal enum class DetailsDensity { NORMAL, COMPACT, VERY_COMPACT }
+
+internal data class StepsCardLayoutMetrics(
+    val horizontalPadding: Dp, val verticalPadding: Dp, val sectionGap: Dp,
+    val headerGap: Dp, val cornerRadius: Dp
+)
+
+internal fun stepsCardLayoutMetrics(density: DetailsDensity): StepsCardLayoutMetrics = when (density) {
+    DetailsDensity.NORMAL -> StepsCardLayoutMetrics(12.dp, 12.dp, 4.dp, 8.dp, 12.dp)
+    DetailsDensity.COMPACT -> StepsCardLayoutMetrics(8.dp, 6.dp, 2.dp, 8.dp, 8.dp)
+    DetailsDensity.VERY_COMPACT -> StepsCardLayoutMetrics(6.dp, 4.dp, 2.dp, 6.dp, 8.dp)
+}
+
+internal fun structuredDetailsSpacing(density: DetailsDensity): Dp = when (density) {
+    DetailsDensity.NORMAL -> 8.dp
+    DetailsDensity.COMPACT -> 4.dp
+    DetailsDensity.VERY_COMPACT -> 3.dp
+}
+
 internal data class VisualizerStepCardEntry(val displayedIndex: Int, val explanation: String, val footer: String? = null,
     val prefix: List<VisualizerEssentialText> = emptyList())
 
 /** Report the same header branch, typography, padding and spacing used by StepsCard. */
 @Composable
 internal fun ReportStepsCardDetails(label: String, entries: List<VisualizerStepCardEntry>, index: Int, current: VisualizerStepCardEntry,
-    prefixSpacingPx: Int = 0) {
+    prefixSpacingPx: Int = 0, cardDensity: DetailsDensity = DetailsDensity.NORMAL) {
     val base = LocalTextStyle.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -84,21 +103,24 @@ internal fun ReportStepsCardDetails(label: String, entries: List<VisualizerStepC
     val currentText = texts(current)
     val prefixCount = current.prefix.size
     val compatible = entries.all { it.prefix.size == prefixCount }
-    val metrics = remember(sequence, labelStyle, counterStyle, density, measurer, prefixCount, prefixSpacingPx) {
-        val padding = with(density) { 2 * 12.dp.roundToPx() }
+    val cardMetrics = stepsCardLayoutMetrics(cardDensity)
+    val metrics = remember(sequence, labelStyle, counterStyle, density, measurer, prefixCount, prefixSpacingPx, cardMetrics) {
+        val horizontalPadding = with(density) { 2 * cardMetrics.horizontalPadding.roundToPx() }
+        val verticalPadding = with(density) { 2 * cardMetrics.verticalPadding.roundToPx() }
         VisualizerStepsCardMetrics(
             labelWidthPx = measurer.measure(label, labelStyle, softWrap = false).size.width,
             counterWidthsPx = if (compatible) sequence.associate { it[prefixCount + 1].text to measurer.measure(it[prefixCount + 1].text, counterStyle, softWrap = false).size.width } else emptyMap(),
-            headerGapPx = with(density) { 8.dp.roundToPx() },
-            sectionGapPx = with(density) { 4.dp.roundToPx() },
+            headerGapPx = with(density) { cardMetrics.headerGap.roundToPx() },
+            sectionGapPx = with(density) { cardMetrics.sectionGap.roundToPx() },
             prefixCount = prefixCount,
             prefixSpacingPx = prefixSpacingPx,
-            cardHorizontalPaddingPx = if (prefixCount > 0) padding else 0,
-            cardVerticalPaddingPx = if (prefixCount > 0) padding else 0
+            cardHorizontalPaddingPx = if (prefixCount > 0) horizontalPadding else 0,
+            cardVerticalPaddingPx = if (prefixCount > 0) verticalPadding else 0
         )
     }
-    val padding = if (prefixCount > 0) 0 else with(density) { 2 * 12.dp.roundToPx() }
-    ReportVisualizerDetails(VisualizerDetailsRequirements(currentText, padding, padding,
+    val horizontalPadding = if (prefixCount > 0) 0 else with(density) { 2 * cardMetrics.horizontalPadding.roundToPx() }
+    val verticalPadding = if (prefixCount > 0) 0 else with(density) { 2 * cardMetrics.verticalPadding.roundToPx() }
+    ReportVisualizerDetails(VisualizerDetailsRequirements(currentText, horizontalPadding, verticalPadding,
         visualizerVerifiedDetailsSequence(sequence, currentText, index, entries.size), metrics))
 }
 
@@ -350,16 +372,18 @@ internal fun StepsCard(
     isCompleted: Boolean,
     footer: String? = null,
     compact: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cardDensity: DetailsDensity = if (compact) DetailsDensity.COMPACT else DetailsDensity.NORMAL
 ) {
+    val cardMetrics = stepsCardLayoutMetrics(cardDensity)
     Surface(
         color = Color(0xFF161622),
-        shape = RoundedCornerShape(if (compact) 8.dp else 12.dp),
+        shape = RoundedCornerShape(cardMetrics.cornerRadius),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 6.dp else 12.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
+            modifier = Modifier.padding(horizontal = cardMetrics.horizontalPadding, vertical = cardMetrics.verticalPadding),
+            verticalArrangement = Arrangement.spacedBy(cardMetrics.sectionGap)
         ) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val density = androidx.compose.ui.platform.LocalDensity.current
@@ -372,7 +396,7 @@ internal fun StepsCard(
                 val counterWidth = textMeasurer.measure(counter, counterStyle, softWrap = false).size.width
                 val stack = visualizerStepHeaderNeedsStack(
                     with(density) { maxWidth.roundToPx() }, labelWidth, counterWidth,
-                    with(density) { 8.dp.roundToPx() }
+                    with(density) { cardMetrics.headerGap.roundToPx() }
                 )
                 if (stack) {
                     Column(Modifier.fillMaxWidth()) {
@@ -401,29 +425,42 @@ internal fun GraphStepsCard(
     allExplanations: List<String>,
     stepIndex: Int,
     totalSteps: Int,
-    isCompleted: Boolean
+    isCompleted: Boolean,
+    reservedEnvelopeHeightPx: Int? = null
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val textMeasurer = rememberTextMeasurer()
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val explanationWidthPx = with(density) { (maxWidth - 16.dp).roundToPx().coerceAtLeast(1) }
-        val headerWidthPx = with(density) { (maxWidth / 2 - 8.dp).roundToPx().coerceAtLeast(1) }
-        val measuredCardHeight = remember(allExplanations, explanationWidthPx, headerWidthPx, density.density, density.fontScale) {
-            val explanationStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
-            val headerStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            val stepStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            val explanationHeight = allExplanations.maxOfOrNull { text ->
-                textMeasurer.measure(
-                    text = androidx.compose.ui.text.AnnotatedString(text),
-                    style = explanationStyle,
-                    constraints = Constraints(maxWidth = explanationWidthPx)
-                ).size.height
-            } ?: 0
-            val headerHeight = maxOf(
-                textMeasurer.measure(androidx.compose.ui.text.AnnotatedString(label), style = headerStyle, constraints = Constraints(maxWidth = headerWidthPx)).size.height,
-                textMeasurer.measure(androidx.compose.ui.text.AnnotatedString("STEP ${totalSteps} / $totalSteps"), style = stepStyle, constraints = Constraints(maxWidth = headerWidthPx)).size.height
-            )
-            with(density) { (explanationHeight + headerHeight).toDp() } + 18.dp
+        val base = LocalTextStyle.current
+        val card = stepsCardLayoutMetrics(DetailsDensity.COMPACT)
+        val widthPx = with(density) { maxWidth.roundToPx() }
+        val measuredCardHeight = remember(allExplanations, explanation, label, stepIndex, totalSteps, widthPx, density, base, textMeasurer) {
+            if (widthPx <= 0 || widthPx == Constraints.Infinity || totalSteps <= 0 ||
+                allExplanations.size != totalSteps || allExplanations.getOrNull(stepIndex) != explanation) return@remember null
+            val labelStyle = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+            val counterStyle = base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
+            val bodyStyle = base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
+            val labelWidth = textMeasurer.measure(label, labelStyle, softWrap = false).size.width
+            val counters = allExplanations.indices.map { "STEP ${it + 1} / $totalSteps" }
+            val counterWidths = counters.associateWith { textMeasurer.measure(it, counterStyle, softWrap = false).size.width }
+            val cardMetrics = VisualizerStepsCardMetrics(labelWidth, counterWidths,
+                with(density) { card.headerGap.roundToPx() }, with(density) { card.sectionGap.roundToPx() })
+            val horizontal = with(density) { 2 * card.horizontalPadding.roundToPx() }
+            val vertical = with(density) { 2 * card.verticalPadding.roundToPx() }
+            val heights = allExplanations.mapIndexed { index, text ->
+                val items = listOf(VisualizerEssentialText(label, labelStyle),
+                    VisualizerEssentialText(counters[index], counterStyle), VisualizerEssentialText(text, bodyStyle))
+                measureVisualizerDetails(VisualizerDetailsRequirements(items, horizontal, vertical, stepsCard = cardMetrics), widthPx) { value, style, width ->
+                    textMeasurer.visualizerTextHeight(value, style, width)
+                }
+            }
+            if (heights.any { it == null }) null else heights.filterNotNull().maxOrNull()
+        }
+        val availableHeightPx = if (maxHeight == Dp.Infinity) null else with(density) { maxHeight.roundToPx() }
+        // The parent must reserve room for its other essential siblings before an envelope is imposed.
+        val useHeight = measuredCardHeight?.takeIf {
+            reservedEnvelopeHeightPx != null && reservedEnvelopeHeightPx >= 0 && it <= reservedEnvelopeHeightPx &&
+                (availableHeightPx == null || it <= availableHeightPx)
         }
         StepsCard(
             label = label,
@@ -432,7 +469,7 @@ internal fun GraphStepsCard(
             totalSteps = totalSteps,
             isCompleted = isCompleted,
             compact = true,
-            modifier = Modifier.heightIn(min = measuredCardHeight)
+            modifier = if (useHeight != null) Modifier.heightIn(min = with(density) { useHeight.toDp() }) else Modifier
         )
     }
 }

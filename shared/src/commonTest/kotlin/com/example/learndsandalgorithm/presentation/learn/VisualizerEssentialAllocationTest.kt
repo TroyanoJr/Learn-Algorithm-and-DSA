@@ -7,8 +7,137 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Density
 
 class VisualizerEssentialAllocationTest {
+    @Test fun structuredCandidateWidthsRejectInvalidOrImpossiblePaneDimensions() {
+        assertTrue(structuredCandidateWidths(100, 100, 40, 1).isEmpty())
+        assertTrue(structuredCandidateWidths(100, 30, 40, 0).isEmpty())
+        assertTrue(structuredCandidateWidths(100, 30, 40, 71).isEmpty())
+        assertEquals(listOf(40, 20, 45, 70), structuredCandidateWidths(100, 30, 40, 20))
+        assertEquals(listOf(20), structuredCandidateWidths(50, 30, 10, 20))
+    }
+    @Test fun stepsCardMetricsMatchMeasuredRowAndStackForEveryDensity() {
+        val density = Density(1f)
+        for (mode in DetailsDensity.entries) {
+            val spec = stepsCardLayoutMetrics(mode)
+            val horizontal = with(density) { 2 * spec.horizontalPadding.roundToPx() }
+            val vertical = with(density) { 2 * spec.verticalPadding.roundToPx() }
+            val section = with(density) { spec.sectionGap.roundToPx() }
+            val gap = with(density) { spec.headerGap.roundToPx() }
+            val items = listOf("label", "counter", "explanation").map { VisualizerEssentialText(it, TextStyle()) }
+            val metrics = VisualizerStepsCardMetrics(20, mapOf("counter" to 30), gap, section)
+            val requirements = VisualizerDetailsRequirements(items, horizontal, vertical, stepsCard = metrics)
+            val measure: (String, TextStyle, Int) -> Int = { text, _, _ -> when (text) {
+                "label" -> 10
+                "counter" -> 20
+                else -> 30
+            } }
+            assertEquals(20 + 30 + section + vertical, measureVisualizerDetails(requirements, horizontal + 100, measure), "$mode row")
+            assertEquals(10 + 20 + 30 + section + vertical, measureVisualizerDetails(requirements, horizontal + 40, measure), "$mode stack")
+            assertNull(measureVisualizerDetails(requirements, horizontal, measure), "$mode zero content width")
+        }
+    }
+    @Test fun textWidthOverflowRejectsNarrowCandidatesButAllowsAWiderFit() {
+        val text = listOf(VisualizerEssentialText("required", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(text, 0, 0, listOf(text))
+        val scene = VisualizerSceneRequirements(20, 20, 1f, false)
+        val measure: (String, TextStyle, Int) -> Int = { _, _, width ->
+            if (width < 40) VISUALIZER_TEXT_WIDTH_OVERFLOW else 20
+        }
+        val outcome = resolveVisualizerAllocation(requirements, true, false, 90, 100, measure) { measured ->
+            allocateVisualizerHorizontalPanes(100, 100, 10, 1, scene, requirements, measured)
+        }
+        assertTrue(outcome is VisualizerAllocationOutcome.Valid)
+        assertEquals(40, (outcome as VisualizerAllocationOutcome.Valid<VisualizerHorizontalAllocation>).allocation.detailsWidthPx)
+
+        val noCandidate = resolveVisualizerAllocation(requirements, true, false, 90, 100,
+            { _, _, _ -> VISUALIZER_TEXT_WIDTH_OVERFLOW }) { measured ->
+            allocateVisualizerHorizontalPanes(100, 100, 10, 1, scene, requirements, measured)
+        }
+        assertEquals(VisualizerAllocationOutcome.NoValidCandidate, noCandidate)
+        val invalid = resolveVisualizerAllocation(requirements, true, false, 90, 100,
+            { _, _, width -> if (width < 40) -1 else 20 }) { measured ->
+            allocateVisualizerHorizontalPanes(100, 100, 10, 1, scene, requirements, measured)
+        }
+        assertEquals(VisualizerAllocationOutcome.MissingOrInvalidMeasurement, invalid)
+        assertEquals(VISUALIZER_TEXT_WIDTH_OVERFLOW, visualizerMeasuredTextHeight(10, true, false))
+        assertEquals(-1, visualizerMeasuredTextHeight(10, false, true))
+        assertEquals(10, visualizerMeasuredTextHeight(10, false, false))
+    }
+
+    @Test fun heapCandidateSearchRecoversFromTextWidthOverflow() {
+        val text = listOf(VisualizerEssentialText("required", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(text, 0, 0, listOf(text))
+        val heap = ResponsiveHeapRequirements(5 to 5, 0.1f, "scenario")
+        val allocation = allocateResponsiveHeapRow(600, 300, 10, 1, heap, 1f, requirements) { _, _, width ->
+            if (width < 40) VISUALIZER_TEXT_WIDTH_OVERFLOW else 20
+        }
+        assertEquals(40, allocation?.detailsWidthPx)
+    }
+
+    @Test fun stackedAllocationDoesNotAcceptHorizontallyOverflowingText() {
+        val text = listOf(VisualizerEssentialText("required", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(text, 0, 0, listOf(text))
+        val scene = VisualizerSceneRequirements(20, 20, 1f, false)
+        val outcome = resolveVisualizerAllocation(requirements, true, false, 50, 90,
+            { _, _, _ -> VISUALIZER_TEXT_WIDTH_OVERFLOW }) { measured ->
+            allocateVisualizerVerticalPanes(50, 100, 10, 30, scene, requirements, measured)
+        }
+        assertEquals(VisualizerAllocationOutcome.NoValidCandidate, outcome)
+    }
+    @Test fun searchAndSortScenarioStatusesReserveTheirTallestStep() {
+        val scenarios = listOf(
+            SearchSortSceneBuilder.buildLinearSearchFrames(LinearSearchTrace.steps, LinearSearchTrace.values, LinearSearchTrace.target),
+            SearchSortSceneBuilder.buildBinarySearchFrames(BinarySearchTrace.steps, BinarySearchTrace.values, BinarySearchTrace.target),
+            SearchSortSceneBuilder.buildBubbleSortFrames(BubbleSortTrace.steps),
+            SearchSortSceneBuilder.buildSelectionSortFrames(SelectionSortTrace.steps),
+            SearchSortSceneBuilder.buildInsertionSortFrames(InsertionSortTrace.steps)
+        )
+        val measure: (String, TextStyle, Int) -> Int = { text, _, width ->
+            ((text.length + width - 1) / width) * 10
+        }
+        scenarios.forEach { frames ->
+            val statuses = frames.map { VisualizerEssentialText(it.meta.statusText, TextStyle()) }
+            listOf(5, 13).forEach { width ->
+                val envelope = measureVisualizerStatusEnvelope(width, statuses, measure)
+                assertEquals(statuses.maxOf { measure(it.text, it.style, width) }, envelope)
+            }
+        }
+    }
+
+    @Test fun mergePlaybackStatusEnvelopeUsesOnlyTheSelectedModesVisibleSteps() {
+        val trace = MergeSortFullTrace.stepsForFullSort()
+        FullMergePlaybackMode.entries.forEach { mode ->
+            val visible = MergeSortFullPlayback.stepsFor(trace, mode)
+            val statuses = visible.map { MergeSortFullSceneBuilder.statusText(it.traceStep) }
+            val text = statuses.map { VisualizerEssentialText(it, TextStyle()) }
+            val envelope = measureVisualizerStatusEnvelope(12, text) { value, _, width ->
+                ((value.length + width - 1) / width) * 10
+            }
+            assertEquals(statuses.maxOf { ((it.length + 11) / 12) * 10 }, envelope)
+            visible.forEachIndexed { index, item ->
+                assertEquals(MergeSortFullSceneBuilder.statusText(item.traceStep), statuses[index])
+            }
+        }
+    }
+
+    @Test fun greedyScenarioStatusesAreMeasuredAcrossEachExistingTrace() {
+        val statuses = listOf(
+            GreedyFundamentalsTrace.createTrace().map(::greedyFundamentalsStatusText),
+            GreedyCoinChangeTrace.createTrace().map(::greedyCoinChangeStatusText),
+            ActivitySelectionTrace.createTrace().map(::activitySelectionStatusText),
+            FractionalKnapsackTrace.createTrace().map(::fractionalKnapsackStatusText),
+            GreedyCounterexamplesTrace.createTrace().map(::greedyCounterexampleStatusText)
+        )
+        statuses.forEach { scenario ->
+            val entries = scenario.map { VisualizerEssentialText(it, TextStyle()) }
+            val envelope = measureVisualizerStatusEnvelope(12, entries) { value, _, width ->
+                ((value.length + width - 1) / width) * 10
+            }
+            assertEquals(scenario.maxOf { ((it.length + 11) / 12) * 10 }, envelope)
+        }
+    }
     @Test fun sequenceCanvasRejectsMissingOrMismatchedFrames() {
         val sequence = listOf("first", "second")
         assertTrue(visualizerSequenceFrameIsCurrent(sequence, 1, "second"))
@@ -60,6 +189,24 @@ class VisualizerEssentialAllocationTest {
         assertTrue(widths.contains("explanation" to 78))
         assertEquals(114, measureVisualizerDetails(requirements, 101, measure))
     }
+
+    @Test fun candidateSearchIncludesNestedCardPaddingInMinimumDetailsWidth() {
+        val items = listOf("decision", "badge", "complexity", "label", "counter", "explanation")
+            .map { VisualizerEssentialText(it, TextStyle()) }
+        val metrics = VisualizerStepsCardMetrics(0, mapOf("counter" to 0), 0, 0,
+            prefixCount = 3, prefixSpacingPx = 14, cardHorizontalPaddingPx = 24, cardVerticalPaddingPx = 24)
+        val requirements = VisualizerDetailsRequirements(items, 0, 0, listOf(items), metrics)
+        val scene = VisualizerSceneRequirements(20, 20, 1f, false)
+        val allocation = allocateVisualizerHorizontalPanes(100, 100, 10, 1, scene, requirements) { _, _, _ -> 1 }
+        assertEquals(25, visualizerMinimumDetailsWidth(requirements))
+        assertEquals(25, allocation?.detailsWidthPx)
+        assertTrue(allocation!!.requiredDetailsHeightPx <= 100)
+        val heap = ResponsiveHeapRequirements(5 to 5, 0.1f, "scenario")
+        val heapAllocation = allocateResponsiveHeapRow(600, 300, 10, 1, heap, 1f, requirements) { _, _, _ -> 1 }
+        assertEquals(25, heapAllocation?.detailsWidthPx)
+        assertNull(visualizerMinimumDetailsWidth(requirements.copy(horizontalPaddingPx = Int.MAX_VALUE)))
+        assertNull(visualizerMinimumDetailsWidth(requirements.copy(stepsCard = metrics.copy(cardHorizontalPaddingPx = -1))))
+    }
     @Test fun essentialSplitReservesBothTextsWhenEqualHalvesWouldScroll() {
         assertEquals(1f to 1f, visualizerEssentialSplitWeights(100, 40, 45))
         val (first, second) = visualizerEssentialSplitWeights(100, 75, 20)
@@ -107,6 +254,77 @@ class VisualizerEssentialAllocationTest {
             allocateVisualizerHorizontalPanes(300, 80, 10, 100, retained!!, requirements, measured)
         }
         assertEquals(VisualizerAllocationOutcome.StaleOrIncompatibleReport, outcome)
+    }
+
+    @Test fun retainedSceneReferenceRequiresCompatiblePendingIdentity() {
+        val reference = VisualizerSceneRequirements(120, 80, 1f, false, "scenario-a")
+        val compatible = VisualizerExpectedSceneIdentity("scenario-a")
+        val changedScenario = VisualizerExpectedSceneIdentity("scenario-b")
+        assertFalse(visualizerSceneIdentityIncompatible(compatible, reference))
+        assertTrue(visualizerSceneIdentityIncompatible(changedScenario, reference))
+        assertFalse(visualizerSceneIdentityIncompatible(null, reference))
+        assertFalse(visualizerSceneIdentityIncompatible(changedScenario, null))
+        val text = listOf(VisualizerEssentialText("operation", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(text, 0, 0, listOf(text))
+        val retained = visualizerSceneReference(reference, null, true)
+        assertEquals(reference, retained)
+        val valid = resolveVisualizerAllocation(requirements, true,
+            visualizerSceneIdentityIncompatible(compatible, retained), 200, 80, { _, _, _ -> 20 }) { measured ->
+            allocateVisualizerHorizontalPanes(300, 80, 10, 100, retained!!, requirements, measured)
+        }
+        assertTrue(valid is VisualizerAllocationOutcome.Valid)
+        val outcome = resolveVisualizerAllocation(requirements, true,
+            visualizerSceneIdentityIncompatible(changedScenario, reference), 200, 80, { _, _, _ -> 20 }) { measured ->
+            allocateVisualizerHorizontalPanes(300, 80, 10, 100, reference, requirements, measured)
+        }
+        assertEquals(VisualizerAllocationOutcome.StaleOrIncompatibleReport, outcome)
+    }
+
+    @Test fun retainedSingleSceneReferenceCannotAuthorizeMultipleViewportSources() {
+        assertFalse(visualizerAmbiguousSceneSources(1, 1, 0, 1))
+        assertFalse(visualizerAmbiguousSceneSources(0, 0, 1, 1))
+        assertTrue(visualizerAmbiguousSceneSources(2, 1, 0, 1))
+        assertTrue(visualizerAmbiguousSceneSources(1, 2, 0, 1))
+        assertTrue(visualizerAmbiguousSceneSources(0, 0, 2, 1))
+        assertTrue(visualizerAmbiguousSceneSources(1, 1, 0, 2))
+        assertTrue(visualizerAmbiguousSceneSources(1, 1, 1, 1))
+        val text = listOf(VisualizerEssentialText("operation", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(text, 0, 0, listOf(text))
+        val outcome = resolveVisualizerAllocation(requirements, true,
+            visualizerAmbiguousSceneSources(2, 2, 0, 2), 200, 80, { _, _, _ -> 20 }) { 1 }
+        assertEquals(VisualizerAllocationOutcome.StaleOrIncompatibleReport, outcome)
+    }
+
+    @Test fun retainedResponsiveHeapRequiresCompatiblePendingIdentity() {
+        val reference = ResponsiveHeapRequirements(5 to 5, 1f, "heap-a")
+        assertEquals(VisualizerExpectedSceneIdentity("heap-a", false), visualizerExpectedSceneIdentity(false, null, "heap-a"))
+        assertNull(visualizerExpectedSceneIdentity(false, null, null))
+        assertNull(visualizerExpectedSceneIdentity(true, null, "heap-a"))
+        assertNull(visualizerExpectedSceneIdentity(true, IntSize.Zero, "heap-a"))
+        assertEquals(VisualizerExpectedSceneIdentity("heap-a"),
+            visualizerExpectedSceneIdentity(true, IntSize(120, 80), "heap-a"))
+        assertFalse(visualizerHeapIdentityIncompatible(VisualizerExpectedSceneIdentity("heap-a"), reference))
+        assertTrue(visualizerHeapIdentityIncompatible(VisualizerExpectedSceneIdentity("heap-b"), reference))
+        assertFalse(visualizerHeapIdentityIncompatible(null, reference))
+        assertFalse(visualizerHeapIdentityIncompatible(VisualizerExpectedSceneIdentity("heap-b"), null))
+        val text = listOf(VisualizerEssentialText("operation", TextStyle()))
+        val requirements = VisualizerDetailsRequirements(text, 0, 0, listOf(text))
+        val outcome = resolveVisualizerAllocation(requirements, true,
+            visualizerHeapIdentityIncompatible(VisualizerExpectedSceneIdentity("heap-b"), reference),
+            200, 80, { _, _, _ -> 20 }) { 1 }
+        assertEquals(VisualizerAllocationOutcome.StaleOrIncompatibleReport, outcome)
+    }
+
+    @Test fun pendingIdentityChecksOnlyTheSelectedReferenceKind() {
+        val scene = VisualizerSceneRequirements(120, 80, 1f, false, "scene")
+        val heap = ResponsiveHeapRequirements(5 to 5, 1f, "heap")
+        assertFalse(visualizerPendingIdentityIncompatible(VisualizerExpectedSceneIdentity("scene"), scene, heap, false, true))
+        assertFalse(visualizerPendingIdentityIncompatible(VisualizerExpectedSceneIdentity("heap", false), scene, heap, true, false))
+        assertTrue(visualizerPendingIdentityIncompatible(VisualizerExpectedSceneIdentity("other"), scene, heap, false, true))
+        assertTrue(visualizerPendingIdentityIncompatible(VisualizerExpectedSceneIdentity("other", false), scene, heap, true, false))
+        assertTrue(visualizerPendingIdentityIncompatible(VisualizerExpectedSceneIdentity("scene", false), scene, heap, false, false))
+        assertFalse(visualizerPendingIdentityIncompatible(VisualizerExpectedSceneIdentity("scene", false), scene, heap, false, true))
+        assertTrue(visualizerPendingIdentityIncompatible(VisualizerExpectedSceneIdentity("heap"), scene, heap, true, false))
     }
     @Test fun viewportReportRequiresFreshMatchingMeasuredGeometry() {
         val viewport = IntSize(200, 150)
@@ -287,6 +505,11 @@ class VisualizerEssentialAllocationTest {
         assertTrue(visualizerStepHeaderNeedsStack(100, -1, 60, 8))
         assertTrue(visualizerStepHeaderNeedsStack(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE, 0))
     }
+    @Test fun stepsHeaderBudgetIncludesBothLinesWhenTheHeaderStacks() {
+        assertEquals(24, visualizerStepsHeaderHeight(108, 40, 60, 8, 24, 20))
+        assertEquals(44, visualizerStepsHeaderHeight(107, 40, 60, 8, 24, 20))
+        assertEquals(64, visualizerStepsHeaderHeight(60, 40, 60, 8, 24, 40))
+    }
     @Test fun acceptsExactFitAndRejectsContentExceedingTheAvailableRegion() {
         assertTrue(visualizerEssentialsFit(154f, 44f, 110f))
         assertFalse(visualizerEssentialsFit(154f, 60f, 110f))
@@ -329,7 +552,13 @@ class VisualizerEssentialAllocationTest {
         assertEquals(30, measureVisualizerEssentialText(4, items, measure))
         assertEquals(20, measureVisualizerEssentialText(8, items, measure))
         assertNull(measureVisualizerEssentialText(0, items, measure))
+        var measuredZeroWidth = false
+        assertNull(measureVisualizerEssentialText(0, items) { _, _, _ -> measuredZeroWidth = true; 1 })
+        assertFalse(measuredZeroWidth)
         assertNull(measureVisualizerEssentialText(4, items) { _, _, _ -> -1 })
+        val overflow = measureVisualizerEssentialText(4, items) { _, _, _ -> VISUALIZER_TEXT_WIDTH_OVERFLOW }
+        assertNull(overflow)
+        assertTrue(r2DetailsNeedFallback(100, overflow ?: Int.MAX_VALUE, 10))
         assertNull(measureVisualizerEssentialText(4, items) { _, _, _ -> Int.MAX_VALUE })
         assertTrue(r2DetailsNeedFallback(Int.MAX_VALUE, Int.MAX_VALUE, 1))
     }

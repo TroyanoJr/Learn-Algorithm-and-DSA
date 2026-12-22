@@ -43,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,10 +91,10 @@ private fun LinkedListStepsCard(
         visualizerVerifiedDetailsSequence(allTexts, current, stepIndex, totalSteps)))
     Surface(color = Color(0xFF161622), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
-        val width = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
+        val width = with(density) { maxWidth.roundToPx() }
         val height = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
         fun measured(items: List<VisualizerEssentialText>) = measureVisualizerEssentialText(width, items) { text, style, available ->
-            measurer.measure(text, style, constraints = Constraints(maxWidth = available)).size.height
+            measurer.visualizerTextHeight(text, style, available)
         } ?: Int.MAX_VALUE
         val fixed = measured(listOf(current.first(), current[current.lastIndex - 1]))
         val weights = visualizerEssentialSplitWeights((height.toLong() - fixed).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),

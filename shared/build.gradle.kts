@@ -64,6 +64,12 @@ kotlin {
             implementation(libs.multiplatform.settings.no.arg)
             implementation(libs.multiplatformSettingsTest)
         }
+        getByName("androidDeviceTest").dependencies {
+            implementation(libs.compose.uiTest)
+            implementation(libs.androidx.compose.uiTestManifest)
+            implementation(libs.androidx.testRunner)
+            implementation(libs.androidx.espresso.core)
+        }
     }
 }
 

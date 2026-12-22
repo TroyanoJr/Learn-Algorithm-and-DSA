@@ -56,12 +56,15 @@ internal fun GraphBfsVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            BfsStepEvent.START -> "BFS START · ENQUEUED A"
-            BfsStepEvent.DEQUEUE_VERTEX -> "DEQUEUED VERTEX ${step.currentVertex}"
-            BfsStepEvent.ENQUEUE_NEIGHBORS -> "ENQUEUED UNVISITED NEIGHBORS"
-            BfsStepEvent.BFS_COMPLETE -> "BFS TRAVERSAL COMPLETE"
-        }
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.event) {
+                BfsStepEvent.START -> "BFS START · ENQUEUED A"
+                BfsStepEvent.DEQUEUE_VERTEX -> "DEQUEUED VERTEX ${item.currentVertex}"
+                BfsStepEvent.ENQUEUE_NEIGHBORS -> "ENQUEUED UNVISITED NEIGHBORS"
+                BfsStepEvent.BFS_COMPLETE -> "BFS TRAVERSAL COMPLETE"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
 
         val statusColor = when (step.event) {
             BfsStepEvent.BFS_COMPLETE -> GreenAccent
@@ -73,6 +76,7 @@ internal fun GraphBfsVisualizationCard(
             title = title,
             allocationScenarioKey = Unit,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,

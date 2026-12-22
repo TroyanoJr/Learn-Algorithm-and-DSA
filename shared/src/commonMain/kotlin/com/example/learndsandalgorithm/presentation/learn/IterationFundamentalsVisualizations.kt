@@ -58,13 +58,16 @@ internal fun IterationFundamentalsVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.action) {
-            IterationAction.INIT -> "ITERATION FUNDAMENTALS: LOOP 1 TO ${step.limit}"
-            IterationAction.CHECK_CONDITION -> "CHECK CONDITION: i = ${step.i} <= ${step.limit} (TRUE)"
-            IterationAction.EXECUTE_BODY -> "EXECUTE BODY: total += ${step.i} -> ${step.total}"
-            IterationAction.UPDATE_STATE -> "UPDATE STATE: i++ -> ${step.i}"
-            IterationAction.TERMINATED -> "LOOP TERMINATED: i = ${step.i} > ${step.limit} · TOTAL = ${step.total}"
-        }
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.action) {
+                IterationAction.INIT -> "ITERATION FUNDAMENTALS: LOOP 1 TO ${item.limit}"
+                IterationAction.CHECK_CONDITION -> "CHECK CONDITION: i = ${item.i} <= ${item.limit} (TRUE)"
+                IterationAction.EXECUTE_BODY -> "EXECUTE BODY: total += ${item.i} -> ${item.total}"
+                IterationAction.UPDATE_STATE -> "UPDATE STATE: i++ -> ${item.i}"
+                IterationAction.TERMINATED -> "LOOP TERMINATED: i = ${item.i} > ${item.limit} · TOTAL = ${item.total}"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
 
         val statusColor = when (step.action) {
             IterationAction.TERMINATED -> GreenAccent
@@ -77,6 +80,7 @@ internal fun IterationFundamentalsVisualizationCard(
             title = title,
             allocationScenarioKey = Unit,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,

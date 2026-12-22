@@ -115,14 +115,17 @@ internal fun RecursionTradeoffsVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.action) {
-            TradeoffAction.INIT -> "RECURSION TRADE-OFFS: ITERATION VS RECURSION"
-            TradeoffAction.ITERATIVE_LOOP -> "ITERATION PASS i = ${step.iterI} · TOTAL = ${step.iterTotal}"
-            TradeoffAction.RECURSIVE_DESCENT -> "RECURSIVE DESCENT: CALL sumTo(${step.recurCallStack.lastOrNull()})"
-            TradeoffAction.RECURSIVE_BASE -> "RECURSIVE BASE CASE: sumTo(0) = 0"
-            TradeoffAction.RECURSIVE_ASCENT -> "RECURSIVE ASCENT: RETURN ${step.recurReturnVal}"
-            TradeoffAction.FINISHED -> "TRADE-OFFS COMPLETE · BOTH SUM = ${step.iterTotal}"
-        }
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.action) {
+                TradeoffAction.INIT -> "RECURSION TRADE-OFFS: ITERATION VS RECURSION"
+                TradeoffAction.ITERATIVE_LOOP -> "ITERATION PASS i = ${item.iterI} · TOTAL = ${item.iterTotal}"
+                TradeoffAction.RECURSIVE_DESCENT -> "RECURSIVE DESCENT: CALL sumTo(${item.recurCallStack.lastOrNull()})"
+                TradeoffAction.RECURSIVE_BASE -> "RECURSIVE BASE CASE: sumTo(0) = 0"
+                TradeoffAction.RECURSIVE_ASCENT -> "RECURSIVE ASCENT: RETURN ${item.recurReturnVal}"
+                TradeoffAction.FINISHED -> "TRADE-OFFS COMPLETE · BOTH SUM = ${item.iterTotal}"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
 
         val statusColor = when (step.action) {
             TradeoffAction.RECURSIVE_BASE, TradeoffAction.RECURSIVE_ASCENT, TradeoffAction.FINISHED -> GreenAccent
@@ -134,6 +137,7 @@ internal fun RecursionTradeoffsVisualizationCard(
             title = title,
             allocationScenarioKey = Unit,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -203,8 +207,8 @@ private fun RecursionTradeoffsDetailsAndStepsContent(
         ) {
             val headerStyle = inheritedTextStyle.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
             val stepStyle = inheritedTextStyle.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
-            val badgeStyle = TextStyle(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
-            val explanationStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
+            val badgeStyle = inheritedTextStyle.merge(TextStyle(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold))
+            val explanationStyle = inheritedTextStyle.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
             val headerHeight = maxOf(
                 textMeasurer.measure(
                     text = AnnotatedString("Steps"),
@@ -244,7 +248,7 @@ private fun RecursionTradeoffsDetailsAndStepsContent(
         }
         val theoryHeaderHeightPx = textMeasurer.measure(
             text = AnnotatedString("AUXILIARY-SPACE COMPARISON"),
-            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+            style = inheritedTextStyle.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)),
             constraints = Constraints(maxWidth = theoryHeaderWidthPx)
         ).size.height
         val minimumTheoryHeaderHeight = with(density) {

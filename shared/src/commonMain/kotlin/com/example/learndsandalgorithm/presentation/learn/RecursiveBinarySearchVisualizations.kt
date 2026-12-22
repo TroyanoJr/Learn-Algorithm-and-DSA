@@ -2,10 +2,12 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,17 +53,21 @@ internal fun RecursiveBinarySearchVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            BinarySearchEvent.START -> "READY · TARGET = ${step.target}"
-            BinarySearchEvent.CALL_ENTER -> "CALL DEPTH ${step.callDepth} · [${step.left}..${step.right}]"
-            BinarySearchEvent.CALCULATE_MID -> "MID = INDEX ${step.mid}"
-            BinarySearchEvent.COMPARE_TARGET -> "COMPARE arr[${step.mid}] WITH TARGET"
-            BinarySearchEvent.RECURSE_LEFT -> "RECURSE LEFT"
-            BinarySearchEvent.RECURSE_RIGHT -> "RECURSE RIGHT"
-            BinarySearchEvent.TARGET_FOUND -> "MATCH FOUND AT INDEX ${step.resultIndex}"
-            BinarySearchEvent.TARGET_NOT_FOUND -> "EMPTY RANGE · TARGET ABSENT"
-            BinarySearchEvent.RETURN -> if (step.isTerminal) "RESULT RETURNED TO INITIAL CALLER" else "RETURN FROM CALL #${step.returnedCall?.callId}"
-        }
+        val structured = recursiveBinarySearchStructuredDetails(steps, sceneFrames, stepIndex)
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.event) {
+                BinarySearchEvent.START -> "READY · TARGET = ${item.target}"
+                BinarySearchEvent.CALL_ENTER -> "CALL DEPTH ${item.callDepth} · [${item.left}..${item.right}]"
+                BinarySearchEvent.CALCULATE_MID -> "MID = INDEX ${item.mid}"
+                BinarySearchEvent.COMPARE_TARGET -> "COMPARE arr[${item.mid}] WITH TARGET"
+                BinarySearchEvent.RECURSE_LEFT -> "RECURSE LEFT"
+                BinarySearchEvent.RECURSE_RIGHT -> "RECURSE RIGHT"
+                BinarySearchEvent.TARGET_FOUND -> "MATCH FOUND AT INDEX ${item.resultIndex}"
+                BinarySearchEvent.TARGET_NOT_FOUND -> "EMPTY RANGE · TARGET ABSENT"
+                BinarySearchEvent.RETURN -> if (item.isTerminal) "RESULT RETURNED TO INITIAL CALLER" else "RETURN FROM CALL #${item.returnedCall?.callId}"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
 
         val statusColor = when (step.event) {
             BinarySearchEvent.TARGET_FOUND -> GreenAccent
@@ -74,7 +81,9 @@ internal fun RecursiveBinarySearchVisualizationCard(
         VisualizerModal(
             title = title,
             allocationScenarioKey = sceneFrames,
+            structuredDetails = structured,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -109,20 +118,53 @@ internal fun RecursiveBinarySearchVisualizationCard(
 }
 
 @Composable
+internal fun recursiveBinarySearchStructuredDetails(
+    steps: List<BinarySearchTraceStep>, scenes: List<RecursiveBinarySearchSceneFrame>, stepIndex: Int
+): VisualizerStructuredDetails {
+    val base = LocalTextStyle.current
+    val frames = remember(steps, base) {
+        steps.mapIndexed { index, step ->
+            StructuredWidthFrame(
+                header = listOf(
+                    VisualizerEssentialText("CURRENT OPERATION", base.merge(TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText(step.badgeText, base.merge(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText("Time: O(log N)", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText("Recursive space: O(log N)", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold)))
+                ),
+                card = listOf(
+                    VisualizerEssentialText("Steps", base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText("STEP ${index + 1} / ${steps.size}", base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText(step.explanation, base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp)))
+                )
+            )
+        }
+    }
+    val compatible = remember(steps, scenes) { RecursiveBinarySearchSceneBuilder.build(steps) == scenes }
+    val measuredWidths = rememberStructuredMinimumWidths(frames)
+    val minimumWidths = if (compatible) measuredWidths else emptyMap()
+    return VisualizerStructuredDetails(scenes, steps.size, stepIndex, minimumWidths) { index, mode, _ ->
+        RecursiveBinarySearchDetailsAndStepsContent(steps[index], index, steps.size, 1f, mode)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun RecursiveBinarySearchDetailsAndStepsContent(
     step: BinarySearchTraceStep,
     stepIndex: Int,
     totalSteps: Int,
-    scale: Float
+    scale: Float,
+    cardDensity: DetailsDensity = DetailsDensity.NORMAL
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
+        verticalArrangement = Arrangement.spacedBy(structuredDetailsSpacing(cardDensity) * scale)
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("CURRENT OPERATION", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
@@ -151,7 +193,8 @@ private fun RecursiveBinarySearchDetailsAndStepsContent(
             explanation = step.explanation,
             stepIndex = stepIndex,
             totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
+            isCompleted = stepIndex == totalSteps - 1,
+            cardDensity = cardDensity
         )
     }
 }

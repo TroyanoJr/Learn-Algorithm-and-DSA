@@ -73,7 +73,7 @@ internal enum class VisualizerLayoutMode {
  * supplied measurements. Otherwise the established weighted layout remains in use.
  */
 @Composable
-private fun AdaptiveVisualizerRow(
+internal fun AdaptiveVisualizerRow(
     modifier: Modifier,
     scenarioKey: Any?,
     visualWeight: Float,
@@ -105,7 +105,10 @@ private fun AdaptiveVisualizerRow(
         val hasInvalidSceneEnvelope = owner.invalidSceneEnvelopes.isNotEmpty()
         val sequence = requirements?.sequence
         val scene = owner.scenes.values.singleOrNull()
+        val expectedIdentity = owner.expectedSceneIdentities.values.singleOrNull()
         val responsiveHeap = owner.responsiveHeaps.values.singleOrNull()
+        val ambiguousScenes = visualizerAmbiguousSceneSources(owner.scenes.size, owner.expectedSceneIdentities.size,
+            owner.responsiveHeaps.size, owner.viewportMeasurements.size)
         var referenceHeap by remember(owner, widthPx, heightPx, density.density, density.fontScale, sequence) {
             mutableStateOf<ResponsiveHeapRequirements?>(null)
         }
@@ -125,15 +128,16 @@ private fun AdaptiveVisualizerRow(
         }
         val outcome = remember(owner, widthPx, heightPx, gapPx, visualWeight, requirements?.sequence,
             requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, requirements?.stepsCard, referenceScene, referenceHeap,
-            scene, responsiveHeap, hasInvalidSceneEnvelope, density, measurer) {
+            scene, responsiveHeap, expectedIdentity, hasInvalidSceneEnvelope, ambiguousScenes, density, measurer) {
             val reference = referenceScene
             val heap = referenceHeap
-            val stale = hasInvalidSceneEnvelope || (requirements != null && requirements.sequence == null) ||
+            val useHeap = heap != null && scene == null
+            val stale = hasInvalidSceneEnvelope || ambiguousScenes || (requirements != null && requirements.sequence == null) ||
+                visualizerPendingIdentityIncompatible(expectedIdentity, reference, heap, useHeap, scene != null) ||
                 (scene != null && reference != null && scene.sequenceIdentity != reference.sequenceIdentity) ||
                 (responsiveHeap != null && heap != null && responsiveHeap.sequenceIdentity != heap.sequenceIdentity)
-            val useHeap = heap != null && scene == null
             val measure: (String, TextStyle, Int) -> Int = { text, style, width ->
-                measurer.measure(text, style, constraints = Constraints(maxWidth = width)).size.height
+                measurer.visualizerTextHeight(text, style, width)
             }
             resolveVisualizerAllocation(requirements, (useHeap || reference != null) && visualWeight.isFinite() && visualWeight > 0f,
                 stale, (widthPx - gapPx).coerceAtLeast(0), heightPx, measure) { measured ->
@@ -200,7 +204,10 @@ private fun AdaptiveVisualizerColumn(
         val hasInvalidSceneEnvelope = owner.invalidSceneEnvelopes.isNotEmpty()
         val sequence = requirements?.sequence
         val scene = owner.scenes.values.singleOrNull()
+        val expectedIdentity = owner.expectedSceneIdentities.values.singleOrNull()
         val responsiveHeap = owner.responsiveHeaps.values.singleOrNull()
+        val ambiguousScenes = visualizerAmbiguousSceneSources(owner.scenes.size, owner.expectedSceneIdentities.size,
+            owner.responsiveHeaps.size, owner.viewportMeasurements.size)
         var referenceHeap by remember(owner, widthPx, heightPx, density.density, density.fontScale, sequence) {
             mutableStateOf<ResponsiveHeapRequirements?>(null)
         }
@@ -218,15 +225,16 @@ private fun AdaptiveVisualizerColumn(
         }
         val outcome = remember(owner, widthPx, heightPx, gapPx, visualWeight, requirements?.sequence,
             requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, requirements?.stepsCard, referenceScene, referenceHeap,
-            scene, responsiveHeap, hasInvalidSceneEnvelope, density, measurer) {
+            scene, responsiveHeap, expectedIdentity, hasInvalidSceneEnvelope, ambiguousScenes, density, measurer) {
             val reference = referenceScene
             val heap = referenceHeap
-            val stale = hasInvalidSceneEnvelope || (requirements != null && requirements.sequence == null) ||
+            val useHeap = heap != null && scene == null
+            val stale = hasInvalidSceneEnvelope || ambiguousScenes || (requirements != null && requirements.sequence == null) ||
+                visualizerPendingIdentityIncompatible(expectedIdentity, reference, heap, useHeap, scene != null) ||
                 (scene != null && reference != null && scene.sequenceIdentity != reference.sequenceIdentity) ||
                 (responsiveHeap != null && heap != null && responsiveHeap.sequenceIdentity != heap.sequenceIdentity)
-            val useHeap = heap != null && scene == null
             val measure: (String, TextStyle, Int) -> Int = { text, style, width ->
-                measurer.measure(text, style, constraints = Constraints(maxWidth = width)).size.height
+                measurer.visualizerTextHeight(text, style, width)
             }
             resolveVisualizerAllocation(requirements, (useHeap || reference != null) && visualWeight.isFinite() && visualWeight > 0f,
                 stale, widthPx, (heightPx - gapPx).coerceAtLeast(0), measure) { measured ->
@@ -353,6 +361,7 @@ internal fun VisualizerModal(
     topContent: (@Composable () -> Unit)? = null,
     statusSequence: List<String>? = null,
     allocationScenarioKey: Any? = null,
+    structuredDetails: VisualizerStructuredDetails? = null,
     visualContent: @Composable () -> Unit,
     detailsContent: @Composable () -> Unit
 ) {
@@ -426,29 +435,44 @@ internal fun VisualizerModal(
                             }
                             VisualizerLayoutMode.FULL_WIDTH -> {
                                 val visualWeight = fullWidthVisualWeight ?: if (isWideWindow) 2.2f else 1.6f
-                                AdaptiveVisualizerRow(
-                                    modifier = Modifier.weight(1f).fillMaxWidth(), scenarioKey = allocationScenarioKey,
-                                    visualWeight = visualWeight, gap = 12.dp,
-                                    detailsSpacing = if (isShortLandscape) 4.dp else 6.dp,
-                                    detailsScrollable = detailsScrollable, visualContent = visualContent, detailsContent = detailsContent
-                                )
+                                if (structuredDetails != null) {
+                                    StructuredVisualizerRow(Modifier.weight(1f).fillMaxWidth(), visualWeight, 12.dp,
+                                        structuredDetails, visualContent, detailsScrollable)
+                                } else {
+                                    AdaptiveVisualizerRow(
+                                        modifier = Modifier.weight(1f).fillMaxWidth(), scenarioKey = allocationScenarioKey,
+                                        visualWeight = visualWeight, gap = 12.dp,
+                                        detailsSpacing = if (isShortLandscape) 4.dp else 6.dp,
+                                        detailsScrollable = detailsScrollable, visualContent = visualContent, detailsContent = detailsContent
+                                    )
+                                }
                             }
                             VisualizerLayoutMode.STACKED -> {
-                                AdaptiveVisualizerColumn(
-                                    modifier = Modifier.weight(1f).fillMaxWidth(), scenarioKey = allocationScenarioKey,
-                                    visualWeight = 1.8f, gap = if (isShortLandscape) 4.dp else 6.dp,
-                                    detailsSpacing = if (isShortLandscape) 4.dp else 6.dp,
-                                    detailsScrollable = detailsScrollable, visualContent = visualContent, detailsContent = detailsContent
-                                )
+                                if (structuredDetails != null) {
+                                    StructuredVisualizerColumn(Modifier.weight(1f).fillMaxWidth(), 1.8f,
+                                        if (isShortLandscape) 4.dp else 6.dp, structuredDetails, visualContent, detailsScrollable)
+                                } else {
+                                    AdaptiveVisualizerColumn(
+                                        modifier = Modifier.weight(1f).fillMaxWidth(), scenarioKey = allocationScenarioKey,
+                                        visualWeight = 1.8f, gap = if (isShortLandscape) 4.dp else 6.dp,
+                                        detailsSpacing = if (isShortLandscape) 4.dp else 6.dp,
+                                        detailsScrollable = detailsScrollable, visualContent = visualContent, detailsContent = detailsContent
+                                    )
+                                }
                             }
                         }
                     } else {
                         // Portrait Layout
-                        AdaptiveVisualizerColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(), scenarioKey = allocationScenarioKey,
-                            visualWeight = 1.4f, gap = 8.dp, detailsSpacing = 8.dp,
-                            detailsScrollable = detailsScrollable, visualContent = visualContent, detailsContent = detailsContent
-                        )
+                        if (structuredDetails != null) {
+                            StructuredVisualizerColumn(Modifier.weight(1f).fillMaxWidth(), 1.4f, 8.dp,
+                                structuredDetails, visualContent, detailsScrollable)
+                        } else {
+                            AdaptiveVisualizerColumn(
+                                modifier = Modifier.weight(1f).fillMaxWidth(), scenarioKey = allocationScenarioKey,
+                                visualWeight = 1.4f, gap = 8.dp, detailsSpacing = 8.dp,
+                                detailsScrollable = detailsScrollable, visualContent = visualContent, detailsContent = detailsContent
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(spacerHeight))

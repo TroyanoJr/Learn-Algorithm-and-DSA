@@ -68,14 +68,17 @@ internal fun QuickSortPartitionVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            QuickPartitionEvent.START -> "READY · LOMUTO PARTITIONING"
-            QuickPartitionEvent.SELECT_PIVOT -> "PIVOT = ${step.pivotValue} AT INDEX ${step.pivotIndex}"
-            QuickPartitionEvent.SCAN_COMPARE -> "SCAN j = ${step.j}: COMPARING WITH PIVOT ${step.pivotValue}"
-            QuickPartitionEvent.SWAP_ELEMENTS -> "SWAPPING arr[${step.swappedIndices?.first}] ↔ arr[${step.swappedIndices?.second}]"
-            QuickPartitionEvent.PLACE_PIVOT -> "PLACING PIVOT AT INDEX ${step.finalPivotPosition}"
-            QuickPartitionEvent.PARTITION_COMPLETE, QuickPartitionEvent.SORT_COMPLETE -> "PARTITION COMPLETE AT INDEX ${step.finalPivotPosition}"
-        }
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.event) {
+                QuickPartitionEvent.START -> "READY · LOMUTO PARTITIONING"
+                QuickPartitionEvent.SELECT_PIVOT -> "PIVOT = ${item.pivotValue} AT INDEX ${item.pivotIndex}"
+                QuickPartitionEvent.SCAN_COMPARE -> "SCAN j = ${item.j}: COMPARING WITH PIVOT ${item.pivotValue}"
+                QuickPartitionEvent.SWAP_ELEMENTS -> "SWAPPING arr[${item.swappedIndices?.first}] ↔ arr[${item.swappedIndices?.second}]"
+                QuickPartitionEvent.PLACE_PIVOT -> "PLACING PIVOT AT INDEX ${item.finalPivotPosition}"
+                QuickPartitionEvent.PARTITION_COMPLETE, QuickPartitionEvent.SORT_COMPLETE -> "PARTITION COMPLETE AT INDEX ${item.finalPivotPosition}"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
         val statusColor = when (step.event) {
             QuickPartitionEvent.PARTITION_COMPLETE, QuickPartitionEvent.SORT_COMPLETE -> QuickGreen
             QuickPartitionEvent.SWAP_ELEMENTS, QuickPartitionEvent.PLACE_PIVOT -> QuickOrange
@@ -86,6 +89,7 @@ internal fun QuickSortPartitionVisualizationCard(
             title = title,
             allocationScenarioKey = sceneFrames,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = playback.isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -148,10 +152,14 @@ private fun QuickSortPartitionDetailsAndStepsContent(
             density.density,
             density.fontScale
         ) {
-            val headerHeight = maxOf(
-                textMeasurer.measure(AnnotatedString("Steps"), stepsHeaderStyle, constraints = Constraints(maxWidth = stepsTextWidthPx / 2)).size.height,
-                textMeasurer.measure(AnnotatedString("STEP ${stepIndex + 1} / $totalSteps"), counterStyle, constraints = Constraints(maxWidth = stepsTextWidthPx / 2)).size.height
-            )
+            val label = AnnotatedString("Steps")
+            val counter = AnnotatedString("STEP ${stepIndex + 1} / $totalSteps")
+            val labelWidth = textMeasurer.measure(label, stepsHeaderStyle, softWrap = false).size.width
+            val counterWidth = textMeasurer.measure(counter, counterStyle, softWrap = false).size.width
+            val labelHeight = textMeasurer.measure(label, stepsHeaderStyle, constraints = Constraints(maxWidth = stepsTextWidthPx)).size.height
+            val counterHeight = textMeasurer.measure(counter, counterStyle, constraints = Constraints(maxWidth = stepsTextWidthPx)).size.height
+            val headerHeight = visualizerStepsHeaderHeight(stepsTextWidthPx, labelWidth, counterWidth,
+                with(density) { 8.dp.roundToPx() }, labelHeight, counterHeight)
             val explanationHeight = textMeasurer.measure(
                 AnnotatedString(step.explanation),
                 stepsExplanationStyle,
@@ -198,7 +206,7 @@ private fun QuickSortPartitionDetailsAndStepsContent(
                         badge = operationValueHeight.toDp().value,
                         spacing = 2f
                     ),
-                    minimumMetadata = with(density) { maxOf(metadataLabelHeight, metadataHeight).toDp().value + 3f },
+                    minimumMetadata = with(density) { (metadataLabelHeight + metadataHeight).toDp().value + 3f },
                     detailsButtonHeight = maxOf(DETAILS_BUTTON_MIN_HEIGHT_DP, detailsButtonTextHeight.toDp().value + 8f)
                 )
             }

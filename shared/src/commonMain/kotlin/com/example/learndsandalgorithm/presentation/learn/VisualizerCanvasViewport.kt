@@ -360,12 +360,17 @@ internal fun VisualizerCanvasViewport(
     DisposableEffect(requirementsOwner, sceneReportId) {
         onDispose {
             requirementsOwner?.scenes?.remove(sceneReportId)
+            requirementsOwner?.expectedSceneIdentities?.remove(sceneReportId)
             requirementsOwner?.invalidSceneEnvelopes?.remove(sceneReportId)
             requirementsOwner?.viewportMeasurements?.remove(sceneReportId)
         }
     }
     SideEffect {
         if (requirementsOwner != null) {
+            val expectedIdentity = visualizerExpectedSceneIdentity(requiresSequenceBounds, sequenceBounds, sequenceIdentity)
+            if (expectedIdentity != null) {
+                requirementsOwner.expectedSceneIdentities[sceneReportId] = expectedIdentity
+            } else requirementsOwner.expectedSceneIdentities.remove(sceneReportId)
             if (actualMeasurement != null) requirementsOwner.viewportMeasurements[sceneReportId] = actualMeasurement
             else requirementsOwner.viewportMeasurements.remove(sceneReportId)
             if (measuredScene != null) requirementsOwner.scenes[sceneReportId] = measuredScene

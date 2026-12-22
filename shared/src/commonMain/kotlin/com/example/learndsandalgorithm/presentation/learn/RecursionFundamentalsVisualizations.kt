@@ -58,13 +58,16 @@ internal fun RecursionFundamentalsVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.action) {
-            RecursionAction.INIT -> "RECURSION FUNDAMENTALS: sumTo(${step.inputN})"
-            RecursionAction.CALL_DESCENT -> "DESCENT: CALL sumTo(${step.currentN})"
-            RecursionAction.BASE_CASE_REACHED -> "BASE CASE REACHED: sumTo(0) = 0"
-            RecursionAction.RETURN_ASCENT -> "ASCENT: RETURN sumTo(${step.currentN}) = ${step.currentReturnValue}"
-            RecursionAction.FINISHED -> "RECURSION COMPLETE · sumTo(${step.inputN}) = ${step.currentReturnValue}"
-        }
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.action) {
+                RecursionAction.INIT -> "RECURSION FUNDAMENTALS: sumTo(${item.inputN})"
+                RecursionAction.CALL_DESCENT -> "DESCENT: CALL sumTo(${item.currentN})"
+                RecursionAction.BASE_CASE_REACHED -> "BASE CASE REACHED: sumTo(0) = 0"
+                RecursionAction.RETURN_ASCENT -> "ASCENT: RETURN sumTo(${item.currentN}) = ${item.currentReturnValue}"
+                RecursionAction.FINISHED -> "RECURSION COMPLETE · sumTo(${item.inputN}) = ${item.currentReturnValue}"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
 
         val statusColor = when (step.action) {
             RecursionAction.BASE_CASE_REACHED, RecursionAction.RETURN_ASCENT, RecursionAction.FINISHED -> GreenAccent
@@ -76,6 +79,7 @@ internal fun RecursionFundamentalsVisualizationCard(
             title = title,
             allocationScenarioKey = Unit,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,

@@ -58,13 +58,16 @@ internal fun NestedIterationVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.action) {
-            NestedIterationAction.INIT -> "NESTED ITERATION: ${step.outerLimit} x ${step.innerLimit} LOOPS"
-            NestedIterationAction.OUTER_PASS -> "OUTER LOOP PASS i = ${step.i} (RESET j = 1)"
-            NestedIterationAction.INNER_PASS -> "INNER PASS (i = ${step.i}, j = ${step.j}) -> PAIR #${step.totalCount}"
-            NestedIterationAction.INNER_RESET -> "INNER LOOP RESET"
-            NestedIterationAction.FINISHED -> "NESTED ITERATION COMPLETE · ${step.totalCount} PAIRS"
-        }
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.action) {
+                NestedIterationAction.INIT -> "NESTED ITERATION: ${item.outerLimit} x ${item.innerLimit} LOOPS"
+                NestedIterationAction.OUTER_PASS -> "OUTER LOOP PASS i = ${item.i} (RESET j = 1)"
+                NestedIterationAction.INNER_PASS -> "INNER PASS (i = ${item.i}, j = ${item.j}) -> PAIR #${item.totalCount}"
+                NestedIterationAction.INNER_RESET -> "INNER LOOP RESET"
+                NestedIterationAction.FINISHED -> "NESTED ITERATION COMPLETE · ${item.totalCount} PAIRS"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
 
         val statusColor = when (step.action) {
             NestedIterationAction.INNER_PASS, NestedIterationAction.FINISHED -> GreenAccent
@@ -76,6 +79,7 @@ internal fun NestedIterationVisualizationCard(
             title = title,
             allocationScenarioKey = Unit,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,

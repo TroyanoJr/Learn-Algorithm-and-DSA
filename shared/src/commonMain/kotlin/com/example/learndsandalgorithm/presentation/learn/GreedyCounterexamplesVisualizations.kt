@@ -43,6 +43,7 @@ internal fun GreedyCounterexamplesVisualizationCard(title: String = "Greedy Coun
         VisualizerModal(
             title = title,
             statusText = greedyCounterexampleStatusText(step),
+            statusSequence = remember(steps) { steps.map(::greedyCounterexampleStatusText) },
             isCompleted = playback.isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,

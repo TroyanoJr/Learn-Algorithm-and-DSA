@@ -2,9 +2,11 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,9 +16,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 @Composable
 internal fun FractionalKnapsackVisualizationCard(title: String = "Fractional Knapsack") {
@@ -36,9 +42,13 @@ internal fun FractionalKnapsackVisualizationCard(title: String = "Fractional Kna
     var expanded by rememberSaveable { mutableStateOf(autoExpand) }
     if (!autoExpand) ArrayWindowButton(text = "Open fractional knapsack visualizer") { expanded = true }
     if (expanded) {
+        val structured = fractionalKnapsackStructuredDetails(steps, presentation, stepIndex)
         VisualizerModal(
             title = title,
+            allocationScenarioKey = presentation,
+            structuredDetails = structured,
             statusText = statusText,
+            statusSequence = remember(steps) { steps.map(::fractionalKnapsackStatusText) },
             isCompleted = playback.isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -57,27 +67,83 @@ internal fun FractionalKnapsackVisualizationCard(title: String = "Fractional Kna
             onClose = { playback.reset(); expanded = false },
             visualContent = { FractionalKnapsackSceneRenderer(presentation, frame) },
             detailsContent = {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("GREEDY DECISION", color = Color(0xFF9CA3AF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                step.badgeText,
-                                color = if (tone == GreedySceneTone.SELECTED) Color(0xFF10B981) else Color(0xFFFA6E13),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Text("Complexity: O(N log N)", color = Color(0xFF10B981), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    StepsCard("Steps", step.explanation, stepIndex, steps.size, isCompleted = playback.isCompleted)
-                }
+                FractionalKnapsackDetails(step, tone, stepIndex, steps.size, playback.isCompleted)
             }
         )
+    }
+}
+
+@Composable
+internal fun fractionalKnapsackStructuredDetails(
+    steps: List<FractionalKnapsackStep>, presentation: FractionalKnapsackScenePresentation, stepIndex: Int
+): VisualizerStructuredDetails {
+    val base = LocalTextStyle.current
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val frames = remember(steps, base) {
+        steps.mapIndexed { index, step ->
+            StructuredWidthFrame(
+                header = listOf(
+                    VisualizerEssentialText("GREEDY DECISION", base.merge(TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText(step.badgeText, base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText("Complexity: O(N log N)", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold)))
+                ),
+                card = listOf(
+                    VisualizerEssentialText("Steps", base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText("STEP ${index + 1} / ${steps.size}", base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText(step.explanation, base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp)))
+                )
+            )
+        }
+    }
+    val compatible = remember(steps, presentation) {
+        steps.size == presentation.frames.size && steps.indices.all { presentation.frames[it].step == steps[it] }
+    }
+    val measuredWidths = rememberStructuredMinimumWidths(frames)
+    val minimumWidths = if (compatible) measuredWidths else emptyMap()
+    val sceneFitCache = remember(presentation, density, measurer) { mutableMapOf<Pair<Int, Int>, Float>() }
+    val sceneFits: (Int, Int, VisualizerSceneRequirements, Float) -> Boolean = { width, height, reference, scale ->
+        if (width <= 0 || height <= 0 || !scale.isFinite() || scale <= 0f) false else {
+            val fit = sceneFitCache.getOrPut(width to height) {
+                val layout = fractionalKnapsackMeasuredLayout(presentation, width / scale, height / scale, measurer, density)
+                val contentWidth = layout.width * scale
+                val contentHeight = layout.height * scale
+                if (!contentWidth.isFinite() || !contentHeight.isFinite() || contentWidth <= 0f || contentHeight <= 0f ||
+                    contentWidth >= Int.MAX_VALUE.toFloat() || contentHeight >= Int.MAX_VALUE.toFloat()) -1f
+                else minOf(1f, width.toFloat() / contentWidth.roundToInt().coerceAtLeast(1),
+                    height.toFloat() / contentHeight.roundToInt().coerceAtLeast(1))
+            }
+            fit >= reference.automaticFitScale
+        }
+    }
+    return VisualizerStructuredDetails(presentation, steps.size, stepIndex, minimumWidths, sceneFits = sceneFits) { index, mode, _ ->
+        val step = steps[index]
+        val tone = when (step.status) {
+            FractionalKnapsackStatus.TAKE_FULL, FractionalKnapsackStatus.TAKE_FRACTION, FractionalKnapsackStatus.FINISHED -> GreedySceneTone.SELECTED
+            FractionalKnapsackStatus.EVALUATING, FractionalKnapsackStatus.SORTED -> GreedySceneTone.ACTIVE
+            else -> GreedySceneTone.ACCENT
+        }
+        FractionalKnapsackDetails(step, tone, index, steps.size, index == steps.lastIndex, mode)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FractionalKnapsackDetails(
+    step: FractionalKnapsackStep, tone: GreedySceneTone, stepIndex: Int, totalSteps: Int, isCompleted: Boolean,
+    cardDensity: DetailsDensity = DetailsDensity.NORMAL
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(structuredDetailsSpacing(cardDensity))) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(3.dp), itemVerticalAlignment = Alignment.Top) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("GREEDY DECISION", color = Color(0xFF9CA3AF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(step.badgeText, color = if (tone == GreedySceneTone.SELECTED) Color(0xFF10B981) else Color(0xFFFA6E13),
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("Complexity: O(N log N)", color = Color(0xFF10B981), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        StepsCard("Steps", step.explanation, stepIndex, totalSteps, isCompleted = isCompleted, cardDensity = cardDensity)
     }
 }
 

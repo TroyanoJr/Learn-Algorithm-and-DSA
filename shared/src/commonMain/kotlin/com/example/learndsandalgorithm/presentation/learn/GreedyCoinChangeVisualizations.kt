@@ -41,6 +41,7 @@ internal fun GreedyCoinChangeVisualizationCard(title: String = "Greedy Coin Chan
         VisualizerModal(
             title = title,
             statusText = status,
+            statusSequence = remember(steps) { steps.map(::greedyCoinChangeStatusText) },
             isCompleted = playback.isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,

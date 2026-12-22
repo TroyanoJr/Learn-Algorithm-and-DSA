@@ -1198,7 +1198,7 @@ private fun hasVisualizerForLesson(lessonId: String): Boolean {
 }
 
 @Composable
-private fun RenderVisualizerCardForLesson(lessonId: String, title: String) {
+internal fun RenderVisualizerCardForLesson(lessonId: String, title: String) {
     when (lessonId) {
         "lesson_stack_1" -> StackVisualizationCard(StackDemonstration.FUNDAMENTALS, title = title)
         "lesson_stack_2" -> StackVisualizationCard(StackDemonstration.OPERATIONS, title = title)

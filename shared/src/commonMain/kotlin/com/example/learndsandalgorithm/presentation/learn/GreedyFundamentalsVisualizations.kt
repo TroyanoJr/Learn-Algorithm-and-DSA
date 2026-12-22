@@ -39,6 +39,7 @@ internal fun GreedyFundamentalsVisualizationCard(title: String = "Greedy Algorit
     if (expanded) VisualizerModal(
         title = title,
         statusText = status,
+        statusSequence = remember(steps) { steps.map(::greedyFundamentalsStatusText) },
         isCompleted = playback.isCompleted,
         stepIndex = stepIndex,
         stepCount = steps.size,

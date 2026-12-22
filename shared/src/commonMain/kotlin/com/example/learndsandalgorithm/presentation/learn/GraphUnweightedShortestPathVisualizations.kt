@@ -58,12 +58,15 @@ internal fun GraphUnweightedShortestPathVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            ShortestPathEvent.START -> "BFS SHORTEST PATH · SOURCE ${step.source} TO ${step.target}"
-            ShortestPathEvent.DEQUEUE_AND_UPDATE_DIST -> "PROCESSED VERTEX ${step.currentVertex}"
-            ShortestPathEvent.RECONSTRUCT_PATH -> "RECONSTRUCTING PATH VIA PREDECESSORS"
-            ShortestPathEvent.PATH_COMPLETE -> "SHORTEST PATH COMPLETE"
-        }
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.event) {
+                ShortestPathEvent.START -> "BFS SHORTEST PATH · SOURCE ${item.source} TO ${item.target}"
+                ShortestPathEvent.DEQUEUE_AND_UPDATE_DIST -> "PROCESSED VERTEX ${item.currentVertex}"
+                ShortestPathEvent.RECONSTRUCT_PATH -> "RECONSTRUCTING PATH VIA PREDECESSORS"
+                ShortestPathEvent.PATH_COMPLETE -> "SHORTEST PATH COMPLETE"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
 
         val statusColor = when (step.event) {
             ShortestPathEvent.PATH_COMPLETE -> GreenAccent
@@ -75,6 +78,7 @@ internal fun GraphUnweightedShortestPathVisualizationCard(
             title = title,
             allocationScenarioKey = Unit,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -110,11 +114,13 @@ internal fun GraphUnweightedShortestPathVisualizationCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GraphUnweightedShortestPathDetailsAndStepsContent(
+internal fun GraphUnweightedShortestPathDetailsAndStepsContent(
     step: UnweightedShortestPathTraceStep,
     stepIndex: Int,
     totalSteps: Int,
-    frame: GraphTransitionFrame
+    frame: GraphTransitionFrame,
+    cardDensity: DetailsDensity = DetailsDensity.COMPACT,
+    animateChanges: Boolean = true
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text("CURRENT STEP · Fewest Edges: O(V + E)", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -125,16 +131,16 @@ private fun GraphUnweightedShortestPathDetailsAndStepsContent(
                 ShortestPathEvent.RECONSTRUCT_PATH -> OrangeAccent
                 else -> BlueAccent
             },
-            fontSize = 14.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold
         )
         StepsCard(
             label = "Steps", explanation = step.explanation, stepIndex = stepIndex,
-            totalSteps = totalSteps, isCompleted = stepIndex == totalSteps - 1, compact = true
+            totalSteps = totalSteps, isCompleted = stepIndex == totalSteps - 1, compact = true, cardDensity = cardDensity
         )
-        val queueMotion = rememberGraphSequenceMotion(step.queue, frame)
+        val queueMotion = if (animateChanges) rememberGraphSequenceMotion(step.queue, frame) else emptySet<Int>() to 1f
         FlowRow(
-            modifier = Modifier.fillMaxWidth().graphChangeHighlight(step.queue, frame),
+            modifier = Modifier.fillMaxWidth().let { if (animateChanges) it.graphChangeHighlight(step.queue, frame) else it },
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text("QUEUE (FRONT → REAR):", color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -144,15 +150,11 @@ private fun GraphUnweightedShortestPathDetailsAndStepsContent(
                 step.queue.forEachIndexed { index, item ->
                     Text(if (index < step.queue.lastIndex) "$item →" else item,
                         color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.graphInsertedItem(index, queueMotion))
+                        modifier = if (animateChanges) Modifier.graphInsertedItem(index, queueMotion) else Modifier)
                 }
             }
         }
-        Surface(
-            color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, Color(0xFF262634)), modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("DISTANCE & PREDECESSOR TABLE:", color = BlueAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     step.distances.forEach { (vertex, distance) ->
@@ -162,7 +164,9 @@ private fun GraphUnweightedShortestPathDetailsAndStepsContent(
                             color = if (isCurrent) Color(0xFF2A1C12) else Color(0xFF181824),
                             shape = RoundedCornerShape(4.dp),
                             border = BorderStroke(1.dp, if (isCurrent) OrangeAccent else Color(0xFF262634)),
-                            modifier = Modifier.weight(1f).padding(horizontal = 1.dp).graphChangeHighlight(distance to predecessor, frame)
+                            modifier = Modifier.weight(1f).padding(horizontal = 1.dp).let {
+                                if (animateChanges) it.graphChangeHighlight(distance to predecessor, frame) else it
+                            }
                         ) {
                             Column(Modifier.padding(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("$vertex: ${distance ?: "∞"}", color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -171,11 +175,11 @@ private fun GraphUnweightedShortestPathDetailsAndStepsContent(
                         }
                     }
                 }
-            }
         }
         step.reconstructedPath?.let { path ->
             Text("RECONSTRUCTED SHORTEST PATH: ${path.joinToString(" - ")}", color = GreenAccent,
-                fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.graphChangeHighlight(path, frame))
+                fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                modifier = if (animateChanges) Modifier.graphChangeHighlight(path, frame) else Modifier)
         }
     }
 }

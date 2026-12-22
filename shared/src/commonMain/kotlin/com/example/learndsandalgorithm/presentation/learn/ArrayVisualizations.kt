@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -75,10 +74,10 @@ private fun ArrayStepsAndOperation(frame: ArraySceneFrame, sequence: List<ArrayS
         visualizerVerifiedDetailsSequence(allTexts, current, frame.snapshotIndex, frame.snapshotCount)))
     Surface(color = Color(0xFF161622), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
-        val width = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
+        val width = with(density) { maxWidth.roundToPx() }
         val height = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
         fun measured(items: List<VisualizerEssentialText>) = measureVisualizerEssentialText(width, items) { text, style, available ->
-            measurer.measure(text, style, constraints = Constraints(maxWidth = available)).size.height
+            measurer.visualizerTextHeight(text, style, available)
         } ?: Int.MAX_VALUE
         val fixed = measured(listOf(current.first(), current[current.lastIndex - 1]))
         val first = measured(current.subList(1, current.lastIndex - 1))

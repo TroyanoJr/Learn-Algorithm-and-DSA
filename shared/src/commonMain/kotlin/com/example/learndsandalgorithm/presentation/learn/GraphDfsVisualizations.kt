@@ -56,12 +56,15 @@ internal fun GraphDfsVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.event) {
-            DfsStepEvent.START -> "DFS START · RECURSIVE DEEP EXPLORATION"
-            DfsStepEvent.EXPLORE_VERTEX -> "EXPLORING VERTEX ${step.currentVertex}"
-            DfsStepEvent.BACKTRACK -> "BACKTRACKING TO ${step.currentVertex}"
-            DfsStepEvent.DFS_COMPLETE -> "DFS TRAVERSAL COMPLETE"
-        }
+        val statusSequence = remember(steps) { steps.map { item ->
+            when (item.event) {
+                DfsStepEvent.START -> "DFS START · RECURSIVE DEEP EXPLORATION"
+                DfsStepEvent.EXPLORE_VERTEX -> "EXPLORING VERTEX ${item.currentVertex}"
+                DfsStepEvent.BACKTRACK -> "BACKTRACKING TO ${item.currentVertex}"
+                DfsStepEvent.DFS_COMPLETE -> "DFS TRAVERSAL COMPLETE"
+            }
+        } }
+        val statusText = statusSequence[stepIndex]
 
         val statusColor = when (step.event) {
             DfsStepEvent.DFS_COMPLETE -> GreenAccent
@@ -73,6 +76,7 @@ internal fun GraphDfsVisualizationCard(
             title = title,
             allocationScenarioKey = Unit,
             statusText = statusText,
+            statusSequence = statusSequence,
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
