@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,7 +69,8 @@ internal fun BinaryTreeBstVisualizationCard(
 ) {
     var selectedScenario by rememberSaveable { mutableStateOf(BstComparisonScenario.VALID_BST) }
     val steps = remember(selectedScenario) { BinaryTreeBstTrace.stepsForScenario(selectedScenario) }
-    val detailSequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, binaryTreeBstDetails(it)) } }
+    val compactScenario = bstUseCompactScenario(selectedScenario, LocalDensity.current.fontScale)
+    val detailSequence = remember(steps, compactScenario) { steps.map { binaryTreeBstEssentialStep(it, compactScenario) } }
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
 
@@ -166,10 +170,9 @@ internal fun BinaryTreeBstVisualizationCard(
             detailsContent = {
                 BinaryTreeBstDetailsAndStepsContent(
                     step = step,
-                    steps = steps,
+                    detailSequence = detailSequence,
                     stepIndex = stepIndex,
-                    totalSteps = steps.size,
-                    scale = 1f
+                    totalSteps = steps.size
                 )
             }
         )
@@ -188,11 +191,30 @@ private fun BstScenarioSelector(
     onScenarioSelected: (BstComparisonScenario) -> Unit
 ) {
     val options = bstScenarioOptions
-    LinkedListScenarioSelector(
-        options = options.map { it.first.name to it.second },
-        selected = selectedScenario.name,
-        onSelected = { value -> options.firstOrNull { it.first.name == value }?.first?.let(onScenarioSelected) }
-    )
+    val compact = bstUseCompactScenario(selectedScenario, LocalDensity.current.fontScale)
+    if (!compact) {
+        LinkedListScenarioSelector(
+            options = options.map { it.first.name to it.second },
+            selected = selectedScenario.name,
+            onSelected = { value -> options.firstOrNull { it.first.name == value }?.first?.let(onScenarioSelected) }
+        )
+    } else {
+        // The selected label limits the scene's minimum width. Keep full names in the menu.
+        var menuOpen by remember { mutableStateOf(false) }
+        Box {
+            Text(bstSelectedScenarioLabel(selectedScenario, true) + " ▾",
+                color = OrangeAccent, fontSize = 12.sp, lineHeight = 15.sp,
+                modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                options.forEach { (scenario, label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                        menuOpen = false
+                        onScenarioSelected(scenario)
+                    })
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -273,10 +295,60 @@ internal fun binaryTreeBstDetails(item: BinaryTreeBstTraceStep): List<R2Secondar
     return secondary
 }
 
+internal fun bstUseCompactScenario(scenario: BstComparisonScenario, fontScale: Float): Boolean =
+    r2TreeUseCompactDetails(fontScale) && scenario != BstComparisonScenario.VALID_BST
+
+internal fun bstSelectedScenarioLabel(scenario: BstComparisonScenario, compact: Boolean): String = when {
+    compact && scenario == BstComparisonScenario.INVALID_BST_VIOLATION -> "2. BST violation"
+    compact && scenario == BstComparisonScenario.BALANCED_VS_SKEWED -> "3. Balanced / skewed"
+    else -> bstScenarioOptions.first { it.first == scenario }.second
+}
+
+/** Presentation-only wording. The original trace and scene stay unchanged. */
+internal fun binaryTreeBstEssentialStep(item: BinaryTreeBstTraceStep, compact: Boolean): R2EssentialStep {
+    val original = R2EssentialStep(item.explanation, item.badgeText, binaryTreeBstDetails(item))
+    if (!compact || item.scenario == BstComparisonScenario.VALID_BST) return original
+    val rule = R2SecondaryDetail("BST rule: left < parent < right", OrangeAccent)
+    return when (item.scenario) {
+        BstComparisonScenario.INVALID_BST_VIOLATION -> when {
+            !item.isValidBst && item.inspectedNodeId == "N4_bad" -> R2EssentialStep(
+                "Node 4 is in root 5's right subtree, but 4 < 5. This binary tree is not a BST.",
+                "INVALID BST · node 4", listOf(rule))
+            item.inspectedNodeId == "N5" -> R2EssentialStep(
+                "Check root 5: all left descendants < 5 and all right descendants > 5.",
+                "CHECK ROOT 5", listOf(rule, R2SecondaryDetail("CHECKING BST", OrangeAccent)))
+            item.inspectedNodeId == null -> R2EssentialStep(
+                "Not every binary tree is a BST. Check all descendants against ancestor bounds.",
+                "BST INVARIANT CHECK", listOf(rule, R2SecondaryDetail("CHECKING BST", OrangeAccent)))
+            else -> original
+        }
+        BstComparisonScenario.BALANCED_VS_SKEWED -> {
+            val details = listOf(
+                R2SecondaryDetail("VALID BST · left < parent < right", GreenAccent),
+                R2SecondaryDetail("Right chain: 1 → 2 → 3 → 4 → 5 · leaf: 5", TextPrimary)
+            )
+            when {
+                item.inspectedNodeId == null -> R2EssentialStep(
+                    "Sorted input 1,2,3,4,5 creates a right-skewed ordinary BST without balancing.",
+                    "SKEWED BST", details)
+                item.inspectedNodeId == "N1" -> R2EssentialStep(
+                    "Height N−1 = 4; operations degrade from O(log N) to O(N), like a linked list.",
+                    "HEIGHT 4 · O(N)", details)
+                item.isTerminal && item.inspectedNodeId == "N5" -> R2EssentialStep(
+                    "AVL/Red-Black rotations maintain O(log N) height.",
+                    "BALANCING · O(log N)", details)
+                else -> original
+            }
+        }
+        BstComparisonScenario.VALID_BST -> original
+    }
+}
+
 @Composable
 private fun BinaryTreeBstDetailsAndStepsContent(
-    step: BinaryTreeBstTraceStep, steps: List<BinaryTreeBstTraceStep>, stepIndex: Int, totalSteps: Int, scale: Float
+    step: BinaryTreeBstTraceStep, detailSequence: List<R2EssentialStep>, stepIndex: Int, totalSteps: Int
 ) {
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, binaryTreeBstDetails(step), bstPresentationState(step).accent,
-        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, binaryTreeBstDetails(it)) } }, treeTypography = true)
+    val current = detailSequence[stepIndex]
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, current.explanation, current.operation,
+        current.details, bstPresentationState(step).accent, sequence = detailSequence, treeTypography = true)
 }

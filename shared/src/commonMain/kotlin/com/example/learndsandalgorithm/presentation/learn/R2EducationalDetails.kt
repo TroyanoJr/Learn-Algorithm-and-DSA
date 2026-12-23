@@ -40,6 +40,9 @@ internal data class R2EssentialStep(
     val details: List<R2SecondaryDetail>
 )
 
+/** At 150% and above, the compact profile still displays larger text than the normal profile at 100%. */
+internal fun r2TreeUseCompactDetails(fontScale: Float): Boolean = fontScale >= 1.5f
+
 internal fun r2TreeSecondaryLineHeight(fontSize: TextUnit): TextUnit = fontSize * (14f / 11f)
 
 internal fun r2TreeExtraSpacingPx(gapPx: Int, hasSecondary: Boolean): Int =
@@ -62,30 +65,40 @@ internal data class R2TreeEnvelope(
     val secondaryHeight: Int,
     val limitingSteps: Int,
     val limitingOperation: Int,
-    val limitingSecondary: Int
+    val limitingSecondary: Int,
+    val naturalContentHeight: Long? = null
 ) {
-    val contentHeight: Long get() = stepsHeight.toLong() + operationHeight + secondaryHeight
+    val contentHeight: Long get() = naturalContentHeight ?: (stepsHeight.toLong() + operationHeight + secondaryHeight)
 }
 
 internal fun measureR2TreeEnvelope(
     sequence: List<List<VisualizerEssentialText>>,
     widthPx: Int,
+    naturalGapPx: Int? = null,
     measure: (String, TextStyle, Int) -> Int
 ): R2TreeEnvelope? {
     if (sequence.isEmpty() || widthPx <= 0 || sequence.any { it.size < 4 }) return null
+    if (naturalGapPx != null && naturalGapPx < 0) return null
+    var naturalMaximum = 0L
     val maxima = IntArray(3)
     val limiting = IntArray(3)
     sequence.forEachIndexed { index, text ->
         val groups = listOf(text.take(2), text.subList(2, 4), text.drop(4))
+        var total = 0L
         groups.forEachIndexed { groupIndex, group ->
             val height = measureVisualizerEssentialText(widthPx, group, measure) ?: return null
+            total += height.toLong()
             if (height > maxima[groupIndex]) {
                 maxima[groupIndex] = height
                 limiting[groupIndex] = index
             }
         }
+        if (naturalGapPx != null) {
+            naturalMaximum = maxOf(naturalMaximum, total + (text.size - 1).toLong() * naturalGapPx)
+        }
     }
-    return R2TreeEnvelope(maxima[0], maxima[1], maxima[2], limiting[0], limiting[1], limiting[2])
+    return R2TreeEnvelope(maxima[0], maxima[1], maxima[2], limiting[0], limiting[1], limiting[2],
+        naturalMaximum.takeIf { naturalGapPx != null })
 }
 
 @Composable
@@ -102,13 +115,26 @@ internal fun R2EducationalDetails(
     treeTypography: Boolean = false
 ) {
     val baseStyle = LocalTextStyle.current
+    val density = LocalDensity.current
+    if (treeTypography && r2TreeUseCompactDetails(density.fontScale)) {
+        val current = r1DataStructureLines(baseStyle, stepIndex, totalSteps,
+            R2EssentialStep(explanation, operation, secondary), true)
+        val compactSequence = remember(sequence, totalSteps, baseStyle) {
+            sequence?.mapIndexed { index, step -> r1DataStructureLines(baseStyle, index, totalSteps, step, true) }
+        }
+        // Use the very same natural-height panel and styles that were accepted in R1.
+        // Both profiles are identical here; Android's real font scale remains in effect.
+        R1NaturalDetailsPanel(stepKey, stepIndex, totalSteps, current, current,
+            compactSequence, compactSequence, modifier,
+            displayColor = { if (it == 3) operationColor else null })
+        return
+    }
     val headingStyle = baseStyle.merge(TextStyle(color = Color(0xFFFA6E13), fontSize = 12.sp, lineHeight = if (treeTypography) 15.sp else TextUnit.Unspecified, fontWeight = FontWeight.Bold))
     val operationHeadingStyle = baseStyle.merge(TextStyle(color = Color(0xFF9CA3AF), fontSize = 10.sp, lineHeight = if (treeTypography) 13.sp else TextUnit.Unspecified, fontWeight = FontWeight.Bold))
     val explanationStyle = baseStyle.merge(TextStyle(color = Color.White, fontSize = 13.sp, lineHeight = 16.sp))
     val operationStyle = baseStyle.merge(TextStyle(color = operationColor, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold))
     val heading = "Steps · ${stepIndex + 1} / $totalSteps"
     val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
     fun textForStep(index: Int, explanation: String, operation: String, details: List<R2SecondaryDetail>) =
         if (treeTypography) r2TreeTextForStep(baseStyle, index, totalSteps, R2EssentialStep(explanation, operation, details)) else listOf(
             VisualizerEssentialText("Steps · ${index + 1} / $totalSteps", headingStyle),

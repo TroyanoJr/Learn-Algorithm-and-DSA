@@ -36,7 +36,7 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class TreeRecoveryModalUiTest {
     private lateinit var textMeasurer: TextMeasurer
-    private data class Scenario(val label: String?, val steps: List<R2EssentialStep>)
+    private data class Scenario(val label: String?, val steps: List<R2EssentialStep>, val selectedLabel: String? = label)
     private data class Fixture(val key: Any, val steps: List<R2EssentialStep>, val scenes: List<VisualizationScene>, val selector: Boolean)
 
     private fun assertTextGeometry(panel: SemanticsNode, node: SemanticsNode, text: String, context: String, expectedFontScale: Float? = null) {
@@ -63,6 +63,9 @@ class TreeRecoveryModalUiTest {
         assertTrue(layout.lineCount > 0, "missing lines: $info")
         assertTrue(layout.layoutInput.text.toString() == text, "layout text differs: $info")
         assertTrue(lastEnd == text.length, "incomplete text: $info")
+        if (expectedFontScale != null && r2TreeUseCompactDetails(expectedFontScale)) {
+            assertTrue(layout.layoutInput.style.fontSize.value in 10f..11f, "unexpected enlarged profile: $info")
+        }
     }
 
     @Test fun portraitDiagnosticReportsInsufficientSpace() = checkPortraitFallback(false)
@@ -158,7 +161,7 @@ class TreeRecoveryModalUiTest {
         }, TreeFundamentalsSceneBuilder.buildFundamentalsScenes(fundamental), false))
         bstScenarioOptions.forEach { (scenario, _) ->
             val steps = BinaryTreeBstTrace.stepsForScenario(scenario)
-            fixtures += Fixture(scenario, steps.map { R2EssentialStep(it.explanation, it.badgeText, binaryTreeBstDetails(it)) },
+            fixtures += Fixture(scenario, steps.map { binaryTreeBstEssentialStep(it, bstUseCompactScenario(scenario, fontScale)) },
                 BstSceneBuilder.buildBstComparisonScenes(steps), true)
         }
         traversalOrderOptions.forEach { (order, _) ->
@@ -197,11 +200,16 @@ class TreeRecoveryModalUiTest {
                 val panel = onNodeWithTag("tree-details-pane", useUnmergedTree = true).fetchSemanticsNode()
                 val descendants = onAllNodes(hasAnyAncestor(hasTestTag("tree-details-pane")), useUnmergedTree = true).fetchSemanticsNodes()
                 val heading = onAllNodes(hasText("CURRENT OPERATION") and hasAnyAncestor(hasTestTag("tree-details-pane")), useUnmergedTree = true).fetchSemanticsNodes().first()
+                val explanation = onAllNodes(hasText(step.explanation) and hasAnyAncestor(hasTestTag("tree-details-pane")), useUnmergedTree = true).fetchSemanticsNodes().first()
                 runOnIdle {
                     assertTrue(observation?.fitted == true, "fixture=${fixture.key} step=$index allocation=$observation")
                     assertTrue(descendants.none { it.config.contains(SemanticsActions.ScrollBy) }, "$observation")
                     val y = heading.positionInRoot.y
-                    if (firstY == null) firstY = y else assertTrue(abs(y - firstY!!) <= 1f, "fixture=${fixture.key} step=$index")
+                    if (r2TreeUseCompactDetails(fontScale)) {
+                        val gap = y - explanation.positionInRoot.y - explanation.size.height
+                        assertTrue(gap >= -1f && gap <= 2f * textMeasurer.measure("Ag").layoutInput.density.density + 1f,
+                            "non-natural gap=$gap fixture=${fixture.key} step=$index")
+                    } else if (firstY == null) firstY = y else assertTrue(abs(y - firstY!!) <= 1f, "fixture=${fixture.key} step=$index")
                 }
                 (listOf(step.explanation, step.operation) + step.details.map { it.text }).forEach { text ->
                     val nodes = onAllNodes(hasText(text) and hasAnyAncestor(hasTestTag("tree-details-pane")), useUnmergedTree = true).fetchSemanticsNodes()
@@ -289,9 +297,12 @@ class TreeRecoveryModalUiTest {
         })), 1.5f)
 
     @Test fun comparisonEnlarged() = checkModal("lesson_trees_2", "Open binary tree vs BST visualizer",
-        bstScenarioOptions.map { (scenario, label) -> Scenario(label, BinaryTreeBstTrace.stepsForScenario(scenario).map {
-            R2EssentialStep(it.explanation, it.badgeText, binaryTreeBstDetails(it))
-        }) }, 1.5f)
+        bstScenarioOptions.map { (scenario, label) ->
+            val compact = bstUseCompactScenario(scenario, 1.5f)
+            Scenario(label, BinaryTreeBstTrace.stepsForScenario(scenario).map {
+                binaryTreeBstEssentialStep(it, compact)
+            }, bstSelectedScenarioLabel(scenario, compact))
+        }, 1.5f)
 
     @Test fun traversalsEnlarged() = checkModal("lesson_trees_3", "Open tree traversals visualizer",
         traversalOrderOptions.map { (order, label) -> Scenario(label, TreeTraversalsTrace.stepsForOrder(order).map {
@@ -316,12 +327,12 @@ class TreeRecoveryModalUiTest {
             }
         }
         onNodeWithText(open, substring = true).assertIsDisplayed().performClick()
-        var previousLabel = scenarios.first().label
+        var previousLabel = scenarios.first().selectedLabel
         scenarios.forEach { scenario ->
-            if (scenario.label != previousLabel && scenario.label != null) {
+            if (scenario.selectedLabel != previousLabel && scenario.label != null) {
                 onNodeWithText("$previousLabel ▾").performClick()
                 onNodeWithText(scenario.label).performClick()
-                previousLabel = scenario.label
+                previousLabel = scenario.selectedLabel
             }
             var operationY: Float? = null
             val visits = scenario.steps.indices.toList() + (scenario.steps.lastIndex - 1 downTo 0).toList()
@@ -361,9 +372,14 @@ class TreeRecoveryModalUiTest {
                         }
                     }
                     val heading = onAllNodes(hasText("CURRENT OPERATION") and hasAnyAncestor(hasTestTag("tree-details-pane")), useUnmergedTree = true).fetchSemanticsNodes().first()
+                    val explanationNode = onAllNodes(hasText(step.explanation) and hasAnyAncestor(hasTestTag("tree-details-pane")), useUnmergedTree = true).fetchSemanticsNodes().first()
                     runOnIdle {
                         val y = heading.positionInRoot.y
-                        if (operationY == null) operationY = y else assertTrue(abs(y - operationY!!) <= 1f, "$lesson step=$index $allocation")
+                        if (r2TreeUseCompactDetails(fontScale ?: 1f)) {
+                            val gap = y - explanationNode.positionInRoot.y - explanationNode.size.height
+                            assertTrue(gap >= -1f && gap <= 2f * textMeasurer.measure("Ag").layoutInput.density.density + 1f,
+                                "non-natural gap=$gap $lesson step=$index $allocation")
+                        } else if (operationY == null) operationY = y else assertTrue(abs(y - operationY!!) <= 1f, "$lesson step=$index $allocation")
                     }
                 }
             }

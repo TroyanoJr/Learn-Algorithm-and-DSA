@@ -173,7 +173,13 @@ private fun rememberTreeAllocationInputs(sequence: List<R2EssentialStep>, scenes
     val resolver = LocalFontFamilyResolver.current
     val base = LocalTextStyle.current
     val measurer = rememberTextMeasurer()
-    val texts = remember(sequence, base) { sequence.mapIndexed { i, step -> r2TreeTextForStep(base, i, sequence.size, step) } }
+    val compact = r2TreeUseCompactDetails(density.fontScale)
+    val texts = remember(sequence, base, compact) {
+        sequence.mapIndexed { i, step ->
+            if (compact) r1DataStructureLines(base, i, sequence.size, step, true)
+            else r2TreeTextForStep(base, i, sequence.size, step)
+        }
+    }
     val sceneEnvelope = remember(scenes, density, direction, resolver, measurer) {
         treeNaturalEnvelope(scenes, density.density) { text, badge ->
             val result = measurer.measure(text, TextStyle(fontSize = if (badge) 9.sp else 12.sp, fontWeight = FontWeight.Bold))
@@ -181,10 +187,11 @@ private fun rememberTreeAllocationInputs(sequence: List<R2EssentialStep>, scenes
         }
     }
     val cache = remember(texts, density, direction, resolver, measurer) { mutableMapOf<Int, R2TreeEnvelope?>() }
-    val padding = with(density) { 2 * 4.dp.roundToPx() }
-    val extra = with(density) { r2TreeExtraSpacingPx(4.dp.roundToPx(), sequence.any { it.details.isNotEmpty() }) }
+    val padding = if (compact) 0 else with(density) { 2 * 4.dp.roundToPx() }
+    val extra = if (compact) 0 else with(density) { r2TreeExtraSpacingPx(4.dp.roundToPx(), sequence.any { it.details.isNotEmpty() }) }
+    val naturalGapPx = if (compact) with(density) { 2.dp.roundToPx() } else null
     fun detailsAt(width: Int): R2TreeEnvelope? = cache.getOrPut(width) {
-        measureR2TreeEnvelope(texts, width - padding) { text, style, textWidth ->
+        measureR2TreeEnvelope(texts, width - padding, naturalGapPx) { text, style, textWidth ->
             measurer.visualizerTextHeight(text, style, textWidth)
         }
     }
