@@ -71,7 +71,7 @@ internal object QuickSortPartitionTrace {
                 i = i,
                 j = low,
                 event = QuickPartitionEvent.START,
-                explanation = "Quick Sort (Lomuto Partitioning): Rearranging array [${arr.joinToString(", ")}] around pivot. In-place partitioning requires no extra merge space.",
+                explanation = "Lomuto partition rearranges the input around a pivot in place; auxiliary space is O(1).",
                 badgeText = "READY · INPUT [${arr.joinToString(", ")}]"
             )
         )
@@ -161,7 +161,7 @@ internal object QuickSortPartitionTrace {
                 event = QuickPartitionEvent.PARTITION_COMPLETE,
                 finalPivotPos = finalPivotPos,
                 isTerminal = true,
-                explanation = "Lomuto Partition complete! Left partition (≤ $pivotVal): [${arr.subList(0, finalPivotPos).joinToString(", ")}], Pivot: $pivotVal at [$finalPivotPos], Right partition (> $pivotVal): [${arr.subList(finalPivotPos + 1, arr.size).joinToString(", ")}].",
+                explanation = "Partition complete: left values ≤ $pivotVal; right values > $pivotVal. Pivot at index $finalPivotPos. The partitions are not necessarily sorted.",
                 badgeText = "PARTITION COMPLETE AT [$finalPivotPos]"
             )
         )

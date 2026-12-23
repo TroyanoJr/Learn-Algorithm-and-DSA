@@ -220,11 +220,14 @@ class TradeoffRecursionTreePresentationTest {
         val frames = splitFrames()
         val balanced = tradeoffPlaybackPhases(frames, TradeoffTreeSelection.BALANCED)
         val unbalanced = tradeoffPlaybackPhases(frames, TradeoffTreeSelection.UNBALANCED)
-        assertTrue(balanced[0].explanation.contains("N = 10"))
+        assertTrue(balanced[0].explanation.contains("N=10"))
         assertTrue(balanced[1].explanation.contains("5 [0,5)"))
         assertTrue(balanced[1].explanation.contains("5 [5,10)"))
-        assertTrue(balanced[2].explanation.contains("2 [0,2)"))
-        assertTrue(balanced[3].explanation.contains("2 [3,5)"))
+        assertTrue(balanced[2].explanation.contains("2 size-5 calls split into 2 + 3"))
+        assertTrue(balanced[3].explanation.contains("2 size-2 calls split into 1 + 1"))
+        assertTrue(balanced[3].explanation.contains("2 size-3 calls split into 1 + 2"))
+        assertEquals("Split 4 calls into 8 children", balanced[3].operation)
+        assertTrue(balanced[3].explanation.contains("Size-one children reach the base case"))
         assertTrue(balanced[4].explanation.contains("size-one calls"))
         assertFalse(balanced.dropLast(1).any { it.explanation == partitionSplitVisualizerSteps().last().explanation })
         assertEquals(partitionSplitVisualizerSteps().last().explanation, balanced.last().explanation)
@@ -234,8 +237,8 @@ class TradeoffRecursionTreePresentationTest {
             val size = 11 - depth
             val low = depth - 1
             assertTrue(phase.explanation.contains("$size [$low,10) → 1 [$low,${low + 1}) + ${size - 1} [${low + 1},10)"))
-            val splitDescription = phase.explanation.substringAfter(": ").substringBefore(". ")
-            assertTrue(phase.operation.contains(splitDescription))
+            val expectedOperation = if (depth == 9) "Reveal all 10 base cases" else "Split $size into 1 + ${size - 1}"
+            assertEquals(expectedOperation, phase.operation)
         }
         assertEquals(partitionSplitVisualizerSteps().last().explanation, unbalanced.last().explanation)
         assertFalse(unbalanced.dropLast(1).any { it.explanation == partitionSplitVisualizerSteps().last().explanation })
@@ -306,10 +309,10 @@ class TradeoffRecursionTreePresentationTest {
         assertEquals(4, split.size)
         assertEquals(
             listOf(
-                "Partition Split Comparison: Analyzing how partition balance affects recursion tree depth and overall algorithm performance for N = 10.",
-                "BALANCED SPLIT: Splitting N=10 into Left=5 and Right=5. This abstract division tree has 4 edges on its longest path (5 node levels), giving O(log N) depth. With linear work per level, total work is O(N log N).",
-                "UNBALANCED SPLIT: Splitting N=10 into Left=1 and Right=9. Recursion tree degenerates into a linear chain of N=10 levels! Total Work: O(N²).",
-                "These trees illustrate abstract divisions of all N items. Balanced halves yield O(N log N) work; repeatedly unbalanced divisions can take O(N²). In Quick Sort, an extreme pivot is excluded and leaves recursive sizes 0 and N−1."
+                "For N=10, compare how split balance changes recursion depth and work.",
+                "Balanced: 10 splits into 5 and 5. The longest path has 4 edges (5 levels): O(log N) depth. Linear work per level yields O(N log N).",
+                "Unbalanced: 10 splits into 1 and 9. Repeated splits give N levels; linear partition work at each level gives O(N²) total work.",
+                "These abstract trees divide all N items. With linear partition work, balanced splits give O(N log N); repeated unbalanced splits give O(N²). Quick Sort excludes an extreme pivot, leaving sizes 0 and N−1."
             ), split.map { it.explanation }
         )
         val frame = splitFrames().last()
@@ -542,9 +545,9 @@ class TradeoffRecursionTreePresentationTest {
         assertTrue(operation.contains(conclusion.badgeText))
         assertEquals("CONCLUSION: BALANCE KEEPS O(N log N)", conclusion.badgeText)
         assertEquals(listOf("ANALYSIS SCENARIO", conclusion.badgeText, "Divide & Conquer Complexity"), tradeoffMetadataLines(conclusion))
-        assertTrue(conclusion.explanation.contains("Balanced halves yield O(N log N) work"))
-        assertTrue(conclusion.explanation.contains("an extreme pivot is excluded"))
-        assertTrue(conclusion.explanation.contains("leaves recursive sizes 0 and N−1"))
+        assertTrue(conclusion.explanation.contains("With linear partition work, balanced splits give O(N log N)"))
+        assertTrue(conclusion.explanation.contains("Quick Sort excludes an extreme pivot"))
+        assertTrue(conclusion.explanation.contains("leaving sizes 0 and N−1"))
         assertTrue(conclusion.explanation.contains("O(N²)"))
     }
 

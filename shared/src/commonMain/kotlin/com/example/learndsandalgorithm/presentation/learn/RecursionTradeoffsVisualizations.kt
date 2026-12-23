@@ -1,19 +1,7 @@
 package com.example.learndsandalgorithm.presentation.learn
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,41 +9,32 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
-private val CardBorderColor = Color(0xFF262634)
 private val OrangeAccent = Color(0xFFFA6E13)
 private val BlueAccent = Color(0xFF38BDF8)
 private val GreenAccent = Color(0xFF10B981)
-private val RedAccent = Color(0xFFEF4444)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 
 internal data class RecursionTheorySection(val heading: String, val body: String, val headingColor: Color, val bodyColor: Color)
 
 internal val recursionTheorySections = listOf(
-    RecursionTheorySection("ITERATION · O(1) AUXILIARY SPACE",
-        "One accumulator and loop index are reused on every pass; auxiliary space remains O(1) regardless of N.", GreenAccent, TextPrimary),
-    RecursionTheorySection("RECURSION · O(N) AUXILIARY SPACE",
-        "Each active recursive call allocates a stack frame. Here stack depth grows with N; frames are released as calls return.", OrangeAccent, TextPrimary),
-    RecursionTheorySection("SAME RESULT, DIFFERENT MEMORY",
-        "Both compute the same sum using different amounts of auxiliary memory.", GreenAccent, TextPrimary),
-    RecursionTheorySection("JVM RECURSION NOTE",
-        "The JVM does not generally perform automatic general-purpose tail-call optimization for standard recursive methods; active stack frames remain allocated until their calls return.", BlueAccent, TextSecondary)
+    RecursionTheorySection("ITERATION · O(1)",
+        "Reuses the accumulator and loop index.", GreenAccent, TextPrimary),
+    RecursionTheorySection("RECURSION · O(N)",
+        "Active calls allocate stack frames, released on return.", OrangeAccent, TextPrimary),
+    RecursionTheorySection("RESULT",
+        "Same sum, different memory.", GreenAccent, TextPrimary),
+    RecursionTheorySection("JVM NOTE",
+        "No general tail-call optimization; frames remain until return.", BlueAccent, TextSecondary)
 )
 
 internal fun recursionInlineTheoryText(section: RecursionTheorySection): AnnotatedString = buildAnnotatedString {
@@ -202,240 +181,62 @@ internal fun RecursionTradeoffsVisualizationCard(
     }
 }
 
+/** The operation describes the active frame, while Steps explains why it happens. */
+internal fun recursionCompactOperation(step: RecursionTradeoffsStep): String = when (step.action) {
+    TradeoffAction.INIT -> "Compare sumTo(${step.inputN})"
+    TradeoffAction.ITERATIVE_LOOP -> "Add ${step.iterI} → total ${step.iterTotal}"
+    TradeoffAction.RECURSIVE_DESCENT -> "Enter sumTo(${step.recurCallStack.last()})"
+    TradeoffAction.RECURSIVE_BASE -> "Return 0 from sumTo(0)"
+    TradeoffAction.RECURSIVE_ASCENT -> "Return ${step.recurReturnVal} from sumTo(${step.recurCallStack.last()})"
+    TradeoffAction.FINISHED -> "Both methods return ${step.iterTotal}"
+}
+
+private fun recursionCompactTheoryLines(base: TextStyle): List<VisualizerEssentialText> = buildList {
+    add(compactTradeoffLine(base, "AUXILIARY-SPACE COMPARISON", GreenAccent, bold = true))
+    recursionTheorySections.forEach { section ->
+        add(compactTradeoffLine(base, recursionInlineTheoryText(section).text, section.bodyColor, 10, 13))
+    }
+}
+
 @Composable
-private fun RecursionTradeoffsDetailsAndStepsContent(
+internal fun RecursionTradeoffsDetailsAndStepsContent(
     steps: List<RecursionTradeoffsStep>,
     step: RecursionTradeoffsStep,
     stepIndex: Int,
     totalSteps: Int,
-    scale: Float
-) {
-    val theoryScrollState = rememberScrollState()
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val inheritedTextStyle = LocalTextStyle.current
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val stepsHorizontalPadding = 8.dp * scale
-        val stepsVerticalPadding = 6.dp * scale
-        val headerBodyGap = 4.dp * scale
-        val badgeExplanationGap = 6.dp * scale
-        val stepsContentWidthPx = with(density) {
-            (maxWidth - stepsHorizontalPadding * 2).roundToPx().coerceAtLeast(1)
-        }
-        val halfHeaderWidthPx = (stepsContentWidthPx / 2).coerceAtLeast(1)
-        val stepsHeightPx = remember(
-            steps,
-            totalSteps,
-            stepsContentWidthPx,
-            density.density,
-            density.fontScale,
-            scale,
-            inheritedTextStyle
-        ) {
-            val headerStyle = inheritedTextStyle.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
-            val stepStyle = inheritedTextStyle.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
-            val badgeStyle = inheritedTextStyle.merge(TextStyle(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold))
-            val explanationStyle = inheritedTextStyle.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
-            val headerHeight = maxOf(
-                textMeasurer.measure(
-                    text = AnnotatedString("Steps"),
-                    style = headerStyle,
-                    constraints = Constraints(maxWidth = halfHeaderWidthPx)
-                ).size.height,
-                textMeasurer.measure(
-                    text = AnnotatedString("STEP $totalSteps / $totalSteps"),
-                    style = stepStyle,
-                    constraints = Constraints(maxWidth = halfHeaderWidthPx)
-                ).size.height
-            )
-            val bodyHeights = steps.map { candidate ->
-                val badgeHeight = textMeasurer.measure(
-                    text = AnnotatedString(candidate.badgeText),
-                    style = badgeStyle,
-                    constraints = Constraints(maxWidth = stepsContentWidthPx)
-                ).size.height
-                val explanationHeight = textMeasurer.measure(
-                    text = AnnotatedString(candidate.explanation),
-                    style = explanationStyle,
-                    constraints = Constraints(maxWidth = stepsContentWidthPx)
-                ).size.height
-                badgeHeight + with(density) { badgeExplanationGap.roundToPx() } + explanationHeight
-            }
-            stableRecursionTradeoffsStepsHeightPx(
-                headerHeightPx = headerHeight,
-                wrappedBodyHeightsPx = bodyHeights,
-                verticalPaddingPx = with(density) { stepsVerticalPadding.roundToPx() },
-                headerBodyGapPx = with(density) { headerBodyGap.roundToPx() }
-            )
-        }
-        val stepsHeight = with(density) { stepsHeightPx.toDp() }
-        val theoryHorizontalPadding = 6.dp * scale
-        val theoryHeaderWidthPx = with(density) {
-            (maxWidth - theoryHorizontalPadding * 2).roundToPx().coerceAtLeast(1)
-        }
-        val theoryHeaderHeightPx = textMeasurer.measure(
-            text = AnnotatedString("AUXILIARY-SPACE COMPARISON"),
-            style = inheritedTextStyle.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)),
-            constraints = Constraints(maxWidth = theoryHeaderWidthPx)
-        ).size.height
-        val minimumTheoryHeaderHeight = with(density) {
-            (theoryHeaderHeightPx + (6.dp * scale).roundToPx() * 2).toDp()
-        }
-        val allocation = recursionTradeoffsDetailsAllocation(
-            availableHeightDp = maxHeight.value,
-            requiredStepsHeightDp = stepsHeight.value,
-            preferredGapDp = (8.dp * scale).value,
-            minimumTheoryHeaderHeightDp = minimumTheoryHeaderHeight.value
-        )
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(allocation.gapDp.dp)
-        ) {
-            RecursionTradeoffsStepsRegion(
-                step = step,
-                stepIndex = stepIndex,
-                totalSteps = totalSteps,
-                scale = scale,
-                completeStepsFit = allocation.completeStepsFit,
-                modifier = Modifier.fillMaxWidth().height(allocation.stepsHeightDp.dp)
-            )
-            RecursionTradeoffsTheoryRegion(
-                scrollState = theoryScrollState,
-                scale = scale,
-                modifier = Modifier.fillMaxWidth().weight(1f).let { weighted ->
-                    if (allocation.hasUsableTheoryHeader) weighted else weighted.height(0.dp)
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecursionTradeoffsStepsRegion(
-    step: RecursionTradeoffsStep,
-    stepIndex: Int,
-    totalSteps: Int,
     scale: Float,
-    completeStepsFit: Boolean,
-    modifier: Modifier
+    scrollState: androidx.compose.foundation.ScrollState = rememberScrollState()
 ) {
-    val completed = stepIndex == totalSteps - 1
-    val accent = when (step.action) {
-        TradeoffAction.RECURSIVE_BASE, TradeoffAction.RECURSIVE_ASCENT, TradeoffAction.FINISHED -> GreenAccent
-        TradeoffAction.ITERATIVE_LOOP, TradeoffAction.RECURSIVE_DESCENT -> OrangeAccent
-        else -> BlueAccent
-    }
-    Surface(
-        color = Color(0xFF161622),
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, if (completeStepsFit) CardBorderColor else RedAccent),
-        modifier = modifier.semantics {
-            if (!completeStepsFit) {
-                stateDescription = "Available height is too short for the complete step. Expand the visualizer or rotate the device."
-            }
+    val base = LocalTextStyle.current
+    fun lines(item: RecursionTradeoffsStep, index: Int): List<VisualizerEssentialText> {
+        val accent = when (item.action) {
+            TradeoffAction.RECURSIVE_BASE, TradeoffAction.RECURSIVE_ASCENT, TradeoffAction.FINISHED -> GreenAccent
+            TradeoffAction.ITERATIVE_LOOP, TradeoffAction.RECURSIVE_DESCENT -> OrangeAccent
+            else -> BlueAccent
         }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp * scale, vertical = 6.dp * scale),
-            verticalArrangement = Arrangement.spacedBy(4.dp * scale)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Steps", color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "STEP ${stepIndex + 1} / $totalSteps",
-                    color = if (completed) GreenAccent else TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
-                Text(step.badgeText, color = accent, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
-                Text(step.explanation, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
-            }
-        }
+        return listOf(
+            compactTradeoffLine(base, "Steps · ${index + 1} / $totalSteps", OrangeAccent, bold = true),
+            compactTradeoffLine(base, item.explanation, TextPrimary),
+            compactTradeoffLine(base, "CURRENT OPERATION", TextSecondary, 10, 12, true),
+            compactTradeoffLine(base, recursionCompactOperation(item), accent, bold = true)
+        ) + recursionCompactTheoryLines(base)
     }
+    val current = lines(step, stepIndex)
+    val all = steps.mapIndexed { index, item -> lines(item, index) }
+    CompactTradeoffDetailsPanel(current,
+        visualizerVerifiedDetailsSequence(all, current, stepIndex, totalSteps),
+        scrollState, gap = 2.dp * scale)
 }
 
+/** Standalone comparison uses exactly the same content and renderer as the live panel. */
 @Composable
 internal fun RecursionTradeoffsTheoryRegion(
     scrollState: androidx.compose.foundation.ScrollState,
     scale: Float,
     modifier: Modifier
 ) {
-    Surface(
-        color = Color(0xFF13131C),
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, CardBorderColor),
-        modifier = modifier
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp * scale)) {
-          val density = LocalDensity.current
-          val measurer = rememberTextMeasurer()
-          val base = LocalTextStyle.current
-          val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-          val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
-          val width = with(density) { maxWidth.roundToPx() }
-          val available = with(density) { maxHeight.roundToPx() }
-          val inlineTexts = remember { recursionTheorySections.map(::recursionInlineTheoryText) }
-          val heights = remember(width, scale, density, base, measurer, direction, resolver, inlineTexts) {
-              if (width <= 0 || width == Constraints.Infinity || !scale.isFinite() || scale <= 0f) return@remember null
-              val titleStyle = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
-              val bodyStyle = base.merge(TextStyle(fontSize = 12.sp, lineHeight = 17.sp))
-              fun height(text: String, style: TextStyle): Int? = measurer.visualizerTextHeight(text, style, width).takeIf { it >= 0 }
-              val title = height("AUXILIARY-SPACE COMPARISON", titleStyle) ?: return@remember null
-              var normal = title.toLong() + with(density) { (4.dp * scale).roundToPx() + 3L * (6.dp * scale).roundToPx() }
-              var inline = normal
-              recursionTheorySections.forEachIndexed { index, section ->
-                  val heading = height(section.heading, titleStyle) ?: return@remember null
-                  val body = height(section.body, bodyStyle) ?: return@remember null
-                  val result = measurer.measure(inlineTexts[index], bodyStyle, constraints = Constraints(maxWidth = width))
-                  if (result.didOverflowWidth || result.didOverflowHeight || result.lineCount == 0 ||
-                      result.getLineEnd(result.lineCount - 1) < inlineTexts[index].length) return@remember null
-                  normal += heading.toLong() + body + with(density) { (3.dp * scale).roundToPx() }
-                  inline += result.size.height.toLong()
-              }
-              if (normal > Int.MAX_VALUE || inline > Int.MAX_VALUE) null else normal.toInt() to inline.toInt()
-          }
-          val useInline = heights?.let { recursionUseInlineTheory(available, it.first, it.second) } == true
-          Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-            Text(
-                "AUXILIARY-SPACE COMPARISON",
-                color = GreenAccent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Column(
-                modifier = Modifier.fillMaxWidth().weight(1f).let { if (useInline) it else it.verticalScroll(scrollState) },
-                verticalArrangement = Arrangement.spacedBy(6.dp * scale)
-            ) {
-                if (useInline) {
-                    inlineTexts.forEach { text -> Text(text, style = base.merge(TextStyle(fontSize = 12.sp, lineHeight = 17.sp))) }
-                } else {
-                    recursionTheorySections.forEach { section ->
-                        TheorySection(section.heading, section.body, section.headingColor, scale, section.bodyColor)
-                    }
-                }
-            }
-          }
-        }
-    }
-}
-
-@Composable
-private fun TheorySection(
-    heading: String,
-    body: String,
-    headingColor: Color,
-    scale: Float,
-    bodyColor: Color = TextPrimary
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp * scale)) {
-        Text(heading, color = headingColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text(body, color = bodyColor, fontSize = 12.sp, lineHeight = 17.sp)
+    val lines = recursionCompactTheoryLines(LocalTextStyle.current)
+    androidx.compose.foundation.layout.Box(modifier) {
+        CompactTradeoffDetailsPanel(lines, null, scrollState, gap = 2.dp * scale, report = false)
     }
 }

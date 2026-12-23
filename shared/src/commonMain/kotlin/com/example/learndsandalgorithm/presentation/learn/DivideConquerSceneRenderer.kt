@@ -37,7 +37,7 @@ internal fun DivideConquerSceneRenderer(
     modifier: Modifier = Modifier
 ) {
     val layout = remember(sequence) { DivideConquerSceneLayout.calculate(sequence) }
-    val viewport = rememberVisualizerCanvasState(key = "divide_conquer_fundamentals")
+    val viewport = rememberVisualizerCanvasState(key = "divide_conquer_fundamentals", autoFitMaxScale = 1.25f)
     val textMeasurer = rememberTextMeasurer()
 
     val bounds = visualizerSequenceCanvasBounds(sequence, frame.scene.stepIndex, frame, layout.requiredSceneWidth, layout.requiredSceneHeight)

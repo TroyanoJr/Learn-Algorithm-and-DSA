@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlin.math.ceil
 
 private val KnapsackRegion = Color(0xFF13131C)
@@ -47,8 +49,12 @@ internal fun FractionalKnapsackSceneRenderer(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val textMeasurer = rememberTextMeasurer()
         val density = LocalDensity.current
+        val fontResolver = LocalFontFamilyResolver.current
+        val layoutDirection = LocalLayoutDirection.current
         val baseLayout = remember(presentation, maxWidth) { FractionalKnapsackSceneLayout.calculate(presentation, maxWidth.value) }
-        val measuredExtents = fractionalKnapsackMeasuredExtents(presentation, maxWidth.value, textMeasurer, density, baseLayout)
+        val measuredExtents = remember(presentation, maxWidth, density, fontResolver, layoutDirection, textMeasurer, baseLayout) {
+            fractionalKnapsackMeasuredExtents(presentation, maxWidth.value, textMeasurer, density, baseLayout)
+        }
         val layout = remember(presentation, maxWidth, maxHeight, measuredExtents) {
             FractionalKnapsackSceneLayout.calculate(presentation = presentation, viewportWidth = maxWidth.value,
                 textExtents = measuredExtents, viewportHeight = maxHeight.value)

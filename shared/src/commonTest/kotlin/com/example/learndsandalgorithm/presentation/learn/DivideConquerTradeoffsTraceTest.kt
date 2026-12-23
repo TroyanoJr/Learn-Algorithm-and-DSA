@@ -17,6 +17,9 @@ class DivideConquerTradeoffsTraceTest {
         assertEquals(5, lastStep.goodRight)
         assertEquals(1, lastStep.badLeft)
         assertEquals(9, lastStep.badRight)
+        steps.filter { it.explanation.contains("O(N²)") }.forEach {
+            assertTrue(it.explanation.contains("linear partition work"))
+        }
     }
 
     @Test

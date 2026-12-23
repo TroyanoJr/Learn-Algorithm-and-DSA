@@ -123,7 +123,7 @@ internal fun GraphUnweightedShortestPathDetailsAndStepsContent(
     animateChanges: Boolean = true
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text("CURRENT STEP · Fewest Edges: O(V + E)", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text("CURRENT STEP · Fewest Edges: O(V + E)", color = TextSecondary, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
         Text(
             step.badgeText,
             color = when (step.event) {
@@ -132,6 +132,7 @@ internal fun GraphUnweightedShortestPathDetailsAndStepsContent(
                 else -> BlueAccent
             },
             fontSize = 12.sp,
+            lineHeight = 15.sp,
             fontWeight = FontWeight.Bold
         )
         StepsCard(
@@ -143,19 +144,19 @@ internal fun GraphUnweightedShortestPathDetailsAndStepsContent(
             modifier = Modifier.fillMaxWidth().let { if (animateChanges) it.graphChangeHighlight(step.queue, frame) else it },
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text("QUEUE (FRONT → REAR):", color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("QUEUE (FRONT → REAR):", color = BlueAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
             if (step.queue.isEmpty()) {
-                Text("Empty", color = BlueAccent, fontSize = 11.sp)
+                Text("Empty", color = BlueAccent, fontSize = 11.sp, lineHeight = 14.sp)
             } else {
                 step.queue.forEachIndexed { index, item ->
                     Text(if (index < step.queue.lastIndex) "$item →" else item,
-                        color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        color = BlueAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold,
                         modifier = if (animateChanges) Modifier.graphInsertedItem(index, queueMotion) else Modifier)
                 }
             }
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("DISTANCE & PREDECESSOR TABLE:", color = BlueAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("DISTANCE & PREDECESSOR TABLE:", color = BlueAccent, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     step.distances.forEach { (vertex, distance) ->
                         val predecessor = step.predecessors[vertex] ?: "—"
@@ -169,8 +170,8 @@ internal fun GraphUnweightedShortestPathDetailsAndStepsContent(
                             }
                         ) {
                             Column(Modifier.padding(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("$vertex: ${distance ?: "∞"}", color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Text("pred: $predecessor", color = BlueAccent, fontSize = 10.sp)
+                                Text("$vertex: ${distance ?: "∞"}", color = GreenAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("pred: $predecessor", color = BlueAccent, fontSize = 10.sp, lineHeight = 13.sp)
                             }
                         }
                     }
@@ -178,7 +179,7 @@ internal fun GraphUnweightedShortestPathDetailsAndStepsContent(
         }
         step.reconstructedPath?.let { path ->
             Text("RECONSTRUCTED SHORTEST PATH: ${path.joinToString(" - ")}", color = GreenAccent,
-                fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = if (animateChanges) Modifier.graphChangeHighlight(path, frame) else Modifier)
         }
     }

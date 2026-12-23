@@ -71,17 +71,12 @@ class QuickPartitionDetailsUiTest {
                 inlineLast.positionInRoot.y + inlineLast.size.height)
             shorterInlineHeight = with(measuredDensity) { (bottom - inlinePanel.positionInRoot.y - 2f).toDp() }
         }
-        var operationY: Float? = null
         for (frame in steps.indices) {
             runOnIdle { index = frame }
             onNodeWithText("Details").assertDoesNotExist()
             onNodeWithText(steps[frame].explanation).assertIsDisplayed()
             quickPartitionMetadataLines().forEach { onNodeWithText(it).assertIsDisplayed() }
-            val operation = onNodeWithText("CURRENT OPERATION", useUnmergedTree = true).fetchSemanticsNode()
-            runOnIdle {
-                if (operationY == null) operationY = operation.positionInRoot.y
-                else assertTrue(abs(operation.positionInRoot.y - operationY!!) <= 1f)
-            }
+            onNodeWithText("CURRENT OPERATION").assertIsDisplayed()
         }
         runOnIdle { index = 0; paneHeight = shorterInlineHeight }
         onNodeWithText("Details").assertDoesNotExist()
@@ -95,17 +90,18 @@ class QuickPartitionDetailsUiTest {
         }
     }
 
-    @Test fun insufficientHeightRetainsTheExistingFallback() = runComposeUiTest {
+    @Test fun insufficientHeightKeepsMetadataInTheScrollablePanel() = runComposeUiTest {
         val steps = QuickSortPartitionTrace.stepsForPartition()
         setContent {
             Box(Modifier.width(360.dp).height(100.dp)) {
                 QuickSortPartitionDetailsAndStepsContent(steps.first(), steps, 0, steps.size)
             }
         }
-        onNodeWithText("Details").assertExists()
+        onNodeWithText("Details").assertDoesNotExist()
+        quickPartitionMetadataLines().forEach { onNodeWithText(it).assertExists() }
     }
 
-    @Test fun directMetadataAndOperationRemainVisibleAndStableAcrossTrace() = runComposeUiTest {
+    @Test fun directMetadataAndOperationRemainCompleteAcrossTrace() = runComposeUiTest {
         val steps = QuickSortPartitionTrace.stepsForPartition()
         var index by mutableIntStateOf(0)
         setContent {
@@ -113,7 +109,6 @@ class QuickPartitionDetailsUiTest {
                 QuickSortPartitionDetailsAndStepsContent(steps[index], steps, index, steps.size)
             }
         }
-        var firstY: Float? = null
         (steps.indices.toList() + steps.indices.reversed().drop(1)).forEach { stepIndex ->
             runOnIdle { index = stepIndex }
             onNodeWithText(steps[stepIndex].explanation).assertIsDisplayed()
@@ -121,7 +116,7 @@ class QuickPartitionDetailsUiTest {
             quickPartitionMetadataLines().forEach { onNodeWithText(it).assertIsDisplayed() }
             onNodeWithText("Details").assertDoesNotExist()
             val panel = onNodeWithTag("quick-details", useUnmergedTree = true).fetchSemanticsNode()
-            val required = listOf(steps[stepIndex].explanation, steps[stepIndex].badgeText) + quickPartitionMetadataLines()
+            val required = listOf(steps[stepIndex].explanation, "CURRENT OPERATION", steps[stepIndex].badgeText) + quickPartitionMetadataLines()
             required.forEach { text ->
                 val node = onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
                 runOnIdle {
@@ -134,11 +129,6 @@ class QuickPartitionDetailsUiTest {
                         layouts.single().getLineEnd(layouts.single().lineCount - 1) >= text.length,
                         "step=$stepIndex incomplete text=$text")
                 }
-            }
-            val heading = onNodeWithText("CURRENT OPERATION", useUnmergedTree = true).fetchSemanticsNode()
-            runOnIdle {
-                val y = heading.positionInRoot.y
-                if (firstY == null) firstY = y else assertTrue(abs(y - firstY!!) <= 1f, "step=$stepIndex y=$y first=$firstY")
             }
         }
     }

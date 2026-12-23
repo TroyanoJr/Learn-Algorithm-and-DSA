@@ -54,7 +54,7 @@ internal object RecursionTradeoffsTrace {
                 i = 1,
                 retVal = null,
                 act = TradeoffAction.INIT,
-                explanation = "Compare iteration and recursion for sumTo($inputN). Both compute sum = ${inputN.toLong() * (inputN.toLong() + 1L) / 2L}, but use different auxiliary memory.",
+                explanation = "Both methods compute sumTo($inputN), sum = ${inputN.toLong() * (inputN.toLong() + 1L) / 2L}. They use different auxiliary memory.",
                 badgeText = "READY · ITERATION VS RECURSION ($inputN)"
             )
         )
@@ -83,7 +83,7 @@ internal object RecursionTradeoffsTrace {
                         i = inputN,
                         retVal = 0,
                         act = TradeoffAction.RECURSIVE_BASE,
-                        explanation = "sumTo(0) returns 0, stopping the descent. The stack reaches ${stack.size} active frames, demonstrating O(N) auxiliary space.",
+                        explanation = "sumTo(0) returns 0 and stops descent. With ${stack.size} active frames, stack space grows as O(N).",
                         badgeText = "RECURSION BASE: sumTo(0) = 0 (STACK DEPTH ${stack.size})"
                     )
                 )
@@ -96,7 +96,7 @@ internal object RecursionTradeoffsTrace {
                     i = inputN,
                     retVal = null,
                     act = TradeoffAction.RECURSIVE_DESCENT,
-                    explanation = "Enter sumTo($n); because $n > 0, it calls sumTo(${n - 1}). Active stack depth grows to ${stack.size}.",
+                    explanation = "Since $n > 0, sumTo($n) calls sumTo(${n - 1}) next. Stack depth grows to ${stack.size}.",
                     badgeText = "RECURSIVE DESCENT: CALL sumTo($n)"
                 )
             )
@@ -127,7 +127,7 @@ internal object RecursionTradeoffsTrace {
                 i = inputN,
                 retVal = recAns,
                 act = TradeoffAction.FINISHED,
-                explanation = "Both methods return $recAns: iteration uses O(1) auxiliary state, while recursion uses O(N) stack space. Standard JVM recursion has no automatic general-purpose tail-call optimization.",
+                explanation = "Both return $recAns: iteration uses O(1) space, recursion O(N) stack space. The JVM has no general automatic tail-call optimization.",
                 badgeText = "COMPLETE: ITERATION O(1) vs RECURSION O(N) STACK",
                 isTerminal = true
             )

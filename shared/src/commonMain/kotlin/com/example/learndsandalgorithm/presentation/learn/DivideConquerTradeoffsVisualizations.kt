@@ -2,32 +2,27 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,7 +31,6 @@ import kotlinx.coroutines.launch
 private val OrangeAccent = Color(0xFFFBBF24)
 private val GreenAccent = Color(0xFF4ADE80)
 private val TextSecondary = Color(0xFFB8C3D1)
-private const val DETAILS_BUTTON_MIN_HEIGHT_DP = 48f
 internal const val TRADEOFF_PLAYBACK_DELAY_MILLIS = 3000L
 
 @Composable
@@ -81,6 +75,7 @@ internal fun DivideConquerTradeoffsVisualizationCard(
     if (isExpanded) {
         VisualizerModal(
             title = title,
+            allocationScenarioKey = selectedTree,
             statusText = "${phase.label.uppercase()} · N = ${step.inputN}",
             statusSequence = remember(phases, steps) {
                 phases.map { item -> "${item.label.uppercase()} · N = ${steps[item.semanticStepIndex].inputN}" }
@@ -147,165 +142,95 @@ internal fun DivideConquerTradeoffsDetailsAndStepsContent(
     totalPhases: Int,
     detailsScrollState: androidx.compose.foundation.ScrollState
 ) {
-    var showMetadata by rememberSaveable(step.scenario, phaseIndex) { mutableStateOf(false) }
+    val base = LocalTextStyle.current
+    fun lines(item: TradeoffsTraceStep, itemPhase: TradeoffPlaybackPhase, index: Int) = buildList {
+        add(compactTradeoffLine(base, "Steps · ${index + 1} / $totalPhases", OrangeAccent, bold = true))
+        add(compactTradeoffLine(base, itemPhase.explanation, Color.White))
+        add(compactTradeoffLine(base, "CURRENT OPERATION", TextSecondary, 10, 12, true))
+        add(compactTradeoffLine(base, tradeoffOperationText(itemPhase, item), OrangeAccent, bold = true))
+        // The generic complexity title and duplicated terminal badge add no new information.
+        val analysis = tradeoffPhaseAnalysisText(itemPhase, item)
+        if (itemPhase.kind != TradeoffPlaybackPhaseKind.COMPLETE || analysis != null) {
+            add(compactTradeoffLine(base, tradeoffMetadataLines(item).first(), TextSecondary, 10, 12, true))
+            if (itemPhase.kind != TradeoffPlaybackPhaseKind.COMPLETE) {
+                add(compactTradeoffLine(base, item.badgeText, OrangeAccent, 10, 13, true))
+            }
+            analysis?.let { add(compactTradeoffLine(base, it, GreenAccent, 10, 13)) }
+        }
+    }
+    val current = lines(step, phase, phaseIndex)
+    val all = phases.takeIf { it.size == totalPhases && it.all { p -> p.semanticStepIndex in sequence.indices } }
+        ?.mapIndexed { index, p -> lines(sequence[p.semanticStepIndex], p, index) }
+    CompactTradeoffDetailsPanel(
+        current = current,
+        sequence = visualizerVerifiedDetailsSequence(all, current, phaseIndex, totalPhases),
+        scrollState = detailsScrollState
+    )
+}
+
+/** Local typography for these two rejected trade-off panels only. */
+internal fun compactTradeoffLine(
+    base: TextStyle, text: String, color: Color, size: Int = 11, height: Int = 14, bold: Boolean = false
+): VisualizerEssentialText = VisualizerEssentialText(
+    text, base.merge(TextStyle(color = color, fontSize = size.sp, lineHeight = height.sp,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, letterSpacing = 0.sp))
+)
+
+/** Measure and render the same natural-height text; no fixed card or weighted section. */
+@Composable
+internal fun CompactTradeoffDetailsPanel(
+    current: List<VisualizerEssentialText>,
+    sequence: List<List<VisualizerEssentialText>>?,
+    scrollState: androidx.compose.foundation.ScrollState,
+    gap: androidx.compose.ui.unit.Dp = 2.dp,
+    report: Boolean = true
+) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val gapPx = with(density) { gap.roundToPx() }
+    if (report) {
+        val maxCount = maxOf(current.size, sequence?.maxOfOrNull { it.size } ?: 0)
+        ReportVisualizerDetails(VisualizerDetailsRequirements(
+            current, 0, (maxCount - 1).coerceAtLeast(0) * gapPx, sequence
+        ))
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-      val density = androidx.compose.ui.platform.LocalDensity.current
-      val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-      val base = androidx.compose.material3.LocalTextStyle.current
-      val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-      val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
-      val width = with(density) { maxWidth.roundToPx() }
-      val directLayout = remember(sequence, phases, totalPhases, width, maxHeight, density, base, measurer, direction, resolver) {
-          if (width <= 0 || width == androidx.compose.ui.unit.Constraints.Infinity || phases.isEmpty() || phases.size != totalPhases ||
-              phases.any { it.semanticStepIndex !in sequence.indices }) return@remember null
-          val labelStyle = base.merge(androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
-          val counterStyle = base.merge(androidx.compose.ui.text.TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
-          val bodyStyle = base.merge(androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
-          val headingStyle = base.merge(androidx.compose.ui.text.TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold))
-          val operationStyle = base.merge(androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, lineHeight = 15.sp))
-          val badgeStyle = base.merge(androidx.compose.ui.text.TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
-          val metadataStyle = base.merge(androidx.compose.ui.text.TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))
-          val analysisStyle = base.merge(androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp))
-          fun height(text: String, style: androidx.compose.ui.text.TextStyle, available: Int): Int? =
-              measurer.visualizerTextHeight(text, style, available).takeIf { it >= 0 }
-          val labelWidth = measurer.measure("Steps", labelStyle, softWrap = false).size.width
-          val operationHeading = height("CURRENT OPERATION", headingStyle, width) ?: return@remember null
-          val analysisHeading = height("ANALYSIS SCENARIO", headingStyle, width) ?: return@remember null
-          val metadataHeading = height("Divide & Conquer Complexity", metadataStyle, width) ?: return@remember null
-          var maxOperation = 0
-          var maxAnalysis = 0
-          phases.forEach { candidate ->
-              val item = sequence[candidate.semanticStepIndex]
-              val operation = height(tradeoffOperationText(candidate, item), operationStyle, width) ?: return@remember null
-              val badge = height(item.badgeText, badgeStyle, width) ?: return@remember null
-              val analysis = if (item.explanation == candidate.explanation) 0L else
-                  (height(item.explanation, analysisStyle, width) ?: return@remember null).toLong() + with(density) { 8.dp.roundToPx() }
-              val operationTotal = operationHeading.toLong() + operation
-              val analysisTotal = analysisHeading.toLong() + badge + metadataHeading + analysis
-              if (operationTotal > Int.MAX_VALUE || analysisTotal > Int.MAX_VALUE) return@remember null
-              maxOperation = maxOf(maxOperation, operationTotal.toInt())
-              maxAnalysis = maxOf(maxAnalysis, analysisTotal.toInt())
-          }
-          fun candidate(mode: DetailsDensity): TradeoffDirectLayout? {
-              val metrics = stepsCardLayoutMetrics(mode)
-              val cardWidth = width - with(density) { 2 * metrics.horizontalPadding.roundToPx() }
-              if (cardWidth <= 0) return null
-              val labelHeight = height("Steps", labelStyle, cardWidth) ?: return null
-              val headerGap = with(density) { metrics.headerGap.roundToPx() }
-              var maxSteps = 0
-              phases.forEachIndexed { index, phase ->
-                  val counter = "STEP ${index + 1} / $totalPhases"
-                  val counterWidth = measurer.measure(counter, counterStyle, softWrap = false).size.width
-                  val counterHeight = height(counter, counterStyle, cardWidth) ?: return null
-                  val header = visualizerStepsHeaderHeight(cardWidth, labelWidth, counterWidth,
-                      headerGap, labelHeight, counterHeight)
-                  val explanation = height(phase.explanation, bodyStyle, cardWidth) ?: return null
-                  val combined = header.toLong() + explanation
-                  if (combined > Int.MAX_VALUE) return null
-                  maxSteps = maxOf(maxSteps, combined.toInt())
-              }
-              val stepsHeight = maxSteps.toLong() + with(density) {
-                  2L * metrics.verticalPadding.roundToPx() + metrics.sectionGap.roundToPx()
-              }
-              val operationHeight = maxOperation.toLong() + with(density) { 2.dp.roundToPx() }
-              val totalGap = with(density) { 2L * 6.dp.roundToPx() }
-              if (listOf(stepsHeight, operationHeight, totalGap).any { it > Int.MAX_VALUE }) return null
-              return with(density) {
-                  TradeoffDirectLayout(mode, TradeoffDirectEnvelope(
-                      steps = stepsHeight.toInt().toDp().value,
-                      operation = operationHeight.toInt().toDp().value,
-                      analysis = maxAnalysis.toDp().value,
-                      gaps = totalGap.toInt().toDp().value
-                  ))
-              }
-          }
-          tradeoffFirstFitting(DetailsDensity.entries.asSequence().mapNotNull(::candidate), maxHeight.value)
-      }
-      val direct = phases.getOrNull(phaseIndex) == phase && sequence.getOrNull(phase.semanticStepIndex) == step &&
-          directLayout != null
-      androidx.compose.runtime.LaunchedEffect(direct) { if (direct) showMetadata = false }
-      if (direct && directLayout != null) {
-        val directEnvelope = directLayout.envelope
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.fillMaxWidth().height(directEnvelope.steps.dp)) {
-                StepsCard("Steps", phase.explanation, phaseIndex, totalPhases,
-                    isCompleted = phase.kind == TradeoffPlaybackPhaseKind.COMPLETE, cardDensity = directLayout.cardDensity)
-            }
-            Column(Modifier.fillMaxWidth().height(directEnvelope.operation.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("CURRENT OPERATION", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(tradeoffOperationText(phase, step), color = OrangeAccent, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)
-            }
-            Column(Modifier.fillMaxWidth()) {
-                Text(tradeoffMetadataLines(step).first(), color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(step.badgeText, color = OrangeAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(tradeoffMetadataLines(step).last(), color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                if (step.explanation != phase.explanation) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(step.explanation, color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
-                }
-            }
+        val width = with(density) { maxWidth.roundToPx() }
+        val height = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
+        val textHeight = measureVisualizerEssentialText(width, current) { text, style, available ->
+            measurer.visualizerTextHeight(text, style, available)
         }
-      } else Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(detailsScrollState),
-        verticalArrangement = Arrangement.Top
-      ) {
-        val baseStyle = androidx.compose.material3.LocalTextStyle.current
-        val operationHeaderStyle = baseStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        val operationValueStyle = baseStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, lineHeight = 15.sp)
-        StepsCard(
-            label = "Steps",
-            explanation = phase.explanation,
-            stepIndex = phaseIndex,
-            totalSteps = totalPhases,
-            isCompleted = phase.kind == TradeoffPlaybackPhaseKind.COMPLETE
-        )
-        Spacer(Modifier.height(6.dp))
-        key(phaseIndex, "tradeoff-operation") {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("CURRENT OPERATION", color = TextSecondary, style = operationHeaderStyle, modifier = Modifier.weight(1f))
-                    TextButton(
-                        onClick = { showMetadata = true },
-                        modifier = Modifier.heightIn(min = DETAILS_BUTTON_MIN_HEIGHT_DP.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) { Text("Details", fontSize = 10.sp) }
-                }
-                Text(
-                    tradeoffOperationText(phase, step),
-                    modifier = Modifier.fillMaxWidth(),
-                    color = OrangeAccent,
-                    style = operationValueStyle
-                )
-            }
-        }
-      }
-    if (showMetadata && !direct) {
-        AlertDialog(
-            onDismissRequest = { showMetadata = false },
-            title = { Text("Analysis Details") },
-            text = {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    Text(tradeoffMetadataLines(step).first(), color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        step.badgeText,
-                        color = OrangeAccent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(tradeoffMetadataLines(step).last(), color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text(step.explanation, color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+        val required = textHeight?.toLong()?.plus((current.size - 1).coerceAtLeast(0).toLong() * gapPx)
+        val fits = required != null && required <= height.toLong()
+        Column(
+            Modifier.fillMaxSize().testTag("compact-tradeoff-details").let { modifier ->
+                if (fits) modifier else modifier.verticalScroll(scrollState).semantics {
+                    stateDescription = "Details viewport ${width}x${height}px; required height ${required ?: "unmeasured"}px"
                 }
             },
-            confirmButton = { TextButton(onClick = { showMetadata = false }) { Text("Close") } }
-        )
-    }
+            verticalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            current.forEach { line -> Text(line.text, style = line.style) }
+        }
     }
 }
 
 internal data class TradeoffDirectEnvelope(val steps: Float, val operation: Float, val analysis: Float, val gaps: Float)
 
-internal data class TradeoffDirectLayout(val cardDensity: DetailsDensity, val envelope: TradeoffDirectEnvelope)
+internal fun tradeoffSectionGap(mode: DetailsDensity) = when (mode) {
+    DetailsDensity.NORMAL -> 6.dp
+    DetailsDensity.COMPACT -> 4.dp
+    DetailsDensity.VERY_COMPACT -> 2.dp
+}
+
+internal fun tradeoffAnalysisGap(mode: DetailsDensity) = when (mode) {
+    DetailsDensity.NORMAL -> 8.dp
+    DetailsDensity.COMPACT -> 4.dp
+    DetailsDensity.VERY_COMPACT -> 2.dp
+}
+
+internal data class TradeoffDirectLayout(val cardDensity: DetailsDensity, val envelope: TradeoffDirectEnvelope,
+    val phaseEnvelopes: List<TradeoffDirectEnvelope> = emptyList())
 
 internal fun tradeoffFirstFitting(candidates: Sequence<TradeoffDirectLayout>, available: Float): TradeoffDirectLayout? =
     candidates.firstOrNull { tradeoffDirectFits(available, it.envelope) }
@@ -323,4 +248,18 @@ internal fun partitionSplitVisualizerSteps(): List<TradeoffsTraceStep> =
     DivideConquerTradeoffsTrace.stepsForScenario(TradeoffScenario.BALANCED_VS_UNBALANCED_SPLIT)
 
 internal fun tradeoffOperationText(phase: TradeoffPlaybackPhase, step: TradeoffsTraceStep): String =
-    "${phase.label}\n${if (phase.kind == TradeoffPlaybackPhaseKind.COMPLETE) step.badgeText else phase.operation}"
+    if (phase.kind == TradeoffPlaybackPhaseKind.COMPLETE) "${phase.label}\n${step.badgeText}" else phase.operation
+
+/** Keep the scenario explanation available without repeating the full trace at each division. */
+internal fun tradeoffPhaseAnalysisText(phase: TradeoffPlaybackPhase, step: TradeoffsTraceStep): String? {
+    if (phase.explanation == step.explanation) return null
+    return if (phase.selection == TradeoffTreeSelection.BALANCED) {
+        val depth = step.goodTreeDepth
+        val prefix = if (depth != null) "$depth edges (${depth + 1} levels); " else "Logarithmic depth; "
+        "${prefix}O(N log N) with linear work per level."
+    } else {
+        val levels = step.badTreeDepth
+        val prefix = if (levels != null) "$levels levels; " else "Linear depth; "
+        "${prefix}O(N²) with linear partition work."
+    }
+}

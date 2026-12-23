@@ -64,6 +64,7 @@ private fun SearchVisualizationModal(
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
     val playback = rememberVisualizerPlaybackState(stepCount = frames.size, initialStep = 0, key = viewportKey)
+    val viewportState = rememberVisualizerCanvasState(key = viewportKey, autoFitMaxScale = 1.25f)
     val frame = frames[playback.safeStepIndex]
 
     if (!autoExpand) ArrayWindowButton(text = launchButtonText) { isExpanded = true }
@@ -93,7 +94,7 @@ private fun SearchVisualizationModal(
             playback.reset()
             isExpanded = false
         },
-        visualContent = { SearchSortSceneRenderer(frame, frames, Modifier.fillMaxSize(), viewportKey) },
+        visualContent = { SearchSortSceneRenderer(frame, frames, Modifier.fillMaxSize(), viewportKey, viewportState = viewportState) },
         detailsContent = {
             val entries = remember(frames, detailsLabel) {
                 frames.map { item -> VisualizerStepCardEntry(

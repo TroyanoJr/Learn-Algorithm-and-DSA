@@ -64,7 +64,7 @@ internal object DivideConquerTradeoffsTrace {
 
         steps.add(
             snapshot(
-                explanation = "Partition Split Comparison: Analyzing how partition balance affects recursion tree depth and overall algorithm performance for N = $n.",
+                explanation = "For N=$n, compare how split balance changes recursion depth and work.",
                 badgeText = "READY · INPUT N = $n"
             )
         )
@@ -77,7 +77,7 @@ internal object DivideConquerTradeoffsTrace {
                 goodL = goodL,
                 goodR = goodR,
                 goodDepth = 4, // log2(10) ≈ 3.32 -> 4 levels
-                explanation = "BALANCED SPLIT: Splitting N=$n into Left=$goodL and Right=$goodR. This abstract division tree has 4 edges on its longest path (5 node levels), giving O(log N) depth. With linear work per level, total work is O(N log N).",
+                explanation = "Balanced: $n splits into $goodL and $goodR. The longest path has 4 edges (5 levels): O(log N) depth. Linear work per level yields O(N log N).",
                 badgeText = "BALANCED: $goodL & $goodR (DEPTH log N)"
             )
         )
@@ -93,7 +93,7 @@ internal object DivideConquerTradeoffsTrace {
                 badL = badL,
                 badR = badR,
                 badDepth = n, // N levels
-                explanation = "UNBALANCED SPLIT: Splitting N=$n into Left=$badL and Right=$badR. Recursion tree degenerates into a linear chain of N=$n levels! Total Work: O(N²).",
+                explanation = "Unbalanced: $n splits into $badL and $badR. Repeated splits give N levels; linear partition work at each level gives O(N²) total work.",
                 badgeText = "UNBALANCED: $badL & $badR (DEPTH N)"
             )
         )
@@ -108,7 +108,7 @@ internal object DivideConquerTradeoffsTrace {
                 badR = badR,
                 badDepth = n,
                 isTerminal = true,
-                explanation = "These trees illustrate abstract divisions of all N items. Balanced halves yield O(N log N) work; repeatedly unbalanced divisions can take O(N²). In Quick Sort, an extreme pivot is excluded and leaves recursive sizes 0 and N−1.",
+                explanation = "These abstract trees divide all N items. With linear partition work, balanced splits give O(N log N); repeated unbalanced splits give O(N²). Quick Sort excludes an extreme pivot, leaving sizes 0 and N−1.",
                 badgeText = "CONCLUSION: BALANCE KEEPS O(N log N)"
             )
         )

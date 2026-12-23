@@ -10,10 +10,10 @@ class DivideConquerTradeoffsSceneBuilderTest {
     @Test
     fun splitScenarioLocksOriginalEducationalSnapshotsAndExplanations() {
         val expectedExplanations = listOf(
-            "Partition Split Comparison: Analyzing how partition balance affects recursion tree depth and overall algorithm performance for N = 10.",
-            "BALANCED SPLIT: Splitting N=10 into Left=5 and Right=5. This abstract division tree has 4 edges on its longest path (5 node levels), giving O(log N) depth. With linear work per level, total work is O(N log N).",
-            "UNBALANCED SPLIT: Splitting N=10 into Left=1 and Right=9. Recursion tree degenerates into a linear chain of N=10 levels! Total Work: O(N²).",
-            "These trees illustrate abstract divisions of all N items. Balanced halves yield O(N log N) work; repeatedly unbalanced divisions can take O(N²). In Quick Sort, an extreme pivot is excluded and leaves recursive sizes 0 and N−1."
+            "For N=10, compare how split balance changes recursion depth and work.",
+            "Balanced: 10 splits into 5 and 5. The longest path has 4 edges (5 levels): O(log N) depth. Linear work per level yields O(N log N).",
+            "Unbalanced: 10 splits into 1 and 9. Repeated splits give N levels; linear partition work at each level gives O(N²) total work.",
+            "These abstract trees divide all N items. With linear partition work, balanced splits give O(N log N); repeated unbalanced splits give O(N²). Quick Sort excludes an extreme pivot, leaving sizes 0 and N−1."
         )
         val expectedBadges = listOf(
             "READY · INPUT N = 10",

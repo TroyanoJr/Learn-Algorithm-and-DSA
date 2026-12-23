@@ -218,16 +218,25 @@ internal fun tradeoffPlaybackPhases(
                 }
             }
             val kind = if (depth == maxDepth) TradeoffPlaybackPhaseKind.BASE_CASES else TradeoffPlaybackPhaseKind.DIVIDE
-            val explanation = if (kind == TradeoffPlaybackPhaseKind.BASE_CASES) {
-                "Final partitions: $splits. All ${sourceNodes.count { it.size == 1 }} size-one calls are now visible. " +
-                    "${if (selection == TradeoffTreeSelection.BALANCED) "The nearly equal divisions have reached their leaves." else "Each remaining continuing call has reduced to a single element."}"
-            } else {
-                "Depth $depth partitions: $splits. " +
-                    if (selection == TradeoffTreeSelection.UNBALANCED) {
-                        "Follow the N−1 child as the continuing recursive call; the size-one child is a base case."
-                    } else {
-                        "Each child is a smaller recursive subproblem; work at this level spans the input ranges."
-                    }
+            val children = sourceNodes.filter { child -> parents.any { it.id == child.parentId } }
+            val groupedSplits = parents.groupBy { parent ->
+                parent.size to sourceNodes.filter { it.parentId == parent.id }.sortedBy { it.low }.map { it.size }
+            }.entries.joinToString("; ") { (shape, group) ->
+                val (size, childSizes) = shape
+                val subject = if (group.size == 1) "one size-$size call splits" else "${group.size} size-$size calls split"
+                "$subject into ${childSizes.joinToString(" + ")}"
+            }
+            // Single splits retain exact ranges; repeated shapes are summarized, not enumerated twice.
+            val splitSummary = if (parents.size == 1) splits else groupedSplits
+            val explanation = when {
+                kind == TradeoffPlaybackPhaseKind.BASE_CASES ->
+                    "Final partitions: $splitSummary. All ${sourceNodes.count { it.size == 1 }} size-one calls are now visible; division ends."
+                selection == TradeoffTreeSelection.UNBALANCED ->
+                    "Depth $depth: $splitSummary. The size-one child is a base case; follow the larger child."
+                children.any { it.size == 1 } ->
+                    "Depth $depth: $splitSummary. Size-one children reach the base case; larger ranges continue dividing."
+                else ->
+                    "Depth $depth: $splitSummary. Near-equal splits keep recursion shallow."
             }
             add(TradeoffPlaybackPhase(
                 id = "$prefix:$depth",
@@ -240,9 +249,11 @@ internal fun tradeoffPlaybackPhases(
                     selection == TradeoffTreeSelection.BALANCED -> "Balanced division reaches depth $depth"
                     else -> "Follow the N−1 branch to depth $depth"
                 },
-                operation = if (kind == TradeoffPlaybackPhaseKind.BASE_CASES) {
-                    "Final partition: $splits; expose ${sourceNodes.count { it.size == 1 }} size-one base cases"
-                } else "Partition at depth $depth: $splits",
+                operation = when {
+                    kind == TradeoffPlaybackPhaseKind.BASE_CASES -> "Reveal all ${sourceNodes.count { it.size == 1 }} base cases"
+                    parents.size == 1 -> "Split ${parents.single().size} into ${children.sortedBy { it.low }.joinToString(" + ") { it.size.toString() }}"
+                    else -> "Split ${parents.size} calls into ${children.size} children"
+                },
                 explanation = explanation
             ))
         }

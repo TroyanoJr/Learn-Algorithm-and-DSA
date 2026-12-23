@@ -210,9 +210,9 @@ internal fun MergeSortFullDetailsAndStepsContent(
         val stepsExplanationStyle = baseTextStyle.copy(fontSize = 13.sp, lineHeight = 18.sp)
         val stepsHeaderStyle = baseTextStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold)
         val stepCounterStyle = baseTextStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        val operationHeaderStyle = baseTextStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        val operationValueStyle = baseTextStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        val metadataLineStyle = baseTextStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        val operationHeaderStyle = baseTextStyle.copy(fontSize = 9.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+        val operationValueStyle = baseTextStyle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+        val metadataLineStyle = baseTextStyle.copy(fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
         val measuredContentHeights = remember(
             step.explanation,
             step.badgeText,
@@ -228,12 +228,6 @@ internal fun MergeSortFullDetailsAndStepsContent(
             val explanationHeightPx = textMeasurer.measure(
                 text = AnnotatedString(step.explanation),
                 style = stepsExplanationStyle,
-                constraints = Constraints(maxWidth = stepsTextWidthPx)
-            ).size.height
-            val firstExplanationLineHeightPx = textMeasurer.measure(
-                text = AnnotatedString(step.explanation),
-                style = stepsExplanationStyle,
-                maxLines = 1,
                 constraints = Constraints(maxWidth = stepsTextWidthPx)
             ).size.height
             val label = AnnotatedString("Steps")
@@ -257,7 +251,7 @@ internal fun MergeSortFullDetailsAndStepsContent(
             val metadataHeightPx = listOf(
                 "TIME COMPLEXITY: O(N log N)" to metadataLineStyle,
                 "SPACE COMPLEXITY: O(N)" to metadataLineStyle,
-                "Auxiliary merge buffer stores up to N occurrences." to baseTextStyle.copy(fontSize = 9.sp)
+                "Auxiliary merge buffer stores up to N occurrences." to baseTextStyle.copy(fontSize = 9.sp, lineHeight = 12.sp)
             ).sumOf { (text, style) ->
                 textMeasurer.measure(AnnotatedString(text), style,
                     constraints = Constraints(maxWidth = operationTextWidthPx)).size.height
@@ -265,7 +259,7 @@ internal fun MergeSortFullDetailsAndStepsContent(
             with(density) {
                 MergeSortFullMeasuredContentHeights(
                     stepsPreferredHeightDp = ((explanationHeightPx + stepsHeaderHeightPx).toDp() + 28.dp).value,
-                    minimumStepsHeightDp = ((firstExplanationLineHeightPx + stepsHeaderHeightPx).toDp() + 28.dp).value,
+                    minimumStepsHeightDp = ((explanationHeightPx + stepsHeaderHeightPx).toDp() + 28.dp).value,
                     currentOperationHeightDp = ((operationHeaderHeightPx + operationValueHeightPx).toDp() + 4.dp).value,
                     minimumMetadataHeightDp = metadataHeightPx.toDp().value
                 )
@@ -306,7 +300,7 @@ internal fun MergeSortFullDetailsAndStepsContent(
                     val metadataTexts = listOf(
                         "TIME COMPLEXITY: O(N log N)" to metadataLineStyle,
                         "SPACE COMPLEXITY: O(N)" to metadataLineStyle,
-                        "Auxiliary merge buffer stores up to N occurrences." to baseTextStyle.copy(fontSize = 9.sp)
+                        "Auxiliary merge buffer stores up to N occurrences." to baseTextStyle.copy(fontSize = 9.sp, lineHeight = 12.sp)
                     )
                     val metadataHeights = metadataTexts.map { (text, style) ->
                         height(text, style, actualWidthPx) ?: return@remember null
@@ -384,7 +378,7 @@ internal fun MergeSortFullDetailsAndStepsContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(allocation.stepsHeightDp.dp)
-                                .verticalScroll(rememberScrollState())
+                                .let { if (stable == null) it.verticalScroll(rememberScrollState()) else it }
                         ) {
                             StepsCard(
                                 label = "Steps",
@@ -428,7 +422,7 @@ internal fun MergeSortFullDetailsAndStepsContent(
                                 Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
+                                    .let { if (stable == null) it.verticalScroll(rememberScrollState()) else it }
                             },
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -442,7 +436,7 @@ internal fun MergeSortFullDetailsAndStepsContent(
                                 Text("TIME COMPLEXITY: O(N log N)", color = FullMergeGreen, style = metadataLineStyle)
                                 Text("SPACE COMPLEXITY: O(N)", color = FullMergeBlue, style = metadataLineStyle)
                             }
-                            Text("Auxiliary merge buffer stores up to N occurrences.", color = FullMergeSecondary, fontSize = 9.sp)
+                            Text("Auxiliary merge buffer stores up to N occurrences.", color = FullMergeSecondary, fontSize = 9.sp, lineHeight = 12.sp)
                         }
                     }
                 }

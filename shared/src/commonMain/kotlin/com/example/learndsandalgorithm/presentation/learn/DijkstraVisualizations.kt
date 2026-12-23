@@ -265,7 +265,7 @@ internal fun DijkstraDetailsAndStepsContent(
             modifier = Modifier.fillMaxWidth().testTag("dijkstra-distance-table"),
             verticalArrangement = Arrangement.spacedBy(2.dp * scale)
         ) {
-                Text("TENTATIVE DISTANCE & PREDECESSOR TABLE:", color = BlueAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("TENTATIVE DISTANCE & PREDECESSOR TABLE:", color = BlueAccent, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -285,8 +285,8 @@ internal fun DijkstraDetailsAndStepsContent(
                                 modifier = Modifier.padding(horizontal = graphTableInnerPadding(cardDensity) * scale, vertical = 1.dp * scale),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("$v: ${dVal ?: "∞"}", color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Text("pred: $pVal", color = BlueAccent, fontSize = 10.sp)
+                                Text("$v: ${dVal ?: "∞"}", color = GreenAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("pred: $pVal", color = BlueAccent, fontSize = 10.sp, lineHeight = 13.sp)
                             }
                         }
                     }
@@ -311,14 +311,14 @@ private fun DijkstraHeaderContent(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("CURRENT STEP", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("CURRENT STEP", color = TextSecondary, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
             Text(
                 "Non-negative weights; indexed-heap model: O((V+E) log V)",
-                color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                color = GreenAccent, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
         }
-        Text(badgeText, color = badgeColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(badgeText, color = badgeColor, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -341,9 +341,9 @@ private fun DijkstraPriorityQueueCard(items: List<String>, frame: GraphTransitio
             horizontalArrangement = Arrangement.spacedBy(itemGap),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text("MIN PRIORITY QUEUE:", color = OrangeAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("MIN PRIORITY QUEUE:", color = OrangeAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
             if (items.isEmpty()) {
-                Text("Empty", color = TextSecondary, fontSize = 11.sp)
+                Text("Empty", color = TextSecondary, fontSize = 11.sp, lineHeight = 14.sp)
             } else {
                 items.forEachIndexed { index, item ->
                     Surface(
@@ -351,7 +351,7 @@ private fun DijkstraPriorityQueueCard(items: List<String>, frame: GraphTransitio
                         border = BorderStroke(1.dp, OrangeAccent),
                         modifier = if (animateChanges) Modifier.graphInsertedItem(index, motion) else Modifier
                     ) {
-                        Text(item, color = OrangeAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        Text(item, color = OrangeAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = graphQueueTokenPadding(cardDensity), vertical = 1.dp))
                     }
                 }

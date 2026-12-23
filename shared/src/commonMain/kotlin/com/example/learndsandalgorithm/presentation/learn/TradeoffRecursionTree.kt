@@ -37,8 +37,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -133,7 +141,7 @@ private fun CompactComplexityAnnotations(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (inspectAll) "Diagram" else "Inspect 19/18",
+                if (inspectAll) "Diagram" else "Inspect ${model.nodes.size}",
                 color = TreeBlue,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -157,6 +165,7 @@ private fun CompactComplexityAnnotations(
 @Composable
 private fun PartitionDiagram(model: TradeoffTreePresentationModel, layout: TradeoffPartitionDiagramLayout, modifier: Modifier = Modifier) {
     val nodeById = remember(model.nodes) { model.nodes.associateBy { it.id } }
+    val textMeasurer = rememberTextMeasurer()
     val edgeByKey = remember(model.edges) { model.edges.associateBy { it.connectionKey } }
     val animatedConnectionProgress = layout.connectors.associate { connector ->
         val edge = edgeByKey.getValue(connector.connectionKey)
@@ -169,6 +178,28 @@ private fun PartitionDiagram(model: TradeoffTreePresentationModel, layout: Trade
             label = "${edge.connectionKey}:drawing"
         )
         connector.connectionKey to progress
+    }
+    val animatedBars = layout.barBounds.values.map { bar ->
+        val node = nodeById.getValue(bar.nodeId)
+        key(model.selection, node.id) {
+            val revealDelay = tradeoffNodeRevealDelayMillis(model, node)
+            val alpha by animateFloatAsState(if (node.visible) 1f else 0.45f,
+                tween(TRADEOFF_NODE_TRANSITION_MILLIS, delayMillis = if (node.visible) revealDelay else 0), label = "${node.id}:reveal-alpha")
+            val scale by animateFloatAsState(if (node.visible) 1f else 0.92f,
+                tween(TRADEOFF_NODE_TRANSITION_MILLIS, delayMillis = if (node.visible) revealDelay else 0), label = "${node.id}:reveal-scale")
+            val target = when (node.status) {
+                TradeoffNodeStatus.PENDING -> TreeBlue
+                TradeoffNodeStatus.ACTIVE -> TreeOrange
+                TradeoffNodeStatus.COMPLETED -> TreeGreen
+            }
+            val accent by animateColorAsState(target, tween(320), label = "${node.id}:bar-state")
+            val label = when {
+                model.selection == TradeoffTreeSelection.UNBALANCED && bar.bounds.width >= 32f && bar.bounds.height >= 22f -> "${node.size}\n${node.rangeLabel}"
+                model.selection == TradeoffTreeSelection.BALANCED && bar.bounds.width >= 34f -> node.rangeLabel
+                else -> node.size.toString()
+            }
+            AnimatedTradeoffBar(bar, alpha, scale, accent, label, node.size == 1)
+        }
     }
     Box(
         modifier.size(layout.width.dp, layout.height.dp)
@@ -199,74 +230,36 @@ private fun PartitionDiagram(model: TradeoffTreePresentationModel, layout: Trade
                     cap = StrokeCap.Round
                 )
             }
-        }
-        layout.barBounds.values.forEach { bar ->
-            val node = nodeById.getValue(bar.nodeId)
-            key(model.selection, node.id) {
-                val revealDelay = tradeoffNodeRevealDelayMillis(model, node)
-                val revealAlpha by animateFloatAsState(
-                    targetValue = if (node.visible) 1f else 0.45f,
-                    animationSpec = tween(
-                        TRADEOFF_NODE_TRANSITION_MILLIS,
-                        delayMillis = if (node.visible) revealDelay else 0
-                    ),
-                    label = "${node.id}:reveal-alpha"
-                )
-                val revealScale by animateFloatAsState(
-                    targetValue = if (node.visible) 1f else 0.92f,
-                    animationSpec = tween(
-                        TRADEOFF_NODE_TRANSITION_MILLIS,
-                        delayMillis = if (node.visible) revealDelay else 0
-                    ),
-                    label = "${node.id}:reveal-scale"
-                )
-                Box(
-                    Modifier.offset { IntOffset(bar.bounds.left.dp.roundToPx(), bar.bounds.top.dp.roundToPx()) }
-                        .size(bar.bounds.width.dp, bar.bounds.height.dp)
-                        .graphicsLayer {
-                            alpha = revealAlpha
-                            scaleX = revealScale
-                            scaleY = revealScale
-                        }
-                ) {
-                    val label = when {
-                        model.selection == TradeoffTreeSelection.UNBALANCED && bar.bounds.width >= 32f && bar.bounds.height >= 22f ->
-                            "${node.size}\n${node.rangeLabel}"
-                        model.selection == TradeoffTreeSelection.BALANCED && bar.bounds.width >= 34f -> node.rangeLabel
-                        else -> node.size.toString()
+            animatedBars.forEach { item ->
+                val bounds = item.bar.bounds
+                val center = Offset(bounds.center.x.dp.toPx(), bounds.center.y.dp.toPx())
+                val inset = 1.dp.toPx()
+                val left = bounds.left.dp.toPx() + inset
+                val top = bounds.top.dp.toPx()
+                val barWidth = (bounds.width.dp.toPx() - 2 * inset).coerceAtLeast(0f)
+                val barHeight = bounds.height.dp.toPx()
+                val corner = CornerRadius(4.dp.toPx())
+                val fill = if (item.leaf) TreeGreen else item.accent
+                scale(item.scale, item.scale, center) {
+                    drawRoundRect(fill.copy(alpha = (if (item.leaf) 0.28f else 0.18f) * item.alpha), Offset(left, top), Size(barWidth, barHeight), corner)
+                    drawRoundRect(item.accent.copy(alpha = item.alpha), Offset(left, top), Size(barWidth, barHeight), corner,
+                        style = Stroke(width = (if (item.leaf) 1.5.dp else 1.dp).toPx()))
+                    if (barWidth > 0f && barHeight > 0f) {
+                        val multiline = item.label.contains('\n')
+                        val text = textMeasurer.measure(item.label,
+                            TextStyle(color = TreePrimary.copy(alpha = item.alpha), fontSize = if (multiline || item.label.contains('[')) 9.sp else 10.sp,
+                                lineHeight = if (multiline) 10.sp else 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                            constraints = Constraints(maxWidth = barWidth.toInt().coerceAtLeast(1), maxHeight = barHeight.toInt().coerceAtLeast(1)))
+                        drawText(text, topLeft = Offset(left + (barWidth - text.size.width) / 2f, top + (barHeight - text.size.height) / 2f))
                     }
-                    PartitionBar(node, label, isMultiline = label.contains('\n'))
                 }
             }
         }
     }
 }
 
-@Composable
-private fun PartitionBar(node: TradeoffRecursionNode, label: String, isMultiline: Boolean) {
-    val targetAccent = when (node.status) {
-        TradeoffNodeStatus.PENDING -> TreeBlue
-        TradeoffNodeStatus.ACTIVE -> TreeOrange
-        TradeoffNodeStatus.COMPLETED -> TreeGreen
-    }
-    val accent by animateColorAsState(targetAccent, tween(320), label = "${node.id}:bar-state")
-    val fillAccent = if (node.size == 1) TreeGreen else accent
-    Box(
-        Modifier.fillMaxSize().padding(horizontal = 1.dp).clip(RoundedCornerShape(4.dp))
-            .background(fillAccent.copy(alpha = if (node.size == 1) 0.28f else 0.18f))
-            .border(if (node.size == 1) 1.5.dp else 1.dp, accent, RoundedCornerShape(4.dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label,
-            color = TreePrimary,
-            fontSize = if (isMultiline || label.contains('[')) 9.sp else 10.sp,
-            lineHeight = if (isMultiline) 10.sp else 12.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-    }
-}
+private data class AnimatedTradeoffBar(val bar: TradeoffPartitionBarLayout, val alpha: Float, val scale: Float,
+    val accent: Color, val label: String, val leaf: Boolean)
 
 @Composable
 private fun TreeInspector(model: TradeoffTreePresentationModel, modifier: Modifier) {

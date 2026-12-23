@@ -27,6 +27,34 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class FractionalKnapsackDetailsUiTest {
+    @Test fun decisionHeaderKeepsStepsPositionAcrossTheProductionSequence() = runComposeUiTest {
+        val steps = FractionalKnapsackTrace.createTrace()
+        var index by mutableIntStateOf(0)
+        var mode by mutableStateOf(DetailsDensity.NORMAL)
+        var width by mutableStateOf(360.dp)
+        setContent {
+            Column(Modifier.width(width).testTag("fractional-stable-header")) {
+                FractionalKnapsackDetails(steps[index], GreedySceneTone.ACCENT, index, steps.size,
+                    index == steps.lastIndex, mode, steps)
+            }
+        }
+        for (paneWidth in listOf(160.dp, 360.dp)) for (density in DetailsDensity.entries) {
+            runOnIdle { width = paneWidth; mode = density; index = 0 }
+            var firstY: Float? = null
+            for (stepIndex in steps.indices) {
+                runOnIdle { index = stepIndex }
+                val panel = onAllNodes(hasTestTag("fractional-stable-header"), useUnmergedTree = true).fetchSemanticsNodes().single()
+                val heading = onAllNodes(hasAnyAncestor(hasTestTag("fractional-stable-header")) and hasText("Steps"), useUnmergedTree = true).fetchSemanticsNodes().single()
+                val badge = onAllNodes(hasAnyAncestor(hasTestTag("fractional-stable-header")) and hasText(steps[stepIndex].badgeText), useUnmergedTree = true).fetchSemanticsNodes().first()
+                runOnIdle {
+                    val y = heading.positionInRoot.y - panel.positionInRoot.y
+                    if (firstY == null) firstY = y else assertTrue(y == firstY, "width=$paneWidth mode=$density step=$stepIndex y=$y first=$firstY")
+                    val visible = panel.layoutInfo.coordinates.localBoundingBoxOf(badge.layoutInfo.coordinates, clipBounds = true)
+                    assertTrue(visible.width >= badge.size.width && visible.height >= badge.size.height, "width=$paneWidth mode=$density step=$stepIndex")
+                }
+            }
+        }
+    }
     @Test
     fun decisionLabelAndBadgeShareRowWhenWidthAllows() = runComposeUiTest {
         val steps = FractionalKnapsackTrace.createTrace()

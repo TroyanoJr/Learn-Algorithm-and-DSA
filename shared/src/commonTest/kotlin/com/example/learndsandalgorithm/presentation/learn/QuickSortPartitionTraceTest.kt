@@ -7,6 +7,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class QuickSortPartitionTraceTest {
+    @Test fun conciseNarrativePreservesSpaceAndPartitionInvariants() {
+        val steps = QuickSortPartitionTrace.stepsForPartition()
+        val first = steps.first().explanation
+        val last = steps.last().explanation
+        assertTrue(first.contains("O(1)"))
+        assertTrue(last.contains("≤") && last.contains(">"))
+        assertTrue(last.contains("not necessarily sorted"))
+        assertTrue(last.contains(steps.last().finalPivotPosition.toString()))
+    }
     @Test fun nonemptyContractAndEqualPivotPartitionAreExplicit() {
         assertFailsWith<IllegalArgumentException> { QuickSortPartitionTrace.stepsForPartition(emptyList()) }
         listOf(listOf(5), listOf(5, 5), listOf(3, 1, 3, 2, 3)).forEach { input ->

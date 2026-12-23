@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -43,9 +45,11 @@ class MergeSortFullSelectorUiTest {
         val initialPanel = onNodeWithTag("full-merge-density-panel", useUnmergedTree = true).fetchSemanticsNode()
         val initialHeading = onNodeWithText("Steps", useUnmergedTree = true).fetchSemanticsNode()
         val initialMetadata = onNodeWithText(bufferText, useUnmergedTree = true).fetchSemanticsNode()
+        val initialDescendants = onAllNodes(hasAnyAncestor(hasTestTag("full-merge-density-panel")), useUnmergedTree = true).fetchSemanticsNodes()
         var initialInset = 0f
         runOnIdle {
             initialInset = initialHeading.positionInRoot.x - initialPanel.positionInRoot.x
+            assertTrue(initialDescendants.none { it.config.contains(SemanticsActions.ScrollBy) }, "fitting panel must expose all essential content directly")
             val normalInset = with(measuredDensity) { 12.dp.toPx() }
             assertTrue(abs(initialInset - normalInset) <= 1f, "initial inset=$initialInset normal=$normalInset")
             val requiredPx = initialMetadata.positionInRoot.y + initialMetadata.size.height - initialPanel.positionInRoot.y

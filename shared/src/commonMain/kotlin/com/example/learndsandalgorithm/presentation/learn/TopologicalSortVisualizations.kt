@@ -288,7 +288,7 @@ private fun TopologicalSortDetailsAndStepsContent(
             modifier = Modifier.fillMaxWidth().testTag("topological-indegree-table"),
             verticalArrangement = Arrangement.spacedBy(2.dp * scale)
         ) {
-                Text("CURRENT IN-DEGREES:", color = OrangeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("CURRENT IN-DEGREES:", color = OrangeAccent, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -308,7 +308,7 @@ private fun TopologicalSortDetailsAndStepsContent(
                                 modifier = Modifier.padding(horizontal = graphTableInnerPadding(cardDensity) * scale, vertical = 1.dp * scale),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("$v: $degVal", color = if (isZero) GreenAccent else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("$v: $degVal", color = if (isZero) GreenAccent else TextPrimary, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -334,10 +334,10 @@ private fun TopologicalHeaderContent(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             itemVerticalAlignment = Alignment.CenterVertically
         ) {
-            Text("CURRENT STEP", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text("Kahn's Cost: O(V + E) Time", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("CURRENT STEP", color = TextSecondary, fontSize = 9.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Kahn's Cost: O(V + E) Time", color = GreenAccent, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
         }
-        Text(badgeText, color = badgeColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(badgeText, color = badgeColor, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -355,9 +355,9 @@ private fun TopologicalQueueCard(items: List<String>, frame: GraphTransitionFram
             horizontalArrangement = Arrangement.spacedBy(if (cardDensity == DetailsDensity.VERY_COMPACT) 2.dp else 3.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text("READY (IN=0):", color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("READY (IN=0):", color = BlueAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
             if (items.isEmpty()) {
-                Text("Empty", color = TextSecondary, fontSize = 11.sp)
+                Text("Empty", color = TextSecondary, fontSize = 11.sp, lineHeight = 14.sp)
             } else {
                 items.forEachIndexed { index, item ->
                     Surface(
@@ -365,7 +365,7 @@ private fun TopologicalQueueCard(items: List<String>, frame: GraphTransitionFram
                         border = BorderStroke(1.dp, BlueAccent),
                         modifier = if (animateChanges) Modifier.graphInsertedItem(index, motion) else Modifier
                     ) {
-                        Text(item, color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        Text(item, color = BlueAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = graphQueueTokenPadding(cardDensity), vertical = 1.dp))
                     }
                 }
@@ -388,9 +388,9 @@ private fun TopologicalOrderCard(order: List<String>, frame: GraphTransitionFram
             horizontalArrangement = Arrangement.spacedBy(if (cardDensity == DetailsDensity.VERY_COMPACT) 2.dp else 3.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text("ORDER (DAG):", color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("ORDER (DAG):", color = GreenAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
             if (order.isEmpty()) {
-                Text("No vertices scheduled yet", color = TextSecondary, fontSize = 11.sp)
+                Text("No vertices scheduled yet", color = TextSecondary, fontSize = 11.sp, lineHeight = 14.sp)
             } else {
                 order.forEachIndexed { index, vertex ->
                     Surface(
@@ -398,7 +398,7 @@ private fun TopologicalOrderCard(order: List<String>, frame: GraphTransitionFram
                         border = BorderStroke(1.dp, GreenAccent),
                         modifier = if (animateChanges) Modifier.graphInsertedItem(index, motion) else Modifier
                     ) {
-                        Text(vertex, color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        Text(vertex, color = GreenAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = graphQueueTokenPadding(cardDensity), vertical = 1.dp))
                     }
                 }

@@ -1551,7 +1551,7 @@ No production code, lesson Markdown, JSON, tests, Billing or advertising impleme
 
 ---
 
-# Batch 4.5 final advertising simplification — source changes, unvalidated
+# Batch 4.5 final advertising simplification ï¿½ source changes, unvalidated
 
 User reports 1786/1786 tests passed and device validation of Learn and Practice Interstitials, Rewarded and Lesson Pass before these changes. The session cap and repeated question-set restriction are removed; durable legacy fields remain readable. Daily limit, active-use interval, Rewarded cooldown and exact attempt deduplication remain. Debug status is simplified and reminds testers to prepare another opportunity after consumption. No builds or tests were run for these changes; local regression and device validation remain necessary. Earlier notes are historical where superseded here.
 
@@ -1587,7 +1587,7 @@ Snapshot: 2026-12-10. This is a handoff, not a live repository audit. Refresh af
 - Rewarded cancellation, late callbacks, deferred settlement, atomic credit application, ordinary lesson switching, history compaction and reward notifications were included in that validated baseline.
 - Known nonblocking warnings: Windows cannot build iOS targets, AGP 9.1.0 tested up to compile SDK 36.1 while project uses 37, Gradle deprecations. Do not upgrade in this scope.
 
-## Recovery and Release process — implemented, not yet execution-validated
+## Recovery and Release process ï¿½ implemented, not yet execution-validated
 - Release now constructs one process-owned advertising graph and AppContainer using the existing UMP foundation, Billing entitlement owner, fullscreen gate, SDK adapters, policy, producers, startup cutover and Learn/Practice bridges. Release accounting uses separate commercial preference names and backup exclusions. Commercial advertising remains explicitly disabled; purchases remain disabled.
 - Recorded SDK facts and earned evidence continue through existing exact-identity recovery; failed startup or unresolved accounting keeps advertising admission closed without blocking ordinary educational navigation.
 - Unvalidated source changes bind newly issued Rewarded, Interstitial and Practice operations to the OS-lock process identity. Startup accepts previous-process recovery only for the exact recorded owner confirmed by the retained exclusive-lock history; legacy operations without ownership remain blocked. Recorded earned evidence is replayed without inventing SDK outcomes or timestamps. Prior-process interstitials remain counted; unfinished Practice attempts may be released only after owner verification. Activity recreation does not prove process death.
@@ -2323,3 +2323,14 @@ R1-FIX Fractional Knapsack AUTO_FIT boundary: owner reports Debug/Release compil
 R1 recovery pilot - Arrays 6 (VIS-001/009/017): owner rejected prior visual results; owner-reported baseline is 2,073 unit tests and 38 selected device tests passing across prior and targeted runs, without visual acceptance. The matrix-only landscape body places the original selector above its scene, measures the selector once, gives details the full central height and uses the remaining scene height with the actual measured matrix envelope. Parent and child reserve the same independent scenario maxima; fitted essential content has no scroll modifiers. Existing weighted/scrollable fallback remains if no complete fit is established. Tests and all source changes are uncompiled and unexecuted; no actual device deficit or visual acceptance is claimed. See docs/R1_INTEGRATED_VISUAL_CORRECTIONS.md for before/after, diagnostic fields and individual physical checks. R1 stays OPEN; R2 remains suspended. No build, test, emulator, staging or commit was run by the agent.
 
 R1 matrix typography refinement: owner visually validated the structural landscape layout in all six scenarios and reported remaining excess Steps/Current Operation spacing. The app's default Material BodyLarge supplies a 24 sp line height; matrix text now uses local requested line heights (15/17/13/13/13/16 sp) with the original font sizes, weights, colors and content. A 4 dp gap before Current Operation is counted in both parent and child sequence budgets and fallback allocation. The accepted scene layout remains unchanged. Updated allocation/style tests and the normal plus 1.5 font-scale production-modal test sources are uncompiled and unexecuted. See docs/R1_INTEGRATED_VISUAL_CORRECTIONS.md for exact before/after, owner validation and pending checks. The 2,073-unit baseline is unchanged; R1 and physical-device acceptance remain OPEN. No build, test, emulator, staging or commit was run by the agent.
+
+R1 owner rejection: Full Merge, Quick Partition, Divide and Conquer Trade-offs, Recursion Trade-offs and Fractional Knapsack received partial measured typography and spacing corrections only; essential-scroll/dialog fallbacks remain. No post-change build, tests or visual acceptance. See REQUIREMENTS_TRACEABILITY.md for before/after, protected accepted families and open R2/R3 requirements. Goal remains off.
+
+
+R1 approved structural recovery is partial: Full Merge now budgets the complete explanation; Quick Partition uses per-frame complete section envelopes; Trade-offs inspector uses actual selected-tree count; Recursion Trade-offs uses current-step height and concise comparison. Scene redesigns, measured no-fit handling and complete theory allocation remain open. See REQUIREMENTS_TRACEABILITY.md. Changes and tests are uncompiled and unexecuted; no build, test, emulator, staging or commit. Goal remains off.
+
+
+R1 structural recovery continuation: Quick Partition now keeps Steps, operation and metadata directly in its no-fit scrolling panel and has shorter initial/final explanations; Recursion Trade-offs measures complete compact theory for allocation and no longer forces its theory region to zero. Full Merge scene redesign and Trade-offs Canvas conversion remain unimplemented. Source and tests uncompiled and unexecuted; see REQUIREMENTS_TRACEABILITY.md. Goal remains off.
+
+
+Owner deferred Full Merge phase-aware redesign and animation improvements to the first task of the next recovery batch; not completed. Divide & Conquer Trade-offs now has Canvas-drawn proportional bars and branches, per-phase measured details, direct analysis in fallback, and concise recurrence assumptions. Source and tests are uncompiled and unexecuted; Canvas semantics, animation parity, no-fit scrolling and device acceptance remain open. See REQUIREMENTS_TRACEABILITY.md. Goal remains off.

@@ -6,6 +6,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class FractionalKnapsackSceneTest {
+    @Test fun decisionHeaderWrapsAtMeasuredWidthIncludingGap() {
+        assertEquals(10, fractionalDecisionHeaderHeight(101, 2, listOf(50 to 10, 49 to 8)))
+        assertEquals(20, fractionalDecisionHeaderHeight(100, 2, listOf(50 to 10, 49 to 8)))
+        assertEquals(null, fractionalDecisionHeaderHeight(48, 2, listOf(49 to 8)))
+    }
     @Test fun compactItemRowsRetainAVisibleGapWithoutChangingTheirContents() {
         val presentation = DedicatedFractionalKnapsackSceneBuilder.build(FractionalKnapsackTrace.createTrace())
         val layout = FractionalKnapsackSceneLayout.calculate(presentation, 240f, viewportHeight = 250f)
