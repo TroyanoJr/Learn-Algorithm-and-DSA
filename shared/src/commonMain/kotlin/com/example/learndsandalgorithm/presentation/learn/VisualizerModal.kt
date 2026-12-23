@@ -274,11 +274,12 @@ private fun AdaptiveVisualizerColumn(
 
 /** Reserves the measured tallest status in a known scenario to avoid step-driven pane jumps. */
 @Composable
-private fun VisualizerStatusText(status: String, color: Color, sequence: List<String>?) {
+private fun VisualizerStatusText(status: String, color: Color, sequence: List<String>?, compactTreeHeader: Boolean = false) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
-        val style = LocalTextStyle.current.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+        val style = LocalTextStyle.current.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            lineHeight = if (compactTreeHeader) 15.sp else androidx.compose.ui.unit.TextUnit.Unspecified))
         val width = with(density) { maxWidth.roundToPx() }
         val extraStatus = if (sequence?.contains(status) == true) null else status
         val envelope = remember(sequence, extraStatus, style, width, density, measurer) {
@@ -288,7 +289,7 @@ private fun VisualizerStatusText(status: String, color: Color, sequence: List<St
             }
         }
         Text(
-            text = status, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            text = status, style = style.copy(color = color),
             modifier = if (envelope == null) Modifier else Modifier.heightIn(min = with(density) { envelope.toDp() })
         )
     }
@@ -384,11 +385,12 @@ internal fun VisualizerModal(
             val isLandscape = maxWidth > maxHeight
             val isShortLandscape = isLandscape && maxHeight < 360.dp
             val isWideWindow = maxWidth > 900.dp
+            val compactTreeHeader = portraitBody != null && isLandscape && LocalDensity.current.fontScale > 1f
 
-            val verticalPadding = if (isShortLandscape) 4.dp else 8.dp
-            val horizontalPadding = if (isShortLandscape) 12.dp else 14.dp
-            val headerSpacing = if (isShortLandscape) 2.dp else 4.dp
-            val spacerHeight = if (isShortLandscape) 2.dp else 4.dp
+            val verticalPadding = if (compactTreeHeader) 0.dp else if (isShortLandscape) 4.dp else 8.dp
+            val horizontalPadding = if (compactTreeHeader) 4.dp else if (isShortLandscape) 12.dp else 14.dp
+            val headerSpacing = if (compactTreeHeader) 0.dp else if (isShortLandscape) 2.dp else 4.dp
+            val spacerHeight = if (compactTreeHeader) 0.dp else if (isShortLandscape) 2.dp else 4.dp
 
             Surface(
                 color = VisualizerDarkCardBgColor,
@@ -410,15 +412,16 @@ internal fun VisualizerModal(
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalArrangement = Arrangement.spacedBy(if (compactTreeHeader) 0.dp else 2.dp)
                             ) {
                                 Text(
                                     text = title.uppercase(),
                                     color = VisualizerOrangeAccent,
                                     fontSize = 12.sp,
+                                    lineHeight = if (compactTreeHeader) 15.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
                                     fontWeight = FontWeight.Bold
                                 )
-                                VisualizerStatusText(statusText, statusColor, statusSequence)
+                                VisualizerStatusText(statusText, statusColor, statusSequence, compactTreeHeader)
                             }
                             ArrayWindowButton(text = "Close", icon = "✕", onClick = combinedClose)
                         }
