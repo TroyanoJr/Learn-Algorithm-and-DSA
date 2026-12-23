@@ -292,7 +292,9 @@ internal object SearchSortSceneLayout {
         val mode = frames.first().visualMode
         require(frames.all { it.visualMode == mode }) { "Search/sort visual mode must remain sequence-stable" }
         val itemWidth = if (mode == SearchSortVisualMode.CELLS) CELL_WIDTH else 34f
-        val width = MARGIN * 2 + count * itemWidth + (count - 1).coerceAtLeast(0) * GAP
+        val margin = if (mode == SearchSortVisualMode.CELLS) 8f else MARGIN
+        val gap = if (mode == SearchSortVisualMode.CELLS) 3f else GAP
+        val width = margin * 2 + count * itemWidth + (count - 1).coerceAtLeast(0) * gap
         val cells = linkedMapOf<Int, Rect2D>()
         val values = linkedMapOf<Int, Rect2D>()
         val indices = linkedMapOf<Int, Rect2D>()
@@ -301,9 +303,9 @@ internal object SearchSortSceneLayout {
         val held = linkedMapOf<Int, Rect2D>()
         val keyBand = if (frames.any { it.meta.algorithm == SearchSortAlgorithm.INSERTION_SORT }) 32f else 0f
         repeat(count) { index ->
-            val left = MARGIN + index * (itemWidth + GAP)
+            val left = margin + index * (itemWidth + gap)
             if (mode == SearchSortVisualMode.CELLS) {
-                cells[index] = Rect2D(left, MARGIN + POINTER_HEIGHT + 4f, itemWidth, CELL_HEIGHT)
+                cells[index] = Rect2D(left, margin + POINTER_HEIGHT + 4f, itemWidth, CELL_HEIGHT)
                 values[index] = cells.getValue(index)
                 indices[index] = Rect2D(left, cells.getValue(index).bottom + 4f, itemWidth, INDEX_HEIGHT)
             } else {
@@ -314,7 +316,7 @@ internal object SearchSortSceneLayout {
                 indices[index] = Rect2D(left, MARGIN + keyBand + 44f + BAR_TRACK_HEIGHT + 4f, itemWidth, INDEX_HEIGHT)
             }
         }
-        val height = if (mode == SearchSortVisualMode.CELLS) MARGIN * 2 + POINTER_HEIGHT + 4f + CELL_HEIGHT + 4f + INDEX_HEIGHT
+        val height = if (mode == SearchSortVisualMode.CELLS) margin * 2 + POINTER_HEIGHT + 4f + CELL_HEIGHT + 4f + INDEX_HEIGHT
         else MARGIN * 2 + keyBand + 44f + BAR_TRACK_HEIGHT + 4f + INDEX_HEIGHT
         return SearchSortSceneLayoutResult(cells, values, indices, tracks, markers, width, height, held)
     }
@@ -337,7 +339,7 @@ internal object SearchSortSceneLayout {
         add("R", frame.meta.rightIndex)
         return labelsByIndex.map { (index, labels) ->
             val cell = layout.cellBounds.getValue(index)
-            labels.joinToString(",") to Rect2D(cell.left, MARGIN, cell.width, POINTER_HEIGHT)
+            labels.joinToString(",") to Rect2D(cell.left, cell.top - 4f - POINTER_HEIGHT, cell.width, POINTER_HEIGHT)
         }.toMap(linkedMapOf())
     }
 

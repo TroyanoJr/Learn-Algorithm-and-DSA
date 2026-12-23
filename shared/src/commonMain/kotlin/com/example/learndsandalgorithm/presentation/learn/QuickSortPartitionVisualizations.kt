@@ -115,6 +115,7 @@ internal fun QuickSortPartitionVisualizationCard(
             detailsContent = {
                 QuickSortPartitionDetailsAndStepsContent(
                     step = step,
+                    sequence = steps,
                     stepIndex = stepIndex,
                     totalSteps = steps.size
                 )
@@ -124,8 +125,9 @@ internal fun QuickSortPartitionVisualizationCard(
 }
 
 @Composable
-private fun QuickSortPartitionDetailsAndStepsContent(
+internal fun QuickSortPartitionDetailsAndStepsContent(
     step: QuickPartitionTraceStep,
+    sequence: List<QuickPartitionTraceStep>,
     stepIndex: Int,
     totalSteps: Int
 ) {
@@ -134,6 +136,9 @@ private fun QuickSortPartitionDetailsAndStepsContent(
         val density = LocalDensity.current
         val baseTextStyle = LocalTextStyle.current
         val textMeasurer = rememberTextMeasurer()
+        val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+        val actualWidthPx = with(density) { maxWidth.roundToPx() }
         val fullWidthPx = with(density) { maxWidth.coerceAtLeast(1.dp).toPx().roundToInt() }
         val stepsTextWidthPx = with(density) { (maxWidth - 24.dp).coerceAtLeast(1.dp).toPx().roundToInt() }
         val operationHeaderStyle = baseTextStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold)
@@ -211,6 +216,77 @@ private fun QuickSortPartitionDetailsAndStepsContent(
                 )
             }
         }
+        // This is a bounded, text-only sequence envelope. It is measured once per
+        // width/style, not by composing trial panels on every playback step.
+        val directLayout = remember(sequence, totalSteps, maxWidth, maxHeight, actualWidthPx,
+            baseTextStyle, density, textMeasurer, direction, resolver) {
+            if (sequence.isEmpty() || sequence.size != totalSteps || actualWidthPx <= 0 || actualWidthPx == Constraints.Infinity) return@remember null
+            fun height(text: String, style: androidx.compose.ui.text.TextStyle, width: Int): Int? {
+                val value = textMeasurer.visualizerTextHeight(text, style, width)
+                return value.takeIf { it >= 0 }
+            }
+            val labelWidth = textMeasurer.measure("Steps", stepsHeaderStyle, softWrap = false).size.width
+            val headingHeight = height("CURRENT OPERATION", operationHeaderStyle, actualWidthPx) ?: return@remember null
+            val metadataFirst = height(quickPartitionMetadataLines().first(),
+                baseTextStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), actualWidthPx) ?: return@remember null
+            val metadataSecond = height(quickPartitionMetadataLines().last(),
+                baseTextStyle.copy(fontSize = 9.sp), actualWidthPx) ?: return@remember null
+            val metadataFirstWidth = textMeasurer.measure(quickPartitionMetadataLines().first(),
+                baseTextStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), softWrap = false).size.width
+            val metadataSecondWidth = textMeasurer.measure(quickPartitionMetadataLines().last(),
+                baseTextStyle.copy(fontSize = 9.sp), softWrap = false).size.width
+            val metadataInline = visualizerTwoLabelsFitRow(actualWidthPx, metadataFirstWidth,
+                metadataSecondWidth, with(density) { 6.dp.roundToPx() })
+            var tallestOperation = 0
+            sequence.forEach { candidate ->
+                val badgeHeight = height(candidate.badgeText, operationValueStyle, actualWidthPx) ?: return@remember null
+                val combined = headingHeight.toLong() + badgeHeight
+                if (combined > Int.MAX_VALUE) return@remember null
+                tallestOperation = maxOf(tallestOperation, combined.toInt())
+            }
+            fun candidates(mode: DetailsDensity): List<QuickPartitionDirectLayout>? {
+                val metrics = stepsCardLayoutMetrics(mode)
+                val cardWidth = actualWidthPx - with(density) { 2 * metrics.horizontalPadding.roundToPx() }
+                if (cardWidth <= 0) return null
+                val labelHeight = height("Steps", stepsHeaderStyle, cardWidth) ?: return null
+                val headerGap = with(density) { metrics.headerGap.roundToPx() }
+                var tallestSteps = 0
+                sequence.forEachIndexed { index, step ->
+                    val counter = "STEP ${index + 1} / $totalSteps"
+                    val counterWidth = textMeasurer.measure(counter, counterStyle, softWrap = false).size.width
+                    val counterHeight = height(counter, counterStyle, cardWidth) ?: return null
+                    val headerHeight = visualizerStepsHeaderHeight(cardWidth, labelWidth, counterWidth,
+                        headerGap, labelHeight, counterHeight)
+                    val explanationHeight = height(step.explanation, stepsExplanationStyle, cardWidth) ?: return null
+                    val combined = headerHeight.toLong() + explanationHeight
+                    if (combined > Int.MAX_VALUE) return null
+                    tallestSteps = maxOf(tallestSteps, combined.toInt())
+                }
+                val cardHeight = tallestSteps.toLong() + with(density) {
+                    2L * metrics.verticalPadding.roundToPx() + metrics.sectionGap.roundToPx()
+                }
+                val operationHeight = tallestOperation.toLong() + with(density) { 2.dp.roundToPx() }
+                val totalGap = with(density) { 2L * 6.dp.roundToPx() }
+                val stackedHeight = metadataFirst.toLong() + metadataSecond + with(density) { 3.dp.roundToPx() }
+                if (listOf(cardHeight, operationHeight, stackedHeight, totalGap).any { it > Int.MAX_VALUE }) return null
+                fun layout(metadataHeight: Long, inline: Boolean): QuickPartitionDirectLayout = with(density) {
+                    QuickPartitionDirectLayout(mode, QuickPartitionCompactEnvelope(
+                        stepsHeight = cardHeight.toInt().toDp().value,
+                        operationHeight = operationHeight.toInt().toDp().value,
+                        metadataHeight = metadataHeight.toInt().toDp().value,
+                        totalGap = totalGap.toInt().toDp().value
+                    ), inline)
+                }
+                return listOfNotNull(layout(stackedHeight, false),
+                    if (metadataInline) layout(maxOf(metadataFirst, metadataSecond).toLong(), true) else null)
+            }
+            quickPartitionFirstFitting(DetailsDensity.entries.asSequence().mapNotNull(::candidates)
+                .flatMap { it.asSequence() }, maxHeight.value)
+        }
+        val compactFits = sequence.getOrNull(stepIndex) == step && directLayout != null
+        androidx.compose.runtime.LaunchedEffect(compactFits) {
+            if (compactFits) showMetadata = false
+        }
         val allocation = quickPartitionDetailsAllocation(
             availableHeight = maxHeight.value,
             preferredSteps = measured.preferredSteps,
@@ -220,7 +296,37 @@ private fun QuickSortPartitionDetailsAndStepsContent(
         )
         val fallbackScrollState = key(stepIndex, "details-fallback") { rememberScrollState() }
 
-        Column(
+        if (compactFits && directLayout != null) {
+            val compactEnvelope = directLayout.envelope
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth().height(compactEnvelope.stepsHeight.dp)) {
+                    StepsCard("Steps", step.explanation, stepIndex, totalSteps, isCompleted = stepIndex == totalSteps - 1,
+                        cardDensity = directLayout.cardDensity)
+                }
+                Column(Modifier.fillMaxWidth().height(compactEnvelope.operationHeight.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("CURRENT OPERATION", color = QuickSecondary, style = operationHeaderStyle)
+                    Text(step.badgeText, modifier = Modifier.fillMaxWidth(), style = operationValueStyle,
+                        color = when (step.event) {
+                            QuickPartitionEvent.PARTITION_COMPLETE, QuickPartitionEvent.SORT_COMPLETE -> QuickGreen
+                            QuickPartitionEvent.SWAP_ELEMENTS, QuickPartitionEvent.PLACE_PIVOT -> QuickOrange
+                            else -> QuickBlue
+                        })
+                }
+                if (directLayout.inlineMetadata) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(quickPartitionMetadataLines().first(), color = QuickGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(quickPartitionMetadataLines().last(), color = QuickBlue, fontSize = 9.sp)
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(quickPartitionMetadataLines().first(), color = QuickGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(quickPartitionMetadataLines().last(), color = QuickBlue, fontSize = 9.sp)
+                    }
+                }
+            }
+        } else Column(
             modifier = if (allocation.localScrollFallback) {
                 Modifier.fillMaxWidth().verticalScroll(fallbackScrollState)
             } else {
@@ -278,21 +384,38 @@ private fun QuickSortPartitionDetailsAndStepsContent(
                 }
             }
         }
-    }
-    if (showMetadata) {
-        AlertDialog(
-            onDismissRequest = { showMetadata = false },
-            title = { Text("In-Place Partitioning") },
-            text = {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    Text(quickPartitionMetadataLines().first(), color = QuickGreen, fontWeight = FontWeight.Bold)
-                    Text(quickPartitionMetadataLines().last(), color = QuickBlue)
-                }
-            },
-            confirmButton = { TextButton(onClick = { showMetadata = false }) { Text("Close") } }
-        )
+        if (showMetadata && !compactFits) {
+            AlertDialog(
+                onDismissRequest = { showMetadata = false },
+                title = { Text("In-Place Partitioning") },
+                text = {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text(quickPartitionMetadataLines().first(), color = QuickGreen, fontWeight = FontWeight.Bold)
+                        Text(quickPartitionMetadataLines().last(), color = QuickBlue)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showMetadata = false }) { Text("Close") } }
+            )
+        }
     }
 }
+
+internal data class QuickPartitionCompactEnvelope(
+    val stepsHeight: Float, val operationHeight: Float, val metadataHeight: Float, val totalGap: Float
+)
+
+internal data class QuickPartitionDirectLayout(
+    val cardDensity: DetailsDensity, val envelope: QuickPartitionCompactEnvelope, val inlineMetadata: Boolean = false
+)
+
+internal fun quickPartitionFirstFitting(candidates: Sequence<QuickPartitionDirectLayout>, available: Float): QuickPartitionDirectLayout? =
+    candidates.firstOrNull { quickPartitionCompactFits(available, it.envelope) }
+
+internal fun quickPartitionCompactFits(available: Float, envelope: QuickPartitionCompactEnvelope): Boolean =
+    available.isFinite() && available >= 0f &&
+        listOf(envelope.stepsHeight, envelope.operationHeight, envelope.metadataHeight).all { it.isFinite() && it > 0f } &&
+        envelope.totalGap.isFinite() && envelope.totalGap >= 0f &&
+        envelope.stepsHeight + envelope.operationHeight + envelope.metadataHeight + envelope.totalGap <= available
 
 internal data class QuickPartitionDetailsHeights(
     val preferredSteps: Float,

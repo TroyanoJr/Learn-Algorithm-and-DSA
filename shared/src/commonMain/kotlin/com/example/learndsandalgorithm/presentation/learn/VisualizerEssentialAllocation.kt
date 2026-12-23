@@ -102,7 +102,9 @@ internal data class VisualizerDetailsRequirements(
     val verticalPaddingPx: Int,
     /** All steps in the current scenario, or null when a stable envelope is unavailable. */
     val sequence: List<List<VisualizerEssentialText>>? = null,
-    val stepsCard: VisualizerStepsCardMetrics? = null
+    val stepsCard: VisualizerStepsCardMetrics? = null,
+    /** Optional independent sequence-wide groups, in rendered order. */
+    val sequenceGroups: List<IntRange>? = null
 )
 
 /** Geometry needed for the existing StepsCard header row/stack decision. */
@@ -195,6 +197,15 @@ internal fun <T> resolveVisualizerAllocation(
     val result = allocate(measure)
     if (invalid) return VisualizerAllocationOutcome.MissingOrInvalidMeasurement
     if (result != null) return VisualizerAllocationOutcome.Valid(result)
+    if (requirements.sequenceGroups != null) {
+        return when (val grouped = measureVisualizerSequenceAtWidth(requirements, sequence, maximumDetailsWidthPx, measure)) {
+            is VisualizerWidthMeasurement.Valid -> if (grouped.heightPx > availableDetailsHeightPx)
+                VisualizerAllocationOutcome.InsufficientSpace(maximumDetailsWidthPx, availableDetailsHeightPx,
+                    grouped.heightPx, -1, emptyList()) else VisualizerAllocationOutcome.NoValidCandidate
+            VisualizerWidthMeasurement.TooNarrow -> VisualizerAllocationOutcome.NoValidCandidate
+            VisualizerWidthMeasurement.Invalid -> VisualizerAllocationOutcome.MissingOrInvalidMeasurement
+        }
+    }
     var required = 0
     var limiting = 0
     for ((index, step) in sequence.withIndex()) {
@@ -436,6 +447,15 @@ internal data class VisualizerVerticalAllocation(
     val requiredDetailsHeightPx: Int
 )
 
+/** Recover only space beyond the already fitted scene footprint, never the footprint itself. */
+internal fun preferredDetailsWithoutSceneSurplus(available: Int, preferred: Int, scene: VisualizerSceneRequirements): Int {
+    if (available <= 0 || preferred <= 0 || scene.heightPx <= 0 ||
+        !scene.automaticFitScale.isFinite() || scene.automaticFitScale <= 0f || scene.hasUserInteracted) return preferred
+    val footprint = ceil(scene.heightPx.toDouble() * scene.automaticFitScale.toDouble())
+    if (!footprint.isFinite() || footprint <= 0.0 || footprint >= available.toDouble()) return preferred
+    return maxOf(preferred, available - footprint.toInt())
+}
+
 /** Allocate a whole scenario in a stacked layout while retaining the fitted scene footprint. */
 internal fun allocateVisualizerVerticalPanes(
     widthPx: Int,
@@ -455,11 +475,8 @@ internal fun allocateVisualizerVerticalPanes(
     val sceneHeight = ceil(scene.heightPx.toDouble() * scene.automaticFitScale).toLong()
     val availableHeight = heightPx - gapPx
     if (sceneWidth <= 0L || sceneWidth > widthPx || sceneHeight <= 0L || sceneHeight >= availableHeight) return null
-    var requiredDetails = 0
-    for (step in sequence) {
-        val measured = measureVisualizerDetails(requirements.copy(text = step), widthPx, measureHeight) ?: return null
-        requiredDetails = maxOf(requiredDetails, measured)
-    }
+    val requiredDetails = (measureVisualizerSequenceAtWidth(requirements, sequence, widthPx, measureHeight)
+        as? VisualizerWidthMeasurement.Valid)?.heightPx ?: return null
     val maxDetails = availableHeight - sceneHeight.toInt()
     if (requiredDetails > maxDetails) return null
     val detailsHeight = maxOf(requiredDetails, preferredDetailsPx.coerceAtMost(maxDetails))
@@ -523,6 +540,35 @@ private fun measureVisualizerSequenceAtWidth(
     width: Int,
     measureHeight: (String, TextStyle, Int) -> Int
 ): VisualizerWidthMeasurement {
+    val groups = requirements.sequenceGroups
+    if (groups != null) {
+        if (sequence.isEmpty() || requirements.stepsCard != null || requirements.horizontalPaddingPx < 0 ||
+            requirements.verticalPaddingPx < 0 || width <= requirements.horizontalPaddingPx || groups.isEmpty()) return VisualizerWidthMeasurement.Invalid
+        val count = sequence.first().size
+        if (sequence.any { it.size != count } || groups.flatMap { it.toList() } != (0 until count).toList())
+            return VisualizerWidthMeasurement.Invalid
+        val textWidth = width - requirements.horizontalPaddingPx
+        var total = requirements.verticalPaddingPx.toLong()
+        for (group in groups) {
+            var groupMax = 0
+            for (step in sequence) {
+                var invalid = false
+                var overflow = false
+                val height = measureVisualizerEssentialText(textWidth, step.slice(group)) { text, style, available ->
+                    measureHeight(text, style, available).also {
+                        if (it == VISUALIZER_TEXT_WIDTH_OVERFLOW) overflow = true else if (it < 0) invalid = true
+                    }
+                }
+                if (invalid) return VisualizerWidthMeasurement.Invalid
+                if (overflow) return VisualizerWidthMeasurement.TooNarrow
+                if (height == null) return VisualizerWidthMeasurement.Invalid
+                groupMax = maxOf(groupMax, height)
+            }
+            total += groupMax
+            if (total > Int.MAX_VALUE) return VisualizerWidthMeasurement.Invalid
+        }
+        return VisualizerWidthMeasurement.Valid(total.toInt())
+    }
     var maximum = 0
     for (step in sequence) {
         var tooNarrow = false
@@ -619,6 +665,11 @@ internal fun visualizerEssentialsFit(available: Float, vararg required: Float): 
     available.isFinite() && available >= 0f &&
         required.all { it.isFinite() && it >= 0f } &&
         required.sum() <= available
+
+/** Both unwrapped labels and their intervening gap must fit at the measured width. */
+internal fun visualizerTwoLabelsFitRow(width: Int, first: Int, second: Int, gap: Int): Boolean =
+    width > 0 && first > 0 && second > 0 && gap >= 0 &&
+        first.toLong() + second.toLong() + gap <= width.toLong()
 
 /** Complete measured requirements, including gaps and padding, in the same units as available. */
 internal data class VisualizerEssentialSpace(

@@ -127,7 +127,7 @@ internal fun AdaptiveVisualizerRow(
             referenceScene = visualizerSceneReference(referenceScene, scene, sequence != null)
         }
         val outcome = remember(owner, widthPx, heightPx, gapPx, visualWeight, requirements?.sequence,
-            requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, requirements?.stepsCard, referenceScene, referenceHeap,
+            requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, requirements?.stepsCard, requirements?.sequenceGroups, referenceScene, referenceHeap,
             scene, responsiveHeap, expectedIdentity, hasInvalidSceneEnvelope, ambiguousScenes, density, measurer) {
             val reference = referenceScene
             val heap = referenceHeap
@@ -179,6 +179,7 @@ private fun AdaptiveVisualizerColumn(
     gap: androidx.compose.ui.unit.Dp,
     detailsSpacing: androidx.compose.ui.unit.Dp,
     detailsScrollable: Boolean,
+    trimSceneSurplus: Boolean,
     visualContent: @Composable () -> Unit,
     detailsContent: @Composable () -> Unit
 ) {
@@ -224,8 +225,8 @@ private fun AdaptiveVisualizerColumn(
             referenceScene = visualizerSceneReference(referenceScene, scene, sequence != null)
         }
         val outcome = remember(owner, widthPx, heightPx, gapPx, visualWeight, requirements?.sequence,
-            requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, requirements?.stepsCard, referenceScene, referenceHeap,
-            scene, responsiveHeap, expectedIdentity, hasInvalidSceneEnvelope, ambiguousScenes, density, measurer) {
+            requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, requirements?.stepsCard, requirements?.sequenceGroups, referenceScene, referenceHeap,
+            scene, responsiveHeap, expectedIdentity, hasInvalidSceneEnvelope, ambiguousScenes, density, measurer, trimSceneSurplus) {
             val reference = referenceScene
             val heap = referenceHeap
             val useHeap = heap != null && scene == null
@@ -238,7 +239,10 @@ private fun AdaptiveVisualizerColumn(
             }
             resolveVisualizerAllocation(requirements, (useHeap || reference != null) && visualWeight.isFinite() && visualWeight > 0f,
                 stale, widthPx, (heightPx - gapPx).coerceAtLeast(0), measure) { measured ->
-                val preferred = ((heightPx - gapPx).coerceAtLeast(0) / (visualWeight + 1f)).toInt()
+                val available = (heightPx - gapPx).coerceAtLeast(0)
+                val originalPreferred = (available / (visualWeight + 1f)).toInt()
+                val preferred = if (trimSceneSurplus && reference != null && !useHeap)
+                    preferredDetailsWithoutSceneSurplus(available, originalPreferred, reference) else originalPreferred
                 if (useHeap && heap != null && requirements != null)
                     allocateResponsiveHeapColumn(widthPx, heightPx, gapPx, preferred, heap, density.density, requirements, measured)
                 else if (reference != null && requirements != null)
@@ -361,7 +365,10 @@ internal fun VisualizerModal(
     topContent: (@Composable () -> Unit)? = null,
     statusSequence: List<String>? = null,
     allocationScenarioKey: Any? = null,
+    trimStackedSceneSurplus: Boolean = false,
     structuredDetails: VisualizerStructuredDetails? = null,
+    landscapeBody: (@Composable (Modifier, androidx.compose.ui.unit.Dp, Float, @Composable () -> Unit, @Composable () -> Unit, @Composable () -> Unit) -> Unit)? = null,
+    portraitBody: (@Composable (Modifier, @Composable () -> Unit, @Composable () -> Unit) -> Unit)? = null,
     visualContent: @Composable () -> Unit,
     detailsContent: @Composable () -> Unit
 ) {
@@ -417,7 +424,9 @@ internal fun VisualizerModal(
                         }
 
                         // Region A Scenario Selector Tabs (if provided)
-                        topContent?.invoke()
+                        if (!(isLandscape && layoutMode == VisualizerLayoutMode.FULL_WIDTH && landscapeBody != null)) {
+                            topContent?.invoke()
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(spacerHeight))
@@ -435,7 +444,9 @@ internal fun VisualizerModal(
                             }
                             VisualizerLayoutMode.FULL_WIDTH -> {
                                 val visualWeight = fullWidthVisualWeight ?: if (isWideWindow) 2.2f else 1.6f
-                                if (structuredDetails != null) {
+                                if (landscapeBody != null) {
+                                    landscapeBody(Modifier.weight(1f).fillMaxWidth(), headerSpacing, visualWeight, topContent ?: {}, visualContent, detailsContent)
+                                } else if (structuredDetails != null) {
                                     StructuredVisualizerRow(Modifier.weight(1f).fillMaxWidth(), visualWeight, 12.dp,
                                         structuredDetails, visualContent, detailsScrollable)
                                 } else {
@@ -456,21 +467,25 @@ internal fun VisualizerModal(
                                         modifier = Modifier.weight(1f).fillMaxWidth(), scenarioKey = allocationScenarioKey,
                                         visualWeight = 1.8f, gap = if (isShortLandscape) 4.dp else 6.dp,
                                         detailsSpacing = if (isShortLandscape) 4.dp else 6.dp,
-                                        detailsScrollable = detailsScrollable, visualContent = visualContent, detailsContent = detailsContent
+                                        detailsScrollable = detailsScrollable, trimSceneSurplus = trimStackedSceneSurplus,
+                                        visualContent = visualContent, detailsContent = detailsContent
                                     )
                                 }
                             }
                         }
                     } else {
                         // Portrait Layout
-                        if (structuredDetails != null) {
+                        if (portraitBody != null) {
+                            portraitBody(Modifier.weight(1f).fillMaxWidth(), visualContent, detailsContent)
+                        } else if (structuredDetails != null) {
                             StructuredVisualizerColumn(Modifier.weight(1f).fillMaxWidth(), 1.4f, 8.dp,
                                 structuredDetails, visualContent, detailsScrollable)
                         } else {
                             AdaptiveVisualizerColumn(
                                 modifier = Modifier.weight(1f).fillMaxWidth(), scenarioKey = allocationScenarioKey,
                                 visualWeight = 1.4f, gap = 8.dp, detailsSpacing = 8.dp,
-                                detailsScrollable = detailsScrollable, visualContent = visualContent, detailsContent = detailsContent
+                                detailsScrollable = detailsScrollable, trimSceneSurplus = trimStackedSceneSurplus,
+                                visualContent = visualContent, detailsContent = detailsContent
                             )
                         }
                     }

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -144,58 +145,76 @@ internal fun dijkstraStructuredDetails(
     val base = LocalTextStyle.current
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val frames = remember(steps, base, density, measurer) {
-        val bold11 = base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+    val frames = remember(steps, base, density, measurer, direction, resolver) {
         val bold10 = base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))
-        val normal11 = base.merge(TextStyle(fontSize = 11.sp))
-        val normal10 = base.merge(TextStyle(fontSize = 10.sp))
         fun minWidth(text: String, style: TextStyle): Int? {
             val value = measurer.measure(text, style).multiParagraph.intrinsics.minIntrinsicWidth
             return if (!value.isFinite() || value < 0f || value >= Int.MAX_VALUE.toFloat()) null else ceil(value.toDouble()).toInt()
         }
         fun bounded(value: Long): Int? = value.takeIf { it >= 0L && it <= Int.MAX_VALUE.toLong() }?.toInt()
-        val outer = with(density) { 2 * 4.dp.roundToPx() }
-        val chipPadding = with(density) { 2 * 4.dp.roundToPx() }
-        val cellPadding = with(density) { 2 * 1.dp.roundToPx() + 2 * 2.dp.roundToPx() }
         val headerGap = with(density) { 6.dp.roundToPx() }
         val heading = measurer.measure("CURRENT STEP", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold)), softWrap = false).size.width
         val complexity = minWidth("Non-negative weights; indexed-heap model: O((V+E) log V)", bold10)
             ?: return@remember emptyList<StructuredWidthFrame>()
         val headerWidth = bounded(heading.toLong() + headerGap + complexity) ?: return@remember emptyList<StructuredWidthFrame>()
         steps.mapIndexed { index, step ->
-            if (step.distances.isEmpty()) return@remember emptyList<StructuredWidthFrame>()
-            val cells = step.distances.flatMap { (vertex, value) ->
-                listOf(minWidth("$vertex: ${value ?: "∞"}", bold11),
-                    minWidth("pred: ${step.predecessors[vertex] ?: "—"}", normal10))
-            }
-            if (cells.any { it == null }) return@remember emptyList<StructuredWidthFrame>()
-            val largestCell = cells.filterNotNull().maxOrNull() ?: return@remember emptyList<StructuredWidthFrame>()
-            val tableTitle = minWidth("TENTATIVE DISTANCE & PREDECESSOR TABLE:", bold10) ?: return@remember emptyList<StructuredWidthFrame>()
-            val tableWidth = bounded(maxOf(tableTitle.toLong() + outer,
-                (largestCell.toLong() + cellPadding) * step.distances.size + outer)) ?: return@remember emptyList<StructuredWidthFrame>()
-            val queueTitle = minWidth("MIN PRIORITY QUEUE:", bold11) ?: return@remember emptyList<StructuredWidthFrame>()
-            val queueValues = if (step.priorityQueue.isEmpty()) listOf(minWidth("Empty", normal11)?.toLong()) else
-                step.priorityQueue.map { minWidth("(${it.first}, ${it.second})", bold11)?.toLong()?.plus(chipPadding) }
-            if (queueValues.any { it == null }) return@remember emptyList<StructuredWidthFrame>()
-            val queueWidth = bounded(maxOf(queueTitle.toLong(), queueValues.filterNotNull().maxOrNull() ?: 0L) + outer)
-                ?: return@remember emptyList<StructuredWidthFrame>()
             StructuredWidthFrame(
                 header = listOf(
                     VisualizerEssentialText("CURRENT STEP", bold10),
                     VisualizerEssentialText("Non-negative weights; indexed-heap model: O((V+E) log V)", bold10),
-                    VisualizerEssentialText(step.badgeText, base.merge(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)))
+                    VisualizerEssentialText(step.badgeText, base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)))
                 ),
                 card = listOf(
                     VisualizerEssentialText("Steps", base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))),
                     VisualizerEssentialText("STEP ${index + 1} / ${steps.size}", base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))),
                     VisualizerEssentialText(step.explanation, base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp)))
-                ), extraMinimumPx = maxOf(headerWidth, tableWidth, queueWidth)
+                ), extraMinimumPx = headerWidth
             )
         }
     }
     val compatible = remember(steps, scenes) { GraphSceneBuilder.buildDijkstraScenes(steps) == scenes }
     val measuredWidths = rememberStructuredMinimumWidths(frames)
-    val minimumWidths = if (compatible) measuredWidths else emptyMap()
+    val tableFrames = remember(steps, base) {
+        steps.map { step ->
+            GraphTableWidthFrame(
+                VisualizerEssentialText("TENTATIVE DISTANCE & PREDECESSOR TABLE:",
+                    base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))),
+                step.distances.flatMap { (vertex, value) -> listOf(
+                    VisualizerEssentialText("$vertex: ${value ?: "∞"}", base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText("pred: ${step.predecessors[vertex] ?: "—"}", base.merge(TextStyle(fontSize = 10.sp)))
+                ) }, step.distances.size
+            )
+        }
+    }
+    val tableWidthsByMode = rememberGraphTableMinimumWidths(tableFrames)
+    val queueWidthsByMode = remember(steps, base, density, measurer, direction, resolver) {
+        val bold = base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
+        val normal = base.merge(TextStyle(fontSize = 11.sp))
+        fun minWidth(text: String, style: TextStyle): Int? {
+            val value = measurer.measure(text, style).multiParagraph.intrinsics.minIntrinsicWidth
+            return if (!value.isFinite() || value < 0f || value >= Int.MAX_VALUE.toFloat()) null else ceil(value.toDouble()).toInt()
+        }
+        val title = minWidth("MIN PRIORITY QUEUE:", bold)
+        val empty = minWidth("Empty", normal)
+        val outer = with(density) { 2L * 4.dp.roundToPx() }
+        DetailsDensity.entries.associateWith { mode ->
+            if (steps.isEmpty() || title == null || empty == null) return@associateWith null
+            val chipPadding = with(density) { 2L * graphQueueTokenPadding(mode).roundToPx() }
+            var widest = maxOf(title, empty).toLong()
+            for (step in steps) for ((distance, vertex) in step.priorityQueue) {
+                val value = minWidth("($distance, $vertex)", bold) ?: return@associateWith null
+                widest = maxOf(widest, value.toLong() + chipPadding)
+            }
+            (widest + outer).takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt()
+        }
+    }
+    val minimumWidths = if (!compatible) emptyMap() else measuredWidths.mapNotNull { (mode, minimum) ->
+        val queue = queueWidthsByMode[mode]
+        val table = tableWidthsByMode[mode]
+        if (queue != null && table != null) mode to maxOf(minimum, queue, table) else null
+    }.toMap()
     val sceneFits = rememberGraphCandidateSceneFit(scenes, 36f)
     return VisualizerStructuredDetails(steps to scenes, steps.size, stepIndex, minimumWidths,
         reusableTrial = false, sceneFits = sceneFits, fallbackDensity = DetailsDensity.COMPACT, sceneIdentity = scenes) { index, mode, trial ->
@@ -216,7 +235,11 @@ internal fun DijkstraDetailsAndStepsContent(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp * scale)
+        verticalArrangement = Arrangement.spacedBy((when (cardDensity) {
+            DetailsDensity.NORMAL -> 4.dp
+            DetailsDensity.COMPACT -> 3.dp
+            DetailsDensity.VERY_COMPACT -> 2.dp
+        }) * scale)
     ) {
         DijkstraHeaderContent(
             badgeText = step.badgeText,
@@ -238,16 +261,10 @@ internal fun DijkstraDetailsAndStepsContent(
         )
 
         // Distance & Predecessor Table
-        Surface(
-            color = Color(0xFF13131C),
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, CardBorderColor),
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag("dijkstra-distance-table"),
+            verticalArrangement = Arrangement.spacedBy(2.dp * scale)
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 4.dp * scale, vertical = 3.dp * scale),
-                verticalArrangement = Arrangement.spacedBy(2.dp * scale)
-            ) {
                 Text("TENTATIVE DISTANCE & PREDECESSOR TABLE:", color = BlueAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -255,17 +272,17 @@ internal fun DijkstraDetailsAndStepsContent(
                 ) {
                     step.distances.forEach { (v, dVal) ->
                         val pVal = step.predecessors[v] ?: "—"
-                        val isCurrent = v == step.currentVertex
                         Surface(
                             color = if (v == step.currentVertex) Color(0xFF2A1C12) else Color(0xFF181824),
                             shape = RoundedCornerShape(4.dp),
                             border = BorderStroke(1.dp, if (v == step.currentVertex) OrangeAccent else CardBorderColor),
-                            modifier = Modifier.weight(1f).padding(horizontal = 1.dp * scale).let {
+                            modifier = Modifier.weight(1f).padding(horizontal = graphTableOuterPadding(cardDensity) * scale)
+                                .testTag("dijkstra-cell-$v").let {
                                 if (animateChanges) it.graphChangeHighlight(dVal to pVal, frame) else it
                             }
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 2.dp * scale, vertical = 1.dp * scale),
+                                modifier = Modifier.padding(horizontal = graphTableInnerPadding(cardDensity) * scale, vertical = 1.dp * scale),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text("$v: ${dVal ?: "∞"}", color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -274,13 +291,12 @@ internal fun DijkstraDetailsAndStepsContent(
                         }
                     }
                 }
-            }
         }
 
         val queueItems = step.priorityQueue.map { "(${it.first}, ${it.second})" }
         val queueModifier = if (animateChanges) Modifier.fillMaxWidth().graphChangeHighlight(queueItems, frame) else Modifier.fillMaxWidth()
         Box(queueModifier) {
-            DijkstraPriorityQueueCard(items = queueItems, frame = frame, animateChanges = animateChanges)
+            DijkstraPriorityQueueCard(items = queueItems, frame = frame, animateChanges = animateChanges, cardDensity = cardDensity)
         }
     }
 }
@@ -302,21 +318,27 @@ private fun DijkstraHeaderContent(
                 modifier = Modifier.weight(1f)
             )
         }
-        Text(badgeText, color = badgeColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(badgeText, color = badgeColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DijkstraPriorityQueueCard(items: List<String>, frame: GraphTransitionFrame, animateChanges: Boolean = true) {
+private fun DijkstraPriorityQueueCard(items: List<String>, frame: GraphTransitionFrame, animateChanges: Boolean = true,
+    cardDensity: DetailsDensity = DetailsDensity.NORMAL) {
     val motion = if (animateChanges) rememberGraphSequenceMotion(items, frame) else emptySet<Int>() to 1f
+    val itemGap = when (cardDensity) {
+        DetailsDensity.NORMAL -> 4.dp
+        DetailsDensity.COMPACT -> 3.dp
+        DetailsDensity.VERY_COMPACT -> 2.dp
+    }
     Surface(
         color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth()
+        border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth().testTag("dijkstra-priority-queue")
     ) {
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(itemGap),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text("MIN PRIORITY QUEUE:", color = OrangeAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -330,7 +352,7 @@ private fun DijkstraPriorityQueueCard(items: List<String>, frame: GraphTransitio
                         modifier = if (animateChanges) Modifier.graphInsertedItem(index, motion) else Modifier
                     ) {
                         Text(item, color = OrangeAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                            modifier = Modifier.padding(horizontal = graphQueueTokenPadding(cardDensity), vertical = 1.dp))
                     }
                 }
             }

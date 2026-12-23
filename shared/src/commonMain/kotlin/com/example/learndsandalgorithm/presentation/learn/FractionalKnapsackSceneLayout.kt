@@ -126,17 +126,21 @@ internal object FractionalKnapsackSceneLayout {
         val compact = viewportHeight < 300f
         val regionGap = if (compact) 4f else REGION_GAP
         val regionPadding = if (compact) 4f else 8f
+        val itemRowGap = if (compact) 4f else ITEM_GAP
+        val itemColumnGap = if (compact) 4f else ITEM_GAP
         val itemCount = presentation.sortedOccurrences.size
         val width = maxOf(viewportWidth, MIN_SCENE_WIDTH)
         val innerWidth = width - OUTER_INSET * 2f
         val contentWidth = innerWidth - REGION_INSET * 2f
         val cardMinimum = minimumItemCardWidth.coerceAtLeast(MIN_ITEM_CARD_WIDTH)
         val maximumColumns = minOf(3, itemCount.coerceAtLeast(1))
+        // Keep the full-width measurement's column count: compact gaps only widen cards,
+        // so their existing text-height measurements remain conservative.
         val fittedColumns = ((contentWidth + ITEM_GAP) / (cardMinimum + ITEM_GAP)).toInt().coerceAtLeast(1)
         val itemColumns = if (itemCount == 0) 0 else minOf(itemCount, maximumColumns, fittedColumns)
         val itemRows = if (itemColumns == 0) 0 else (itemCount + itemColumns - 1) / itemColumns
         val cardWidth = if (itemColumns == 0) contentWidth else {
-            (contentWidth - ITEM_GAP * (itemColumns - 1)) / itemColumns
+            (contentWidth - itemColumnGap * (itemColumns - 1)) / itemColumns
         }
 
         val compactCapacityRow = compact && listOf(
@@ -172,7 +176,7 @@ internal object FractionalKnapsackSceneLayout {
         val itemsHeaderBottom = itemsRegionY + regionPadding + headingHeight
         val itemRowsTop = itemsHeaderBottom + if (compact) 3f else 6f
         val itemsRegionHeight = regionPadding + headingHeight + (if (compact) 3f else 6f) + rowHeights.sum() +
-            ITEM_GAP * (itemRows - 1).coerceAtLeast(0) + regionPadding
+            itemRowGap * (itemRows - 1).coerceAtLeast(0) + regionPadding
         val itemsRegion = FractionalRect(OUTER_INSET, itemsRegionY, innerWidth, itemsRegionHeight)
 
         val rowTopByIndex = mutableMapOf<Int, Float>()
@@ -181,13 +185,13 @@ internal object FractionalKnapsackSceneLayout {
             for (index in row * itemColumns until minOf(itemCount, (row + 1) * itemColumns)) {
                 rowTopByIndex[index] = itemRowsTop + accumulatedRowHeight
             }
-            accumulatedRowHeight += rowHeights[row] + ITEM_GAP
+            accumulatedRowHeight += rowHeights[row] + itemRowGap
         }
         val itemLayouts = presentation.sortedOccurrences.map { occurrence ->
             val index = occurrence.sortedIndex
             val row = if (itemColumns == 0) 0 else index / itemColumns
             val column = if (itemColumns == 0) 0 else index % itemColumns
-            val x = itemsRegion.x + REGION_INSET + column * (cardWidth + ITEM_GAP)
+            val x = itemsRegion.x + REGION_INSET + column * (cardWidth + itemColumnGap)
             val cellY = rowTopByIndex[index] ?: itemRowsTop
             val metrics = textExtents.items.getOrNull(index) ?: FractionalKnapsackTextExtents.DEFAULT_ITEM
             val stateHeight = metrics.state.wrappedHeight.atLeastOne()
@@ -249,7 +253,8 @@ internal object FractionalKnapsackSceneLayout {
         val pairResultHeader = compact && textExtents.resultHeading.naturalWidth + textExtents.resultStatus.naturalWidth + 8f <= contentWidth
         val headingWidth = if (pairResultHeader) textExtents.resultHeading.naturalWidth + 4f else contentWidth
         val resultHeading = FractionalRect(OUTER_INSET + REGION_INSET, resultY + regionPadding, headingWidth, resultHeadingHeight)
-        val resultValue = FractionalRect(resultHeading.x, resultHeading.bottom + 3f, contentWidth, resultValueHeight)
+        val headerBottom = resultHeading.y + if (pairResultHeader) maxOf(resultHeadingHeight, resultStatusHeight) else resultHeadingHeight
+        val resultValue = FractionalRect(resultHeading.x, headerBottom + 3f, contentWidth, resultValueHeight)
         val resultStatus = if (pairResultHeader) FractionalRect(
             resultHeading.x + headingWidth, resultHeading.y, contentWidth - headingWidth, resultStatusHeight
         ) else FractionalRect(resultHeading.x, resultValue.bottom + 3f, contentWidth, resultStatusHeight)

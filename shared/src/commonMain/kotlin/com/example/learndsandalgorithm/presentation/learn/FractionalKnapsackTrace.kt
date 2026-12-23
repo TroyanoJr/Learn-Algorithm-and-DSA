@@ -88,7 +88,7 @@ internal object FractionalKnapsackTrace {
                 items = items,
                 sortedItems = sorted,
                 status = FractionalKnapsackStatus.SORTED,
-                explanation = "Calculate value/weight ratio for each item and sort descending: ${sorted.map { "${it.name}: ${formatGreedyDecimal(it.ratio)}" }}. Highest ratio gives most value per weight unit.",
+                explanation = "Calculate each value/weight ratio; sort descending: ${sorted.map { "${it.name}: ${formatGreedyDecimal(it.ratio)}" }}. Highest ratio gives most value per weight unit.",
                 badgeText = "SORTED BY RATIO (DESCENDING)"
             )
         )
@@ -159,7 +159,7 @@ internal object FractionalKnapsackTrace {
                         currentItem = item,
                         selections = selections.toList(),
                         status = FractionalKnapsackStatus.TAKE_FRACTION,
-                        explanation = "Take $pctStr (${formatGreedyDecimal(takenW)} / ${formatGreedyDecimal(item.weight)}) fraction of ${item.name}. Added weight ${formatGreedyDecimal(takenW)}, value ${formatGreedyDecimal(takenV)}. Capacity filled (0 remaining).",
+                        explanation = "Take $pctStr (${formatGreedyDecimal(takenW)} / ${formatGreedyDecimal(item.weight)}) of ${item.name}. Added weight ${formatGreedyDecimal(takenW)}, value ${formatGreedyDecimal(takenV)}. Capacity filled (0 remaining).",
                         badgeText = "TAKE $pctStr FRACTION OF ${item.name} (+${formatGreedyDecimal(takenV)} VALUE)"
                     )
                 )

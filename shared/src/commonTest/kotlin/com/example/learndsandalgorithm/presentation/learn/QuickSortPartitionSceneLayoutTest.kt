@@ -6,6 +6,32 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class QuickSortPartitionSceneLayoutTest {
+    @Test fun metadataSharesARowOnlyWhenBothCompleteLabelsAndGapFit() {
+        assertTrue(visualizerTwoLabelsFitRow(206, 100, 100, 6))
+        assertFalse(visualizerTwoLabelsFitRow(205, 100, 100, 6))
+        assertFalse(visualizerTwoLabelsFitRow(206, 0, 100, 6))
+        assertFalse(visualizerTwoLabelsFitRow(Int.MAX_VALUE, Int.MAX_VALUE, 100, 6))
+    }
+
+    @Test fun directDetailsRequireSpaceForTheCompleteStableEnvelope() {
+        val envelope = QuickPartitionCompactEnvelope(120f, 50f, 30f, 12f)
+        assertTrue(quickPartitionCompactFits(212f, envelope))
+        assertFalse(quickPartitionCompactFits(211f, envelope))
+        assertFalse(quickPartitionCompactFits(500f, envelope.copy(metadataHeight = Float.NaN)))
+    }
+
+    @Test fun directDetailsChooseTheFirstCompleteCardModeThatFits() {
+        val normal = QuickPartitionDirectLayout(DetailsDensity.NORMAL, QuickPartitionCompactEnvelope(120f, 50f, 30f, 12f))
+        val normalInline = normal.copy(envelope = normal.envelope.copy(metadataHeight = 16f), inlineMetadata = true)
+        val compact = QuickPartitionDirectLayout(DetailsDensity.COMPACT, QuickPartitionCompactEnvelope(100f, 50f, 30f, 12f))
+        val veryCompact = QuickPartitionDirectLayout(DetailsDensity.VERY_COMPACT, QuickPartitionCompactEnvelope(90f, 50f, 30f, 12f))
+        val candidates = listOf(normal, normalInline, compact, veryCompact)
+        assertEquals(normal, quickPartitionFirstFitting(candidates.asSequence(), 212f))
+        assertEquals(normalInline, quickPartitionFirstFitting(candidates.asSequence(), 198f))
+        assertEquals(compact, quickPartitionFirstFitting(candidates.asSequence(), 192f))
+        assertEquals(veryCompact, quickPartitionFirstFitting(candidates.asSequence(), 182f))
+        assertEquals(null, quickPartitionFirstFitting(candidates.asSequence(), 181f))
+    }
 
     @Test
     fun everyDefaultStepHasCellsPointersLegendsAndAnnotationsInsideSceneBounds() {

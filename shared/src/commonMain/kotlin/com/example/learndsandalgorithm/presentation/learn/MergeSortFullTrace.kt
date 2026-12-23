@@ -97,7 +97,7 @@ internal data class MergeSortFullTraceStep(
 }
 
 internal object MergeSortFullTrace {
-    private const val DEFAULT_INPUT_NOTE = "Full Merge Sort: Recursively divides the array down to singleton base cases, then merges sorted sub-lists back up."
+    private const val DEFAULT_INPUT_NOTE = "Merge Sort recursively splits the array into singleton base cases, then merges sorted sublists back up."
 
     fun stepsForFullSort(
         arr: List<Int> = listOf(38, 27, 38, 3, 9)
@@ -291,7 +291,7 @@ internal object MergeSortFullTrace {
             for (index in low until high) buffer[index] = null
             snapshot(
                 event = FullMergeEvent.MERGE_START,
-                explanation = "Both child ranges are sorted. Merge [${low}..${middle}) and [${middle}..${high}) into the auxiliary buffer before copying back.",
+                explanation = "Both child ranges are sorted. Merge [${low}..${middle}) and [${middle}..${high}) into the auxiliary buffer, then copy back.",
                 badgeText = "MERGE START · [${low}..${high}) · O(N) BUFFER"
             )
 
@@ -325,7 +325,7 @@ internal object MergeSortFullTrace {
                 snapshot(
                     event = FullMergeEvent.WRITE_BUFFER,
                     explanation = if (leftElement.value == rightElement.value && source == FullMergeSource.LEFT) {
-                        "Equal values: take the LEFT occurrence ${chosen.identity} first to preserve stability, then write ${chosen.value} to buffer[${before.destination}]."
+                        "Equal values: take LEFT occurrence ${chosen.identity} first for stability; write ${chosen.value} to buffer[${before.destination}]."
                     } else {
                         "Take the ${source.name.lowercase()} value ${chosen.value} (${chosen.identity}) and write it to buffer[${before.destination}]."
                     },
@@ -418,7 +418,7 @@ internal object MergeSortFullTrace {
         copyBackIndex = null
         snapshot(
             event = FullMergeEvent.COMPLETE,
-            explanation = "FULL MERGE SORT COMPLETE! Array fully sorted to [${working.joinToString { it.value.toString() }}]. Total Complexity: O(N log N) time, O(N) auxiliary space.",
+            explanation = "MERGE SORT COMPLETE: array sorted to [${working.joinToString { it.value.toString() }}]. O(N log N) time; O(N) auxiliary space.",
             badgeText = "SORTED: [${working.joinToString { it.value.toString() }}]",
             terminal = true
         )

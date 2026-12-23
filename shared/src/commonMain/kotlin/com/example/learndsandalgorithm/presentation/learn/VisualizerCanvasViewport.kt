@@ -70,6 +70,10 @@ internal fun visualizerPaddedSceneSize(content: IntSize, envelope: IntSize?): In
     return IntSize(maxOf(content.width, envelope.width), maxOf(content.height, envelope.height))
 }
 
+/** Treat the rounded fit quotient as fitting even when multiplication rounds just above the viewport. */
+internal fun visualizerScaledContentOverflows(content: Float, viewport: Float, scale: Float): Boolean =
+    content * scale > viewport && (content <= 0f || scale > viewport / content)
+
 /**
  * State object holding scale, translation offsets, and viewport/content dimensions.
  *
@@ -192,8 +196,7 @@ internal class VisualizerCanvasState(
         get() {
             val cW = contentSize.width.toFloat()
             val vW = viewportSize.width.toFloat()
-            val scaledW = cW * scale
-            return if (scaledW <= vW) (vW - cW) / 2f else 0f
+            return if (!visualizerScaledContentOverflows(cW, vW, scale)) (vW - cW) / 2f else 0f
         }
 
     internal val initialY: Float
@@ -201,10 +204,11 @@ internal class VisualizerCanvasState(
             val cH = contentSize.height.toFloat()
             val vH = viewportSize.height.toFloat()
             val scaledH = cH * scale
-            if (scaledH > vH) return 0f
+            if (visualizerScaledContentOverflows(cH, vH, scale)) return 0f
+            val remainingHeight = (vH - scaledH).coerceAtLeast(0f)
             val visualTop = when (verticalAlignment) {
-                VisualizerCanvasVerticalAlignment.CENTER -> (vH - scaledH) / 2f
-                VisualizerCanvasVerticalAlignment.TOP -> minOf(topInsetPx, vH - scaledH)
+                VisualizerCanvasVerticalAlignment.CENTER -> remainingHeight / 2f
+                VisualizerCanvasVerticalAlignment.TOP -> minOf(topInsetPx, remainingHeight)
             }
             return visualTop + (scaledH - cH) / 2f
         }
@@ -279,7 +283,7 @@ internal class VisualizerCanvasState(
         val xRight0 = initialX + cW + shiftW
         val yBottom0 = initialY + cH + shiftH
 
-        val clampedTx = if (scaledW > vW) {
+        val clampedTx = if (visualizerScaledContentOverflows(cW, vW, scale)) {
             val maxTx = shiftW - initialX
             val minTx = vW - xRight0
             rawTx.coerceIn(minTx, maxTx)
@@ -287,7 +291,7 @@ internal class VisualizerCanvasState(
             0f
         }
 
-        val clampedTy = if (scaledH > vH) {
+        val clampedTy = if (visualizerScaledContentOverflows(cH, vH, scale)) {
             val maxTy = shiftH - initialY
             val minTy = vH - yBottom0
             rawTy.coerceIn(minTy, maxTy)

@@ -54,12 +54,19 @@ private val BstPresentationState.accent: Color get() = when (this) {
     BstPresentationState.INVALID -> RedAccent
 }
 
+private fun binaryTreeBstStatus(step: BinaryTreeBstTraceStep): String = when (step.scenario) {
+    BstComparisonScenario.VALID_BST -> "VALID BINARY SEARCH TREE (left < node < right)"
+    BstComparisonScenario.INVALID_BST_VIOLATION -> if (!step.isValidBst) "BST VIOLATION DETECTED!" else "BST INVARIANT CHECK"
+    BstComparisonScenario.BALANCED_VS_SKEWED -> "SKEWED TREE DEGENERATION (O(N) HEIGHT)"
+}
+
 @Composable
 internal fun BinaryTreeBstVisualizationCard(
     title: String = "Binary Trees and Binary Search Trees"
 ) {
     var selectedScenario by rememberSaveable { mutableStateOf(BstComparisonScenario.VALID_BST) }
-    val steps = BinaryTreeBstTrace.stepsForScenario(selectedScenario)
+    val steps = remember(selectedScenario) { BinaryTreeBstTrace.stepsForScenario(selectedScenario) }
+    val detailSequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, binaryTreeBstDetails(it)) } }
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
 
@@ -91,11 +98,7 @@ internal fun BinaryTreeBstVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.scenario) {
-            BstComparisonScenario.VALID_BST -> "VALID BINARY SEARCH TREE (left < node < right)"
-            BstComparisonScenario.INVALID_BST_VIOLATION -> if (!step.isValidBst) "BST VIOLATION DETECTED!" else "BST INVARIANT CHECK"
-            BstComparisonScenario.BALANCED_VS_SKEWED -> "SKEWED TREE DEGENERATION (O(N) HEIGHT)"
-        }
+        val statusText = binaryTreeBstStatus(step)
 
         val statusColor = when (step.scenario) {
             BstComparisonScenario.INVALID_BST_VIOLATION -> if (!step.isValidBst) RedAccent else OrangeAccent
@@ -106,6 +109,15 @@ internal fun BinaryTreeBstVisualizationCard(
         VisualizerModal(
             title = title,
             statusText = statusText,
+            statusSequence = remember(steps) { steps.map(::binaryTreeBstStatus) },
+            allocationScenarioKey = selectedScenario,
+            landscapeBody = { modifier, selectorGap, visualWeight, selector, scene, details ->
+                TreeLandscapeBody(modifier, selectorGap, visualWeight, selectedScenario, detailSequence, bstScenes,
+                    true, selector, scene, details)
+            },
+            portraitBody = { modifier, scene, details ->
+                TreePortraitBody(modifier, selectedScenario, detailSequence, bstScenes, scene, details)
+            },
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -244,15 +256,7 @@ private fun BinaryTreeBstVisualizationContent(step: BinaryTreeBstTraceStep, scal
     }
 }
 
-@Composable
-private fun BinaryTreeBstDetailsAndStepsContent(
-    step: BinaryTreeBstTraceStep,
-    steps: List<BinaryTreeBstTraceStep>,
-    stepIndex: Int,
-    totalSteps: Int,
-    scale: Float
-) {
-    fun details(item: BinaryTreeBstTraceStep): List<R2SecondaryDetail> {
+internal fun binaryTreeBstDetails(item: BinaryTreeBstTraceStep): List<R2SecondaryDetail> {
     val presentation = bstPresentationState(item)
     val secondary = mutableListOf(
         R2SecondaryDetail("BST ORDERING RULE: left < parent < right", OrangeAccent),
@@ -267,7 +271,12 @@ private fun BinaryTreeBstDetailsAndStepsContent(
         }
     }
     return secondary
-    }
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, details(step), bstPresentationState(step).accent,
-        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) })
+}
+
+@Composable
+private fun BinaryTreeBstDetailsAndStepsContent(
+    step: BinaryTreeBstTraceStep, steps: List<BinaryTreeBstTraceStep>, stepIndex: Int, totalSteps: Int, scale: Float
+) {
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, binaryTreeBstDetails(step), bstPresentationState(step).accent,
+        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, binaryTreeBstDetails(it)) } }, treeTypography = true)
 }

@@ -2,8 +2,6 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertAll
-import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -41,8 +39,9 @@ class ShortestPathProductionRouteUiTest {
             // Predecessors can repeat; verify each value is present without requiring uniqueness.
             step.distances.keys.map { "pred: ${step.predecessors[it] ?: "—"}" }.groupingBy { it }.eachCount().forEach { (value, count) ->
                 val nodes = onAllNodesWithText(value, useUnmergedTree = true)
-                assertTrue(nodes.fetchSemanticsNodes().size >= count)
-                nodes.assertAll(isDisplayed())
+                val nodeCount = nodes.fetchSemanticsNodes().size
+                assertTrue(nodeCount >= count)
+                repeat(nodeCount) { index -> nodes[index].assertIsDisplayed() }
             }
             if (step.queue.isEmpty()) onNodeWithText("Empty").assertIsDisplayed()
             else step.queue.forEachIndexed { i, item ->

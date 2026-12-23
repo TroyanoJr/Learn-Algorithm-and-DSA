@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -26,6 +27,38 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class FractionalKnapsackDetailsUiTest {
+    @Test
+    fun decisionLabelAndBadgeShareRowWhenWidthAllows() = runComposeUiTest {
+        val steps = FractionalKnapsackTrace.createTrace()
+        val first = steps.first()
+        setContent {
+            Column(Modifier.width(360.dp).testTag("fractional-wide-details")) {
+                FractionalKnapsackDetails(first, GreedySceneTone.ACCENT, 0, steps.size, false)
+            }
+        }
+        val label = onAllNodes(hasAnyAncestor(hasTestTag("fractional-wide-details")) and hasText("GREEDY DECISION"),
+            useUnmergedTree = true).fetchSemanticsNodes().single()
+        val badge = onAllNodes(hasAnyAncestor(hasTestTag("fractional-wide-details")) and hasText(first.badgeText),
+            useUnmergedTree = true).fetchSemanticsNodes().single()
+        val complexity = onAllNodes(hasAnyAncestor(hasTestTag("fractional-wide-details")) and hasText("Complexity: O(N log N)"),
+            useUnmergedTree = true).fetchSemanticsNodes().single()
+        val panel = onAllNodes(hasTestTag("fractional-wide-details"), useUnmergedTree = true).fetchSemanticsNodes().single()
+        runOnIdle {
+            val labelBottom = label.positionInRoot.y + label.size.height
+            val badgeBottom = badge.positionInRoot.y + badge.size.height
+            assertTrue(label.positionInRoot.x + label.size.width <= badge.positionInRoot.x)
+            assertTrue(label.positionInRoot.y < badgeBottom && badge.positionInRoot.y < labelBottom)
+            for (node in listOf(label, badge, complexity)) {
+                val visible = panel.layoutInfo.coordinates.localBoundingBoxOf(node.layoutInfo.coordinates, clipBounds = true)
+                val results = mutableListOf<TextLayoutResult>()
+                assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) == true)
+                val layout = results.single()
+                assertTrue(visible.width >= node.size.width && visible.height >= node.size.height)
+                assertTrue(layout.lineCount > 0 && layout.getLineEnd(layout.lineCount - 1) == layout.layoutInput.text.length)
+            }
+        }
+    }
+
     @Test
     fun productionStructuredRowKeepsSceneAndDetailsInsideBody() = runComposeUiTest {
         val steps = FractionalKnapsackTrace.createTrace()
@@ -74,34 +107,38 @@ class FractionalKnapsackDetailsUiTest {
     fun terminalDetailsKeepBadgeComplexityAndExplanationInsidePanel() = runComposeUiTest {
         val steps = FractionalKnapsackTrace.createTrace()
         val terminal = steps.last()
+        var mode by mutableStateOf(DetailsDensity.NORMAL)
         setContent {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Column(Modifier.width(160.dp).testTag("fractional-details")) {
-                    FractionalKnapsackDetails(terminal, GreedySceneTone.SELECTED, steps.lastIndex, steps.size, true)
+                    FractionalKnapsackDetails(terminal, GreedySceneTone.SELECTED, steps.lastIndex, steps.size, true, mode)
                 }
             }
         }
-        val panel = onAllNodes(hasTestTag("fractional-details"), useUnmergedTree = true).fetchSemanticsNodes().single()
         val failures = mutableListOf<String>()
-        for (text in listOf(terminal.badgeText, terminal.explanation, "Complexity: O(N log N)")) {
+        for (density in DetailsDensity.entries) {
+          runOnIdle { mode = density }
+          val panel = onAllNodes(hasTestTag("fractional-details"), useUnmergedTree = true).fetchSemanticsNodes().single()
+          for (text in listOf("GREEDY DECISION", terminal.badgeText, terminal.explanation, "Complexity: O(N log N)")) {
             val nodes = onAllNodes(hasAnyAncestor(hasTestTag("fractional-details")) and hasText(text),
                 useUnmergedTree = true).fetchSemanticsNodes()
-            if (nodes.size != 1) { failures += "Expected one node for $text; found ${nodes.size}"; continue }
+            if (nodes.size != 1) { failures += "mode=$density Expected one node for $text; found ${nodes.size}"; continue }
             runOnIdle {
                 val node = nodes.single()
                 val results = mutableListOf<TextLayoutResult>()
                 val obtained = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) == true
-                if (!obtained || results.size != 1) failures += "Missing layout for $text"
+                if (!obtained || results.size != 1) failures += "mode=$density Missing layout for $text"
                 else {
                     val layout = results.single()
                     val visible = panel.layoutInfo.coordinates.localBoundingBoxOf(node.layoutInfo.coordinates, clipBounds = true)
                     if (visible.width < node.size.width || visible.height < node.size.height || layout.lineCount == 0 ||
                         layout.getLineEnd(layout.lineCount - 1) < text.length ||
                         layout.getLineEnd(0) - layout.getLineStart(0) <= 1) {
-                        failures += "Incomplete or narrow terminal text=$text size=${node.size} visible=$visible lines=${layout.lineCount}"
+                        failures += "mode=$density Incomplete or narrow terminal text=$text size=${node.size} visible=$visible lines=${layout.lineCount}"
                     }
                 }
             }
+          }
         }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }

@@ -5,6 +5,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class DivideConquerSceneLayoutTest {
+    @Test fun fundamentalTreeUsesTighterOuterAndSiblingGapsWithoutDroppingNodes() {
+        val frames = DivideConquerSceneBuilder.build(DivideConquerFundamentalsTrace.stepsForMaxFinder())
+        val layout = DivideConquerSceneLayout.calculate(frames)
+        assertEquals(frames.flatMap { it.meta.nodePresentations.keys }.toSet(), layout.nodeBounds.keys)
+        assertTrue(layout.nodeBounds.values.minOf { it.left } >= 12f)
+        assertNoOverlap(layout.nodeBounds.values.toList())
+        assertEdgeLabelsDoNotOverlapCards(layout)
+    }
     @Test
     fun defaultTreeReservesStableBoundsForTheEntireSequence() {
         val frames = DivideConquerSceneBuilder.build(DivideConquerFundamentalsTrace.stepsForMaxFinder())
@@ -21,8 +29,10 @@ class DivideConquerSceneLayoutTest {
         }
         assertTrue(layout.requiredSceneWidth > 0f)
         assertTrue(layout.requiredSceneHeight > 0f)
-        assertEquals(685.92f, layout.requiredSceneWidth, 0.1f)
-        assertEquals(588f, layout.requiredSceneHeight)
+        assertTrue(layout.requiredSceneWidth < 685.92f)
+        assertEquals(12f, layout.nodeBounds.values.minOf { it.left }, 0.01f)
+        assertEquals(layout.nodeBounds.values.maxOf { it.right } + 12f, layout.requiredSceneWidth, 0.01f)
+        assertEquals(580f, layout.requiredSceneHeight)
         assertTrue(layout.requiredSceneHeight < 800f)
         assertTrue(layout.nodeBounds.getValue("root").width > 0f)
         assertTrue(layout.nodeBounds.getValue("root").width > layout.nodeBounds.getValue("LLL").width)

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -26,6 +28,43 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+
+/** Reserve the tallest explanation group for the scenario, only when every group can fit. */
+internal fun matrixStableExplanationHeight(available: Int, first: List<Int>, second: List<Int>): Int? {
+    if (available < 0 || first.isEmpty() || first.size != second.size ||
+        first.any { it < 0 || it == Int.MAX_VALUE } || second.any { it < 0 || it == Int.MAX_VALUE }) return null
+    val firstMax = first.maxOrNull() ?: return null
+    val secondMax = second.maxOrNull() ?: return null
+    return firstMax.takeIf { firstMax.toLong() + secondMax <= available.toLong() }
+}
+
+internal data class MatrixDetailsEnvelope(val stepsHeading: Int, val explanation: Int, val operationGap: Int, val operationHeading: Int, val operation: Int,
+    val explanationStep: Int, val operationStep: Int) {
+    val total: Long get() = stepsHeading.toLong() + explanation + operationGap + operationHeading + operation
+}
+
+internal fun matrixDetailsTexts(frame: MatrixSceneFrame, scenario: MatrixScenario, base: TextStyle): List<VisualizerEssentialText> = listOf(
+    VisualizerEssentialText("Steps", base.merge(TextStyle(fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 15.sp))),
+    VisualizerEssentialText(frame.step.explanation, base.merge(TextStyle(fontSize = 13.sp, lineHeight = 17.sp))),
+    VisualizerEssentialText("Orange: active · Green: visited · Neutral: unvisited", base.merge(TextStyle(fontSize = 10.sp, lineHeight = 13.sp))),
+    VisualizerEssentialText("${frame.step.visited.size} / ${if (scenario == MatrixScenario.ACCESS || scenario == MatrixScenario.UPDATE) 1 else 6} visited", base.merge(TextStyle(fontSize = 10.sp, lineHeight = 13.sp))),
+    VisualizerEssentialText("CURRENT OPERATION", base.merge(TextStyle(fontWeight = FontWeight.Bold, fontSize = 10.sp, lineHeight = 13.sp))),
+    VisualizerEssentialText(frame.step.operation, base.merge(TextStyle(fontSize = 12.sp, lineHeight = 16.sp)))
+)
+
+internal fun matrixMeasureDetailsEnvelope(
+    sequence: List<List<VisualizerEssentialText>>, width: Int, operationGap: Int, measure: (String, TextStyle, Int) -> Int
+): MatrixDetailsEnvelope? {
+    if (width <= 0 || operationGap < 0 || sequence.isEmpty() || sequence.any { it.size != 6 }) return null
+    val groups = listOf(0..0, 1..3, 4..4, 5..5).map { group ->
+        sequence.mapIndexed { index, frame -> index to (measureVisualizerEssentialText(width, frame.slice(group), measure) ?: return null) }
+            .maxByOrNull { it.second } ?: return null
+    }
+    val result = MatrixDetailsEnvelope(groups[0].second, groups[1].second, operationGap, groups[2].second, groups[3].second,
+        groups[1].first, groups[3].first)
+    return result.takeIf { it.total <= Int.MAX_VALUE }
+}
 
 @Composable
 internal fun MultidimensionalArrayVisualizationCard() {
@@ -43,6 +82,12 @@ internal fun MultidimensionalArrayVisualizationCard() {
     if (expanded) VisualizerModal(
         title = "MULTIDIMENSIONAL ARRAYS", statusText = if (frame.step.completed) "COMPLETED" else "STEP ${index + 1}",
         allocationScenarioKey = scenario,
+        trimStackedSceneSurplus = true,
+        landscapeBody = { modifier, selectorGap, visualWeight, selector, scene, details ->
+            val base = LocalTextStyle.current
+            val allTexts = remember(frames, scenario, base) { frames.map { matrixDetailsTexts(it, scenario, base) } }
+            MatrixLandscapeBody(modifier, selectorGap, visualWeight, scenario, allTexts, selector, scene, details)
+        },
         statusSequence = remember(frames) { frames.mapIndexed { i, item -> if (item.step.completed) "COMPLETED" else "STEP ${i + 1}" } },
         isCompleted = frame.step.completed, stepIndex = index, stepCount = frames.size,
         isPlaying = playback.isPlaying, layoutMode = VisualizerLayoutMode.FULL_WIDTH,
@@ -65,46 +110,48 @@ internal fun MultidimensionalArrayVisualizationCard() {
         detailsScrollable = false,
         detailsContent = {
             val base = LocalTextStyle.current
-            val heading = base.merge(TextStyle(fontWeight = FontWeight.Bold, fontSize = 12.sp))
-            val explanation = base.merge(TextStyle(fontSize = 13.sp))
-            val note = base.merge(TextStyle(fontSize = 10.sp))
-            val operationHeading = base.merge(TextStyle(fontWeight = FontWeight.Bold, fontSize = 10.sp))
-            val operation = base.merge(TextStyle(fontSize = 12.sp))
-            fun texts(item: MatrixSceneFrame) = listOf(
-                VisualizerEssentialText("Steps", heading),
-                VisualizerEssentialText(item.step.explanation, explanation),
-                VisualizerEssentialText("Orange: active · Green: visited · Neutral: unvisited", note),
-                VisualizerEssentialText("${item.step.visited.size} / ${if (scenario == MatrixScenario.ACCESS || scenario == MatrixScenario.UPDATE) 1 else 6} visited", note),
-                VisualizerEssentialText("CURRENT OPERATION", operationHeading),
-                VisualizerEssentialText(item.step.operation, operation)
-            )
-            val allTexts = remember(frames, scenario, heading, explanation, note, operationHeading, operation) { frames.map(::texts) }
-            val current = texts(frame)
-            ReportVisualizerDetails(VisualizerDetailsRequirements(current, 0, 0,
-                visualizerVerifiedDetailsSequence(allTexts, current, index, frames.size)))
+            val allTexts = remember(frames, scenario, base) { frames.map { matrixDetailsTexts(it, scenario, base) } }
+            val current = matrixDetailsTexts(frame, scenario, base)
             val density = LocalDensity.current
+            val operationGapPx = with(density) { 4.dp.roundToPx() }
+            ReportVisualizerDetails(VisualizerDetailsRequirements(current, 0, operationGapPx,
+                visualizerVerifiedDetailsSequence(allTexts, current, index, frames.size),
+                sequenceGroups = listOf(0..0, 1..3, 4..4, 5..5)))
             val measurer = rememberTextMeasurer()
+            val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+            val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
             BoxWithConstraints(Modifier.fillMaxSize()) {
             val width = with(density) { maxWidth.roundToPx() }
             val height = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
             fun measured(items: List<VisualizerEssentialText>) = measureVisualizerEssentialText(width, items) { text, style, available ->
                 measurer.visualizerTextHeight(text, style, available)
             } ?: Int.MAX_VALUE
-            val fixed = measured(listOf(current[0], current[4]))
+            val fixed = measured(listOf(current[0], current[4])).toLong() + operationGapPx
             val first = measured(current.subList(1, 4))
             val second = measured(listOf(current[5]))
-            val weights = visualizerEssentialSplitWeights((height.toLong() - fixed).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), first, second)
+            val available = (height.toLong() - fixed).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+            // Text-only measurement is cached per scenario and width, not per playback frame.
+            val envelope = remember(allTexts, width, density, measurer, direction, resolver) {
+                matrixMeasureDetailsEnvelope(allTexts, width, operationGapPx) { text, style, textWidth -> measurer.visualizerTextHeight(text, style, textWidth) }
+            }
+            val stableFirst = envelope?.takeIf { it.total <= height.toLong() }?.explanation
+            val weights = visualizerEssentialSplitWeights(available, first, second)
             Column(Modifier.fillMaxSize()) {
-                Text("Steps", color = Color(0xFFFA6E13), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                androidx.compose.runtime.key(scenario, index) { Column(Modifier.fillMaxWidth().weight(weights.first).verticalScroll(rememberScrollState())) {
-                    Text(frame.step.explanation, color = Color.White, fontSize = 13.sp)
-                    Text("Orange: active · Green: visited · Neutral: unvisited", color = Color(0xFF9CA3AF), fontSize = 10.sp)
-                    Text("${frame.step.visited.size} / ${if (scenario == MatrixScenario.ACCESS || scenario == MatrixScenario.UPDATE) 1 else 6} visited", color = Color(0xFF9CA3AF), fontSize = 10.sp)
+                Text(current[0].text, color = Color(0xFFFA6E13), style = current[0].style)
+                androidx.compose.runtime.key(scenario, index) { Column(Modifier.fillMaxWidth().testTag("matrix-explanation").let {
+                    if (stableFirst != null) it.height(with(density) { stableFirst.toDp() }) else it.weight(weights.first).verticalScroll(rememberScrollState())
+                }) {
+                    Text(current[1].text, color = Color.White, style = current[1].style)
+                    Text(current[2].text, color = Color(0xFF9CA3AF), style = current[2].style)
+                    Text(current[3].text, color = Color(0xFF9CA3AF), style = current[3].style)
                 } }
-                Text("CURRENT OPERATION", color = Color(0xFF9CA3AF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(current[4].text, color = Color(0xFF9CA3AF), style = current[4].style)
                 androidx.compose.runtime.key(scenario, index) {
-                    Column(Modifier.fillMaxWidth().weight(weights.second).verticalScroll(rememberScrollState())) {
-                        Text(frame.step.operation, color = Color.White, fontSize = 12.sp)
+                    Column(Modifier.fillMaxWidth().testTag("matrix-operation").weight(if (stableFirst != null) 1f else weights.second, fill = stableFirst == null).let {
+                        if (stableFirst != null) it else it.verticalScroll(rememberScrollState())
+                    }) {
+                        Text(current[5].text, color = Color.White, style = current[5].style)
                     }
                 }
             }

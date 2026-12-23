@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -42,7 +43,8 @@ private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 
 private fun topologicalQueueCardWidths(
-    queue: List<String>, order: List<String>, base: TextStyle, density: Density, measurer: TextMeasurer
+    queue: List<String>, order: List<String>, base: TextStyle, density: Density, measurer: TextMeasurer,
+    cardDensity: DetailsDensity = DetailsDensity.NORMAL
 ): Pair<Int, Int>? {
     val bold = base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
     val normal = base.merge(TextStyle(fontSize = 11.sp))
@@ -50,10 +52,10 @@ private fun topologicalQueueCardWidths(
         val value = measurer.measure(text, style).multiParagraph.intrinsics.minIntrinsicWidth
         return if (!value.isFinite() || value < 0f || value >= Int.MAX_VALUE.toFloat()) null else ceil(value.toDouble()).toInt()
     }
-    val outer = with(density) { 2 * 4.dp.roundToPx() }
-    val chip = with(density) { 2 * 4.dp.roundToPx() }
+    val outer = with(density) { 2L * 4.dp.roundToPx() }
+    val chip = with(density) { 2L * graphQueueTokenPadding(cardDensity).roundToPx() }
     fun content(items: List<String>, empty: String): Int? = if (items.isEmpty()) width(empty, normal) else {
-        val widths = items.map { item -> width(item, bold)?.toLong()?.plus(chip)?.takeIf { it <= Int.MAX_VALUE }?.toInt() }
+        val widths = items.map { item -> width(item, bold)?.toLong()?.plus(chip)?.takeIf { it <= Int.MAX_VALUE.toLong() }?.toInt() }
         if (widths.any { it == null }) null else widths.filterNotNull().maxOrNull()
     }
     val queueContent = content(queue, "Empty") ?: return null
@@ -62,7 +64,7 @@ private fun topologicalQueueCardWidths(
     val orderTitle = width("ORDER (DAG):", bold) ?: return null
     val q = maxOf(queueTitle, queueContent).toLong() + outer
     val o = maxOf(orderTitle, orderContent).toLong() + outer
-    return if (q > Int.MAX_VALUE || o > Int.MAX_VALUE) null else q.toInt() to o.toInt()
+    return if (q > Int.MAX_VALUE.toLong() || o > Int.MAX_VALUE.toLong()) null else q.toInt() to o.toInt()
 }
 
 @Composable
@@ -162,58 +164,59 @@ internal fun topologicalStructuredDetails(
     val base = LocalTextStyle.current
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val frames = remember(steps, base, density, measurer) {
-        val smallBold = base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
-        fun minWidth(text: String, style: TextStyle): Int? {
-            val value = measurer.measure(text, style).multiParagraph.intrinsics.minIntrinsicWidth
-            if (!value.isFinite() || value < 0f || value >= Int.MAX_VALUE.toFloat()) return null
-            return ceil(value.toDouble()).toInt()
-        }
-        fun bounded(value: Long): Int? = value.takeIf { it >= 0L && it <= Int.MAX_VALUE.toLong() }?.toInt()
-        val outer = with(density) { 2 * 4.dp.roundToPx() }
-        val cellPadding = with(density) { 2 * 1.dp.roundToPx() + 2 * 2.dp.roundToPx() }
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+    val frames = remember(steps, base, density, measurer, direction, resolver) {
         steps.mapIndexed { index, step ->
-            val queueWidths = topologicalQueueCardWidths(step.queue, step.topoOrder, base, density, measurer)
-                ?: return@remember emptyList<StructuredWidthFrame>()
-            if (step.inDegrees.isEmpty()) return@remember emptyList<StructuredWidthFrame>()
-            val cellWidth = step.inDegrees.entries.map { (vertex, value) ->
-                minWidth("$vertex: $value", smallBold) ?: return@remember emptyList<StructuredWidthFrame>()
-            }.maxOrNull() ?: return@remember emptyList<StructuredWidthFrame>()
-            val tableTitle = minWidth("CURRENT IN-DEGREES:", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold)))
-                ?: return@remember emptyList<StructuredWidthFrame>()
-            val tableWidth = bounded(maxOf(tableTitle.toLong() + outer,
-                (cellWidth.toLong() + cellPadding) * step.inDegrees.size + outer)) ?: return@remember emptyList<StructuredWidthFrame>()
             StructuredWidthFrame(
                 header = listOf(
                     VisualizerEssentialText("CURRENT STEP", base.merge(TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold))),
                     VisualizerEssentialText("Kahn's Cost: O(V + E) Time", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))),
-                    VisualizerEssentialText(step.badgeText, base.merge(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)))
+                    VisualizerEssentialText(step.badgeText, base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)))
                 ),
                 card = listOf(
                     VisualizerEssentialText("Steps", base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))),
                     VisualizerEssentialText("STEP ${index + 1} / ${steps.size}", base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))),
                     VisualizerEssentialText(step.explanation, base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp)))
-                ), extraMinimumPx = maxOf(queueWidths.first, queueWidths.second, tableWidth)
+                )
             )
         }
     }
     val compatible = remember(steps, scenes) { GraphSceneBuilder.buildTopologicalSortScenes(steps) == scenes }
     val measuredWidths = rememberStructuredMinimumWidths(frames)
-    val minimumWidths = if (compatible) measuredWidths else emptyMap()
-    val queueSideBySideMinimum = remember(steps, base, density, measurer) {
-        val gap = with(density) { 4.dp.roundToPx() }
-        val widths = steps.map { topologicalQueueCardWidths(it.queue, it.topoOrder, base, density, measurer) }
-        if (widths.isEmpty() || widths.any { it == null }) null else {
-            val maximum = widths.filterNotNull().maxOf { maxOf(it.first, it.second) }.toLong() * 2L + gap
-            maximum.takeIf { it <= Int.MAX_VALUE }?.toInt()
+    val tableFrames = remember(steps, base) {
+        steps.map { step ->
+            GraphTableWidthFrame(
+                VisualizerEssentialText("CURRENT IN-DEGREES:", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))),
+                step.inDegrees.map { (vertex, value) ->
+                    VisualizerEssentialText("$vertex: $value", base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)))
+                }, step.inDegrees.size
+            )
         }
     }
+    val tableWidthsByMode = rememberGraphTableMinimumWidths(tableFrames)
+    val queueWidthsByMode = remember(steps, base, density, measurer, direction, resolver) {
+        val gap = with(density) { 4.dp.roundToPx() }
+        DetailsDensity.entries.associateWith { mode ->
+            val widths = steps.map { topologicalQueueCardWidths(it.queue, it.topoOrder, base, density, measurer, mode) }
+            if (widths.isEmpty() || widths.any { it == null }) null else {
+                val single = widths.filterNotNull().maxOf { maxOf(it.first, it.second) }
+                val sideBySide = single.toLong() * 2L + gap
+                sideBySide.takeIf { it <= Int.MAX_VALUE }?.let { single to it.toInt() }
+            }
+        }
+    }
+    val minimumWidths = if (!compatible) emptyMap() else measuredWidths.mapNotNull { (mode, minimum) ->
+        val queue = queueWidthsByMode[mode]?.first
+        val table = tableWidthsByMode[mode]
+        if (queue != null && table != null) mode to maxOf(minimum, queue, table) else null
+    }.toMap()
     val sceneFits = rememberGraphCandidateSceneFit(scenes, 36f)
     return VisualizerStructuredDetails(steps to scenes, steps.size, stepIndex, minimumWidths,
         reusableTrial = false, sceneFits = sceneFits, fallbackDensity = DetailsDensity.COMPACT, sceneIdentity = scenes) { index, mode, trial ->
         TopologicalSortDetailsAndStepsContent(steps[index], index, steps.size,
             GraphTransitionFrame(index, if (trial) 0 else epoch), 1f, cardDensity = mode, animateChanges = !trial,
-            queueSideBySideMinimumPx = queueSideBySideMinimum)
+            queueSideBySideMinimumPx = queueWidthsByMode[mode]?.second)
     }
 }
 
@@ -231,7 +234,11 @@ private fun TopologicalSortDetailsAndStepsContent(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(3.dp * scale)
+        verticalArrangement = Arrangement.spacedBy((when (cardDensity) {
+            DetailsDensity.NORMAL -> 3.dp
+            DetailsDensity.COMPACT -> 2.dp
+            DetailsDensity.VERY_COMPACT -> 1.dp
+        }) * scale)
     ) {
         TopologicalHeaderContent(
             badgeText = step.badgeText,
@@ -258,35 +265,29 @@ private fun TopologicalSortDetailsAndStepsContent(
             if (stack) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
                     Box(Modifier.fillMaxWidth().let { if (animateChanges) it.graphChangeHighlight(step.queue, frame) else it }) {
-                        TopologicalQueueCard(items = step.queue, frame = frame, animateChanges = animateChanges)
+                        TopologicalQueueCard(items = step.queue, frame = frame, animateChanges = animateChanges, cardDensity = cardDensity)
                     }
                     Box(Modifier.fillMaxWidth().let { if (animateChanges) it.graphChangeHighlight(step.topoOrder, frame) else it }) {
-                        TopologicalOrderCard(order = step.topoOrder, frame = frame, animateChanges = animateChanges)
+                        TopologicalOrderCard(order = step.topoOrder, frame = frame, animateChanges = animateChanges, cardDensity = cardDensity)
                     }
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp * scale), verticalAlignment = Alignment.Top) {
                     Box(Modifier.weight(1f).let { if (animateChanges) it.graphChangeHighlight(step.queue, frame) else it }) {
-                        TopologicalQueueCard(items = step.queue, frame = frame, animateChanges = animateChanges)
+                        TopologicalQueueCard(items = step.queue, frame = frame, animateChanges = animateChanges, cardDensity = cardDensity)
                     }
                     Box(Modifier.weight(1f).let { if (animateChanges) it.graphChangeHighlight(step.topoOrder, frame) else it }) {
-                        TopologicalOrderCard(order = step.topoOrder, frame = frame, animateChanges = animateChanges)
+                        TopologicalOrderCard(order = step.topoOrder, frame = frame, animateChanges = animateChanges, cardDensity = cardDensity)
                     }
                 }
             }
         }
 
         // In-Degrees Table
-        Surface(
-            color = Color(0xFF13131C),
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, CardBorderColor),
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag("topological-indegree-table"),
+            verticalArrangement = Arrangement.spacedBy(2.dp * scale)
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 4.dp * scale, vertical = 3.dp * scale),
-                verticalArrangement = Arrangement.spacedBy(2.dp * scale)
-            ) {
                 Text("CURRENT IN-DEGREES:", color = OrangeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -298,12 +299,13 @@ private fun TopologicalSortDetailsAndStepsContent(
                             color = if (isZero) Color(0xFF123820) else Color(0xFF181824),
                             shape = RoundedCornerShape(4.dp),
                             border = BorderStroke(1.dp, if (isZero) GreenAccent else CardBorderColor),
-                            modifier = Modifier.weight(1f).padding(horizontal = 1.dp * scale).let {
+                            modifier = Modifier.weight(1f).padding(horizontal = graphTableOuterPadding(cardDensity) * scale)
+                                .testTag("topological-cell-$v").let {
                                 if (animateChanges) it.graphChangeHighlight(degVal, frame) else it
                             }
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 2.dp * scale, vertical = 1.dp * scale),
+                                modifier = Modifier.padding(horizontal = graphTableInnerPadding(cardDensity) * scale, vertical = 1.dp * scale),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text("$v: $degVal", color = if (isZero) GreenAccent else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -311,7 +313,6 @@ private fun TopologicalSortDetailsAndStepsContent(
                         }
                     }
                 }
-            }
         }
 
     }
@@ -336,21 +337,22 @@ private fun TopologicalHeaderContent(
             Text("CURRENT STEP", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Text("Kahn's Cost: O(V + E) Time", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
-        Text(badgeText, color = badgeColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(badgeText, color = badgeColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopologicalQueueCard(items: List<String>, frame: GraphTransitionFrame, animateChanges: Boolean = true) {
+private fun TopologicalQueueCard(items: List<String>, frame: GraphTransitionFrame, animateChanges: Boolean = true,
+    cardDensity: DetailsDensity = DetailsDensity.NORMAL) {
     val motion = if (animateChanges) rememberGraphSequenceMotion(items, frame) else emptySet<Int>() to 1f
     Surface(
         color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth()
+        border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth().testTag("topological-ready-queue")
     ) {
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (cardDensity == DetailsDensity.VERY_COMPACT) 2.dp else 3.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text("READY (IN=0):", color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -364,7 +366,7 @@ private fun TopologicalQueueCard(items: List<String>, frame: GraphTransitionFram
                         modifier = if (animateChanges) Modifier.graphInsertedItem(index, motion) else Modifier
                     ) {
                         Text(item, color = BlueAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                            modifier = Modifier.padding(horizontal = graphQueueTokenPadding(cardDensity), vertical = 1.dp))
                     }
                 }
             }
@@ -374,15 +376,16 @@ private fun TopologicalQueueCard(items: List<String>, frame: GraphTransitionFram
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopologicalOrderCard(order: List<String>, frame: GraphTransitionFrame, animateChanges: Boolean = true) {
+private fun TopologicalOrderCard(order: List<String>, frame: GraphTransitionFrame, animateChanges: Boolean = true,
+    cardDensity: DetailsDensity = DetailsDensity.NORMAL) {
     val motion = if (animateChanges) rememberGraphSequenceMotion(order, frame) else emptySet<Int>() to 1f
     Surface(
         color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth()
+        border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth().testTag("topological-output-order")
     ) {
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (cardDensity == DetailsDensity.VERY_COMPACT) 2.dp else 3.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text("ORDER (DAG):", color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -396,7 +399,7 @@ private fun TopologicalOrderCard(order: List<String>, frame: GraphTransitionFram
                         modifier = if (animateChanges) Modifier.graphInsertedItem(index, motion) else Modifier
                     ) {
                         Text(vertex, color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                            modifier = Modifier.padding(horizontal = graphQueueTokenPadding(cardDensity), vertical = 1.dp))
                     }
                 }
             }

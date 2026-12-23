@@ -189,7 +189,7 @@ internal fun TreeSceneRenderer(
     }
 }
 
-private fun extractTraversalNodes(subScene: StructureSubScene): List<TraversalNode> {
+internal fun extractTraversalNodes(subScene: StructureSubScene): List<TraversalNode> {
     val nodeMap = mutableMapOf<String, TraversalNode>()
 
     subScene.entities.forEach { entity ->

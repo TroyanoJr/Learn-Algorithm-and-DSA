@@ -105,7 +105,10 @@ class HashTableApplicationsSceneTest {
             assertTrue(steps.any { it.explanation == longestExplanation })
         }
         val range = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON)
-        assertTrue(range.last().explanation.contains("Conclusion: Use BST when key ordering or range queries are required!"))
+        val terminalExplanation = range.last().explanation
+        listOf("[10..25]", "balanced midpoint tree", "boundary keys 7 and 42", "{15, 18, 22}",
+            "Green marks matches", "orange marks other visited keys", "O(log N + k)", "ordered keys or range queries")
+            .forEach { assertTrue(terminalExplanation.contains(it), it) }
         val mutable = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL)
         assertEquals("ENTRY UNFINDABLE! (TRAPPED AT [5])", mutable.last().badgeText)
         assertTrue(mutable.last().explanation.endsWith("Lesson: Keep hash- and equality-relevant key fields stable while stored."))

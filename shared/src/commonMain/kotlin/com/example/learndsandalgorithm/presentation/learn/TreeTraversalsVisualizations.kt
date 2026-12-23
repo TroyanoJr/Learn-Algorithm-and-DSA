@@ -33,12 +33,20 @@ private val GreenAccent = Color(0xFF10B981)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 
+private fun treeTraversalStatus(step: TreeTraversalsTraceStep): String = when (step.order) {
+    TraversalOrder.PRE_ORDER -> "PRE-ORDER TRAVERSAL (Root → Left → Right)"
+    TraversalOrder.IN_ORDER -> "IN-ORDER TRAVERSAL (Left → Root → Right)"
+    TraversalOrder.POST_ORDER -> "POST-ORDER TRAVERSAL (Left → Right → Root)"
+    TraversalOrder.LEVEL_ORDER -> "LEVEL-ORDER TRAVERSAL (BFS Queue)"
+}
+
 @Composable
 internal fun TreeTraversalsVisualizationCard(
     title: String = "Tree Traversals and Their Applications"
 ) {
     var selectedOrder by rememberSaveable { mutableStateOf(TraversalOrder.IN_ORDER) }
-    val steps = TreeTraversalsTrace.stepsForOrder(selectedOrder)
+    val steps = remember(selectedOrder) { TreeTraversalsTrace.stepsForOrder(selectedOrder) }
+    val detailSequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, treeTraversalDetails(it)) } }
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
 
@@ -69,12 +77,7 @@ internal fun TreeTraversalsVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.order) {
-            TraversalOrder.PRE_ORDER -> "PRE-ORDER TRAVERSAL (Root → Left → Right)"
-            TraversalOrder.IN_ORDER -> "IN-ORDER TRAVERSAL (Left → Root → Right)"
-            TraversalOrder.POST_ORDER -> "POST-ORDER TRAVERSAL (Left → Right → Root)"
-            TraversalOrder.LEVEL_ORDER -> "LEVEL-ORDER TRAVERSAL (BFS Queue)"
-        }
+        val statusText = treeTraversalStatus(step)
 
         val statusColor = when (step.order) {
             TraversalOrder.IN_ORDER -> GreenAccent
@@ -85,6 +88,15 @@ internal fun TreeTraversalsVisualizationCard(
         VisualizerModal(
             title = title,
             statusText = statusText,
+            statusSequence = remember(steps) { steps.map(::treeTraversalStatus) },
+            allocationScenarioKey = selectedOrder,
+            landscapeBody = { modifier, selectorGap, visualWeight, selector, scene, details ->
+                TreeLandscapeBody(modifier, selectorGap, visualWeight, selectedOrder, detailSequence, traversalScenes,
+                    true, selector, scene, details)
+            },
+            portraitBody = { modifier, scene, details ->
+                TreePortraitBody(modifier, selectedOrder, detailSequence, traversalScenes, scene, details)
+            },
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -304,15 +316,7 @@ private fun TreeTraversalsVisualizationContent(step: TreeTraversalsTraceStep, sc
     }
 }
 
-@Composable
-private fun TreeTraversalsDetailsAndStepsContent(
-    step: TreeTraversalsTraceStep,
-    steps: List<TreeTraversalsTraceStep>,
-    stepIndex: Int,
-    totalSteps: Int,
-    scale: Float
-) {
-    fun details(item: TreeTraversalsTraceStep): List<R2SecondaryDetail> {
+internal fun treeTraversalDetails(item: TreeTraversalsTraceStep): List<R2SecondaryDetail> {
     val secondary = mutableListOf(R2SecondaryDetail("Visited: ${item.visitedNodes.size} / 7", GreenAccent))
     if (item.order == TraversalOrder.LEVEL_ORDER) {
         secondary.add(R2SecondaryDetail("BFS QUEUE (FRONT → REAR): " +
@@ -322,7 +326,12 @@ private fun TreeTraversalsDetailsAndStepsContent(
         (if (item.order == TraversalOrder.IN_ORDER) "VISITED SEQUENCE (SORTED ASCENDING): " else "VISITED SEQUENCE OUTPUT: ") +
             (item.visitedNodes.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "No nodes visited yet"), GreenAccent))
     return secondary
-    }
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, details(step),
-        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) })
+}
+
+@Composable
+private fun TreeTraversalsDetailsAndStepsContent(
+    step: TreeTraversalsTraceStep, steps: List<TreeTraversalsTraceStep>, stepIndex: Int, totalSteps: Int, scale: Float
+) {
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, treeTraversalDetails(step),
+        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, treeTraversalDetails(it)) } }, treeTypography = true)
 }

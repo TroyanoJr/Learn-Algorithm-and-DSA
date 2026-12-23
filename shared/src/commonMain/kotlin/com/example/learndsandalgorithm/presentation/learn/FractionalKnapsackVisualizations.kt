@@ -133,14 +133,17 @@ internal fun FractionalKnapsackDetails(
     step: FractionalKnapsackStep, tone: GreedySceneTone, stepIndex: Int, totalSteps: Int, isCompleted: Boolean,
     cardDensity: DetailsDensity = DetailsDensity.NORMAL
 ) {
+    val decisionGap = when (cardDensity) {
+        DetailsDensity.NORMAL -> 3.dp
+        DetailsDensity.COMPACT -> 2.dp
+        DetailsDensity.VERY_COMPACT -> 1.dp
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(structuredDetailsSpacing(cardDensity))) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(3.dp), itemVerticalAlignment = Alignment.Top) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("GREEDY DECISION", color = Color(0xFF9CA3AF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(step.badgeText, color = if (tone == GreedySceneTone.SELECTED) Color(0xFF10B981) else Color(0xFFFA6E13),
-                    fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(decisionGap),
+            verticalArrangement = Arrangement.spacedBy(decisionGap), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text("GREEDY DECISION", color = Color(0xFF9CA3AF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text(step.badgeText, color = if (tone == GreedySceneTone.SELECTED) Color(0xFF10B981) else Color(0xFFFA6E13),
+                fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text("Complexity: O(N log N)", color = Color(0xFF10B981), fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         StepsCard("Steps", step.explanation, stepIndex, totalSteps, isCompleted = isCompleted, cardDensity = cardDensity)

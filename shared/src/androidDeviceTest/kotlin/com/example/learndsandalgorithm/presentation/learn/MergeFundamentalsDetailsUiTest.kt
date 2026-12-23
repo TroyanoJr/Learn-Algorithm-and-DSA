@@ -142,7 +142,8 @@ class MergeFundamentalsDetailsUiTest {
             assertEquals(DetailsDensity.NORMAL, result.density, "$result")
             assertTrue(result.sceneWidthPx > 0 && result.detailsWidthPx > 0, "$result")
             assertTrue(result.sceneWidthPx + result.gapPx + result.detailsWidthPx <= result.bodyWidthPx, "$result")
-            assertTrue(result.requiredHeightPx != null && result.requiredHeightPx <= result.bodyHeightPx, "$result")
+            val requiredHeightPx = result.requiredHeightPx
+            assertTrue(requiredHeightPx != null && requiredHeightPx <= result.bodyHeightPx, "$result")
             return result
         }
         val first = valid()

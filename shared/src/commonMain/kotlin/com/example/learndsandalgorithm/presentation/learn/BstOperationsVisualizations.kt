@@ -42,12 +42,21 @@ private fun BstOpType.detailsLabel(): String = when (this) {
     BstOpType.DELETE_CASE_3_TWO_CHILDREN -> "DELETE 2-CHILDREN"
 }
 
+private fun bstOperationsStatus(step: BstOperationsTraceStep): String = when (step.opType) {
+    BstOpType.SEARCH -> "BST SEARCH (Target ${step.targetVal})"
+    BstOpType.INSERT -> "BST INSERT (Target ${step.targetVal})"
+    BstOpType.DELETE_CASE_1_LEAF -> "DELETE CASE 1: LEAF NODE [${step.targetVal}]"
+    BstOpType.DELETE_CASE_2_ONE_CHILD -> "DELETE CASE 2: 1 CHILD [${step.targetVal}]"
+    BstOpType.DELETE_CASE_3_TWO_CHILDREN -> "DELETE CASE 3: 2 CHILDREN [${step.targetVal}]"
+}
+
 @Composable
 internal fun BstOperationsVisualizationCard(
     title: String = "Binary Search Tree Operations, Complexity, and Trade-offs"
 ) {
     var selectedOp by rememberSaveable { mutableStateOf(BstOpType.SEARCH) }
-    val steps = BstOperationsTrace.stepsForOperation(selectedOp)
+    val steps = remember(selectedOp) { BstOperationsTrace.stepsForOperation(selectedOp) }
+    val detailSequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, bstOperationsDetails(it)) } }
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
 
@@ -79,13 +88,7 @@ internal fun BstOperationsVisualizationCard(
     }
 
     if (isExpanded) {
-        val statusText = when (step.opType) {
-            BstOpType.SEARCH -> "BST SEARCH (Target ${step.targetVal})"
-            BstOpType.INSERT -> "BST INSERT (Target ${step.targetVal})"
-            BstOpType.DELETE_CASE_1_LEAF -> "DELETE CASE 1: LEAF NODE [${step.targetVal}]"
-            BstOpType.DELETE_CASE_2_ONE_CHILD -> "DELETE CASE 2: 1 CHILD [${step.targetVal}]"
-            BstOpType.DELETE_CASE_3_TWO_CHILDREN -> "DELETE CASE 3: 2 CHILDREN [${step.targetVal}]"
-        }
+        val statusText = bstOperationsStatus(step)
 
         val statusColor = when (step.opType) {
             BstOpType.SEARCH -> BlueAccent
@@ -96,6 +99,15 @@ internal fun BstOperationsVisualizationCard(
         VisualizerModal(
             title = title,
             statusText = statusText,
+            statusSequence = remember(steps) { steps.map(::bstOperationsStatus) },
+            allocationScenarioKey = selectedOp,
+            landscapeBody = { modifier, selectorGap, visualWeight, selector, scene, details ->
+                TreeLandscapeBody(modifier, selectorGap, visualWeight, selectedOp, detailSequence, bstOpScenes,
+                    true, selector, scene, details)
+            },
+            portraitBody = { modifier, scene, details ->
+                TreePortraitBody(modifier, selectedOp, detailSequence, bstOpScenes, scene, details)
+            },
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -226,15 +238,7 @@ private fun BstOperationsVisualizationContent(step: BstOperationsTraceStep, scal
     }
 }
 
-@Composable
-private fun BstOperationsDetailsAndStepsContent(
-    step: BstOperationsTraceStep,
-    steps: List<BstOperationsTraceStep>,
-    stepIndex: Int,
-    totalSteps: Int,
-    scale: Float
-) {
-    fun details(item: BstOperationsTraceStep): List<R2SecondaryDetail> {
+internal fun bstOperationsDetails(item: BstOperationsTraceStep): List<R2SecondaryDetail> {
     val secondary = mutableListOf(
         R2SecondaryDetail("BST: ${item.opType.detailsLabel()} · TARGET ${item.targetVal}", OrangeAccent),
         R2SecondaryDetail("O(h + 1) · BALANCED O(log N) · SKEWED O(N)", GreenAccent),
@@ -244,7 +248,12 @@ private fun BstOperationsDetailsAndStepsContent(
     )
     item.successorVal?.let { secondary.add(R2SecondaryDetail("SUCCESSOR: $it", BlueAccent)) }
     return secondary
-    }
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, details(step),
-        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) })
+}
+
+@Composable
+private fun BstOperationsDetailsAndStepsContent(
+    step: BstOperationsTraceStep, steps: List<BstOperationsTraceStep>, stepIndex: Int, totalSteps: Int, scale: Float
+) {
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, bstOperationsDetails(step),
+        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, bstOperationsDetails(it)) } }, treeTypography = true)
 }

@@ -18,7 +18,7 @@ internal data class DivideConquerSceneLayoutResult(
 internal object DivideConquerSceneLayout {
     const val TREE_TITLE_TEXT = "RECURSIVE SUBPROBLEM TREE (max(arr, low, high)):"
 
-    private const val MARGIN = 20f
+    private const val MARGIN = 12f
     private const val HEADER_TOP = 12f
     private const val HEADER_HEIGHT = 76f
     private const val TREE_TITLE_TOP = 96f
@@ -29,7 +29,7 @@ internal object DivideConquerSceneLayout {
     private const val TREE_TOP = 120f
     private const val NODE_HEIGHT = 74f
     private const val LEVEL_GAP = 26f
-    private const val SIBLING_GAP = 28f
+    private const val SIBLING_GAP = 20f
     private const val MIN_NODE_WIDTH = 108f
     private const val CARD_HORIZONTAL_PADDING = 32f
     private const val COMBINE_GAP = 22f

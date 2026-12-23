@@ -28,7 +28,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
@@ -42,6 +44,32 @@ private val GreenAccent = Color(0xFF10B981)
 private val RedAccent = Color(0xFFEF4444)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
+
+internal data class RecursionTheorySection(val heading: String, val body: String, val headingColor: Color, val bodyColor: Color)
+
+internal val recursionTheorySections = listOf(
+    RecursionTheorySection("ITERATION · O(1) AUXILIARY SPACE",
+        "One accumulator and loop index are reused on every pass; auxiliary space remains O(1) regardless of N.", GreenAccent, TextPrimary),
+    RecursionTheorySection("RECURSION · O(N) AUXILIARY SPACE",
+        "Each active recursive call allocates a stack frame. Here stack depth grows with N; frames are released as calls return.", OrangeAccent, TextPrimary),
+    RecursionTheorySection("SAME RESULT, DIFFERENT MEMORY",
+        "Both compute the same sum using different amounts of auxiliary memory.", GreenAccent, TextPrimary),
+    RecursionTheorySection("JVM RECURSION NOTE",
+        "The JVM does not generally perform automatic general-purpose tail-call optimization for standard recursive methods; active stack frames remain allocated until their calls return.", BlueAccent, TextSecondary)
+)
+
+internal fun recursionInlineTheoryText(section: RecursionTheorySection): AnnotatedString = buildAnnotatedString {
+    pushStyle(SpanStyle(color = section.headingColor, fontWeight = FontWeight.Bold))
+    append(section.heading)
+    pop()
+    append("  ")
+    pushStyle(SpanStyle(color = section.bodyColor))
+    append(section.body)
+    pop()
+}
+
+internal fun recursionUseInlineTheory(available: Int, normal: Int?, inline: Int?): Boolean =
+    available >= 0 && normal != null && inline != null && normal >= 0 && inline >= 0 && normal > available && inline <= available
 
 internal data class RecursionTradeoffsDetailsAllocation(
     val stepsHeightDp: Float,
@@ -242,7 +270,7 @@ private fun RecursionTradeoffsDetailsAndStepsContent(
             )
         }
         val stepsHeight = with(density) { stepsHeightPx.toDp() }
-        val theoryHorizontalPadding = 12.dp * scale
+        val theoryHorizontalPadding = 6.dp * scale
         val theoryHeaderWidthPx = with(density) {
             (maxWidth - theoryHorizontalPadding * 2).roundToPx().coerceAtLeast(1)
         }
@@ -252,7 +280,7 @@ private fun RecursionTradeoffsDetailsAndStepsContent(
             constraints = Constraints(maxWidth = theoryHeaderWidthPx)
         ).size.height
         val minimumTheoryHeaderHeight = with(density) {
-            (theoryHeaderHeightPx + (12.dp * scale).roundToPx() * 2).toDp()
+            (theoryHeaderHeightPx + (6.dp * scale).roundToPx() * 2).toDp()
         }
         val allocation = recursionTradeoffsDetailsAllocation(
             availableHeightDp = maxHeight.value,
@@ -334,7 +362,7 @@ private fun RecursionTradeoffsStepsRegion(
 }
 
 @Composable
-private fun RecursionTradeoffsTheoryRegion(
+internal fun RecursionTradeoffsTheoryRegion(
     scrollState: androidx.compose.foundation.ScrollState,
     scale: Float,
     modifier: Modifier
@@ -345,10 +373,36 @@ private fun RecursionTradeoffsTheoryRegion(
         border = BorderStroke(1.dp, CardBorderColor),
         modifier = modifier
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(12.dp * scale),
-            verticalArrangement = Arrangement.spacedBy(8.dp * scale)
-        ) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp * scale)) {
+          val density = LocalDensity.current
+          val measurer = rememberTextMeasurer()
+          val base = LocalTextStyle.current
+          val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+          val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+          val width = with(density) { maxWidth.roundToPx() }
+          val available = with(density) { maxHeight.roundToPx() }
+          val inlineTexts = remember { recursionTheorySections.map(::recursionInlineTheoryText) }
+          val heights = remember(width, scale, density, base, measurer, direction, resolver, inlineTexts) {
+              if (width <= 0 || width == Constraints.Infinity || !scale.isFinite() || scale <= 0f) return@remember null
+              val titleStyle = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+              val bodyStyle = base.merge(TextStyle(fontSize = 12.sp, lineHeight = 17.sp))
+              fun height(text: String, style: TextStyle): Int? = measurer.visualizerTextHeight(text, style, width).takeIf { it >= 0 }
+              val title = height("AUXILIARY-SPACE COMPARISON", titleStyle) ?: return@remember null
+              var normal = title.toLong() + with(density) { (4.dp * scale).roundToPx() + 3L * (6.dp * scale).roundToPx() }
+              var inline = normal
+              recursionTheorySections.forEachIndexed { index, section ->
+                  val heading = height(section.heading, titleStyle) ?: return@remember null
+                  val body = height(section.body, bodyStyle) ?: return@remember null
+                  val result = measurer.measure(inlineTexts[index], bodyStyle, constraints = Constraints(maxWidth = width))
+                  if (result.didOverflowWidth || result.didOverflowHeight || result.lineCount == 0 ||
+                      result.getLineEnd(result.lineCount - 1) < inlineTexts[index].length) return@remember null
+                  normal += heading.toLong() + body + with(density) { (3.dp * scale).roundToPx() }
+                  inline += result.size.height.toLong()
+              }
+              if (normal > Int.MAX_VALUE || inline > Int.MAX_VALUE) null else normal.toInt() to inline.toInt()
+          }
+          val useInline = heights?.let { recursionUseInlineTheory(available, it.first, it.second) } == true
+          Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
             Text(
                 "AUXILIARY-SPACE COMPARISON",
                 color = GreenAccent,
@@ -356,35 +410,18 @@ private fun RecursionTradeoffsTheoryRegion(
                 fontWeight = FontWeight.Bold
             )
             Column(
-                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(12.dp * scale)
+                modifier = Modifier.fillMaxWidth().weight(1f).let { if (useInline) it else it.verticalScroll(scrollState) },
+                verticalArrangement = Arrangement.spacedBy(6.dp * scale)
             ) {
-                TheorySection(
-                    heading = "ITERATION · O(1) AUXILIARY SPACE",
-                    body = "Iteration reuses one accumulator and loop index for every pass. This fixed auxiliary state remains O(1), regardless of N.",
-                    headingColor = GreenAccent,
-                    scale = scale
-                )
-                TheorySection(
-                    heading = "RECURSION · O(N) AUXILIARY SPACE",
-                    body = "Each active recursive call allocates a stack frame. In this example, stack depth grows with N; frames are released as calls return.",
-                    headingColor = OrangeAccent,
-                    scale = scale
-                )
-                TheorySection(
-                    heading = "SAME RESULT, DIFFERENT MEMORY",
-                    body = "Iteration and recursion compute the same sum while using different amounts of auxiliary memory.",
-                    headingColor = GreenAccent,
-                    scale = scale
-                )
-                TheorySection(
-                    heading = "JVM RECURSION NOTE",
-                    body = "The JVM does not generally perform automatic general-purpose tail-call optimization for standard recursive methods, so active stack frames remain allocated until their calls return.",
-                    headingColor = BlueAccent,
-                    bodyColor = TextSecondary,
-                    scale = scale
-                )
+                if (useInline) {
+                    inlineTexts.forEach { text -> Text(text, style = base.merge(TextStyle(fontSize = 12.sp, lineHeight = 17.sp))) }
+                } else {
+                    recursionTheorySections.forEach { section ->
+                        TheorySection(section.heading, section.body, section.headingColor, scale, section.bodyColor)
+                    }
+                }
             }
+          }
         }
     }
 }
@@ -397,7 +434,7 @@ private fun TheorySection(
     scale: Float,
     bodyColor: Color = TextPrimary
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp * scale)) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp * scale)) {
         Text(heading, color = headingColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Text(body, color = bodyColor, fontSize = 12.sp, lineHeight = 17.sp)
     }

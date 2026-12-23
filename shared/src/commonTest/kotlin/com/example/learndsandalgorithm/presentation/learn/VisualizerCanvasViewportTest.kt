@@ -10,6 +10,66 @@ import kotlin.test.assertTrue
 
 class VisualizerCanvasViewportTest {
     @Test
+    fun fractionalKnapsackRoundedFitDoesNotEnterOverflowClamp() {
+        listOf(VisualizerCanvasVerticalAlignment.CENTER, VisualizerCanvasVerticalAlignment.TOP).forEach { alignment ->
+            val state = VisualizerCanvasState(verticalAlignment = alignment, topInsetPx = 12f)
+            state.updateViewportSize(IntSize(240, 224))
+            state.updateContentSize(IntSize(240, 392))
+            assertEquals(224f / 392f, state.scale)
+            assertEquals(0f, state.translationX)
+            assertEquals(0f, state.translationY)
+            val visualTop = state.initialY - (392f * state.scale - 392f) / 2f
+            assertEquals(0f, visualTop, 0.0001f)
+            state.applyClampedTranslation(0f, 0f)
+            assertEquals(0f, state.translationY)
+        }
+        // The same rounded boundary can occur on the horizontal axis.
+        val horizontal = VisualizerCanvasState()
+        horizontal.updateViewportSize(IntSize(224, 240))
+        horizontal.updateContentSize(IntSize(392, 240))
+        assertEquals(224f / 392f, horizontal.scale)
+        assertEquals(0f, horizontal.translationX)
+        assertEquals(0f, horizontal.translationY)
+    }
+
+    @Test
+    fun fitBoundaryAndGenuineOverflowRemainDistinctThroughPanZoomAndReset() {
+        assertFalse(visualizerScaledContentOverflows(392f, 196f, 0.5f))
+        assertFalse(visualizerScaledContentOverflows(392f, 224f, 224f / 392f))
+        val nextScale = Float.fromBits((224f / 392f).toBits() + 1)
+        assertTrue(visualizerScaledContentOverflows(392f, 224f, nextScale))
+        assertTrue(visualizerScaledContentOverflows(392f, 224f, 0.6f))
+        val state = VisualizerCanvasState()
+        state.updateViewportSize(IntSize(240, 224))
+        state.updateContentSize(IntSize(240, 392))
+        val fit = state.scale
+        val centroid = Offset(120f, 112f)
+        state.onTransform(2f, Offset.Zero, centroid)
+        assertTrue(state.scale > fit)
+        state.onTransform(1f, Offset(0f, -10000f), centroid)
+        val bottomPanTop = state.initialY - (392f * state.scale - 392f) / 2f + state.translationY
+        assertTrue(bottomPanTop <= 0f && bottomPanTop + 392f * state.scale >= 224f - 0.001f)
+        state.onTransform(1f, Offset(0f, 20000f), centroid)
+        val topPanTop = state.initialY - (392f * state.scale - 392f) / 2f + state.translationY
+        assertEquals(0f, topPanTop, 0.001f)
+        state.reset()
+        assertEquals(fit, state.scale)
+        assertEquals(0f, state.translationX)
+        assertEquals(0f, state.translationY)
+        assertFalse(state.hasUserInteracted)
+    }
+
+    @Test
+    fun previousFractionalSceneHeightStillAutoFits() {
+        val state = VisualizerCanvasState()
+        state.updateViewportSize(IntSize(240, 224))
+        state.updateContentSize(IntSize(240, 396))
+        assertEquals(224f / 396f, state.scale)
+        assertEquals(0f, state.translationX)
+        assertEquals(0f, state.translationY)
+    }
+
+    @Test
     fun actualChildChangesDetermineFitWithoutApplyingASequenceEnvelope() {
         val state = VisualizerCanvasState()
         state.updateViewportSize(IntSize(200, 160))

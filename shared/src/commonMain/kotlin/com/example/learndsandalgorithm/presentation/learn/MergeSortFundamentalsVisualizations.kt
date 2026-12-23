@@ -110,7 +110,7 @@ internal fun mergeFundamentalsStructuredDetails(
             StructuredWidthFrame(
                 header = listOf(
                     VisualizerEssentialText("CURRENT OPERATION", base.merge(TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold))),
-                    VisualizerEssentialText(item.badgeText, base.merge(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold))),
+                    VisualizerEssentialText(item.badgeText, base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold))),
                     VisualizerEssentialText("Merge Step: O(N) Linear Time", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold)))
                 ),
                 card = listOf(
@@ -155,7 +155,7 @@ internal fun MergeSortFundamentalsDetailsAndStepsContent(
                         MergeStepEvent.TAKE_LEFT, MergeStepEvent.TAKE_RIGHT -> MergeOrangeAccent
                         else -> MergeBlueAccent
                     },
-                    fontSize = 15.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

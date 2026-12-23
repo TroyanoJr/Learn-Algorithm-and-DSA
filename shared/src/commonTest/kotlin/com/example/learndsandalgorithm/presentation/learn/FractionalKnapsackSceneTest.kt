@@ -6,6 +6,32 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class FractionalKnapsackSceneTest {
+    @Test fun compactItemRowsRetainAVisibleGapWithoutChangingTheirContents() {
+        val presentation = DedicatedFractionalKnapsackSceneBuilder.build(FractionalKnapsackTrace.createTrace())
+        val layout = FractionalKnapsackSceneLayout.calculate(presentation, 240f, viewportHeight = 250f)
+        assertEquals(2, layout.itemRowCount)
+        val firstRowBottom = layout.items.filter { it.row == 0 }.maxOf { it.cell.bottom }
+        val secondRowTop = layout.items.filter { it.row == 1 }.minOf { it.cell.y }
+        assertEquals(4f, secondRowTop - firstRowBottom)
+        val firstRow = layout.items.filter { it.row == 0 }.sortedBy { it.column }
+        assertEquals(4f, firstRow[1].cell.x - firstRow[0].cell.right)
+        assertEquals(presentation.sortedOccurrences.map { it.id }, layout.items.map { it.id })
+        assertTrue(layout.items.all { layout.itemsRegion.contains(it.cell) })
+    }
+    @Test
+    fun compactResultValueStartsBelowTheTallerPairedHeader() {
+        val presentation = DedicatedFractionalKnapsackSceneBuilder.build(FractionalKnapsackTrace.createTrace())
+        val extents = FractionalKnapsackTextExtents.GEOMETRY_DEFAULT.copy(
+            resultHeading = FractionalTextExtent(80f, 11f),
+            resultStatus = FractionalTextExtent(90f, 24f)
+        )
+        val layout = FractionalKnapsackSceneLayout.calculate(presentation, 360f, textExtents = extents, viewportHeight = 250f)
+        assertEquals(layout.resultHeading.y, layout.resultStatus.y)
+        assertTrue(layout.resultValue.y >= layout.resultStatus.bottom + 3f)
+        assertTrue(layout.resultRegion.contains(layout.resultValue))
+        assertTrue(layout.resultRegion.contains(layout.resultStatus))
+    }
+
     @Test
     fun selectedWeightUsesRecordedSelectionsEvenWhenRemainingCapacityRounds() {
         val steps = FractionalKnapsackTrace.createTrace(listOf(KnapsackItem("Small", 1.0, 2.0)), 1e20)
@@ -298,6 +324,10 @@ class FractionalKnapsackSceneTest {
                 viewportHeight = viewport.height.toFloat()
             )
             val baseline = FractionalKnapsackSceneLayout.calculate(presentation, viewport.width.toFloat(), textExtents = metrics)
+            if (viewport == IntSize(240, 224)) {
+                assertEquals(240f, layout.width)
+                assertEquals(392f, layout.height)
+            }
             assertEquals(3, layout.items.size)
             assertTrue(layout.capacityRegion.contains(layout.capacityRemaining))
             assertTrue(layout.resultRegion.contains(layout.optimalityExplanation))

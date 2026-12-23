@@ -38,6 +38,24 @@ internal val GraphBlueAccent = Color(0xFF38BDF8)
 internal val GraphGreenAccent = Color(0xFF10B981)
 internal val GraphRedAccent = Color(0xFFEF4444)
 internal val GraphTextPrimary = Color(0xFFFFFFFF)
+
+/** Local token padding for the Dijkstra and topological auxiliary queues. */
+internal fun graphQueueTokenPadding(mode: DetailsDensity): Dp = when (mode) {
+    DetailsDensity.NORMAL -> 4.dp
+    DetailsDensity.COMPACT -> 3.dp
+    DetailsDensity.VERY_COMPACT -> 2.dp
+}
+
+/** Horizontal table-cell insets for the Dijkstra and topological detail panels. */
+internal fun graphTableOuterPadding(mode: DetailsDensity): Dp = when (mode) {
+    DetailsDensity.NORMAL, DetailsDensity.COMPACT -> 1.dp
+    DetailsDensity.VERY_COMPACT -> 0.5.dp
+}
+
+internal fun graphTableInnerPadding(mode: DetailsDensity): Dp = when (mode) {
+    DetailsDensity.NORMAL -> 2.dp
+    DetailsDensity.COMPACT, DetailsDensity.VERY_COMPACT -> 1.dp
+}
 internal val GraphTextSecondary = Color(0xFF9CA3AF)
 
 internal data class GraphTransitionFrame(val stepIndex: Int, val epoch: Int)

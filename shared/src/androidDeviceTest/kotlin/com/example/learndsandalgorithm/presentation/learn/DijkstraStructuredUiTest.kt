@@ -77,6 +77,26 @@ class DijkstraStructuredUiTest {
                     }
                 }
             }
+            // Repeated predecessor labels must still appear under their own vertex,
+            // not merely somewhere in the panel.
+            for ((vertex, value) in step.distances) {
+                val distanceText = "$vertex: ${value ?: "∞"}"
+                val predecessorText = "pred: ${step.predecessors[vertex] ?: "—"}"
+                val distanceNodes = onAllNodes(hasAnyAncestor(hasTestTag("dijkstra-panel")) and hasText(distanceText),
+                    useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+                val predecessorNodes = onAllNodes(hasAnyAncestor(hasTestTag("dijkstra-panel")) and hasText(predecessorText),
+                    useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+                if (distanceNodes.size != 1) continue
+                runOnIdle {
+                    val distance = distanceNodes.single()
+                    val center = distance.positionInRoot.x + distance.size.width / 2f
+                    val associated = predecessorNodes.any { predecessor ->
+                        kotlin.math.abs(predecessor.positionInRoot.x + predecessor.size.width / 2f - center) <= 2f &&
+                            predecessor.positionInRoot.y >= distance.positionInRoot.y + distance.size.height
+                    }
+                    if (!associated) failures += "step=$stepIndex vertex=$vertex predecessor=$predecessorText has no aligned cell"
+                }
+            }
         }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }

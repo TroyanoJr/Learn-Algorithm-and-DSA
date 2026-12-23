@@ -41,11 +41,19 @@ internal fun treeFundamentalsConceptTitle(concept: TreeConcept): String = when (
     TreeConcept.DEPTH_AND_HEIGHT -> "Tree Measurements: Depth & Height"
 }
 
+/** Keep every node's measurements together while allowing adjacent entries to share a line. */
+internal fun treeFundamentalsNodeSummary(step: TreeFundamentalsTraceStep): String =
+    step.nodes.joinToString(" | ") { node ->
+        "${node.id}: d${node.depth} · h${node.height}" +
+            (if (node.parentId == null) " · Root" else "") + (if (node.isLeaf) " · Leaf" else "")
+    }
+
 @Composable
 internal fun TreeFundamentalsVisualizationCard(
     title: String = "Tree Fundamentals and Terminology"
 ) {
-    val steps = TreeFundamentalsTrace.stepsForFundamentals()
+    val steps = remember { TreeFundamentalsTrace.stepsForFundamentals() }
+    val detailSequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, treeFundamentalsDetails(it)) } }
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
 
@@ -86,6 +94,15 @@ internal fun TreeFundamentalsVisualizationCard(
         VisualizerModal(
             title = title,
             statusText = statusText,
+            statusSequence = remember(steps) { steps.map { treeFundamentalsConceptTitle(it.concept) } },
+            allocationScenarioKey = "tree-fundamentals",
+            landscapeBody = { modifier, selectorGap, visualWeight, selector, scene, details ->
+                TreeLandscapeBody(modifier, selectorGap, visualWeight, "tree-fundamentals", detailSequence, fundamentalsScenes,
+                    false, selector, scene, details)
+            },
+            portraitBody = { modifier, scene, details ->
+                TreePortraitBody(modifier, "tree-fundamentals", detailSequence, fundamentalsScenes, scene, details)
+            },
             isCompleted = isCompleted,
             stepIndex = stepIndex,
             stepCount = steps.size,
@@ -180,25 +197,20 @@ private fun TreeFundamentalsVisualizationContent(step: TreeFundamentalsTraceStep
     }
 }
 
-@Composable
-private fun TreeFundamentalsDetailsAndStepsContent(
-    step: TreeFundamentalsTraceStep,
-    steps: List<TreeFundamentalsTraceStep>,
-    stepIndex: Int,
-    totalSteps: Int,
-    scale: Float
-) {
-    fun details(item: TreeFundamentalsTraceStep): List<R2SecondaryDetail> {
+internal fun treeFundamentalsDetails(item: TreeFundamentalsTraceStep): List<R2SecondaryDetail> {
         val root = item.nodes.first { it.parentId == null }
         return listOf(
-        R2SecondaryDetail("CURRENT CONCEPT: ${treeFundamentalsConceptTitle(item.concept)}", GreenAccent),
-        R2SecondaryDetail("TREE TERMINOLOGY & MEASUREMENTS", OrangeAccent),
-        R2SecondaryDetail("Root Height = ${root.height} | Tree Height = ${item.nodes.maxOf { it.height }} | Total Nodes = ${item.nodes.size}", TextSecondary)
-    ) + item.nodes.map { node ->
-        R2SecondaryDetail("${node.id}: d${node.depth} · h${node.height}" +
-            (if (node.parentId == null) " · Root" else "") + (if (node.isLeaf) " · Leaf" else ""), TextPrimary)
-    }
-    }
-    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, details(step),
-        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) })
+            R2SecondaryDetail("CURRENT CONCEPT: ${treeFundamentalsConceptTitle(item.concept)}", GreenAccent),
+            R2SecondaryDetail("TREE TERMINOLOGY & MEASUREMENTS", OrangeAccent),
+            R2SecondaryDetail("Root Height = ${root.height} | Tree Height = ${item.nodes.maxOf { it.height }} | Total Nodes = ${item.nodes.size}", TextSecondary),
+            R2SecondaryDetail(treeFundamentalsNodeSummary(item), TextPrimary)
+        )
+}
+
+@Composable
+internal fun TreeFundamentalsDetailsAndStepsContent(
+    step: TreeFundamentalsTraceStep, steps: List<TreeFundamentalsTraceStep>, stepIndex: Int, totalSteps: Int, scale: Float
+) {
+    R2EducationalDetails(stepIndex, stepIndex, totalSteps, step.explanation, step.badgeText, treeFundamentalsDetails(step),
+        sequence = remember(steps) { steps.map { R2EssentialStep(it.explanation, it.badgeText, treeFundamentalsDetails(it)) } }, treeTypography = true)
 }

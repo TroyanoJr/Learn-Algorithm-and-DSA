@@ -5,8 +5,28 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
+import androidx.compose.ui.text.font.FontWeight
 
 class RecursionTradeoffsTraceTest {
+    @Test fun inlineTheoryRequiresTheOriginalToOverflowAndTheCompleteAlternativeToFit() {
+        assertTrue(recursionUseInlineTheory(100, 110, 100))
+        assertFalse(recursionUseInlineTheory(100, 100, 90))
+        assertFalse(recursionUseInlineTheory(100, 110, 101))
+        assertFalse(recursionUseInlineTheory(100, null, 90))
+        assertFalse(recursionUseInlineTheory(-1, 110, 90))
+        recursionTheorySections.forEach { section ->
+            val text = recursionInlineTheoryText(section)
+            assertEquals("${section.heading}  ${section.body}", text.text)
+            assertEquals(2, text.spanStyles.size)
+            assertEquals(section.headingColor, text.spanStyles[0].item.color)
+            assertEquals(FontWeight.Bold, text.spanStyles[0].item.fontWeight)
+            assertEquals(0, text.spanStyles[0].start)
+            assertEquals(section.heading.length, text.spanStyles[0].end)
+            assertEquals(section.bodyColor, text.spanStyles[1].item.color)
+            assertEquals(section.heading.length + 2, text.spanStyles[1].start)
+            assertEquals(text.length, text.spanStyles[1].end)
+        }
+    }
     @Test fun iterativeAndRecursiveResultsAgreeAtInputBoundaries() {
         listOf(0, 1, 100).forEach { n ->
             val terminal = RecursionTradeoffsTrace.createTrace(n).last()

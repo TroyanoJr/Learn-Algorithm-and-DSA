@@ -9,6 +9,37 @@ import kotlin.test.assertTrue
 class MergeSortFullTraceTest {
 
     @Test
+    fun compactExplanationsRetainTheMergeFactsAndStableTieIdentity() {
+        val steps = MergeSortFullTrace.stepsForFullSort()
+        val first = steps.first().explanation
+        assertTrue(first.contains("singleton base cases"))
+        assertTrue(first.contains("merges sorted sublists back up"))
+        assertTrue(first.contains("Input [38, 27, 38, 3, 9]"))
+        val merge = steps.first { it.event == FullMergeEvent.MERGE_START }
+        val range = assertNotNull(merge.activeRange)
+        val split = assertNotNull(merge.splitIndex)
+        assertTrue(merge.explanation.contains("Both child ranges are sorted"))
+        assertTrue(merge.explanation.contains("[${range.start}..$split)"))
+        assertTrue(merge.explanation.contains("[$split..${range.endExclusive})"))
+        assertTrue(merge.explanation.contains("auxiliary buffer"))
+        assertTrue(merge.explanation.contains("copy back"))
+        val tie = steps.first { item ->
+            item.event == FullMergeEvent.WRITE_BUFFER && item.currentComparison?.let {
+                it.leftElement.value == it.rightElement.value
+            } == true
+        }
+        val selected = assertNotNull(tie.selectedElement)
+        assertEquals(FullMergeSource.LEFT, tie.selectedSource)
+        assertTrue(tie.explanation.contains("LEFT occurrence ${selected.identity}"))
+        assertTrue(tie.explanation.contains("stability"))
+        assertTrue(tie.explanation.contains("write ${selected.value} to buffer[${tie.newlyWrittenBufferSlot}]"))
+        val terminal = steps.last().explanation
+        assertTrue(terminal.contains("array sorted to [3, 9, 27, 38, 38]"))
+        assertTrue(terminal.contains("O(N log N) time"))
+        assertTrue(terminal.contains("O(N) auxiliary space"))
+    }
+
+    @Test
     fun defaultInputRunsDepthFirstRecursiveMergeSort() {
         val input = listOf(38, 27, 38, 3, 9)
         val steps = MergeSortFullTrace.stepsForFullSort()

@@ -6,6 +6,31 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MergeSortFullPlaybackNavigationTest {
+    @Test fun stableDetailsReserveFullSequenceAndMetadataOnlyWhenTheyFit() {
+        val heights = MergeSortFullStableHeights(120f, 50f)
+        assertTrue(mergeSortFullStableDetailsFit(212f, heights, 30f))
+        assertFalse(mergeSortFullStableDetailsFit(211f, heights, 30f))
+        assertFalse(mergeSortFullStableDetailsFit(500f, heights.copy(steps = Float.NaN), 30f))
+    }
+
+    @Test fun fullMergeSelectsTheFirstFittingCompleteCardMode() {
+        val normal = MergeSortFullStableLayout(DetailsDensity.NORMAL, MergeSortFullStableHeights(120f, 50f), 30f)
+        val normalInline = normal.copy(metadata = 16f, inlineMetadata = true)
+        val compact = MergeSortFullStableLayout(DetailsDensity.COMPACT, MergeSortFullStableHeights(100f, 50f), 30f)
+        val veryCompact = MergeSortFullStableLayout(DetailsDensity.VERY_COMPACT, MergeSortFullStableHeights(90f, 50f), 30f)
+        val candidates = listOf(normal, normalInline, compact, veryCompact)
+        assertEquals(normal, mergeSortFullFirstFitting(candidates.asSequence(), 212f, 6f))
+        assertEquals(normalInline, mergeSortFullFirstFitting(candidates.asSequence(), 198f, 6f))
+        assertEquals(compact, mergeSortFullFirstFitting(candidates.asSequence(), 192f, 6f))
+        assertEquals(veryCompact, mergeSortFullFirstFitting(candidates.asSequence(), 182f, 6f))
+        assertEquals(null, mergeSortFullFirstFitting(candidates.asSequence(), 181f, 6f))
+    }
+    @Test fun inlinePlaybackSelectorRequiresRoomForBothButtons() {
+        // 50 label + two 40px texts + two 8px paddings + two 6px gaps = 158px.
+        assertTrue(fullMergePlaybackSelectorFitsInline(158, 50, 40, 8, 6))
+        assertFalse(fullMergePlaybackSelectorFitsInline(157, 50, 40, 8, 6))
+        assertFalse(fullMergePlaybackSelectorFitsInline(200, 0, 40, 8, 6))
+    }
 
     private val trace = MergeSortFullTrace.stepsForFullSort()
     private val standard = MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.STANDARD)

@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -118,6 +119,7 @@ internal fun MergeSortFullVisualizationCard(
             detailsContent = {
                 MergeSortFullDetailsAndStepsContent(
                     step = step,
+                    sequence = visibleSteps.map { it.traceStep },
                     stepIndex = visibleStepIndex,
                     totalSteps = visibleSteps.size,
                     playbackMode = playbackMode,
@@ -184,8 +186,9 @@ internal fun pauseMergeSortFullPlaybackAndCaptureAnchor(
 }
 
 @Composable
-private fun MergeSortFullDetailsAndStepsContent(
+internal fun MergeSortFullDetailsAndStepsContent(
     step: MergeSortFullTraceStep,
+    sequence: List<MergeSortFullTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     playbackMode: FullMergePlaybackMode,
@@ -195,12 +198,15 @@ private fun MergeSortFullDetailsAndStepsContent(
         val density = LocalDensity.current
         val baseTextStyle = LocalTextStyle.current
         val textMeasurer = rememberTextMeasurer()
+        val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
         val stepsTextWidthPx = with(density) {
             (maxWidth - 24.dp).coerceAtLeast(1.dp).toPx().roundToInt()
         }
         val operationTextWidthPx = with(density) {
             maxWidth.coerceAtLeast(1.dp).toPx().roundToInt()
         }
+        val actualWidthPx = with(density) { maxWidth.roundToPx() }
         val stepsExplanationStyle = baseTextStyle.copy(fontSize = 13.sp, lineHeight = 18.sp)
         val stepsHeaderStyle = baseTextStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold)
         val stepCounterStyle = baseTextStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -265,40 +271,105 @@ private fun MergeSortFullDetailsAndStepsContent(
                 )
             }
         }
+        val selectorFitsInline = remember(operationTextWidthPx, baseTextStyle, density, textMeasurer, direction, resolver) {
+            val labelWidth = textMeasurer.measure("PLAYBACK DETAIL", baseTextStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), softWrap = false).size.width
+            val buttonStyle = baseTextStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            val buttonWidth = maxOf(textMeasurer.measure("Standard", buttonStyle, softWrap = false).size.width,
+                textMeasurer.measure("Detailed", buttonStyle, softWrap = false).size.width)
+            val gap = with(density) { 6.dp.roundToPx() }
+            val buttonPadding = with(density) { 2 * 4.dp.roundToPx() }
+            fullMergePlaybackSelectorFitsInline(operationTextWidthPx, labelWidth, buttonWidth, buttonPadding, gap)
+        }
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("PLAYBACK DETAIL", color = FullMergeSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FullMergePlaybackMode.entries.forEach { mode ->
-                    val selected = mode == playbackMode
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onPlaybackModeChange(mode) },
-                        color = if (selected) FullMergeBlue.copy(alpha = 0.18f) else Color.Transparent,
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, if (selected) FullMergeBlue else FullMergeSecondary.copy(alpha = 0.45f))
-                    ) {
-                        Text(
-                            text = if (mode == FullMergePlaybackMode.STANDARD) "Standard" else "Detailed",
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp),
-                            color = if (selected) FullMergeBlue else FullMergeSecondary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+            if (selectorFitsInline) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("PLAYBACK DETAIL", color = FullMergeSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    FullMergePlaybackButtons(playbackMode, onPlaybackModeChange, Modifier.weight(1f))
                 }
+            } else {
+                Text("PLAYBACK DETAIL", color = FullMergeSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                FullMergePlaybackButtons(playbackMode, onPlaybackModeChange, Modifier.fillMaxWidth())
             }
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val fallbackScrollState = key(stepIndex, playbackMode, "fallback-scroll") {
                     rememberScrollState()
                 }
+                val measuredGapDp = with(density) { 6.dp.roundToPx().toDp().value }
+                val stableLayout = remember(sequence, totalSteps, actualWidthPx, maxHeight, measuredGapDp,
+                    baseTextStyle, density, textMeasurer, direction, resolver) {
+                    if (sequence.isEmpty() || sequence.size != totalSteps || actualWidthPx <= 0 ||
+                        actualWidthPx == Constraints.Infinity) return@remember null
+                    fun height(text: String, style: androidx.compose.ui.text.TextStyle, width: Int): Int? =
+                        textMeasurer.visualizerTextHeight(text, style, width).takeIf { it >= 0 }
+                    val labelWidth = textMeasurer.measure("Steps", stepsHeaderStyle, softWrap = false).size.width
+                    val operationHeader = height("CURRENT OPERATION", operationHeaderStyle, actualWidthPx) ?: return@remember null
+                    val metadataTexts = listOf(
+                        "TIME COMPLEXITY: O(N log N)" to metadataLineStyle,
+                        "SPACE COMPLEXITY: O(N)" to metadataLineStyle,
+                        "Auxiliary merge buffer stores up to N occurrences." to baseTextStyle.copy(fontSize = 9.sp)
+                    )
+                    val metadataHeights = metadataTexts.map { (text, style) ->
+                        height(text, style, actualWidthPx) ?: return@remember null
+                    }
+                    val metadataGap = with(density) { 4.dp.roundToPx() }
+                    val metadataPx = metadataHeights.sumOf { it.toLong() } + 2L * metadataGap
+                    if (metadataPx > Int.MAX_VALUE) return@remember null
+                    val timeWidth = textMeasurer.measure(metadataTexts[0].first, metadataTexts[0].second, softWrap = false).size.width
+                    val spaceWidth = textMeasurer.measure(metadataTexts[1].first, metadataTexts[1].second, softWrap = false).size.width
+                    val metadataInline = visualizerTwoLabelsFitRow(actualWidthPx, timeWidth, spaceWidth,
+                        with(density) { 6.dp.roundToPx() })
+                    val inlineMetadataPx = maxOf(metadataHeights[0], metadataHeights[1]).toLong() +
+                        metadataHeights[2] + metadataGap
+                    var maxOperation = 0
+                    sequence.forEach { candidate ->
+                        val badge = height(candidate.badgeText, operationValueStyle, actualWidthPx) ?: return@remember null
+                        val combined = operationHeader.toLong() + badge
+                        if (combined > Int.MAX_VALUE) return@remember null
+                        maxOperation = maxOf(maxOperation, combined.toInt())
+                    }
+                    fun candidates(mode: DetailsDensity): List<MergeSortFullStableLayout>? {
+                        val metrics = stepsCardLayoutMetrics(mode)
+                        val cardWidth = actualWidthPx - with(density) { 2 * metrics.horizontalPadding.roundToPx() }
+                        if (cardWidth <= 0) return null
+                        val labelHeight = height("Steps", stepsHeaderStyle, cardWidth) ?: return null
+                        val headerGap = with(density) { metrics.headerGap.roundToPx() }
+                        var maxSteps = 0
+                        sequence.forEachIndexed { index, item ->
+                            val counter = "STEP ${index + 1} / $totalSteps"
+                            val counterWidth = textMeasurer.measure(counter, stepCounterStyle, softWrap = false).size.width
+                            val counterHeight = height(counter, stepCounterStyle, cardWidth) ?: return null
+                            val header = visualizerStepsHeaderHeight(cardWidth, labelWidth, counterWidth,
+                                headerGap, labelHeight, counterHeight)
+                            val explanation = height(item.explanation, stepsExplanationStyle, cardWidth) ?: return null
+                            val combined = header.toLong() + explanation
+                            if (combined > Int.MAX_VALUE) return null
+                            maxSteps = maxOf(maxSteps, combined.toInt())
+                        }
+                        val cardHeight = maxSteps.toLong() + with(density) {
+                            2L * metrics.verticalPadding.roundToPx() + metrics.sectionGap.roundToPx()
+                        }
+                        val operationHeight = maxOperation.toLong() + with(density) { 4.dp.roundToPx() }
+                        if (cardHeight > Int.MAX_VALUE || operationHeight > Int.MAX_VALUE) return null
+                        fun layout(metadata: Long, inline: Boolean): MergeSortFullStableLayout = with(density) {
+                            MergeSortFullStableLayout(mode, MergeSortFullStableHeights(
+                                steps = cardHeight.toInt().toDp().value,
+                                operation = operationHeight.toInt().toDp().value
+                            ), metadata.toInt().toDp().value, inline)
+                        }
+                        return listOfNotNull(layout(metadataPx, false),
+                            if (metadataInline) layout(inlineMetadataPx, true) else null)
+                    }
+                    mergeSortFullFirstFitting(DetailsDensity.entries.asSequence().mapNotNull(::candidates)
+                        .flatMap { it.asSequence() }, maxHeight.value, measuredGapDp)
+                }?.takeIf { sequence.getOrNull(stepIndex) == step }
+                val stable = stableLayout?.heights
                 val allocation = mergeSortFullDetailsAllocation(
                     availableHeightDp = maxHeight.value,
-                    preferredStepsHeightDp = measuredContentHeights.stepsPreferredHeightDp,
-                    minimumStepsHeightDp = measuredContentHeights.minimumStepsHeightDp,
-                    currentOperationHeightDp = measuredContentHeights.currentOperationHeightDp,
-                    minimumMetadataHeightDp = measuredContentHeights.minimumMetadataHeightDp
+                    preferredStepsHeightDp = stable?.steps ?: measuredContentHeights.stepsPreferredHeightDp,
+                    minimumStepsHeightDp = stable?.steps ?: measuredContentHeights.minimumStepsHeightDp,
+                    currentOperationHeightDp = stable?.operation ?: measuredContentHeights.currentOperationHeightDp,
+                    minimumMetadataHeightDp = stableLayout?.metadata ?: measuredContentHeights.minimumMetadataHeightDp,
+                    sectionSpacingDp = if (stable != null) measuredGapDp else 6f
                 )
                 Column(
                     modifier = if (allocation.useLocalScrollFallback) {
@@ -320,13 +391,14 @@ private fun MergeSortFullDetailsAndStepsContent(
                                 explanation = step.explanation,
                                 stepIndex = stepIndex,
                                 totalSteps = totalSteps,
-                                isCompleted = stepIndex == totalSteps - 1
+                                isCompleted = stepIndex == totalSteps - 1,
+                                cardDensity = stableLayout?.cardDensity ?: DetailsDensity.NORMAL
                             )
                         }
                     }
                     key(stepIndex, playbackMode) {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().let { if (stable != null) it.height(stable.operation.dp) else it },
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
@@ -360,12 +432,65 @@ private fun MergeSortFullDetailsAndStepsContent(
                             },
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("TIME COMPLEXITY: O(N log N)", color = FullMergeGreen, style = metadataLineStyle)
-                            Text("SPACE COMPLEXITY: O(N)", color = FullMergeBlue, style = metadataLineStyle)
+                            if (stableLayout?.inlineMetadata == true) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Text("TIME COMPLEXITY: O(N log N)", color = FullMergeGreen, style = metadataLineStyle)
+                                    Text("SPACE COMPLEXITY: O(N)", color = FullMergeBlue, style = metadataLineStyle)
+                                }
+                            } else {
+                                Text("TIME COMPLEXITY: O(N log N)", color = FullMergeGreen, style = metadataLineStyle)
+                                Text("SPACE COMPLEXITY: O(N)", color = FullMergeBlue, style = metadataLineStyle)
+                            }
                             Text("Auxiliary merge buffer stores up to N occurrences.", color = FullMergeSecondary, fontSize = 9.sp)
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+internal data class MergeSortFullStableHeights(val steps: Float, val operation: Float)
+
+internal data class MergeSortFullStableLayout(
+    val cardDensity: DetailsDensity, val heights: MergeSortFullStableHeights, val metadata: Float,
+    val inlineMetadata: Boolean = false
+)
+
+internal fun mergeSortFullFirstFitting(candidates: Sequence<MergeSortFullStableLayout>, available: Float, gap: Float): MergeSortFullStableLayout? =
+    candidates.firstOrNull { mergeSortFullStableDetailsFit(available, it.heights, it.metadata, gap) }
+
+internal fun mergeSortFullStableDetailsFit(available: Float, heights: MergeSortFullStableHeights, metadata: Float, gap: Float = 6f): Boolean =
+    available.isFinite() && available >= 0f && heights.steps.isFinite() && heights.steps > 0f &&
+        heights.operation.isFinite() && heights.operation > 0f && metadata.isFinite() && metadata > 0f &&
+        gap.isFinite() && gap >= 0f && heights.steps + heights.operation + metadata + 2f * gap <= available
+
+internal fun fullMergePlaybackSelectorFitsInline(available: Int, label: Int, buttonText: Int, padding: Int, gap: Int): Boolean =
+    available > 0 && label > 0 && buttonText > 0 && padding >= 0 && gap >= 0 &&
+        label.toLong() + 2L * (buttonText.toLong() + padding) + 2L * gap <= available.toLong()
+
+@Composable
+private fun FullMergePlaybackButtons(
+    selectedMode: FullMergePlaybackMode,
+    onChange: (FullMergePlaybackMode) -> Unit,
+    modifier: Modifier
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FullMergePlaybackMode.entries.forEach { mode ->
+            val selected = mode == selectedMode
+            Surface(
+                modifier = Modifier.weight(1f).clickable { onChange(mode) },
+                color = if (selected) FullMergeBlue.copy(alpha = 0.18f) else Color.Transparent,
+                shape = RoundedCornerShape(6.dp),
+                border = BorderStroke(1.dp, if (selected) FullMergeBlue else FullMergeSecondary.copy(alpha = 0.45f))
+            ) {
+                Text(
+                    text = if (mode == FullMergePlaybackMode.STANDARD) "Standard" else "Detailed",
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp),
+                    color = if (selected) FullMergeBlue else FullMergeSecondary,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+                )
             }
         }
     }

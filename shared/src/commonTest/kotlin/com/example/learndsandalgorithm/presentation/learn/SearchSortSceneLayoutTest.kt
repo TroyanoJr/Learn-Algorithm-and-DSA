@@ -5,6 +5,25 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class SearchSortSceneLayoutTest {
+    @Test fun searchScenesRecoverHorizontalSpaceWithoutOverlappingCellsOrPointers() {
+        val sequences = listOf(
+            SearchSortSceneBuilder.buildLinearSearchFrames(LinearSearchTrace.steps, LinearSearchTrace.values, LinearSearchTrace.target),
+            SearchSortSceneBuilder.buildBinarySearchFrames(BinarySearchTrace.steps, BinarySearchTrace.values, BinarySearchTrace.target)
+        )
+        sequences.forEach { frames ->
+            val layout = SearchSortSceneLayout.calculate(frames)
+            val count = frames.maxOf { it.values.size }
+            val oldWidth = 28f + count * 40f + (count - 1).coerceAtLeast(0) * 7f
+            assertTrue(layout.requiredSceneWidth < oldWidth)
+            layout.cellBounds.values.zipWithNext().forEach { (left, right) -> assertTrue(left.right < right.left) }
+            frames.forEach { frame ->
+                SearchSortSceneLayout.pointerBounds(frame, layout).values.forEach { pointer ->
+                    assertTrue(pointer.top >= 0f)
+                    assertTrue(pointer.bottom <= layout.cellBounds.values.first().top)
+                }
+            }
+        }
+    }
     @Test
     fun comparisonRowsReserveWrappedTextBoundsAndFitScene() {
         val count = 3

@@ -182,7 +182,7 @@ internal object HashTableApplicationsTrace {
                 bstVisited = visitedBst,
                 bstMatched = matchingBst,
                 isTerminal = true,
-                explanation = "BST Range Query: A balanced midpoint tree visits boundary keys 7 and 42 as well as matches {15, 18, 22}. Green marks matches; orange marks other visited keys. An appropriate traversal takes O(log N + k). Conclusion: Use BST when key ordering or range queries are required!",
+                explanation = "BST range [10..25]: A balanced midpoint tree visits boundary keys 7 and 42 and matches {15, 18, 22}. Green marks matches; orange marks other visited keys. An appropriate traversal takes O(log N + k). Use BST for ordered keys or range queries.",
                 badgeText = "BST RANGE MATCH: {15, 18, 22}"
             )
         )

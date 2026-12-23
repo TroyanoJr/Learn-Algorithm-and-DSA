@@ -35,6 +35,10 @@ class FractionalKnapsackTraceTest {
     fun createTraceComputesCorrectMaxFractionalValue() {
         val steps = FractionalKnapsackTrace.createTrace()
         assertTrue(steps.isNotEmpty())
+        val sorted = steps.single { it.status == FractionalKnapsackStatus.SORTED }.explanation
+        assertTrue(sorted.contains("Calculate each value/weight ratio; sort descending"))
+        assertTrue(sorted.contains("[A: 6, B: 5, C: 4]"))
+        assertTrue(sorted.contains("Highest ratio gives most value per weight unit"))
 
         val lastStep = steps.last()
         assertTrue(lastStep.isTerminal)
@@ -83,7 +87,8 @@ class FractionalKnapsackTraceTest {
         assertTrue(steps[3].explanation.contains("Added weight 1.25, value 3.75. Remaining capacity = 1.5, Total value = 3.75"))
         assertEquals("TAKE FULL A (+3.75 VALUE)", steps[3].badgeText)
         assertTrue(steps[4].explanation.contains("w:2, v:4.25, ratio:2.125). Remaining capacity = 1.5"))
-        assertTrue(steps[5].explanation.contains("Take 75% (1.5 / 2) fraction of B. Added weight 1.5, value 3.1875"))
+        assertTrue(steps[5].explanation.contains("Take 75% (1.5 / 2) of B. Added weight 1.5, value 3.1875"))
+        assertTrue(steps[5].explanation.contains("Capacity filled (0 remaining)"))
         assertEquals("TAKE 75% FRACTION OF B (+3.1875 VALUE)", steps[5].badgeText)
         assertTrue(steps.last().explanation.contains("Total Value = 6.9375"))
         assertEquals("COMPLETE: TOTAL VALUE 6.9375", steps.last().badgeText)

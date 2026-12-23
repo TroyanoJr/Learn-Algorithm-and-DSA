@@ -39,6 +39,43 @@ internal data class StructuredWidthFrame(
     val extraMinimumPx: Int = 0
 )
 
+internal data class GraphTableWidthFrame(
+    val title: VisualizerEssentialText, val cells: List<VisualizerEssentialText>, val cellCount: Int
+)
+
+/** Minimum equal-cell table widths, including the actual density-specific cell insets. */
+@Composable
+internal fun rememberGraphTableMinimumWidths(frames: List<GraphTableWidthFrame>): Map<DetailsDensity, Int> {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val resolver = LocalFontFamilyResolver.current
+    return remember(frames, measurer, density, direction, resolver) {
+        if (frames.isEmpty() || frames.any { it.cellCount <= 0 || it.cells.isEmpty() }) return@remember emptyMap()
+        fun minWidth(text: VisualizerEssentialText): Int? {
+            val width = measurer.measure(text.text, text.style).multiParagraph.intrinsics.minIntrinsicWidth
+            if (!width.isFinite() || width < 0f || width >= Int.MAX_VALUE.toFloat()) return null
+            return ceil(width.toDouble()).toInt()
+        }
+        val measured = frames.map { frame ->
+            val title = minWidth(frame.title) ?: return@remember emptyMap()
+            val cells = frame.cells.map { minWidth(it) ?: return@remember emptyMap() }
+            Triple(title, cells.maxOrNull() ?: return@remember emptyMap(), frame.cellCount)
+        }
+        DetailsDensity.entries.mapNotNull { mode ->
+            val padding = with(density) { 2L * graphTableOuterPadding(mode).roundToPx() +
+                2L * graphTableInnerPadding(mode).roundToPx() }
+            var maxWidth = 0L
+            for ((title, cell, count) in measured) {
+                val perCell = cell.toLong() + padding
+                if (perCell <= 0L || perCell > Long.MAX_VALUE / count) return@mapNotNull null
+                maxWidth = maxOf(maxWidth, title.toLong(), perCell * count)
+            }
+            maxWidth.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.let { mode to it.toInt() }
+        }.toMap()
+    }
+}
+
 /** Minimum word-wrapping widths for the actual header and padded StepsCard texts. */
 @Composable
 internal fun rememberStructuredMinimumWidths(frames: List<StructuredWidthFrame>): Map<DetailsDensity, Int> {

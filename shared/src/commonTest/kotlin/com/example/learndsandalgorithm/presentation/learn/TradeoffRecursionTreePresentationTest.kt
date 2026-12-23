@@ -6,6 +6,22 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TradeoffRecursionTreePresentationTest {
+    @Test fun directAnalysisRequiresAllMeasuredSectionsToFit() {
+        val envelope = TradeoffDirectEnvelope(120f, 60f, 90f, 12f)
+        assertTrue(tradeoffDirectFits(282f, envelope))
+        assertFalse(tradeoffDirectFits(281f, envelope))
+        assertFalse(tradeoffDirectFits(500f, envelope.copy(analysis = Float.NaN)))
+    }
+    @Test fun directAnalysisChoosesTheFirstCompleteCardModeThatFits() {
+        val normal = TradeoffDirectLayout(DetailsDensity.NORMAL, TradeoffDirectEnvelope(120f, 60f, 90f, 12f))
+        val compact = TradeoffDirectLayout(DetailsDensity.COMPACT, TradeoffDirectEnvelope(100f, 60f, 90f, 12f))
+        val veryCompact = TradeoffDirectLayout(DetailsDensity.VERY_COMPACT, TradeoffDirectEnvelope(90f, 60f, 90f, 12f))
+        val candidates = listOf(normal, compact, veryCompact)
+        assertEquals(normal, tradeoffFirstFitting(candidates.asSequence(), 282f))
+        assertEquals(compact, tradeoffFirstFitting(candidates.asSequence(), 262f))
+        assertEquals(veryCompact, tradeoffFirstFitting(candidates.asSequence(), 252f))
+        assertEquals(null, tradeoffFirstFitting(candidates.asSequence(), 251f))
+    }
     @Test fun abstractSplitChildrenAccountForEveryParentElement() {
         val frame = splitFrames().last()
         for (selection in TradeoffTreeSelection.entries) {

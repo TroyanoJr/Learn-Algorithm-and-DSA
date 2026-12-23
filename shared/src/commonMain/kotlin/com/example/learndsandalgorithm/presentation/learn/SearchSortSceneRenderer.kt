@@ -127,7 +127,7 @@ internal fun SearchSortSceneRenderer(
                     text(frame.values[index].toString(), bounds, valueColor, 15, true)
                     text(index.toString(), layout.indexBounds.getValue(index), if (index in frame.meta.highlightedIndices) SearchSortOrange else SearchSortSecondary, 10, index in frame.meta.highlightedIndices)
                     markerLabels[index]?.let { labels ->
-                        val pointerBounds = Rect2D(bounds.left, 14f, bounds.width, 20f)
+                        val pointerBounds = Rect2D(bounds.left, bounds.top - 24f, bounds.width, 20f)
                         val pointerColor = if ("M" in labels) SearchSortOrange else SearchSortBlue
                         text(labels.joinToString(","), pointerBounds, pointerColor, 10, true)
                     }
