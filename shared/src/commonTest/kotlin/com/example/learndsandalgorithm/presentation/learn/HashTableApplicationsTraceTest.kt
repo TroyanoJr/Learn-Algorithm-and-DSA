@@ -148,7 +148,8 @@ class HashTableApplicationsTraceTest {
         val frequency = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.FREQUENCY_COUNTER).last()
         assertTrue(frequency.explanation.contains("O(n) total"))
         val range = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON).last()
-        assertTrue(range.explanation.contains("boundary keys 7 and 42"))
+        assertTrue(range.explanation.contains("visits 7 and 42 (orange boundaries)"))
+        assertTrue(range.explanation.contains("matches {15, 18, 22} (green)"))
         val mutable = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL).last()
         assertTrue(mutable.explanation.contains("hash- and equality-relevant key fields stable"))
     }

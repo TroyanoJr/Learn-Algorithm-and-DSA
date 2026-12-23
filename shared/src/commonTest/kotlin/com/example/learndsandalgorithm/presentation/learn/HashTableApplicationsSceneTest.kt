@@ -106,8 +106,8 @@ class HashTableApplicationsSceneTest {
         }
         val range = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON)
         val terminalExplanation = range.last().explanation
-        listOf("[10..25]", "balanced midpoint tree", "boundary keys 7 and 42", "{15, 18, 22}",
-            "Green marks matches", "orange marks other visited keys", "O(log N + k)", "ordered keys or range queries")
+        listOf("[10..25]", "Balanced midpoint BST", "visits 7 and 42 (orange boundaries)",
+            "matches {15, 18, 22} (green)", "O(log N + k)", "ordered keys and range queries")
             .forEach { assertTrue(terminalExplanation.contains(it), it) }
         val mutable = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL)
         assertEquals("ENTRY UNFINDABLE! (TRAPPED AT [5])", mutable.last().badgeText)

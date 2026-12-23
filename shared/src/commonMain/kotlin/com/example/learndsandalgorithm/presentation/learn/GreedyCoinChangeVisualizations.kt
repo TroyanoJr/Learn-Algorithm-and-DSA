@@ -47,6 +47,7 @@ internal fun GreedyCoinChangeVisualizationCard(title: String = "Greedy Coin Chan
             stepCount = steps.size,
             isPlaying = playback.isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = when (badgeTone) {
                 GreedySceneTone.SELECTED -> Color(0xFF10B981)
                 GreedySceneTone.REJECTED -> Color(0xFFEF4444)
@@ -59,32 +60,7 @@ internal fun GreedyCoinChangeVisualizationCard(title: String = "Greedy Coin Chan
             onNext = { playback.next() },
             onClose = { playback.reset(); expanded = false },
             visualContent = { GreedyCoinChangeSceneRenderer(presentation, frame) },
-            detailsContent = {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("GREEDY DECISION", color = Color(0xFF9CA3AF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                step.badgeText,
-                                color = when (badgeTone) {
-                                    GreedySceneTone.SELECTED -> Color(0xFF10B981)
-                                    GreedySceneTone.REJECTED -> Color(0xFFEF4444)
-                                    GreedySceneTone.ACCENT -> Color(0xFF38BDF8)
-                                    else -> Color(0xFFFA6E13)
-                                },
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Text("Sort: O(D log D)\nScan: O(D + K)", color = Color(0xFF10B981), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    StepsCard("Steps", step.explanation, stepIndex, steps.size, isCompleted = playback.isCompleted)
-                }
-            }
+            detailsContent = { R1GreedyCoinDetails(steps, stepIndex) }
         )
     }
 }

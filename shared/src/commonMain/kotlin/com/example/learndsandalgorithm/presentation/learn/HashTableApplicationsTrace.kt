@@ -80,7 +80,7 @@ internal object HashTableApplicationsTrace {
 
         steps.add(
             snapshot(
-                explanation = "Frequency Counter: Processes text '$text' character by character, updating each character count in expected O(1) table work with suitable hashing.",
+                explanation = "Read '$text' one character at a time; update counts in expected O(1) with suitable hashing.",
                 badgeText = "READY · INPUT: \"$text\""
             )
         )
@@ -95,7 +95,7 @@ internal object HashTableApplicationsTrace {
                 snapshot(
                     idx = i,
                     char = c,
-                    explanation = "Index $i: Read char '$c'. ${if (isDuplicate) "Key '$c' found in map! Incremented count to $newCount." else "Key '$c' not in map. Added entry '$c': 1."}",
+                    explanation = "Index $i: read '$c'. ${if (isDuplicate) "Existing key; increment count to $newCount." else "New key; insert count 1."}",
                     badgeText = "STEP ${i + 1}/5: $statusStr"
                 )
             )
@@ -104,7 +104,7 @@ internal object HashTableApplicationsTrace {
         steps.add(
             snapshot(
                 isTerminal = true,
-                explanation = "Frequency counter complete! Result map: {'a': 2, 'b': 1, 'c': 2}. Each update takes expected O(1) table work under suitable hashing, so processing n characters takes expected O(n) total.",
+                explanation = "Result: {'a': 2, 'b': 1, 'c': 2}. With suitable hashing: expected O(1) per update, expected O(n) total.",
                 badgeText = "COMPLETE"
             )
         )
@@ -142,7 +142,7 @@ internal object HashTableApplicationsTrace {
 
         steps.add(
             snapshot(
-                explanation = "Trade-off Comparison: Range Query [10..25]. Hash tables store keys unordered; Balanced BSTs maintain keys in sorted order.",
+                explanation = "Range [10..25]: hash table keys are unordered; a balanced BST keeps keys ordered.",
                 badgeText = "READY · RANGE [10..25]"
             )
         )
@@ -156,7 +156,7 @@ internal object HashTableApplicationsTrace {
             steps.add(
                 snapshot(
                     hashVisited = matchingHash.toSet(),
-                    explanation = "Hash Table: Bucket [$idx] contains value $valAtIdx. ${if (inRange) "$valAtIdx is IN RANGE [10..25]!" else "$valAtIdx is outside range."} A full scan examines capacity buckets and their N entries: O(capacity + N).",
+                    explanation = "Bucket [$idx] = $valAtIdx: ${if (inRange) "in range [10..25]" else "outside range"}. Hash scan checks all buckets and N entries: O(capacity + N).",
                     badgeText = "HASH TABLE SCAN: [$idx] = $valAtIdx"
                 )
             )
@@ -182,7 +182,7 @@ internal object HashTableApplicationsTrace {
                 bstVisited = visitedBst,
                 bstMatched = matchingBst,
                 isTerminal = true,
-                explanation = "BST range [10..25]: A balanced midpoint tree visits boundary keys 7 and 42 and matches {15, 18, 22}. Green marks matches; orange marks other visited keys. An appropriate traversal takes O(log N + k). Use BST for ordered keys or range queries.",
+                explanation = "Balanced midpoint BST, range [10..25]: visits 7 and 42 (orange boundaries); matches {15, 18, 22} (green). Range traversal costs O(log N + k); BST supports ordered keys and range queries.",
                 badgeText = "BST RANGE MATCH: {15, 18, 22}"
             )
         )
@@ -221,7 +221,7 @@ internal object HashTableApplicationsTrace {
         steps.add(
             snapshot(
                 keyInserted = false,
-                explanation = "Mutable Key Pitfall: Fields used by hash and equality must remain stable while the key is stored.",
+                explanation = "Fields used by hash and equality must stay stable while a key is stored.",
                 badgeText = "READY · MUTABLE KEY PITFALL"
             )
         )
@@ -229,7 +229,7 @@ internal object HashTableApplicationsTrace {
         // Step 1: Insert Key
         steps.add(
             snapshot(
-                explanation = "Step 1: Insert key User(id=$originalId). hash($originalId) % 8 = $originalSlot. Entry stored in bucket [$originalSlot].",
+                explanation = "Insert key User(id=$originalId): hash($originalId) % 8 = $originalSlot. Store entry in bucket [$originalSlot].",
                 badgeText = "INSERT: User(id=$originalId) AT [$originalSlot]"
             )
         )
@@ -238,7 +238,7 @@ internal object HashTableApplicationsTrace {
         steps.add(
             snapshot(
                 keyMutated = true,
-                explanation = "Step 2: MUTATE KEY IN-PLACE! user.id changes from $originalId to $mutatedId while stored in table.",
+                explanation = "Mutate user.id: $originalId → $mutatedId while the entry stays in bucket [$originalSlot].",
                 badgeText = "KEY MUTATED: $originalId → $mutatedId"
             )
         )
@@ -248,7 +248,7 @@ internal object HashTableApplicationsTrace {
             snapshot(
                 keyMutated = true,
                 searchedSlot = mutatedSlot,
-                explanation = "Step 3: Attempt get(user). Hash function recomputes hash($mutatedId) % 8 = $mutatedSlot. Lookup inspects bucket [$mutatedSlot].",
+                explanation = "get(user) recomputes hash($mutatedId) % 8 = $mutatedSlot; lookup checks bucket [$mutatedSlot].",
                 badgeText = "LOOKUP: HASH($mutatedId) → BUCKET [$mutatedSlot]"
             )
         )
@@ -259,7 +259,7 @@ internal object HashTableApplicationsTrace {
                 keyMutated = true,
                 searchedSlot = mutatedSlot,
                 isTerminal = true,
-                explanation = "LOOKUP FAILED! Bucket [$mutatedSlot] is empty. The entry remains trapped in bucket [$originalSlot] under the old hash code. Lesson: Keep hash- and equality-relevant key fields stable while stored.",
+                explanation = "Bucket [$mutatedSlot] is empty; entry remains trapped in bucket [$originalSlot] under old hash. Lesson: Keep hash- and equality-relevant key fields stable while stored.",
                 badgeText = "ENTRY UNFINDABLE! (TRAPPED AT [$originalSlot])"
             )
         )

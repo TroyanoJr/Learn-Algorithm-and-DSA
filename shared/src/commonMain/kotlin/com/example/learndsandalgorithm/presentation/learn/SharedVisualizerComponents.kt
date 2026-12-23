@@ -127,7 +127,7 @@ internal fun ReportStepsCardDetails(label: String, entries: List<VisualizerStepC
 /** Iteration/recursion panels place a three-line decision column above an ordinary StepsCard. */
 @Composable
 internal fun ReportSimpleDecisionSteps(heading: String, complexity: String, badges: List<String>, explanations: List<String>,
-    index: Int, currentBadge: String, currentExplanation: String) {
+    index: Int, currentBadge: String, currentExplanation: String, compactSpacing: Boolean = false) {
     val base = LocalTextStyle.current
     val headingStyle = base.merge(TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold))
     val badgeStyle = base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold))
@@ -140,9 +140,13 @@ internal fun ReportSimpleDecisionSteps(heading: String, complexity: String, badg
         }
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val spacing = with(density) { 2.dp.roundToPx() + 4.dp.roundToPx() + 8.dp.roundToPx() }
+    val spacing = with(density) {
+        2.dp.roundToPx() + (if (compactSpacing) 2.dp else 4.dp).roundToPx() +
+            (if (compactSpacing) 4.dp else 8.dp).roundToPx()
+    }
     ReportStepsCardDetails("Steps", entries, index,
-        VisualizerStepCardEntry(index, currentExplanation, prefix = prefix(currentBadge)), spacing)
+        VisualizerStepCardEntry(index, currentExplanation, prefix = prefix(currentBadge)), spacing,
+        cardDensity = if (compactSpacing) DetailsDensity.COMPACT else DetailsDensity.NORMAL)
 }
 
 /** Reports the common operation/metadata plus StepsCard layout without dropping any lines. */
@@ -151,7 +155,8 @@ internal fun ReportOperationStepsDetails(
     heading: String,
     metadata: List<String>,
     sequence: List<VisualizerTimelineEntry>,
-    stepIndex: Int
+    stepIndex: Int,
+    compactSpacing: Boolean = false
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val base = LocalTextStyle.current
@@ -165,6 +170,14 @@ internal fun ReportOperationStepsDetails(
             VisualizerEssentialText(entry.explanation, base.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp)))
         )
     val current = sequence.getOrNull(stepIndex) ?: return
+    if (compactSpacing) {
+        val entries = sequence.mapIndexed { index, entry ->
+            VisualizerStepCardEntry(index, entry.explanation, prefix = textFor(index, entry).dropLast(3))
+        }
+        val spacing = with(density) { 4.dp.roundToPx() + (metadata.size + 1) * 2.dp.roundToPx() }
+        ReportStepsCardDetails("Steps", entries, stepIndex, entries[stepIndex], spacing, DetailsDensity.COMPACT)
+        return
+    }
     ReportVisualizerDetails(VisualizerDetailsRequirements(
         text = textFor(stepIndex, current),
         horizontalPaddingPx = with(density) { 2 * 12.dp.roundToPx() },

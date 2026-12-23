@@ -137,7 +137,7 @@ internal object CombinationsPruningTrace {
                 startIdx = 0,
                 sum = 0L,
                 action = CombinationAction.FINISHED,
-                explanation = "Combination search complete! Found ${solutions.size} valid combinations: $solutions. Branches exceeding the target are pruned early. Results distinguish candidate positions, so equal values can repeat the same value sequence. Retained results and trace snapshots require extra space.",
+                explanation = "Found ${solutions.size} combinations: $solutions. Sums above target were pruned. Distinct candidate positions may produce equal value sequences. Results and trace snapshots require extra space.",
                 badgeText = "COMPLETE: ${solutions.size} COMBINATIONS FOUND",
                 isTerminal = true
             )

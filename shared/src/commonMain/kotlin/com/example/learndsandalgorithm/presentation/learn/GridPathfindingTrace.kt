@@ -82,7 +82,7 @@ internal object GridPathfindingTrace {
             snapshot(
                 cell = GridCell(0, 0),
                 action = GridPathAction.INIT,
-                explanation = "Grid Pathfinding: Finding any valid path (not necessarily shortest) from (0,0) to target (${target.r},${target.c}) in 2D matrix using 4-directional search. O(4⁽ᴿˣᶜ⁾) is a broad upper bound assuming 4 choices per step; actual search depends on grid dimensions, walls, boundaries, and visited restrictions (cells visited at most once per path).",
+                explanation = "Find any path (not necessarily shortest) from (0,0) to (${target.r},${target.c}) in four directions. O(4⁽ᴿˣᶜ⁾) is a broad upper bound; grid size, walls, boundaries and no repeated cells per path restrict the search.",
                 badgeText = "READY · TARGET (${target.r},${target.c})"
             )
         )
@@ -170,7 +170,7 @@ internal object GridPathfindingTrace {
             snapshot(
                 cell = if (foundTarget) target else null,
                 action = GridPathAction.FINISHED,
-                explanation = if (foundTarget) "Pathfinding complete! Target (${target.r},${target.c}) reached successfully with path ${path.map { "(${it.r},${it.c})" }}. Note: O(4⁽ᴿˣᶜ⁾) represents a broad upper bound for simple path exploration, not an exact runtime for every grid." else "Pathfinding complete! No valid path exists.",
+                explanation = if (foundTarget) "Reached (${target.r},${target.c}) via ${path.map { "(${it.r},${it.c})" }}. O(4⁽ᴿˣᶜ⁾) bounds simple-path exploration; actual runtime depends on the grid." else "Pathfinding complete! No valid path exists.",
                 badgeText = if (foundTarget) "COMPLETE: PATH FOUND" else "COMPLETE: NO PATH",
                 isTerminal = true
             )

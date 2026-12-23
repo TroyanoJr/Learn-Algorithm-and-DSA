@@ -96,7 +96,7 @@ internal object NestedIterationTrace {
                 outerI = outerLimit,
                 innerJ = innerLimit,
                 act = NestedIterationAction.FINISHED,
-                explanation = "Nested iteration complete! Generated all ${pairs.size} coordinate pairs: $pairs. Time complexity: O(M * N).",
+                explanation = "Generated all ${pairs.size} coordinate pairs: $pairs. Time complexity: O(M * N).",
                 badgeText = "COMPLETE: ${pairs.size} PAIRS GENERATED",
                 isTerminal = true
             )

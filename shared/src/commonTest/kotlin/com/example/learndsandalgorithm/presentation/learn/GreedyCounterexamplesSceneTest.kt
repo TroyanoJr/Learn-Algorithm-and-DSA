@@ -56,7 +56,7 @@ class GreedyCounterexamplesSceneTest {
         assertTrue(explanation.contains("coin 3 leaves 3"))
         assertTrue(explanation.contains("Local best != Global best"))
         assertTrue(finalFrame.step.explanation.contains("locally optimal"))
-        assertTrue(finalFrame.step.explanation.contains("global optimum"))
+        assertTrue(finalFrame.step.explanation.contains("not globally optimal"))
         assertTrue(finalFrame.step.explanation.contains("Greedy choice property fails here"))
         assertTrue(finalFrame.step.badgeText.contains("COUNTEREXAMPLE PROVEN"))
     }

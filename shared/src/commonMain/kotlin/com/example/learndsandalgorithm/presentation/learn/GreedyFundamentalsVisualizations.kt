@@ -57,9 +57,9 @@ internal fun GreedyFundamentalsVisualizationCard(title: String = "Greedy Algorit
         onClose = { playback.reset(); expanded = false },
         visualContent = { GreedyFundamentalsSceneRenderer(frame) },
         detailsContent = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("GREEDY DECISION", color = Color(0xFF9CA3AF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         Text(
                             step.badgeText,
@@ -78,7 +78,8 @@ internal fun GreedyFundamentalsVisualizationCard(title: String = "Greedy Algorit
                         Text("SCANNING O(N)", color = Color(0xFF9CA3AF), fontSize = 9.sp)
                     }
                 }
-                StepsCard("Steps", step.explanation, stepIndex, steps.size, isCompleted = playback.isCompleted)
+                StepsCard("Steps", step.explanation, stepIndex, steps.size, isCompleted = playback.isCompleted,
+                    cardDensity = DetailsDensity.COMPACT)
             }
         }
     )

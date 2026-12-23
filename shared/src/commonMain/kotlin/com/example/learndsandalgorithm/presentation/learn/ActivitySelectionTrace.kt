@@ -73,7 +73,7 @@ internal object ActivitySelectionTrace {
                 sortedActivities = sorted,
                 lastFinish = lastFinish,
                 status = ActivitySelectionStatus.SORTED,
-                explanation = "Sort activities by finish time ascending: ${sorted.map { "${it.name}(${it.start},${it.finish})" }}. Earliest finish leaves maximum space for future activities. Ties use earlier start first, so an interval can precede an instant at its finish.",
+                explanation = "Sort by finish: ${sorted.map { "${it.name}(${it.start},${it.finish})" }}. Earliest finish leaves maximum space. Tie: earlier start first; interval before instant at its finish.",
                 badgeText = "SORTED BY FINISH TIME"
             )
         )
@@ -160,7 +160,7 @@ internal object ActivitySelectionTrace {
                 selectedActivities = selected.toList(),
                 rejectedActivities = rejected.toList(),
                 status = ActivitySelectionStatus.FINISHED,
-                explanation = "Greedy activity selection complete! Selected ${selected.size} non-overlapping activities: ${selected.map { it.name }}. Earliest-finish rule is globally optimal. Complexity: O(N log N).",
+                explanation = "Selected ${selected.size} non-overlapping activities: ${selected.map { it.name }}. Earliest-finish rule is globally optimal. Complexity: O(N log N).",
                 badgeText = "COMPLETE: ${selected.size} ACTIVITIES SELECTED",
                 isTerminal = true
             )

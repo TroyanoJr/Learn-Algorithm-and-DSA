@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -26,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -89,6 +93,10 @@ internal fun HashTableApplicationsVisualizationCard(
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             fullWidthVisualWeight = HashTableLessonDetailsLayout.APPLICATIONS_VISUAL_WEIGHT,
+            allocationScenarioKey = selectedScenario,
+            landscapeBody = { modifier, selectorGap, visualWeight, selector, scene, details ->
+                HashApplicationLandscapeBody(modifier, selectorGap, visualWeight, selector, scene, details)
+            },
             detailsScrollable = false,
             statusColor = statusColor,
             onReset = { playback.reset(); viewportState.reset() },
@@ -134,8 +142,28 @@ internal fun HashTableApplicationsVisualizationCard(
     }
 }
 
+/** Like the accepted matrix screen, the selector consumes only scene height.
+ *  Details begin at the top of the right pane; the original horizontal weight is retained.
+ */
 @Composable
-private fun ApplicationScenarioSelector(
+internal fun HashApplicationLandscapeBody(
+    modifier: Modifier, selectorGap: Dp, visualWeight: Float,
+    selector: @Composable () -> Unit, scene: @Composable () -> Unit,
+    details: @Composable () -> Unit
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(visualWeight).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(selectorGap)) {
+            Box(Modifier.fillMaxWidth().testTag("hash-app-selector")) { selector() }
+            Box(Modifier.weight(1f).fillMaxWidth().testTag("hash-app-scene")) { scene() }
+        }
+        Box(Modifier.weight(1f).fillMaxHeight().testTag("hash-app-details")) { details() }
+    }
+}
+
+@Composable
+internal fun ApplicationScenarioSelector(
     selectedScenario: ApplicationScenario,
     onScenarioSelected: (ApplicationScenario) -> Unit
 ) {
@@ -456,30 +484,42 @@ private fun HashTableApplicationsVisualizationContent(step: ApplicationsTraceSte
 }
 
 @Composable
-private fun HashTableApplicationsDetailsAndStepsContent(
+internal fun HashTableApplicationsDetailsAndStepsContent(
     step: ApplicationsTraceStep,
     steps: List<ApplicationsTraceStep>,
     stepIndex: Int,
     totalSteps: Int,
     scale: Float
 ) {
-    fun details(item: ApplicationsTraceStep): List<R2SecondaryDetail> {
+    val base = LocalTextStyle.current
+    // All three scenarios need the same validated compact presentation; no old-panel fallback.
+    val sequence = remember(steps, totalSteps, base) {
+        steps.mapIndexed { index, item ->
+            r1DataStructureLines(base, index, totalSteps, hashApplicationEssentialStep(item), compact = true)
+        }
+    }
+    val current = r1DataStructureLines(base, stepIndex, totalSteps, hashApplicationEssentialStep(step), compact = true)
+    R1NaturalDetailsPanel(
+        stepKey = step.scenario to stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
+        normalCurrent = current, compactCurrent = current,
+        normalSequence = sequence, compactSequence = sequence,
+        displayColor = { index -> if (index == 3) hashApplicationOperationColor(step) else null }
+    )
+}
+
+private fun hashApplicationEssentialStep(item: ApplicationsTraceStep): R2EssentialStep {
     val recommendation = when (item.scenario) {
         ApplicationScenario.FREQUENCY_COUNTER -> "Expected O(1) per update; O(n) total"
         ApplicationScenario.RANGE_QUERY_COMPARISON -> "Rule: Use BST for range queries & order"
         ApplicationScenario.MUTABLE_KEY_PITFALL -> "Keep hash/equality fields stable"
     }
-    return listOf(R2SecondaryDetail("SCENARIO RESULT", TextSecondary), R2SecondaryDetail(recommendation, GreenAccent))
-    }
-    R2EducationalDetails(
-        stepKey = step.scenario to stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
-        explanation = step.explanation, operation = step.badgeText,
-        operationColor = when (step.scenario) {
-            ApplicationScenario.MUTABLE_KEY_PITFALL -> if (step.keyMutated) RedAccent else OrangeAccent
-            ApplicationScenario.RANGE_QUERY_COMPARISON -> BlueAccent
-            ApplicationScenario.FREQUENCY_COUNTER -> GreenAccent
-        },
-        secondary = details(step),
-        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) }
-    )
+    return R2EssentialStep(item.explanation, item.badgeText, listOf(
+        R2SecondaryDetail("SCENARIO RESULT", TextSecondary), R2SecondaryDetail(recommendation, GreenAccent)
+    ))
+}
+
+private fun hashApplicationOperationColor(step: ApplicationsTraceStep): Color = when (step.scenario) {
+    ApplicationScenario.MUTABLE_KEY_PITFALL -> if (step.keyMutated) RedAccent else OrangeAccent
+    ApplicationScenario.RANGE_QUERY_COMPARISON -> BlueAccent
+    ApplicationScenario.FREQUENCY_COUNTER -> GreenAccent
 }

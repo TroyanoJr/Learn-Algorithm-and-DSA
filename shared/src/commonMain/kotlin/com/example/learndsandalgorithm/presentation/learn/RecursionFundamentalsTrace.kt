@@ -96,7 +96,7 @@ internal object RecursionFundamentalsTrace {
                     n = n,
                     retVal = result,
                     act = RecursionAction.RETURN_ASCENT,
-                    explanation = "Return sumTo($n) = $n + sumTo(${n - 1}) = $n + $childAns = $result. Frame sumTo($n) is returning its computed value and will be removed after this return step.",
+                    explanation = "sumTo($n) = $n + sumTo(${n - 1}) = $n + $childAns = $result. The frame is returning its computed value and will be removed after this return step.",
                     badgeText = "ASCENT: RETURN sumTo($n) = $result"
                 )
             )

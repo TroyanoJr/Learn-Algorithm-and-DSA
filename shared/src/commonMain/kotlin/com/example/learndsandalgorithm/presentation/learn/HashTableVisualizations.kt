@@ -319,7 +319,7 @@ private fun HashTableVisualizationContent(step: HashTableTraceStep, scale: Float
 }
 
 @Composable
-private fun HashTableDetailsAndStepsContent(
+internal fun HashTableDetailsAndStepsContent(
     step: HashTableTraceStep,
     steps: List<HashTableTraceStep>,
     stepIndex: Int,
@@ -330,7 +330,7 @@ private fun HashTableDetailsAndStepsContent(
         R2SecondaryDetail("Occupied: ${item.buckets.count { it != null }} / ${item.capacity} buckets", TextPrimary),
         R2SecondaryDetail("Capacity: ${item.capacity}", TextSecondary)
     )
-    R2EducationalDetails(
+    R1DataStructureDetails(
         stepKey = stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
         explanation = step.explanation, operation = step.badgeText,
         operationColor = if (step.event == HashTableEvent.COMPLETE) GreenAccent else OrangeAccent,

@@ -18,39 +18,17 @@ class BacktrackingFundamentalsSceneTest {
         assertTrue(layout.level.width >= 72f)
         assertTrue(layout.candidateValue.right <= layout.level.x)
         assertTrue(layout.level.right <= layout.candidateRegion.right)
-        listOf(80f, 160f, 320f).forEach { height ->
-            val allocation = backtrackingDetailsAllocation(height)
-            assertTrue(allocation.operationHeight > 0f && allocation.stepsHeight > 0f)
-            assertEquals(height, allocation.operationHeight + allocation.stepsHeight + allocation.gap, .001f)
-        }
     }
 
     @Test
-    fun detailsAllocationUsesNaturalOperationHeightAndReservesSteps() {
-        val short = backtrackingDetailsAllocation(240f, preferredOperation = 55f, minimumSteps = 50f)
-        assertEquals(55f, short.operationHeight)
-        assertTrue(short.stepsHeight >= 50f)
-        val long = backtrackingDetailsAllocation(160f, preferredOperation = 260f, minimumSteps = 65f)
-        assertTrue(long.stepsHeight >= 65f)
-        assertTrue(long.operationHeight > 0f)
-        assertEquals(160f, long.operationHeight + long.stepsHeight + long.gap, .001f)
-        val constrained = backtrackingDetailsAllocation(160f, preferredOperation = 260f, minimumSteps = 90f)
-        assertTrue(constrained.stepsHeight >= 90f)
+    fun searchDetailsKeepNormalProfileOnlyWhenCompleteSequenceFits() {
+        assertTrue(!r1SearchDetailsUseCompact(240, 240))
+        assertTrue(!r1SearchDetailsUseCompact(240, 180))
+        assertTrue(r1SearchDetailsUseCompact(239, 240))
+        assertTrue(r1SearchDetailsUseCompact(240, null))
+        assertTrue(r1SearchDetailsUseCompact(240, -1))
     }
 
-    @Test
-    fun detailsAllocationPreservesBothMeasuredRegionsWheneverTheyFit() {
-        // The six-unit gap leaves 154 units for the two regions.
-        val allocation = backtrackingDetailsAllocation(160f, preferredOperation = 44f, minimumSteps = 110f)
-        assertEquals(44f, allocation.operationHeight, .001f)
-        assertEquals(110f, allocation.stepsHeight, .001f)
-        assertEquals(160f, allocation.operationHeight + allocation.stepsHeight + allocation.gap, .001f)
-
-        val infeasible = backtrackingDetailsAllocation(160f, preferredOperation = 60f, minimumSteps = 110f)
-        assertTrue(infeasible.operationHeight < 60f)
-        assertTrue(infeasible.stepsHeight < 110f)
-        assertEquals(160f, infeasible.operationHeight + infeasible.stepsHeight + infeasible.gap, .001f)
-    }
     @Test
     fun traceProducesBinaryTopologyAndPreservesAllSnapshots() {
         val trace = BacktrackingFundamentalsTrace.createTrace()

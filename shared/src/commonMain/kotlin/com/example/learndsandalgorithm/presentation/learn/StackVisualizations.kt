@@ -336,7 +336,7 @@ private fun StackVisualizationContent(
 }
 
 @Composable
-private fun StackDetailsAndStepsContent(step: StackTraceStep, sequence: List<StackTraceStep>, stepIndex: Int, totalSteps: Int, scale: Float) {
+internal fun StackDetailsAndStepsContent(step: StackTraceStep, sequence: List<StackTraceStep>, stepIndex: Int, totalSteps: Int, scale: Float) {
     val base = LocalTextStyle.current
     val heading = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
     val resultHeading = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
@@ -356,12 +356,14 @@ private fun StackDetailsAndStepsContent(step: StackTraceStep, sequence: List<Sta
     val current = texts(stepIndex, step)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val padding = with(density) { 2 * 8.dp.roundToPx() }
+    val padding = with(density) { 2 * 4.dp.roundToPx() }
     val gaps = with(density) { 2 * (2.dp * scale).roundToPx() }
-    ReportVisualizerDetails(VisualizerDetailsRequirements(current, padding, padding + gaps,
+    val sectionGap = 2.dp * scale
+    val sectionGapPx = with(density) { sectionGap.roundToPx() }
+    ReportVisualizerDetails(VisualizerDetailsRequirements(current, padding, padding + gaps + sectionGapPx,
         visualizerVerifiedDetailsSequence(allTexts, current, stepIndex, totalSteps)))
     Surface(color = Color(0xFF161622), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
         val width = with(density) { maxWidth.roundToPx() }
         val height = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
         fun measured(items: List<VisualizerEssentialText>) = measureVisualizerEssentialText(width, items) { text, style, available ->
@@ -369,12 +371,15 @@ private fun StackDetailsAndStepsContent(step: StackTraceStep, sequence: List<Sta
         } ?: Int.MAX_VALUE
         val fixed = measured(listOf(current[0], current[4]))
         val first = (measured(current.subList(1, 4)).toLong() + gaps).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val weights = visualizerEssentialSplitWeights((height.toLong() - fixed).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
-            first, measured(listOf(current[5])))
+        val second = measured(listOf(current[5]))
+        val available = (height.toLong() - fixed - sectionGapPx).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        val fits = fixed != Int.MAX_VALUE && first != Int.MAX_VALUE && second != Int.MAX_VALUE &&
+            fixed.toLong() + first + second + sectionGapPx <= height.toLong()
+        val weights = visualizerEssentialSplitWeights(available, first, second)
         Column(modifier = Modifier.fillMaxSize()) {
             Text("Steps · ${stepIndex + 1} / $totalSteps", color = OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             androidx.compose.runtime.key(stepIndex) {
-                Column(Modifier.fillMaxWidth().weight(weights.first).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
+                Column(Modifier.fillMaxWidth().let { if (fits) it else it.weight(weights.first).verticalScroll(rememberScrollState()) }, verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
                     Text("OPERATION RESULT", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(
                         step.returnedValue ?: "—",
@@ -389,9 +394,10 @@ private fun StackDetailsAndStepsContent(step: StackTraceStep, sequence: List<Sta
                     )
                 }
             }
+            androidx.compose.foundation.layout.Spacer(Modifier.height(sectionGap))
             Text("CURRENT OPERATION", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             androidx.compose.runtime.key(stepIndex) {
-                Column(Modifier.fillMaxWidth().weight(weights.second).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().let { if (fits) it else it.weight(weights.second).verticalScroll(rememberScrollState()) }) {
                     Text(step.explanation, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
                 }
             }

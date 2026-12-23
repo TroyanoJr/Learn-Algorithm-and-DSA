@@ -126,7 +126,7 @@ internal object PermutationsTrace {
                 swapI = null,
                 swapJ = null,
                 action = PermutationAction.FINISHED,
-                explanation = "Permutations complete! Total ${completed.size} arrangements generated: $completed. Backtracking fully restored original array. Positional results take O(N·N!) time and output space for nonempty input; the recursion stack uses O(N) space, excluding output and trace snapshots.",
+                explanation = "All ${completed.size} positional arrangements: $completed. Original array restored. For nonempty input: O(N·N!) time and output space; O(N) recursion stack, excluding output and trace snapshots.",
                 badgeText = "COMPLETE: ${completed.size} PERMUTATIONS GENERATED",
                 isTerminal = true
             )

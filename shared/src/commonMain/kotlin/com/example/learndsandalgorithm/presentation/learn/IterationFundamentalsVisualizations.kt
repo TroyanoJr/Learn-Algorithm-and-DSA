@@ -233,14 +233,14 @@ private fun IterationFundamentalsDetailsAndStepsContent(
 ) {
     ReportSimpleDecisionSteps("ITERATION DECISION", "Complexity: O(N) Time, O(1) Space",
         remember(sequence) { sequence.map { it.badgeText } }, remember(sequence) { sequence.map { it.explanation } },
-        stepIndex, step.badgeText, step.explanation)
+        stepIndex, step.badgeText, step.explanation, compactSpacing = true)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
+        verticalArrangement = Arrangement.spacedBy(4.dp * scale)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("ITERATION DECISION", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
@@ -263,7 +263,8 @@ private fun IterationFundamentalsDetailsAndStepsContent(
             explanation = step.explanation,
             stepIndex = stepIndex,
             totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
+            isCompleted = stepIndex == totalSteps - 1,
+            cardDensity = DetailsDensity.COMPACT
         )
     }
 }

@@ -41,7 +41,7 @@ internal object BacktrackingComplexityTrace {
                 unprunedElementChecks = 0,
                 prunedElementChecks = 0,
                 action = ComplexityAction.INIT,
-                explanation = "Backtracking Complexity & Trade-offs: Comparing unpruned Brute Force vs pruned Backtracking on array $array for values ≤ $limit. This comparison illustrates pruning on this particular input instance, not a universal performance guarantee. Early halt requires sorted input; the O(N) sortedness check is excluded from the displayed search counts.",
+                explanation = "Compare unpruned and pruned searches on $array for values ≤ $limit. Savings depend on the input. Early halt requires sorted input; its O(N) sortedness check is excluded from the counts.",
                 badgeText = "READY · ARRAY $array (LIMIT $limit)"
             )
         )
@@ -119,8 +119,8 @@ internal object BacktrackingComplexityTrace {
                 unprunedElementChecks = unprunedCount,
                 prunedElementChecks = prunedCount,
                 action = ComplexityAction.FINISHED,
-                explanation = "Comparison complete! Unpruned search checked $unprunedCount elements; pruned search checked $prunedCount elements (saved ${unprunedCount - prunedCount} element check(s)). Pruning reduces work when a valid condition safely eliminates branches on specific inputs. Counts exclude the O(N) sortedness verification; both searches evaluate the same predicate. This particular array example has O(N) worst-case time complexity. In general backtracking problems with exponential search spaces, pruning may reduce explored states without changing the exponential worst-case complexity.",
-                badgeText = "COMPLETE: PRUNED ($prunedCount CHECKS) VS UNPRUNED ($unprunedCount CHECKS)",
+                explanation = "Same predicate: $unprunedCount unpruned vs $prunedCount pruned checks; saved ${unprunedCount - prunedCount}. Counts exclude O(N) sortedness verification. Safe pruning can save work; worst case here is O(N). In general, pruning can reduce states without improving exponential worst-case time.",
+                badgeText = "COMPLETE: $prunedCount PRUNED vs $unprunedCount UNPRUNED CHECKS",
                 isTerminal = true
             )
         )

@@ -180,7 +180,7 @@ internal object HashTableTrace {
                 capacity = capacity,
                 event = HashTableEvent.COMPLETE,
                 isTerminal = true,
-                explanation = "Sequence complete. These four keys map to distinct buckets. Computing this character-sum hash takes O(m) for a key of length m; expected O(1) table work also needs suitable distribution and load.",
+                explanation = "Four keys map to distinct buckets. Character-sum hashing costs O(m) for key length m; expected O(1) table work needs suitable distribution and load.",
                 badgeText = "COMPLETE"
             )
         )

@@ -140,9 +140,9 @@ internal object NaiveStringMatchingTrace {
             snapshot(
                 event = StringMatchEvent.MATCHING_COMPLETE,
                 isTerminal = true,
-                explanation = "Naive Pattern Matching Complete! Pattern '$pattern' found at starting indices: [${matches.joinToString(", ")}]. " +
+                explanation = "Pattern '$pattern' matches at indices: [${matches.joinToString(", ")}]. " +
                     (if (m > n) "M > N: no valid alignments or character comparisons. " else "For 1 ≤ M ≤ N, algorithm time is O((N - M + 1) * M). ") +
-                    "Auxiliary space O(1), output O(R) for R matches. Trace snapshots use additional space.",
+                    "O(1) auxiliary space, O(R) output for R matches. Trace snapshots use extra space.",
                 badgeText = "COMPLETE: MATCHES AT [${matches.joinToString(", ")}]"
             )
         )

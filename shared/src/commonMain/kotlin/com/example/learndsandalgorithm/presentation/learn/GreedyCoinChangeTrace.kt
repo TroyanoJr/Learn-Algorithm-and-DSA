@@ -118,8 +118,8 @@ internal object GreedyCoinChangeTrace {
                 selectedCoins = selected.toList(),
                 status = CoinChangeStatus.FINISHED,
                 explanation = if (remaining == 0)
-                    "Greedy reached the target using ${selected.size} coins ($selected). This result is not necessarily a minimum-coin solution. Sorting costs O(d log d), greedy execution O(d + k); output uses O(k) space and trace snapshots use extra space."
-                else "Greedy stopped with remainder $remaining after choosing $selected. This does not prove that no solution exists. Sorting costs O(d log d), greedy execution O(d + k); output uses O(k) space and trace snapshots use extra space.",
+                    "Target reached: ${selected.size} coins ($selected), not necessarily minimum. Sorting costs O(d log d), greedy execution O(d + k); output O(k); trace snapshots use extra space."
+                else "Greedy stopped: remainder $remaining, coins $selected. This does not prove impossibility. Sorting costs O(d log d), greedy execution O(d + k); output O(k); trace snapshots use extra space.",
                 badgeText = if (remaining == 0) "COMPLETE: ${selected.size} COINS USED" else "GREEDY STOPPED: REMAINDER $remaining",
                 isTerminal = true
             )

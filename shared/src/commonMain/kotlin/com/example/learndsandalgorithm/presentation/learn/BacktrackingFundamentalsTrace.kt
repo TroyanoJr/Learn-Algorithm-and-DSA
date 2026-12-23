@@ -126,7 +126,7 @@ internal object BacktrackingFundamentalsTrace {
                 current = "",
                 level = 0,
                 action = BacktrackingFundamentalsAction.FINISHED,
-                explanation = "Backtracking search complete! Generated ${solutions.size} binary strings: $solutions. State-space tree fully traversed. The tree has O(2ᴺ) nodes; writing all length-N strings takes O(N·2ᴺ) time and output space. Recursion depth is O(N); immutable prefixes and trace snapshots use extra memory.",
+                explanation = "All ${solutions.size} binary strings: $solutions. Tree fully explored: O(2ᴺ) nodes. Writing length-N strings costs O(N·2ᴺ) time and output space; recursion depth O(N). Immutable prefixes and trace snapshots use extra memory.",
                 badgeText = "COMPLETE: ${solutions.size} STRINGS GENERATED",
                 isTerminal = true
             )

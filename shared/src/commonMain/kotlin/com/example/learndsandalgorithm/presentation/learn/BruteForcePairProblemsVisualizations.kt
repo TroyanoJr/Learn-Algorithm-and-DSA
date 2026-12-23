@@ -68,13 +68,14 @@ internal fun BruteForcePairProblemsVisualizationCard(title: String = "Brute Forc
 @Composable
 private fun BruteForcePairDetails(step: BruteForcePairProblemsTraceStep, steps: List<BruteForcePairProblemsTraceStep>, stepIndex: Int, totalSteps: Int) {
     ReportOperationStepsDetails("CURRENT PAIR STEP", listOf("Worst-case: O(N²) checks"),
-        steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) }, stepIndex)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) }, stepIndex, compactSpacing = true)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("CURRENT PAIR STEP", color = PairSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Text(step.badgeText, modifier = Modifier.fillMaxWidth(), color = if (step.foundPair != null) PairGreen else PairOrange, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text("Worst-case: O(N²) checks", modifier = Modifier.fillMaxWidth(), color = PairGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
-        StepsCard("Steps", step.explanation, stepIndex, totalSteps, stepIndex == totalSteps - 1)
+        StepsCard("Steps", step.explanation, stepIndex, totalSteps, stepIndex == totalSteps - 1,
+            cardDensity = DetailsDensity.COMPACT)
     }
 }

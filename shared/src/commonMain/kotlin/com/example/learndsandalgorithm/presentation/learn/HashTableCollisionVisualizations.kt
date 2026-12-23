@@ -499,7 +499,7 @@ private fun HashTableCollisionVisualizationContent(step: CollisionTraceStep, sca
 }
 
 @Composable
-private fun HashTableCollisionDetailsAndStepsContent(
+internal fun HashTableCollisionDetailsAndStepsContent(
     step: CollisionTraceStep,
     steps: List<CollisionTraceStep>,
     stepIndex: Int,
@@ -522,7 +522,7 @@ private fun HashTableCollisionDetailsAndStepsContent(
     return listOf(R2SecondaryDetail("Occupied buckets: $occupied / ${item.capacity}", TextPrimary), R2SecondaryDetail(tradeoffStr, TextSecondary))
     }
 
-    R2EducationalDetails(
+    R1DataStructureDetails(
         stepKey = step.strategy to stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
         explanation = step.explanation, operation = step.badgeText, modifier = modifier,
         operationColor = when {

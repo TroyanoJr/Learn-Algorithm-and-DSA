@@ -25,7 +25,7 @@ private val StringSecondary = Color(0xFF9CA3AF)
 
 @Composable
 internal fun NaiveStringMatchingVisualizationCard(title: String = "Naive String Pattern Matching") {
-    val steps = NaiveStringMatchingTrace.stepsForNaiveMatch()
+    val steps = remember { NaiveStringMatchingTrace.stepsForNaiveMatch() }
     val frames = remember(steps) { BruteForceSceneBuilder.stringMatching(steps) }
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
@@ -56,34 +56,15 @@ internal fun NaiveStringMatchingVisualizationCard(title: String = "Naive String 
         stepCount = steps.size,
         isPlaying = playback.isPlaying,
         layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+        detailsScrollable = false,
         onReset = playback::reset,
         onPrevious = playback::previous,
         onTogglePlayback = playback::togglePlayback,
         onNext = playback::next,
         onClose = { playback.reset(); isExpanded = false },
         visualContent = { BruteForceSceneRenderer(frames[stepIndex], frames, Modifier.fillMaxSize(), "naive_string_matching") },
-        detailsContent = { NaiveStringMatchingDetails(step, steps, stepIndex, steps.size) }
+        detailsContent = { R1NaiveMatchingDetails(steps, stepIndex) }
     )
-}
-
-@Composable
-private fun NaiveStringMatchingDetails(step: NaiveStringMatchingTraceStep, steps: List<NaiveStringMatchingTraceStep>, stepIndex: Int, totalSteps: Int) {
-    ReportOperationStepsDetails("CURRENT STEP", naiveStringMatchingComplexityLines(step.pattern),
-        steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) }, stepIndex)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("CURRENT STEP", color = StringSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text(step.badgeText, modifier = Modifier.fillMaxWidth(), color = when (step.event) {
-                    StringMatchEvent.ALIGNMENT_MATCH, StringMatchEvent.MATCHING_COMPLETE -> StringGreen
-                    StringMatchEvent.ALIGNMENT_MISMATCH -> StringRed
-                    else -> StringOrange
-                }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            naiveStringMatchingComplexityLines(step.pattern).forEach { explanation ->
-                Text(explanation, modifier = Modifier.fillMaxWidth(), color = StringGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        StepsCard("Steps", step.explanation, stepIndex, totalSteps, stepIndex == totalSteps - 1)
-    }
 }
 
 internal fun naiveStringMatchingComplexityLines(pattern: String): List<String> = buildList {

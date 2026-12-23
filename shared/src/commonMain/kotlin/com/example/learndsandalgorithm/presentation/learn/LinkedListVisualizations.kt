@@ -57,19 +57,36 @@ private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 internal val linkedTraversalOptions = listOf("TRAVERSE" to "Traversal", "ACCESS" to "Access index 3", "FOUND" to "Search 45", "MISSING" to "Search 99")
 internal val linkedOperationOptions = listOf("HEAD" to "At Head O(1)", "TAIL" to "At Tail O(n)", "MIDDLE" to "In Middle")
-private data class LinkedDetailsEntry(val label: String, val explanation: String, val footer: String? = null)
+internal data class LinkedDetailsEntry(val label: String, val explanation: String, val footer: String? = null)
 
 @Composable
-private fun LinkedListStepsCard(
+internal fun LinkedListStepsCard(
     label: String,
     explanation: String,
     stepIndex: Int,
     totalSteps: Int,
     isCompleted: Boolean,
     footer: String? = null,
-    sequence: List<LinkedDetailsEntry>? = null
+    sequence: List<LinkedDetailsEntry>? = null,
+    naturalDetails: Boolean = false
 ) {
     val base = LocalTextStyle.current
+    if (naturalDetails) {
+        fun lines(index: Int, entry: LinkedDetailsEntry, compact: Boolean) = buildList {
+            add(compactTradeoffLine(base, "Steps · ${index + 1} / $totalSteps", OrangeAccent, if (compact) 11 else 12, if (compact) 14 else 15, true))
+            if (entry.label != "Steps") add(compactTradeoffLine(base, entry.label, TextPrimary, if (compact) 11 else 12, if (compact) 14 else 15, true))
+            entry.footer?.let { add(compactTradeoffLine(base, it, GreenAccent, if (compact) 10 else 11, if (compact) 13 else 14, true)) }
+            add(compactTradeoffLine(base, "CURRENT OPERATION", TextSecondary, 10, 12, true))
+            add(compactTradeoffLine(base, entry.explanation, TextPrimary, if (compact) 11 else 13, if (compact) 14 else 18))
+        }
+        val entry = LinkedDetailsEntry(label, explanation, footer)
+        val normal = remember(sequence, totalSteps, base) { sequence?.mapIndexed { i, item -> lines(i, item, false) } }
+        val compact = remember(sequence, totalSteps, base) { sequence?.mapIndexed { i, item -> lines(i, item, true) } }
+        R1NaturalDetailsPanel(label, stepIndex, totalSteps, lines(stepIndex, entry, false),
+            lines(stepIndex, entry, true), normal, compact,
+            displayColor = { if (it == 0 && isCompleted) GreenAccent else null })
+        return
+    }
     val heading = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
     val labelStyle = base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
     val footerStyle = base.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
@@ -86,30 +103,36 @@ private fun LinkedListStepsCard(
     }
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val padding = with(density) { 2 * 8.dp.roundToPx() }
-    ReportVisualizerDetails(VisualizerDetailsRequirements(current, padding, padding,
+    val padding = with(density) { 2 * 4.dp.roundToPx() }
+    val sectionGapPx = with(density) { 2.dp.roundToPx() }
+    ReportVisualizerDetails(VisualizerDetailsRequirements(current, padding, padding + sectionGapPx,
         visualizerVerifiedDetailsSequence(allTexts, current, stepIndex, totalSteps)))
     Surface(color = Color(0xFF161622), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
         val width = with(density) { maxWidth.roundToPx() }
         val height = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
         fun measured(items: List<VisualizerEssentialText>) = measureVisualizerEssentialText(width, items) { text, style, available ->
             measurer.visualizerTextHeight(text, style, available)
         } ?: Int.MAX_VALUE
         val fixed = measured(listOf(current.first(), current[current.lastIndex - 1]))
-        val weights = visualizerEssentialSplitWeights((height.toLong() - fixed).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
-            measured(current.subList(1, current.lastIndex - 1)), measured(listOf(current.last())))
+        val first = measured(current.subList(1, current.lastIndex - 1))
+        val second = measured(listOf(current.last()))
+        val available = (height.toLong() - fixed - sectionGapPx).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        val fits = fixed != Int.MAX_VALUE && first != Int.MAX_VALUE && second != Int.MAX_VALUE &&
+            fixed.toLong() + first + second + sectionGapPx <= height.toLong()
+        val weights = visualizerEssentialSplitWeights(available, first, second)
         Column(Modifier.fillMaxSize()) {
             Text("Steps · ${stepIndex + 1} / $totalSteps", color = if (isCompleted) GreenAccent else OrangeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             androidx.compose.runtime.key(stepIndex, label) {
-                Column(Modifier.fillMaxWidth().weight(weights.first).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().let { if (fits) it else it.weight(weights.first).verticalScroll(rememberScrollState()) }) {
                     Text(label, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     footer?.let { Text(it, color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                 }
             }
+            Spacer(Modifier.height(2.dp))
             Text("CURRENT OPERATION", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             androidx.compose.runtime.key(stepIndex, label) {
-                Column(Modifier.fillMaxWidth().weight(weights.second).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().let { if (fits) it else it.weight(weights.second).verticalScroll(rememberScrollState()) }) {
                     Text(explanation, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
                 }
             }
@@ -266,21 +289,22 @@ private fun LinkedListIntroductionVisual(stepIndex: Int, nodeValues: List<String
     }
 }
 
-private fun linkedListIntroductionExplanation(stepIndex: Int): String = when (stepIndex) {
-        0 -> "Step 1 — Start at head: head references the first node (12). It is a pointer variable storing the memory address of node 12, not a data node itself."
-        1 -> "Step 2 — Follow next: Each node contains a data value and a next reference that points to the next node in sequence (12 → 7 → 19)."
-        else -> "Step 3 — Reach the end: Node 19's next reference points to null (nullptr in C++, None in Python), marking the end of the list."
+internal fun linkedListIntroductionExplanation(stepIndex: Int): String = when (stepIndex) {
+        0 -> "Start at head: the pointer stores the address of node 12; head itself is not a data node."
+        1 -> "Follow next: each node holds data and a reference to its successor (12 → 7 → 19)."
+        else -> "Reach the end: node 19 points to null (nullptr in C++, None in Python), ending the list."
     }
 
 @Composable
-private fun LinkedListIntroductionDetails(stepIndex: Int, totalSteps: Int, isCompleted: Boolean) {
+internal fun LinkedListIntroductionDetails(stepIndex: Int, totalSteps: Int, isCompleted: Boolean) {
     LinkedListStepsCard(
         label = "Steps",
         explanation = linkedListIntroductionExplanation(stepIndex),
         stepIndex = stepIndex,
         totalSteps = totalSteps,
         isCompleted = isCompleted,
-        sequence = remember(totalSteps) { (0 until totalSteps).map { LinkedDetailsEntry("Steps", linkedListIntroductionExplanation(it)) } }
+        sequence = remember(totalSteps) { (0 until totalSteps).map { LinkedDetailsEntry("Steps", linkedListIntroductionExplanation(it)) } },
+        naturalDetails = true
     )
 }
 
@@ -456,7 +480,7 @@ private fun LinkedListTraversalVisual(
 }
 
 @Composable
-private fun LinkedListTraversalDetails(
+internal fun LinkedListTraversalDetails(
     label: String,
     explanation: String,
     footer: String,
@@ -472,7 +496,8 @@ private fun LinkedListTraversalDetails(
         totalSteps = totalSteps,
         isCompleted = isCompleted,
         footer = footer,
-        sequence = sequence
+        sequence = sequence,
+        naturalDetails = true
     )
 }
 
@@ -719,7 +744,8 @@ internal fun LinkedListRemovalVisualizationCard() {
                     stepIndex = stepIndex,
                     totalSteps = totalSteps,
                     isCompleted = isCompleted,
-                    sequence = remember(steps) { steps.map { LinkedDetailsEntry(it.title, it.explanation) } }
+                    sequence = remember(steps) { steps.map { LinkedDetailsEntry(it.title, it.explanation) } },
+                    naturalDetails = true
                 )
             }
         )

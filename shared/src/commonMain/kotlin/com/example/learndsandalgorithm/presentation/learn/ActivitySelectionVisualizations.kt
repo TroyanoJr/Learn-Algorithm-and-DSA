@@ -32,7 +32,8 @@ internal fun ActivitySelectionVisualizationCard(title: String = "Activity Select
         singleProgressIndicatorInDetails = true,
         overflowHeading = "Activity timeline detail",
         initialScaleMode = VisualizerCanvasInitialScale.AUTO_FIT,
-        resetViewportWithPlayback = true
+        resetViewportWithPlayback = true,
+        naturalDetails = { index, overflow -> R1ActivitySelectionDetails(steps, index, overflow) }
     )
 }
 

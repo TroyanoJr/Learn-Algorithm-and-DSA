@@ -156,7 +156,7 @@ internal object NQueensTrace {
                 row = n,
                 col = null,
                 action = NQueensAction.FINISHED,
-                explanation = "N-Queens complete! Found total of ${solutions.size} valid solutions for $n-Queens board: $solutions. Scanning N columns per search node gives an O(N·N!) upper bound on candidate checks. The board state and recursion use O(N) auxiliary space; storing S solutions uses O(N·S), plus trace snapshots.",
+                explanation = "Found ${solutions.size} solutions for $n queens: $solutions. Scanning N columns per node bounds checks by O(N·N!). Board state and recursion use O(N) auxiliary space; storing S solutions costs O(N·S), plus trace snapshots.",
                 badgeText = "COMPLETE: ${solutions.size} SOLUTIONS FOUND",
                 isTerminal = true
             )

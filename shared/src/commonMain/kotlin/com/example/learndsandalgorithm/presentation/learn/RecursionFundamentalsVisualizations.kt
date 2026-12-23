@@ -85,6 +85,7 @@ internal fun RecursionFundamentalsVisualizationCard(
             stepCount = steps.size,
             isPlaying = isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = false,
             statusColor = statusColor,
             onReset = { playback.reset() },
             onPrevious = { playback.previous() },
@@ -102,15 +103,7 @@ internal fun RecursionFundamentalsVisualizationCard(
                     modifier = Modifier.fillMaxSize()
                 )
             },
-            detailsContent = {
-                RecursionFundamentalsDetailsAndStepsContent(
-                    step = step,
-                    sequence = steps,
-                    stepIndex = stepIndex,
-                    totalSteps = steps.size,
-                    scale = 1f
-                )
-            }
+            detailsContent = { R1RecursionFundamentalsDetails(steps, stepIndex) }
         )
     }
 }
@@ -210,50 +203,5 @@ private fun RecursionFundamentalsVisualizationContent(step: RecursionFundamental
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun RecursionFundamentalsDetailsAndStepsContent(
-    step: RecursionFundamentalsStep,
-    sequence: List<RecursionFundamentalsStep>,
-    stepIndex: Int,
-    totalSteps: Int,
-    scale: Float
-) {
-    ReportSimpleDecisionSteps("RECURSION DECISION", "Complexity: O(N) Time, O(N) Stack Space",
-        remember(sequence) { sequence.map { it.badgeText } }, remember(sequence) { sequence.map { it.explanation } },
-        stepIndex, step.badgeText, step.explanation)
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("RECURSION DECISION", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    step.badgeText,
-                    color = when (step.action) {
-                        RecursionAction.BASE_CASE_REACHED, RecursionAction.RETURN_ASCENT, RecursionAction.FINISHED -> GreenAccent
-                        RecursionAction.CALL_DESCENT -> OrangeAccent
-                        else -> BlueAccent
-                    },
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Text("Complexity: O(N) Time, O(N) Stack Space", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        }
-
-        StepsCard(
-            label = "Steps",
-            explanation = step.explanation,
-            stepIndex = stepIndex,
-            totalSteps = totalSteps,
-            isCompleted = stepIndex == totalSteps - 1
-        )
     }
 }

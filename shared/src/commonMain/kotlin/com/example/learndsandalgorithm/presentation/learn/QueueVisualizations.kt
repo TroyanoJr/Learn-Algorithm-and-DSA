@@ -38,7 +38,7 @@ private val RedAccent = Color(0xFFEF4444)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9CA3AF)
 
-private fun queueOperation(step: QueueTraceStep): String = when (step.event) {
+internal fun queueOperation(step: QueueTraceStep): String = when (step.event) {
     QueueTraceEvent.START -> "READY · CAPACITY ${step.capacity}"
     QueueTraceEvent.ENQUEUE -> "ENQUEUED ${step.operationValue}"
     QueueTraceEvent.DEQUEUE -> "DEQUEUED ${step.returnedValue}"
@@ -114,7 +114,7 @@ internal fun QueueVisualizationCard(
                 )
             },
             detailsContent = {
-                QueueDetailsAndStepsContent(step = step, steps = steps, stepIndex = stepIndex, totalSteps = steps.size, operation = statusText)
+                QueueDetailsAndStepsContent(step = step, steps = steps, stepIndex = stepIndex, totalSteps = steps.size, operation = statusText, naturalDetails = demonstration != QueueDemonstration.OPERATIONS)
             }
         )
     }
@@ -206,14 +206,15 @@ private fun QueueVisualizationContent(step: QueueTraceStep, scale: Float) {
 }
 
 @Composable
-private fun QueueDetailsAndStepsContent(step: QueueTraceStep, steps: List<QueueTraceStep>, stepIndex: Int, totalSteps: Int, operation: String) {
+internal fun QueueDetailsAndStepsContent(step: QueueTraceStep, steps: List<QueueTraceStep>, stepIndex: Int, totalSteps: Int, operation: String, naturalDetails: Boolean = false) {
     fun details(item: QueueTraceStep) = listOf(
         R2SecondaryDetail("OPERATION RESULT", TextSecondary),
         R2SecondaryDetail(item.returnedValue ?: "—", if (item.returnedValue != null) GreenAccent else TextPrimary, 18.sp),
         R2SecondaryDetail("Logical front → rear: ${item.values.joinToString(prefix = "[", postfix = "]")}", TextPrimary),
         R2SecondaryDetail("size ${item.size} / ${item.capacity}", TextSecondary)
     )
-    R2EducationalDetails(
+    R1DataStructureDetails(
+        enabled = naturalDetails,
         stepKey = stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
         explanation = step.explanation, operation = operation,
         secondary = details(step),

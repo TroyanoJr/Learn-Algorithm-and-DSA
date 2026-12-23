@@ -175,7 +175,8 @@ internal fun GreedyVisualizationModal(
     stepsFirstInDetails: Boolean = false,
     initialScaleMode: VisualizerCanvasInitialScale = VisualizerCanvasInitialScale.AUTO_FIT,
     resetViewportWithPlayback: Boolean = false,
-    statusSequence: List<String>? = null
+    statusSequence: List<String>? = null,
+    naturalDetails: (@Composable (Int, List<GreedySceneItem>) -> Unit)? = null
 ) {
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
@@ -202,6 +203,7 @@ internal fun GreedyVisualizationModal(
             stepCount = stepsCount,
             isPlaying = playback.isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
+            detailsScrollable = naturalDetails == null,
             statusColor = statusColor,
             onReset = {
                 playback.reset()
@@ -228,7 +230,9 @@ internal fun GreedyVisualizationModal(
                 )
             },
             detailsContent = {
-                GreedyDetailsAndStepsContent(
+                if (naturalDetails != null) {
+                    naturalDetails(stepIndex, visibleGreedyOverflowItems(overflowState, stepIndex))
+                } else GreedyDetailsAndStepsContent(
                     badge = badge,
                     explanation = explanation,
                     stepIndex = stepIndex,

@@ -74,7 +74,7 @@ internal object GreedyCounterexamplesTrace {
             val prefix = if (skipped.isEmpty()) "" else "$skipped. "
             val result = if (remaining == 0) " Greedy finished with ${greedy.size} coins: $greedy." else ""
             add(status,
-                "Greedy Choice ${greedy.size}: ${prefix}Pick ${if (greedy.size == 1) "largest fitting coin " else "coin "}$coin ≤ $previous. Remaining amount: $previous - $coin = $remaining. Greedy coin list: $greedy.$result",
+                "Greedy Choice ${greedy.size}: ${prefix}Pick ${if (greedy.size == 1) "largest fitting coin " else "coin "}$coin ≤ $previous. Remainder: $previous - $coin = $remaining. Coins: $greedy.$result",
                 if (remaining == 0) "GREEDY RESULT: ${greedy.size} COINS $greedy" else "GREEDY STEP ${greedy.size}: PICK $coin (REM $remaining)")
         }
         val failure = exists && (remaining != 0 || greedy.size > optimal.size)
@@ -88,9 +88,9 @@ internal object GreedyCounterexamplesTrace {
             "Optimal DP solution: $optimal. Total amount: $sum = $target using ${optimal.size} coins. Greedy: $greedy. $relation"
         } else "No solution exists for target $target using these denominations; greedy remainder is $remaining."
         add(CounterexampleStatus.COMPARE_OPTIMAL, comparison, if (exists) "OPTIMAL RESULT: ${optimal.size} COINS $optimal" else "NO SOLUTION")
-        val conclusion = if (failure) "COUNTEREXAMPLE PROVEN: The locally optimal greedy choice (${greedy.first()}) does not reach the global optimum. Greedy choice property fails here! $comparison"
-            else if (exists) "Greedy is optimal for this particular input; this example does not prove a general greedy guarantee. $comparison"
-            else "Neither method found a solution; this input does not demonstrate a greedy counterexample. $comparison"
+        val conclusion = if (failure) "Greedy choice property fails here: first coin ${greedy.first()} is locally optimal, not globally optimal. $comparison"
+            else if (exists) "Greedy is optimal here; this does not prove a general guarantee. $comparison"
+            else "Neither method can solve this input; no greedy counterexample. $comparison"
         add(CounterexampleStatus.FINISHED, conclusion,
             when {
                 failure && remaining > 0 -> "COUNTEREXAMPLE PROVEN: GREEDY IS INCOMPLETE"

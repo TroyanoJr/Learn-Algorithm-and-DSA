@@ -62,7 +62,7 @@ internal object BestFirstSearchTrace {
             snapshot(
                 extracted = null,
                 action = BestFirstAction.INIT,
-                explanation = "Best-First Search & Priority Queues: For minimization, expand the live node with the lowest valid lower bound first. This example shows logical priority order, not the internal heap array. A feasible solution is not necessarily optimal until remaining bounds rule out improvement.",
+                explanation = "For minimization, expand the live node with the lowest valid lower bound. Queue shows logical priority order, not heap storage. Feasible becomes proven optimal only when remaining bounds rule out improvement.",
                 badgeText = "READY · BEST-FIRST SEARCH (MIN-HEAP)"
             )
         )
@@ -126,8 +126,8 @@ internal object BestFirstSearchTrace {
             snapshot(
                 extracted = null,
                 action = BestFirstAction.PRUNE_REMAINING_PQ,
-                explanation = "Inspect next PQ item ${next.id} (bound $minimumBound). Since $minimumBound ≥ Incumbent ($feasibleCost), PRUNE ${next.id} and ALL remaining nodes (${remaining.map { "${it.id}(b:${it.bound})" }}). Valid lower bounds prove no improvement is possible. Equality is safe when seeking one optimum, not all tied optima.",
-                badgeText = "PRUNE ALL REMAINING PQ NODES (BOUNDS ≥ 7)"
+                explanation = "Next ${next.id}: lower bound $minimumBound ≥ incumbent $feasibleCost. Prune all remaining nodes ${remaining.map { "${it.id}(b:${it.bound})" }}; none can improve it. Equality is safe for one optimum, not all tied optima.",
+                badgeText = "PRUNE REMAINING PQ (BOUNDS ≥ 7)"
             )
         )
 
@@ -137,7 +137,7 @@ internal object BestFirstSearchTrace {
                 extracted = null,
                 action = BestFirstAction.FINISHED,
                 explanation = "Best-First Search complete! Optimal cost = $feasibleCost found after processing 1 node. Priority Queue ordering and valid lower bounds prove no remaining candidate can improve the incumbent.",
-                badgeText = "COMPLETE: OPTIMAL COST = 7 · 1 NODE PROCESSED",
+                badgeText = "COMPLETE: COST 7 OPTIMAL · 1 NODE PROCESSED",
                 isTerminal = true
             )
         )

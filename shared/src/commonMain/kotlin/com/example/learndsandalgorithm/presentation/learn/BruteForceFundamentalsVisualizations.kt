@@ -68,13 +68,14 @@ internal fun BruteForceFundamentalsVisualizationCard(title: String = "Brute Forc
 @Composable
 private fun BruteForceFundamentalsDetails(step: BruteForceFundamentalsTraceStep, steps: List<BruteForceFundamentalsTraceStep>, stepIndex: Int, totalSteps: Int) {
     ReportOperationStepsDetails("SEARCH STEP", listOf("Time: O(k) candidates"),
-        steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) }, stepIndex)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        steps.map { VisualizerTimelineEntry(it.badgeText, it.explanation) }, stepIndex, compactSpacing = true)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("SEARCH STEP", color = FundamentalsSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Text(step.badgeText, modifier = Modifier.fillMaxWidth(), color = if (step.foundSolution != null) FundamentalsGreen else FundamentalsOrange, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text("Time: O(k) candidates", modifier = Modifier.fillMaxWidth(), color = FundamentalsGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
-        StepsCard("Steps", step.explanation, stepIndex, totalSteps, stepIndex == totalSteps - 1)
+        StepsCard("Steps", step.explanation, stepIndex, totalSteps, stepIndex == totalSteps - 1,
+            cardDensity = DetailsDensity.COMPACT)
     }
 }
