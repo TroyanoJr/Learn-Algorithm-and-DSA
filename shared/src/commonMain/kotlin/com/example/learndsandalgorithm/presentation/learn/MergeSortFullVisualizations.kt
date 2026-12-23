@@ -1,7 +1,8 @@
 package com.example.learndsandalgorithm.presentation.learn
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,12 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,12 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,26 +49,52 @@ internal fun MergeSortFullVisualizationCard(
     val sceneFrames = remember(completeTrace) { MergeSortFullSceneBuilder.build(completeTrace) }
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
-    var playbackMode by rememberSaveable { mutableStateOf(FullMergePlaybackMode.STANDARD) }
-    var controllerGeneration by rememberSaveable { mutableIntStateOf(0) }
-    var modeAnchorTraceIndex by rememberSaveable { mutableIntStateOf(0) }
-    val visibleSteps = remember(completeTrace, playbackMode) {
-        MergeSortFullPlayback.stepsFor(completeTrace, playbackMode)
+    val playback = rememberMergeSortFullPlaybackController(completeTrace.size)
+    val targetIndex = playback.safeStepIndex
+    var visibleStepIndex by remember { mutableIntStateOf(targetIndex) }
+    var previousTarget by remember { mutableIntStateOf(targetIndex) }
+    var resetGeneration by remember { mutableIntStateOf(0) }
+    var seenResetGeneration by remember { mutableIntStateOf(0) }
+    var motionActive by remember { mutableStateOf(false) }
+    var reverseMotion by remember { mutableStateOf(false) }
+    val motionProgress = remember { Animatable(1f) }
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    LaunchedEffect(targetIndex, resetGeneration, speed, playback.isPlaying) {
+        val from = previousTarget
+        val interrupted = motionActive
+        val reset = seenResetGeneration != resetGeneration
+        if (!reset && from == targetIndex && interrupted) {
+            // A pause leaves the operation and its explanatory text on screen.
+            // Resume (or a speed change while playing) continues from this position.
+            if (playback.isPlaying || playback.isCompleted) {
+                val destination = if (reverseMotion) 0f else 1f
+                val remaining = kotlin.math.abs(destination - motionProgress.value)
+                motionProgress.animateTo(destination, tween(
+                    durationMillis = (playbackDelay(400L, speed) * remaining).toInt().coerceAtLeast(1),
+                    easing = LinearEasing
+                ))
+                motionActive = false
+                visibleStepIndex = targetIndex
+            }
+            return@LaunchedEffect
+        }
+        previousTarget = targetIndex
+        seenResetGeneration = resetGeneration
+        motionActive = false
+        val transition = mergeFullTransition(from, targetIndex, reset, interrupted)
+        if (transition != FullMergeTransition.SNAP) {
+            reverseMotion = transition == FullMergeTransition.REVERSE
+            visibleStepIndex = mergeFullTransitionDisplayedIndex(from, targetIndex, transition)
+            motionProgress.snapTo(if (reverseMotion) 1f else 0f)
+            motionActive = true
+            motionProgress.animateTo(if (reverseMotion) 0f else 1f,
+                tween(durationMillis = playbackDelay(400L, speed).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), easing = LinearEasing))
+            motionActive = false
+        }
+        visibleStepIndex = targetIndex
     }
-    val initialVisibleStepIndex = MergeSortFullPlayback.nearestVisibleIndex(modeAnchorTraceIndex, visibleSteps)
-    val playback = rememberMergeSortFullPlaybackController(
-        stepCount = visibleSteps.size,
-        initialVisibleStepIndex = initialVisibleStepIndex,
-        controllerGeneration = controllerGeneration
-    )
-    val visibleStepIndex = playback.safeStepIndex
-    val visibleStep = visibleSteps[visibleStepIndex]
-    val originalTraceIndex = visibleStep.originalTraceIndex
-    val step = visibleStep.traceStep
-    val resetPlayback = {
-        playback.reset()
-        modeAnchorTraceIndex = 0
-    }
+    val step = completeTrace[visibleStepIndex]
+    val resetPlayback = { resetGeneration++; playback.reset() }
 
     if (!autoExpand) {
         ArrayWindowButton(text = "Open full merge sort visualizer") {
@@ -91,12 +113,12 @@ internal fun MergeSortFullVisualizationCard(
         }
         VisualizerModal(
             title = title,
-            allocationScenarioKey = playbackMode to sceneFrames,
+            allocationScenarioKey = sceneFrames,
             statusText = MergeSortFullSceneBuilder.statusText(step),
-            statusSequence = remember(visibleSteps) { visibleSteps.map { MergeSortFullSceneBuilder.statusText(it.traceStep) } },
-            isCompleted = playback.isCompleted,
+            statusSequence = remember(completeTrace) { completeTrace.map { MergeSortFullSceneBuilder.statusText(it) } },
+            isCompleted = step.isTerminal,
             stepIndex = visibleStepIndex,
-            stepCount = visibleSteps.size,
+            stepCount = completeTrace.size,
             isPlaying = playback.isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             statusColor = statusColor,
@@ -111,28 +133,20 @@ internal fun MergeSortFullVisualizationCard(
             },
             visualContent = {
                 MergeSortFullSceneRenderer(
-                    frame = sceneFrames[originalTraceIndex],
+                    frame = sceneFrames[visibleStepIndex],
                     sequence = sceneFrames,
+                    motionProgress = motionProgress.value,
+                    motionActive = motionActive,
+                    reverseMotion = reverseMotion,
                     modifier = Modifier.fillMaxSize()
                 )
             },
             detailsContent = {
                 MergeSortFullDetailsAndStepsContent(
                     step = step,
-                    sequence = visibleSteps.map { it.traceStep },
+                    sequence = completeTrace,
                     stepIndex = visibleStepIndex,
-                    totalSteps = visibleSteps.size,
-                    playbackMode = playbackMode,
-                    onPlaybackModeChange = { requestedMode ->
-                        if (requestedMode != playbackMode) {
-                            modeAnchorTraceIndex = pauseMergeSortFullPlaybackAndCaptureAnchor(
-                                playback = playback,
-                                originalTraceIndex = originalTraceIndex
-                            )
-                            controllerGeneration++
-                            playbackMode = requestedMode
-                        }
-                    }
+                    totalSteps = completeTrace.size
                 )
             }
         )
@@ -140,59 +154,28 @@ internal fun MergeSortFullVisualizationCard(
 }
 
 @Composable
-private fun rememberMergeSortFullPlaybackController(
-    stepCount: Int,
-    initialVisibleStepIndex: Int,
-    controllerGeneration: Int
-): VisualizerPlaybackState {
-    // A fresh saveable identity per transition lets this controller start at the
-    // mapped visible cursor while keeping its true navigation minimum at zero.
-    val playback = key(controllerGeneration) {
-        rememberSaveable(
-            stepCount,
-            saver = VisualizerPlaybackState.saver(initialStep = 0, stepCount = stepCount)
-        ) {
-            createMergeSortFullPlaybackController(stepCount, initialVisibleStepIndex)
-        }
+private fun rememberMergeSortFullPlaybackController(stepCount: Int): VisualizerPlaybackState {
+    val playback = rememberSaveable(stepCount, saver = VisualizerPlaybackState.saver(initialStep = 0, stepCount = stepCount)) {
+        createMergeSortFullPlaybackController(stepCount, 0)
     }
-
     val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
-    LaunchedEffect(playback.isPlaying, playback.safeStepIndex, playback.stepCount, controllerGeneration, speed) {
+    LaunchedEffect(playback.isPlaying, playback.safeStepIndex, playback.stepCount, speed) {
         if (playback.isPlaying && !playback.isCompleted) {
             advancePlaybackAfterDelay(playback, playbackDelay(1000L, speed))
-        } else if (playback.isCompleted) {
-            playback.isPlaying = false
-        }
+        } else if (playback.isCompleted) playback.isPlaying = false
     }
     return playback
 }
 
-internal fun createMergeSortFullPlaybackController(
-    stepCount: Int,
-    initialVisibleStepIndex: Int
-): VisualizerPlaybackState = VisualizerPlaybackState(
-    initialStep = 0,
-    stepCount = stepCount,
-    savedStepIndex = initialVisibleStepIndex
-)
-
-/** Pauses the current controller and captures the frame that is actually on screen. */
-internal fun pauseMergeSortFullPlaybackAndCaptureAnchor(
-    playback: VisualizerPlaybackState,
-    originalTraceIndex: Int
-): Int {
-    playback.isPlaying = false
-    return originalTraceIndex
-}
+internal fun createMergeSortFullPlaybackController(stepCount: Int, initialVisibleStepIndex: Int): VisualizerPlaybackState =
+    VisualizerPlaybackState(initialStep = 0, stepCount = stepCount, savedStepIndex = initialVisibleStepIndex)
 
 @Composable
 internal fun MergeSortFullDetailsAndStepsContent(
     step: MergeSortFullTraceStep,
     sequence: List<MergeSortFullTraceStep>,
     stepIndex: Int,
-    totalSteps: Int,
-    playbackMode: FullMergePlaybackMode,
-    onPlaybackModeChange: (FullMergePlaybackMode) -> Unit
+    totalSteps: Int
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -265,27 +248,9 @@ internal fun MergeSortFullDetailsAndStepsContent(
                 )
             }
         }
-        val selectorFitsInline = remember(operationTextWidthPx, baseTextStyle, density, textMeasurer, direction, resolver) {
-            val labelWidth = textMeasurer.measure("PLAYBACK DETAIL", baseTextStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), softWrap = false).size.width
-            val buttonStyle = baseTextStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            val buttonWidth = maxOf(textMeasurer.measure("Standard", buttonStyle, softWrap = false).size.width,
-                textMeasurer.measure("Detailed", buttonStyle, softWrap = false).size.width)
-            val gap = with(density) { 6.dp.roundToPx() }
-            val buttonPadding = with(density) { 2 * 4.dp.roundToPx() }
-            fullMergePlaybackSelectorFitsInline(operationTextWidthPx, labelWidth, buttonWidth, buttonPadding, gap)
-        }
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (selectorFitsInline) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("PLAYBACK DETAIL", color = FullMergeSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    FullMergePlaybackButtons(playbackMode, onPlaybackModeChange, Modifier.weight(1f))
-                }
-            } else {
-                Text("PLAYBACK DETAIL", color = FullMergeSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                FullMergePlaybackButtons(playbackMode, onPlaybackModeChange, Modifier.fillMaxWidth())
-            }
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val fallbackScrollState = key(stepIndex, playbackMode, "fallback-scroll") {
+                val fallbackScrollState = key(stepIndex, "fallback-scroll") {
                     rememberScrollState()
                 }
                 val measuredGapDp = with(density) { 6.dp.roundToPx().toDp().value }
@@ -373,7 +338,7 @@ internal fun MergeSortFullDetailsAndStepsContent(
                     },
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    key(stepIndex, playbackMode) {
+                    key(stepIndex) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -390,7 +355,7 @@ internal fun MergeSortFullDetailsAndStepsContent(
                             )
                         }
                     }
-                    key(stepIndex, playbackMode) {
+                    key(stepIndex) {
                         Column(
                             modifier = Modifier.fillMaxWidth().let { if (stable != null) it.height(stable.operation.dp) else it },
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -414,7 +379,7 @@ internal fun MergeSortFullDetailsAndStepsContent(
                             )
                         }
                     }
-                    key(stepIndex, playbackMode, "metadata") {
+                    key(stepIndex, "metadata") {
                         Column(
                             modifier = if (allocation.useLocalScrollFallback) {
                                 Modifier.fillMaxWidth()
@@ -459,36 +424,6 @@ internal fun mergeSortFullStableDetailsFit(available: Float, heights: MergeSortF
     available.isFinite() && available >= 0f && heights.steps.isFinite() && heights.steps > 0f &&
         heights.operation.isFinite() && heights.operation > 0f && metadata.isFinite() && metadata > 0f &&
         gap.isFinite() && gap >= 0f && heights.steps + heights.operation + metadata + 2f * gap <= available
-
-internal fun fullMergePlaybackSelectorFitsInline(available: Int, label: Int, buttonText: Int, padding: Int, gap: Int): Boolean =
-    available > 0 && label > 0 && buttonText > 0 && padding >= 0 && gap >= 0 &&
-        label.toLong() + 2L * (buttonText.toLong() + padding) + 2L * gap <= available.toLong()
-
-@Composable
-private fun FullMergePlaybackButtons(
-    selectedMode: FullMergePlaybackMode,
-    onChange: (FullMergePlaybackMode) -> Unit,
-    modifier: Modifier
-) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FullMergePlaybackMode.entries.forEach { mode ->
-            val selected = mode == selectedMode
-            Surface(
-                modifier = Modifier.weight(1f).clickable { onChange(mode) },
-                color = if (selected) FullMergeBlue.copy(alpha = 0.18f) else Color.Transparent,
-                shape = RoundedCornerShape(6.dp),
-                border = BorderStroke(1.dp, if (selected) FullMergeBlue else FullMergeSecondary.copy(alpha = 0.45f))
-            ) {
-                Text(
-                    text = if (mode == FullMergePlaybackMode.STANDARD) "Standard" else "Detailed",
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp),
-                    color = if (selected) FullMergeBlue else FullMergeSecondary,
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-}
 
 internal data class MergeSortFullMeasuredContentHeights(
     val stepsPreferredHeightDp: Float,

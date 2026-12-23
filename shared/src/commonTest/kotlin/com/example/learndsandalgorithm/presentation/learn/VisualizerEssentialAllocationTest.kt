@@ -106,20 +106,14 @@ class VisualizerEssentialAllocationTest {
         }
     }
 
-    @Test fun mergePlaybackStatusEnvelopeUsesOnlyTheSelectedModesVisibleSteps() {
+    @Test fun mergePlaybackStatusEnvelopeUsesTheCompleteTrace() {
         val trace = MergeSortFullTrace.stepsForFullSort()
-        FullMergePlaybackMode.entries.forEach { mode ->
-            val visible = MergeSortFullPlayback.stepsFor(trace, mode)
-            val statuses = visible.map { MergeSortFullSceneBuilder.statusText(it.traceStep) }
-            val text = statuses.map { VisualizerEssentialText(it, TextStyle()) }
-            val envelope = measureVisualizerStatusEnvelope(12, text) { value, _, width ->
-                ((value.length + width - 1) / width) * 10
-            }
-            assertEquals(statuses.maxOf { ((it.length + 11) / 12) * 10 }, envelope)
-            visible.forEachIndexed { index, item ->
-                assertEquals(MergeSortFullSceneBuilder.statusText(item.traceStep), statuses[index])
-            }
+        val statuses = trace.map(MergeSortFullSceneBuilder::statusText)
+        val text = statuses.map { VisualizerEssentialText(it, TextStyle()) }
+        val envelope = measureVisualizerStatusEnvelope(12, text) { value, _, width ->
+            ((value.length + width - 1) / width) * 10
         }
+        assertEquals(statuses.maxOf { ((it.length + 11) / 12) * 10 }, envelope)
     }
 
     @Test fun greedyScenarioStatusesAreMeasuredAcrossEachExistingTrace() {

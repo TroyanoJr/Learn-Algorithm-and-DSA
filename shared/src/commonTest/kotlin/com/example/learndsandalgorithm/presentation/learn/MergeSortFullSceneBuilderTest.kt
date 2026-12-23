@@ -47,11 +47,13 @@ class MergeSortFullSceneBuilderTest {
         val divide = frames[divideIndex]
         val divideRoot = tree(divide).entities.single { it.elementId == divide.meta.traceStep.activeNodeId }
         assertNotNull(divideRoot)
-        assertTrue("merge_node:0:2" !in divide.meta.visibleNodeIds)
-        assertTrue("merge_node:2:5" !in divide.meta.visibleNodeIds)
+        assertTrue("merge_node:0:2" in divide.meta.visibleNodeIds)
+        assertTrue("merge_node:2:5" in divide.meta.visibleNodeIds)
+        assertTrue(divide.meta.traceStep.nodes.none { it.nodeId == "merge_node:0:2" })
         val childEntry = frames[divideIndex + 1]
         assertEquals(FullMergeEvent.CALL_ENTER, childEntry.meta.traceStep.event)
         assertTrue("merge_node:0:2" in childEntry.meta.visibleNodeIds)
+        assertTrue("merge_node:2:5" in childEntry.meta.visibleNodeIds)
     }
 
     @Test
@@ -64,9 +66,12 @@ class MergeSortFullSceneBuilderTest {
                 assertTrue(edge.fromVisualKey in visible)
                 assertTrue(edge.toVisualKey in visible)
                 val child = tree.entities.single { it.visualKey == edge.toVisualKey }
-                val childNode = frame.meta.traceStep.nodes.single { it.nodeId == child.elementId }
+                val childNode = frame.meta.traceStep.nodes.singleOrNull { it.nodeId == child.elementId }
+                val parentId = childNode?.parentNodeId ?: frame.meta.traceStep.nodes.single {
+                    it.leftChildId == child.elementId || it.rightChildId == child.elementId
+                }.nodeId
                 assertEquals(
-                    MergeSortFullSceneBuilder.branchKey(childNode.parentNodeId!!, childNode.nodeId),
+                    MergeSortFullSceneBuilder.branchKey(parentId, child.elementId),
                     edge.connectionKey
                 )
             }

@@ -1,7 +1,5 @@
 package com.example.learndsandalgorithm.presentation.learn
 
-import kotlin.math.abs
-
 internal enum class FullMergeEvent {
     START,
     CALL_ENTER,
@@ -39,7 +37,8 @@ internal data class MergeTreeNode(
     val hasEntered: Boolean,
     val isCompleted: Boolean,
     val originalElementIds: List<String>,
-    val currentValues: List<Int>
+    val currentValues: List<Int>,
+    val currentElements: List<FullMergeElement> = emptyList()
 ) {
     val range: MergeIndexRange get() = MergeIndexRange(rangeStart, rangeEndExclusive)
 }
@@ -54,13 +53,6 @@ internal data class FullMergeComparison(
 )
 
 internal enum class FullMergeSource { LEFT, RIGHT }
-
-internal enum class FullMergePlaybackMode { STANDARD, DETAILED }
-
-internal data class FullMergePlaybackStep(
-    val originalTraceIndex: Int,
-    val traceStep: MergeSortFullTraceStep
-)
 
 internal data class MergeSortFullTraceStep(
     val array: List<Int>,
@@ -125,7 +117,8 @@ internal object MergeSortFullTrace {
             hasEntered = false,
             isCompleted = false,
             originalElementIds = originalElements.map { it.identity },
-            currentValues = input.toList()
+            currentValues = input.toList(),
+            currentElements = originalElements
         )
 
         var activeNodeId: String? = null
@@ -158,7 +151,8 @@ internal object MergeSortFullTrace {
                 val nodeElements = working.subList(node.rangeStart, node.rangeEndExclusive).toList()
                 node.copy(
                     originalElementIds = originalElements.subList(node.rangeStart, node.rangeEndExclusive).map { it.identity },
-                    currentValues = nodeElements.map { it.value }
+                    currentValues = if (node.isCompleted) node.currentValues else nodeElements.map { it.value },
+                    currentElements = if (node.isCompleted) node.currentElements else nodeElements
                 )
             }
             steps.add(
@@ -216,7 +210,8 @@ internal object MergeSortFullTrace {
                 hasEntered = false,
                 isCompleted = false,
                 originalElementIds = originalElements.subList(low, high).map { it.identity },
-                currentValues = working.subList(low, high).map { it.value }
+                currentValues = working.subList(low, high).map { it.value },
+                currentElements = working.subList(low, high).toList()
             )).copy(hasEntered = true)
             activeNodeId = id
             activeRange = MergeIndexRange(low, high)
@@ -243,7 +238,9 @@ internal object MergeSortFullTrace {
             )
 
             if (high - low <= 1) {
-                nodes[id] = nodes.getValue(id).copy(isBaseCase = true, isCompleted = true)
+                nodes[id] = nodes.getValue(id).copy(isBaseCase = true, isCompleted = true,
+                    currentValues = working.subList(low, high).map { it.value },
+                    currentElements = working.subList(low, high).toList())
                 completedRanges.add(MergeIndexRange(low, high))
                 snapshot(
                     event = FullMergeEvent.BASE_CASE,
@@ -352,7 +349,9 @@ internal object MergeSortFullTrace {
                 copyBackProgress++
                 val completesRange = copyBackProgress == high - low
                 if (completesRange) {
-                    nodes[id] = nodes.getValue(id).copy(isCompleted = true)
+                    nodes[id] = nodes.getValue(id).copy(isCompleted = true,
+                        currentValues = working.subList(low, high).map { it.value },
+                        currentElements = working.subList(low, high).toList())
                     completedRanges.add(MergeIndexRange(low, high))
                 }
                 snapshot(
@@ -426,90 +425,4 @@ internal object MergeSortFullTrace {
     }
 
     private fun nodeId(start: Int, endExclusive: Int): String = "merge_node:$start:$endExclusive"
-}
-
-/**
- * Projects the authoritative trace into a learning view without duplicating or
- * synthesizing algorithm states. Detailed mode is the trace itself. Standard
- * mode keeps each merge understandable while reducing repetitive transfers.
- */
-internal object MergeSortFullPlayback {
-    fun stepsFor(
-        trace: List<MergeSortFullTraceStep>,
-        mode: FullMergePlaybackMode
-    ): List<FullMergePlaybackStep> {
-        if (trace.isEmpty()) return emptyList()
-        if (mode == FullMergePlaybackMode.DETAILED) {
-            return trace.mapIndexed(::FullMergePlaybackStep)
-        }
-
-        val selected = linkedSetOf<Int>()
-        trace.forEachIndexed { index, step ->
-            when (step.event) {
-                FullMergeEvent.START,
-                FullMergeEvent.DIVIDE,
-                FullMergeEvent.BASE_CASE,
-                FullMergeEvent.MERGE_START,
-                FullMergeEvent.COMPLETE -> selected += index
-
-                FullMergeEvent.RETURN -> if ((step.activeRange?.size ?: 0) > 1) selected += index
-                else -> Unit
-            }
-        }
-
-        val mergeRanges = trace.asSequence()
-            .filter { it.event == FullMergeEvent.MERGE_START }
-            .mapNotNull { it.activeRange }
-            .distinct()
-            .toList()
-        mergeRanges.forEach { range ->
-            val comparisons = trace.indices.filter {
-                trace[it].event == FullMergeEvent.COMPARE && trace[it].activeRange == range
-            }
-            val meaningfulComparisons = representativeIndices(comparisons).toMutableSet()
-            comparisons.filterTo(meaningfulComparisons) { index ->
-                val pair = trace[index].currentComparison
-                pair != null && pair.leftElement.value == pair.rightElement.value
-            }
-            meaningfulComparisons.forEach { comparisonIndex ->
-                selected += comparisonIndex
-                val writeIndex = comparisonIndex + 1
-                if (writeIndex in trace.indices &&
-                    trace[writeIndex].event == FullMergeEvent.WRITE_BUFFER &&
-                    trace[writeIndex].activeRange == range
-                ) {
-                    selected += writeIndex
-                }
-            }
-
-            val transfers = trace.indices.filter {
-                trace[it].activeRange == range &&
-                    (trace[it].event == FullMergeEvent.WRITE_BUFFER || trace[it].event == FullMergeEvent.FLUSH_REMAINING)
-            }
-            selected += representativeIndices(transfers)
-
-            val copyBack = trace.indices.filter {
-                trace[it].event == FullMergeEvent.COPY_BACK && trace[it].activeRange == range
-            }
-            selected += representativeIndices(copyBack)
-        }
-
-        return selected.sorted().map { FullMergePlaybackStep(it, trace[it]) }
-    }
-
-    fun nearestVisibleIndex(
-        originalTraceIndex: Int,
-        visibleSteps: List<FullMergePlaybackStep>
-    ): Int {
-        if (visibleSteps.isEmpty()) return 0
-        return visibleSteps.indices.minWithOrNull(
-            compareBy<Int> { abs(visibleSteps[it].originalTraceIndex - originalTraceIndex) }
-                .thenBy { visibleSteps[it].originalTraceIndex }
-        ) ?: 0
-    }
-
-    private fun representativeIndices(indices: List<Int>): Set<Int> {
-        if (indices.isEmpty()) return emptySet()
-        return setOf(indices.first(), indices[indices.lastIndex / 2], indices.last())
-    }
 }

@@ -2,12 +2,26 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 
 @Composable
 internal fun ActivitySelectionVisualizationCard(title: String = "Activity Selection") {
     val steps = remember { ActivitySelectionTrace.createTrace() }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0)
-    val presentation = greedyPresentationSnapshot(playback, steps, ActivitySelectionSceneBuilder::build,
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val intervals = remember(steps) { steps.first().allActivities.filter { it.finish > it.start }.map { "${it.start}–${it.finish}" }.distinct() }
+    val intervalMetrics = remember(intervals, density, measurer) {
+        intervals.associateWith { text ->
+            val item = GreedySceneItem("activity-interval-metric", GreedyRect(0f, 0f, 1f, 1f), text, fontSize = 9, bold = false)
+            val layout = measurer.measure(text, greedySceneTextStyle(item, Color.White), softWrap = false)
+            with(density) { GreedyTextMeasurement(layout.size.width.toDp().value, layout.size.height.toDp().value) }
+        }
+    }
+    val presentation = greedyPresentationSnapshot(playback, steps,
+        { step, width, height -> ActivitySelectionSceneBuilder.buildMeasured(step, width, height, intervalMetrics) },
         ActivitySelectionStep::explanation, ActivitySelectionStep::badgeText)
     val step = presentation.snapshot
     val tone = when (step.status) {

@@ -281,21 +281,43 @@ internal object GreedyCoinChangeSceneBuilder {
 }
 
 internal object ActivitySelectionSceneBuilder {
-    fun build(step: ActivitySelectionStep, viewportWidth: Float = 620f, viewportHeight: Float = 420f): GreedyScene {
+    fun build(step: ActivitySelectionStep, viewportWidth: Float = 620f, viewportHeight: Float = 420f): GreedyScene =
+        buildMeasured(step, viewportWidth, viewportHeight, emptyMap())
+
+    /** Natural text extents, measured with the same style used by the Canvas. */
+    fun buildMeasured(step: ActivitySelectionStep, viewportWidth: Float, viewportHeight: Float,
+        intervalMetrics: Map<String, GreedyTextMeasurement>): GreedyScene {
         val activities = step.sortedActivities.ifEmpty { step.allActivities }
         val minTime = activities.minOfOrNull { it.start } ?: 0
         val maxTime = activities.maxOfOrNull { it.finish } ?: 1
         val timeSpan = (maxTime.toLong() - minTime.toLong()).coerceAtLeast(1L).toDouble()
-        val width = viewportWidth.coerceAtLeast(1f)
-        val innerWidth = (width - 16f).coerceAtLeast(1f)
         val compact = viewportHeight <= 224f
         val rowTop = if (compact) 43f else 72f
-        val rowHeight = if (compact) 15f else 21f
+        fun intervalText(activity: Activity) = "${activity.start}–${activity.finish}"
+        fun extent(activity: Activity): GreedyTextMeasurement = intervalMetrics[intervalText(activity)]
+            ?: GreedyTextMeasurement(intervalText(activity).length * 5.2f, 12f)
+        val middleTime = (minTime.toLong() + (maxTime.toLong() - minTime.toLong()) / 2L).toInt()
+        val axisTimes = listOf(minTime, middleTime, maxTime).distinct()
+        val maxTickWidth = axisTimes.maxOf { (it.toString().length * 6f + 4f).coerceAtLeast(18f) }
+        // Expand only the shared timeline, never an individual interval. The default
+        // example has ten finite intervals, so the complete label set can fit.
+        // Exceptional tiny durations keep their exact endpoints in the row label.
+        val defaultExample = activities == ActivitySelectionTrace.defaultActivities.sortedWith(compareBy<Activity> { it.finish }.thenBy { it.start })
+        val requiredTrack = activities.filter { it.finish > it.start }.maxOfOrNull {
+            ((extent(it).width + 4f) * timeSpan / (it.finish.toLong() - it.start.toLong())).toFloat()
+        } ?: 0f
+        val minimumWidth = minOf(requiredTrack + 24f + maxTickWidth + 154f,
+            (requiredTrack + 18.24f + maxTickWidth) / .64f)
+        val width = if (defaultExample && intervalMetrics.isNotEmpty()) maxOf(viewportWidth, minimumWidth + 1f) else viewportWidth.coerceAtLeast(1f)
+        val innerWidth = (width - 16f).coerceAtLeast(1f)
+        val intervalHeight = (activities.filter { it.finish > it.start }.maxOfOrNull { extent(it).height } ?: 12f) + 2f
+        val barHeight = maxOf(if (compact) 14f else 19f, kotlin.math.ceil(intervalHeight))
+        val rowHeight = maxOf(if (compact) 15f else 21f, barHeight + 1f)
         val textPadding = if (compact) 1f else 8f
         val labelWidth = minOf(154f, innerWidth * 0.36f)
         val items = mutableListOf<GreedySceneItem>()
-        fun add(id: String, x: Float, y: Float, w: Float, h: Float, label: String, tone: GreedySceneTone = GreedySceneTone.NEUTRAL, size: Int = 11, filled: Boolean = true, fillFraction: Float? = null, textHorizontalPaddingDp: Float = 12f) {
-            items += GreedySceneItem(id, GreedyRect(x, y, w, h), label, tone, size, filled = filled, fillFraction = fillFraction?.coerceIn(0f, 1f), textHorizontalPaddingDp = textHorizontalPaddingDp, textVerticalPaddingDp = textPadding)
+        fun add(id: String, x: Float, y: Float, w: Float, h: Float, label: String, tone: GreedySceneTone = GreedySceneTone.NEUTRAL, size: Int = 11, filled: Boolean = true, fillFraction: Float? = null, textHorizontalPaddingDp: Float = 12f, textVerticalPaddingDp: Float = textPadding) {
+            items += GreedySceneItem(id, GreedyRect(x, y, w, h), label, tone, size, filled = filled, fillFraction = fillFraction?.coerceIn(0f, 1f), textHorizontalPaddingDp = textHorizontalPaddingDp, textVerticalPaddingDp = textVerticalPaddingDp)
         }
         val lastAcceptedFinish = step.selectedActivities.lastOrNull()?.finish
         val hasAcceptedBoundary = lastAcceptedFinish != null
@@ -305,9 +327,6 @@ internal object ActivitySelectionSceneBuilder {
             GreedySceneTone.ACCENT, if (compact) 9 else 10
         )
 
-        val middleTime = (minTime.toLong() + (maxTime.toLong() - minTime.toLong()) / 2L).toInt()
-        val axisTimes = listOf(minTime, middleTime, maxTime).distinct()
-        val maxTickWidth = axisTimes.maxOf { (it.toString().length * 6f + 4f).coerceAtLeast(18f) }
         val trackLeft = 8f + labelWidth + 8f + maxTickWidth / 2f
         val trackWidth = (width - 8f - maxTickWidth / 2f - trackLeft).coerceAtLeast(1f)
         val plotTrack = trackLeft to trackWidth
@@ -360,34 +379,30 @@ internal object ActivitySelectionSceneBuilder {
             val track = plotTrack
             val barLeft = track.first + ((activity.start.toLong() - minTime.toLong()).toDouble() / timeSpan).toFloat() * track.second
             val barRight = track.first + ((activity.finish.toLong() - minTime.toLong()).toDouble() / timeSpan).toFloat() * track.second
-            add("activity-label-$index", 8f, y, labelWidth, if (compact) 14f else 21f, "${activity.name} [${activity.start}, ${activity.finish}) · $status", tone, if (compact) 9 else 10, false)
-            add("activity-track-$index", track.first, y + (if (compact) 3f else 2f), track.second, if (compact) 9f else 16f, "", GreedySceneTone.MUTED, 10)
+            add("activity-label-$index", 8f, y, labelWidth, maxOf(if (compact) 14f else 21f, barHeight),
+                "${activity.name} [${activity.start}, ${activity.finish}) · $status", tone, if (compact) 9 else 10, false,
+                textVerticalPaddingDp = if (intervalMetrics.isNotEmpty()) minOf(textPadding, 2f) else textPadding)
+            val barTop = y + (rowHeight - barHeight) / 2f
+            add("activity-track-$index", track.first, barTop, track.second, barHeight, "", GreedySceneTone.MUTED, 10)
             if (activity.start == activity.finish) {
                 val instantSize = if (compact) 6f else 8f
-                add("activity-instant-marker-$index", barLeft - instantSize / 2f, y + (if (compact) 4f else 6f), instantSize, instantSize, "", barTone, 10)
+                add("activity-instant-marker-$index", barLeft - instantSize / 2f, y + (rowHeight - instantSize) / 2f, instantSize, instantSize, "", barTone, 10)
             } else {
-                val intervalText = "${activity.start}–${activity.finish}"
+                val intervalText = intervalText(activity)
                 val barWidth = barRight - barLeft
-                add("activity-bar-$index", barLeft, y + (if (compact) 3f else 2f), barWidth, if (compact) 9f else 16f, "", barTone, 9)
-                // Preserve the exact interval geometry. Short bars get a label in the
-                // adjacent free part of the same timeline row, not a wider fake bar.
-                val labelWidthNeeded = intervalText.length * 7f + 12f
-                val labelGap = 4f
-                val freeRight = track.first + track.second - barRight - labelGap
-                val freeLeft = barLeft - track.first - labelGap
-                val intervalLabel = when {
-                    barWidth >= labelWidthNeeded -> barLeft to barWidth
-                    freeRight >= labelWidthNeeded -> (barRight + labelGap) to labelWidthNeeded
-                    freeLeft >= labelWidthNeeded -> (barLeft - labelGap - labelWidthNeeded) to labelWidthNeeded
-                    else -> null // Exact endpoints remain in activity-label for exceptional tiny panes.
-                }
-                intervalLabel?.let { (labelLeft, labelWidth) ->
-                    add("activity-interval-text-$index", labelLeft, y, labelWidth, if (compact) 14f else 20f, intervalText, tone, 9, false, textHorizontalPaddingDp = 2f)
+                add("activity-bar-$index", barLeft, barTop, barWidth, barHeight, "", barTone, 9)
+                val measured = extent(activity)
+                if (barWidth >= measured.width + 2f && barHeight >= measured.height + 1f) {
+                    // The duplicate interval text is optional only for a physically
+                    // unlabelable custom interval; the exact endpoints remain in its row.
+                    items += GreedySceneItem("activity-interval-text-$index",
+                        GreedyRect(barLeft, barTop, barWidth, barHeight), intervalText, tone, 9,
+                        bold = false, filled = false, textHorizontalPaddingDp = 2f, textVerticalPaddingDp = 1f)
                 }
             }
             if (current) {
-                add("activity-start-boundary", barLeft - 1f, y, 2f, if (compact) 14f else 19f, "", GreedySceneTone.ACTIVE)
-                add("activity-finish-boundary", barRight - 1f, y, 2f, if (compact) 14f else 19f, "", GreedySceneTone.ACTIVE)
+                add("activity-start-boundary", barLeft - 1f, barTop, 2f, barHeight, "", GreedySceneTone.ACTIVE)
+                add("activity-finish-boundary", barRight - 1f, barTop, 2f, barHeight, "", GreedySceneTone.ACTIVE)
             }
         }
         val summaryY = rowTop + activities.size * rowHeight + if (compact) 2f else 4f

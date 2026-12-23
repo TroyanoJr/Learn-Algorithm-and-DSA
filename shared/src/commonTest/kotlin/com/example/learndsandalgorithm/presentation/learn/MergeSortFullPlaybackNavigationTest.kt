@@ -25,135 +25,20 @@ class MergeSortFullPlaybackNavigationTest {
         assertEquals(veryCompact, mergeSortFullFirstFitting(candidates.asSequence(), 182f, 6f))
         assertEquals(null, mergeSortFullFirstFitting(candidates.asSequence(), 181f, 6f))
     }
-    @Test fun inlinePlaybackSelectorRequiresRoomForBothButtons() {
-        // 50 label + two 40px texts + two 8px paddings + two 6px gaps = 158px.
-        assertTrue(fullMergePlaybackSelectorFitsInline(158, 50, 40, 8, 6))
-        assertFalse(fullMergePlaybackSelectorFitsInline(157, 50, 40, 8, 6))
-        assertFalse(fullMergePlaybackSelectorFitsInline(200, 0, 40, 8, 6))
-    }
-
-    private val trace = MergeSortFullTrace.stepsForFullSort()
-    private val standard = MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.STANDARD)
-    private val detailed = MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.DETAILED)
-
     @Test
-    fun standardToDetailedMapsIntermediateStepAndCanNavigateBackToStart() {
-        val standardController = controller(standard).apply { stepIndex = 19 }
-        val sourceStep = standard[standardController.safeStepIndex]
-        standardController.isPlaying = true
-        val capturedAnchor = pauseMergeSortFullPlaybackAndCaptureAnchor(
-            standardController,
-            sourceStep.originalTraceIndex
-        )
-        val mappedIndex = MergeSortFullPlayback.nearestVisibleIndex(capturedAnchor, detailed)
-        val detailedController = controller(detailed, mappedIndex)
-
-        assertEquals(0, detailedController.initialStep)
-        assertEquals(0, detailedController.minStepIndex)
-        assertEquals(MergeSortFullPlayback.nearestVisibleIndex(sourceStep.originalTraceIndex, detailed), mappedIndex)
-        assertEquals(sourceStep.originalTraceIndex, detailed[mappedIndex].originalTraceIndex)
-        assertFalse(detailedController.isPlaying)
-        assertFalse(standardController.isPlaying)
-        assertTrue(detailedController.canGoPrevious)
-
-        while (detailedController.canGoPrevious) detailedController.previous()
-        assertEquals(0, detailedController.safeStepIndex)
-        assertEquals(trace.first(), detailed[detailedController.safeStepIndex].traceStep)
-        assertFalse(detailedController.isCompleted)
-    }
-
-    @Test
-    fun detailedAdvanceMapsToFreshStandardControllerInsteadOfOldStandardPosition() {
-        val detailedController = controller(detailed).apply { stepIndex = 18 }
-        repeat(4) { detailedController.next() }
-        val currentOriginalTraceIndex = detailed[detailedController.safeStepIndex].originalTraceIndex
-
-        val previouslyVisitedStandardController = controller(standard).apply { stepIndex = 31 }
-        val mappedIndex = MergeSortFullPlayback.nearestVisibleIndex(currentOriginalTraceIndex, standard)
-        val freshStandardController = controller(standard, mappedIndex)
-
-        assertTrue(freshStandardController !== previouslyVisitedStandardController)
-        assertEquals(0, freshStandardController.initialStep)
-        assertEquals(0, freshStandardController.minStepIndex)
-        assertEquals(MergeSortFullPlayback.nearestVisibleIndex(currentOriginalTraceIndex, standard), mappedIndex)
-        assertEquals(trace[standard[mappedIndex].originalTraceIndex], standard[mappedIndex].traceStep)
-        assertEquals(31, previouslyVisitedStandardController.safeStepIndex)
-        assertEquals(mappedIndex, freshStandardController.safeStepIndex)
-    }
-
-    @Test
-    fun standardDetailedStandardUsesLatestDisplayedAnchorNotEarlierStandardCursor() {
-        val oldStandardController = controller(standard).apply { stepIndex = 37 }
-        val standardAnchor = standard[14].originalTraceIndex
-        val detailedIndex = MergeSortFullPlayback.nearestVisibleIndex(standardAnchor, detailed)
-        val detailedController = controller(detailed, detailedIndex)
-        repeat(5) { detailedController.next() }
-        val latestAnchor = detailed[detailedController.safeStepIndex].originalTraceIndex
-
-        val returnedIndex = MergeSortFullPlayback.nearestVisibleIndex(latestAnchor, standard)
-        val returnedStandardController = controller(standard, returnedIndex)
-
-        assertEquals(MergeSortFullPlayback.nearestVisibleIndex(latestAnchor, standard), returnedIndex)
-        assertEquals(trace[standard[returnedIndex].originalTraceIndex], standard[returnedIndex].traceStep)
-        assertEquals(37, oldStandardController.safeStepIndex)
-        assertEquals(returnedIndex, returnedStandardController.safeStepIndex)
-        assertTrue(returnedStandardController.canGoPrevious)
-    }
-
-    @Test
-    fun resetAfterModeSwitchReturnsToVisibleZeroAndNavigationCanReachBothEnds() {
-        val standardController = controller(standard).apply { stepIndex = 23 }
-        val anchor = standard[standardController.safeStepIndex].originalTraceIndex
-        val mappedIndex = MergeSortFullPlayback.nearestVisibleIndex(anchor, detailed)
-        val detailedController = controller(detailed, mappedIndex)
-
-        detailedController.reset()
-        assertEquals(0, detailedController.safeStepIndex)
-        assertEquals(trace.first(), detailed[detailedController.safeStepIndex].traceStep)
-
-        while (!detailedController.isCompleted) detailedController.next()
-        assertEquals(detailed.lastIndex, detailedController.safeStepIndex)
-        assertEquals(FullMergeEvent.COMPLETE, detailed[detailedController.safeStepIndex].traceStep.event)
-        assertTrue(detailedController.isCompleted)
-
-        val terminalStandardIndex = MergeSortFullPlayback.nearestVisibleIndex(detailed.last().originalTraceIndex, standard)
-        val terminalStandardController = controller(standard, terminalStandardIndex)
-        assertEquals(standard.lastIndex, terminalStandardController.safeStepIndex)
-        assertTrue(terminalStandardController.isCompleted)
-        terminalStandardController.next()
-        assertEquals(standard.lastIndex, terminalStandardController.safeStepIndex)
-    }
-
-    @Test
-    fun terminalPlaybackCannotStartAndSwitchingWhilePlayingPauses() {
-        val middleController = controller(standard).apply {
-            stepIndex = 12
-            isPlaying = true
+    fun fullTraceNavigationVisitsEveryStateAndResetReturnsToStart() {
+        val trace = MergeSortFullTrace.stepsForFullSort()
+        val playback = createMergeSortFullPlaybackController(trace.size, 0)
+        trace.indices.forEach { index ->
+            assertEquals(index, playback.safeStepIndex)
+            if (index < trace.lastIndex) playback.next()
         }
-        val anchor = pauseMergeSortFullPlaybackAndCaptureAnchor(
-            middleController,
-            standard[middleController.safeStepIndex].originalTraceIndex
-        )
-        val mappedIndex = MergeSortFullPlayback.nearestVisibleIndex(anchor, detailed)
-        val detailedController = controller(detailed, mappedIndex)
-        assertFalse(middleController.isPlaying)
-        assertFalse(detailedController.isPlaying)
-
-        detailedController.stepIndex = detailed.lastIndex - 1
-        detailedController.next()
-        assertEquals(detailed.lastIndex, detailedController.safeStepIndex)
-        assertTrue(detailedController.isCompleted)
-        assertFalse(detailedController.isPlaying)
-        detailedController.togglePlayback()
-        assertFalse(detailedController.isPlaying)
-        detailedController.next()
-        assertEquals(detailed.lastIndex, detailedController.safeStepIndex)
-    }
-
-    @Test
-    fun modeCountsRemainFortyEightAndSixtyFive() {
-        assertEquals(48, standard.size)
-        assertEquals(65, detailed.size)
+        assertTrue(playback.isCompleted)
+        playback.previous()
+        assertEquals(trace.lastIndex - 1, playback.safeStepIndex)
+        playback.reset()
+        assertEquals(0, playback.safeStepIndex)
+        assertFalse(playback.isPlaying)
     }
 
     @Test
@@ -342,6 +227,4 @@ class MergeSortFullPlaybackNavigationTest {
         }
     }
 
-    private fun controller(steps: List<FullMergePlaybackStep>, initialVisibleIndex: Int = 0) =
-        createMergeSortFullPlaybackController(steps.size, initialVisibleIndex)
 }

@@ -320,7 +320,11 @@ internal fun GreedySceneRenderer(
     val drawableIds = remember(overflow) { scene.items.map { it.id }.toSet() - overflow.map { it.id }.toSet() }
     VisualizerCanvasViewport(Modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewport) {
         Canvas(Modifier.size(scene.width.dp, scene.height.dp)) {
-            animatedItems.sortedBy { if (it.item.id.startsWith("timeline-last-finish-marker")) 1 else 0 }.forEach { animated ->
+            animatedItems.sortedBy { when {
+                it.item.id.startsWith("activity-interval-text-") -> 2
+                it.item.id.startsWith("timeline-last-finish-marker") -> 1
+                else -> 0
+            } }.forEach { animated ->
                 val item = animated.item
                 val rect = item.bounds
                 val topLeft = Offset(animated.left.dp.toPx(), rect.top.dp.toPx())
@@ -364,7 +368,7 @@ internal fun GreedySceneRenderer(
                     val measured = textMeasurer.measure(
                         text = item.label,
                         style = greedySceneTextStyle(item, animated.textColor.copy(alpha = animated.appearance)),
-                        softWrap = if (scene.constrainedTextMeasurement) item.wrapText else true,
+                        softWrap = if (item.id.startsWith("activity-interval-text-")) false else if (scene.constrainedTextMeasurement) item.wrapText else true,
                         constraints = Constraints(
                             maxWidth = with(density) { (textBounds.width - item.textHorizontalPaddingDp).dp.roundToPx().coerceAtLeast(1) },
                             maxHeight = with(density) { (textBounds.height - item.textVerticalPaddingDp).dp.roundToPx().coerceAtLeast(1) }
@@ -384,7 +388,7 @@ internal fun GreedySceneRenderer(
     }
 }
 
-private fun greedySceneTextStyle(item: GreedySceneItem, color: Color) = TextStyle(
+internal fun greedySceneTextStyle(item: GreedySceneItem, color: Color) = TextStyle(
     color = color,
     fontSize = item.fontSize.sp,
     fontWeight = if (item.bold) FontWeight.Bold else FontWeight.Normal,

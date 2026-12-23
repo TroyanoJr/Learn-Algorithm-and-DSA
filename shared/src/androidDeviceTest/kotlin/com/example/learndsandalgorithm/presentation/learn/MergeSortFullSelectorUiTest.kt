@@ -31,14 +31,13 @@ import kotlin.math.abs
 class MergeSortFullSelectorUiTest {
     @Test fun shorterPaneTriesInlineMetadataThenACompactCardAndKeepsBufferVisible() = runComposeUiTest {
         val trace = MergeSortFullTrace.stepsForFullSort()
-        val sequence = MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.STANDARD).map { it.traceStep }
+        val sequence = trace
         var paneHeight by mutableStateOf(600.dp)
         var measuredDensity: Density = Density(1f)
         setContent {
             measuredDensity = LocalDensity.current
             Box(Modifier.width(360.dp).height(paneHeight).testTag("full-merge-density-panel")) {
-                MergeSortFullDetailsAndStepsContent(sequence.first(), sequence, 0, sequence.size,
-                    FullMergePlaybackMode.STANDARD, {})
+                MergeSortFullDetailsAndStepsContent(sequence.first(), sequence, 0, sequence.size)
             }
         }
         val bufferText = "Auxiliary merge buffer stores up to N occurrences."
@@ -86,58 +85,20 @@ class MergeSortFullSelectorUiTest {
         }
     }
 
-    @Test fun operationPositionRemainsStableAcrossBothPlaybackModesWhenTheSequenceFits() = runComposeUiTest {
-        val trace = MergeSortFullTrace.stepsForFullSort()
-        val sequences = FullMergePlaybackMode.entries.associateWith { selected ->
-            MergeSortFullPlayback.stepsFor(trace, selected).map { it.traceStep }
-        }
-        var mode by mutableStateOf(FullMergePlaybackMode.STANDARD)
+    @Test fun fullTraceShowsTheCurrentExplanationAndOperation() = runComposeUiTest {
+        val sequence = MergeSortFullTrace.stepsForFullSort()
         var index by mutableIntStateOf(0)
         setContent {
-            val sequence = sequences.getValue(mode)
             Box(Modifier.width(360.dp).height(600.dp)) {
-                MergeSortFullDetailsAndStepsContent(sequence[index], sequence, index, sequence.size, mode, { mode = it })
+                MergeSortFullDetailsAndStepsContent(sequence[index], sequence, index, sequence.size)
             }
         }
-        FullMergePlaybackMode.entries.forEach { selected ->
-            val sequence = sequences.getValue(selected)
-            runOnIdle { index = 0; mode = selected }
-            var firstY: Float? = null
-            val positions = listOf(0, sequence.size / 2, sequence.lastIndex).distinct()
-            (positions + positions.asReversed().drop(1)).forEach { stepIndex ->
-                runOnIdle { index = stepIndex }
-                onNodeWithText(sequence[stepIndex].explanation).assertIsDisplayed()
-                val heading = onNodeWithText("CURRENT OPERATION", useUnmergedTree = true).fetchSemanticsNode()
-                runOnIdle {
-                    val y = heading.positionInRoot.y
-                    if (firstY == null) firstY = y else assertTrue(abs(y - firstY!!) <= 1f, "mode=$selected step=$stepIndex y=$y first=$firstY")
-                }
-            }
+        listOf(0, sequence.size / 2, sequence.lastIndex, 0).forEach { next ->
+            runOnIdle { index = next }
+            onNodeWithText(sequence[next].explanation).assertIsDisplayed()
+            onNodeWithText(sequence[next].badgeText).assertIsDisplayed()
         }
-    }
-
-    @Test fun inlineSelectorRetainsBothModesAndDoesNotOverlapItsHeading() = runComposeUiTest {
-        val step = MergeSortFullTrace.stepsForFullSort().first()
-        var mode by mutableStateOf(FullMergePlaybackMode.STANDARD)
-        setContent {
-            Box(Modifier.width(320.dp).height(400.dp)) {
-                MergeSortFullDetailsAndStepsContent(step, listOf(step), 0, 1, mode, { mode = it })
-            }
-        }
-        onNodeWithText("Standard").assertIsDisplayed()
-        onNodeWithText("Detailed").assertIsDisplayed()
-        val heading = onNodeWithText("PLAYBACK DETAIL", useUnmergedTree = true).fetchSemanticsNode()
-        val standard = onNodeWithText("Standard", useUnmergedTree = true).fetchSemanticsNode()
-        val detailed = onNodeWithText("Detailed", useUnmergedTree = true).fetchSemanticsNode()
-        runOnIdle {
-            assertTrue(heading.positionInRoot.x + heading.size.width <= standard.positionInRoot.x)
-            assertTrue(standard.positionInRoot.x + standard.size.width <= detailed.positionInRoot.x)
-            assertTrue(heading.positionInRoot.y < standard.positionInRoot.y + standard.size.height &&
-                standard.positionInRoot.y < heading.positionInRoot.y + heading.size.height)
-        }
-        onNodeWithText("Detailed").performClick()
-        runOnIdle { assertEquals(FullMergePlaybackMode.DETAILED, mode) }
-        onNodeWithText("Standard").performClick()
-        runOnIdle { assertEquals(FullMergePlaybackMode.STANDARD, mode) }
+        onNodeWithText("Standard").assertDoesNotExist()
+        onNodeWithText("Detailed").assertDoesNotExist()
     }
 }

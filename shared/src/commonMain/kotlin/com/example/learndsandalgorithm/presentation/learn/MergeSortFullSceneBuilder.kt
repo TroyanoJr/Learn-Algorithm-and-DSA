@@ -3,7 +3,8 @@ package com.example.learndsandalgorithm.presentation.learn
 internal data class MergeSortFullSceneMeta(
     val traceStep: MergeSortFullTraceStep,
     val visibleNodeIds: Set<String>,
-    val activePath: List<String>
+    val activePath: List<String>,
+    val visibleNodes: List<MergeTreeNode>
 )
 
 internal data class MergeSortFullSceneFrame(
@@ -33,8 +34,25 @@ internal object MergeSortFullSceneBuilder {
         }
 
         return steps.mapIndexed { index, step ->
-            val visibleIds = step.nodes.map { it.nodeId }.toSet()
-            val treeEntities = step.nodes.map { node ->
+            // DIVIDE names both children before either CALL_ENTER. Preview those
+            // ranges without adding calls to the authoritative trace.
+            val previews = steps.take(index + 1).flatMap { division ->
+                val parent = division.nodes.firstOrNull { it.nodeId == division.activeNodeId }
+                val split = division.splitIndex
+                if (division.event != FullMergeEvent.DIVIDE || parent == null || split == null) emptyList()
+                else listOfNotNull(
+                    parent.leftChildId?.let { Triple(it, parent.rangeStart, split) },
+                    parent.rightChildId?.let { Triple(it, split, parent.rangeEndExclusive) }
+                ).filter { (id, _, _) -> step.nodes.none { it.nodeId == id } }.map { (id, start, end) ->
+                    val elements = division.workingElements.subList(start, end).toList()
+                    MergeTreeNode(id, parent.nodeId, null, null, start, end, parent.callDepth + 1,
+                        end - start <= 1, false, false, elements.map { it.identity },
+                        elements.map { it.value }, elements)
+                }
+            }.distinctBy { it.nodeId }
+            val visibleNodes = step.nodes + previews
+            val visibleIds = visibleNodes.map { it.nodeId }.toSet()
+            val treeEntities = visibleNodes.map { node ->
                 val active = node.nodeId == step.activeNodeId
                 val onActivePath = node.nodeId in step.callStack
                 val visualState = when {
@@ -50,15 +68,15 @@ internal object MergeSortFullSceneBuilder {
                     dataValue = rangeLabel(node.rangeStart, node.rangeEndExclusive),
                     slotKey = node.nodeId,
                     badgeLabel = when {
+                        !node.hasEntered -> if (node.parentNodeId == null) "ROOT CALL" else "PREVIEW"
                         node.isBaseCase -> "BASE CASE"
                         node.isCompleted -> "SORTED"
-                        !node.hasEntered -> "ROOT CALL"
                         else -> "DEPTH ${node.callDepth}"
                     },
                     visualState = visualState
                 )
             }
-            val treeConnections = step.nodes.mapNotNull { node ->
+            val treeConnections = visibleNodes.mapNotNull { node ->
                 val parentId = node.parentNodeId ?: return@mapNotNull null
                 if (parentId !in visibleIds) return@mapNotNull null
                 VisualConnection(
@@ -139,7 +157,7 @@ internal object MergeSortFullSceneBuilder {
             )
             MergeSortFullSceneFrame(
                 scene = scene,
-                meta = MergeSortFullSceneMeta(step, visibleIds, step.callStack.toList()),
+                meta = MergeSortFullSceneMeta(step, visibleIds, step.callStack.toList(), visibleNodes),
                 statusText = statusText(step),
                 snapshotIndex = index,
                 snapshotCount = steps.size,

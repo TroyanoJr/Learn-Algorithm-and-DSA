@@ -3,7 +3,6 @@ package com.example.learndsandalgorithm.presentation.learn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,8 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -89,12 +88,18 @@ internal fun TradeoffRecursionTree(
                 .align(Alignment.TopCenter),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                TreeSelector("Balanced Tree", selection == TradeoffTreeSelection.BALANCED, TreeGreen, Modifier.weight(1f)) {
-                    onSelectionChanged(TradeoffTreeSelection.BALANCED)
-                }
-                TreeSelector("Unbalanced Tree", selection == TradeoffTreeSelection.UNBALANCED, TreeRed, Modifier.weight(1f)) {
-                    onSelectionChanged(TradeoffTreeSelection.UNBALANCED)
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                val selectedLabel = if (selection == TradeoffTreeSelection.BALANCED) "Balanced Tree" else "Unbalanced Tree"
+                Text("$selectedLabel ▾", color = accent,
+                    modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    listOf(TradeoffTreeSelection.BALANCED to "Balanced Tree", TradeoffTreeSelection.UNBALANCED to "Unbalanced Tree").forEach { (option, label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            menuOpen = false
+                            onSelectionChanged(option)
+                        })
+                    }
                 }
             }
             CompactComplexityAnnotations(
@@ -111,7 +116,9 @@ internal fun TradeoffRecursionTree(
                     val layout = remember(model, maxWidth, maxHeight) {
                         TradeoffRecursionTreeLayout.calculateDiagram(model, maxWidth.value, maxHeight.value)
                     }
-                    PartitionDiagram(model, layout, Modifier.align(Alignment.Center))
+                    key(selection) {
+                        PartitionDiagram(model, layout, Modifier.align(Alignment.Center))
+                    }
                 }
             }
         }
@@ -307,19 +314,5 @@ private fun TreeNodeCard(node: TradeoffRecursionNode, modifier: Modifier) {
             fontSize = 11.sp,
             lineHeight = 14.sp
         )
-    }
-}
-
-@Composable
-private fun TreeSelector(label: String, selected: Boolean, accent: Color, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        color = if (selected) accent.copy(alpha = 0.13f) else TreePanelBackground,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, if (selected) accent else Color(0xFF3A4654)),
-        modifier = modifier.height(32.dp).clickable(onClick = onClick)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(label, color = if (selected) accent else TreeSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
     }
 }

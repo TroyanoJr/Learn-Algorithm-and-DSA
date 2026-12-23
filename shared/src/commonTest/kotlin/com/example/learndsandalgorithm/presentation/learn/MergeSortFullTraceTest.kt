@@ -9,6 +9,38 @@ import kotlin.test.assertTrue
 class MergeSortFullTraceTest {
 
     @Test
+    fun completedChildValuesRemainFrozenDuringAncestorCopyBack() {
+        val steps = MergeSortFullTrace.stepsForFullSort(listOf(9, 8, 2, 1))
+        val child = "merge_node:0:2"
+        val completed = steps.first { it.nodes.any { node -> node.nodeId == child && node.isCompleted } }
+        val expected = completed.nodes.single { it.nodeId == child }.currentValues
+        val expectedElements = completed.nodes.single { it.nodeId == child }.currentElements
+        assertEquals(listOf(8, 9), expected)
+        assertEquals(listOf(1, 0), expectedElements.map { it.originalIndex })
+        steps.drop(steps.indexOf(completed)).forEach { step ->
+            assertEquals(expected, step.nodes.single { it.nodeId == child }.currentValues)
+            assertEquals(expectedElements, step.nodes.single { it.nodeId == child }.currentElements)
+        }
+        assertEquals(listOf(1, 2, 8, 9), steps.last().workingArray)
+    }
+
+    @Test
+    fun completedDuplicateOccurrencesRetainTheirIdentitiesAfterParentMerge() {
+        val steps = MergeSortFullTrace.stepsForFullSort(listOf(4, 4, 1, 0))
+        val child = "merge_node:0:2"
+        val completedIndex = steps.indexOfFirst { step ->
+            step.nodes.any { it.nodeId == child && it.isCompleted }
+        }
+        assertTrue(completedIndex >= 0)
+        val original = steps[completedIndex].nodes.single { it.nodeId == child }.currentElements
+        assertEquals(listOf("input:0", "input:1"), original.map { it.identity })
+        steps.drop(completedIndex).forEach { step ->
+            assertEquals(original, step.nodes.single { it.nodeId == child }.currentElements)
+        }
+        assertEquals(listOf(3, 2, 0, 1), steps.last().workingElements.map { it.originalIndex })
+    }
+
+    @Test
     fun compactExplanationsRetainTheMergeFactsAndStableTieIdentity() {
         val steps = MergeSortFullTrace.stepsForFullSort()
         val first = steps.first().explanation
@@ -72,116 +104,13 @@ class MergeSortFullTraceTest {
     }
 
     @Test
-    fun detailedPlaybackContainsEveryTraceStepAndStandardIsAChronologicalSubset() {
+    fun completeTraceContainsEveryEssentialOperationInOrder() {
         val trace = MergeSortFullTrace.stepsForFullSort()
-        val detailed = MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.DETAILED)
-        val standard = MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.STANDARD)
-
-        assertEquals(trace.indices.toList(), detailed.map { it.originalTraceIndex })
-        assertEquals(trace, detailed.map { it.traceStep })
-        assertTrue(standard.size < detailed.size)
-        assertEquals(standard.map { it.originalTraceIndex }.sorted(), standard.map { it.originalTraceIndex })
-        assertEquals(standard.map { it.originalTraceIndex }.distinct(), standard.map { it.originalTraceIndex })
-        assertEquals(trace.first(), standard.first().traceStep)
-        assertEquals(trace.last(), standard.last().traceStep)
-        assertEquals(detailed.last().traceStep.workingElements, standard.last().traceStep.workingElements)
-        standard.forEach { visible -> assertEquals(trace[visible.originalTraceIndex], visible.traceStep) }
-    }
-
-    @Test
-    fun standardPlaybackPreservesEveryMergeAndMeaningfulIntermediateProgress() {
-        val trace = MergeSortFullTrace.stepsForFullSort()
-        val standard = MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.STANDARD)
-        val visible = standard.map { it.traceStep }
-        val mergeRanges = trace.filter { it.event == FullMergeEvent.MERGE_START }.map { it.activeRange }.toSet()
-
-        mergeRanges.forEach { range ->
-            assertTrue(visible.any { it.event == FullMergeEvent.MERGE_START && it.activeRange == range })
-            assertTrue(visible.any { it.event == FullMergeEvent.COMPARE && it.activeRange == range })
-            assertTrue(visible.any {
-                it.activeRange == range &&
-                    (it.event == FullMergeEvent.WRITE_BUFFER || it.event == FullMergeEvent.FLUSH_REMAINING)
-            })
-            val copyBack = visible.filter { it.event == FullMergeEvent.COPY_BACK && it.activeRange == range }
-            assertTrue(copyBack.isNotEmpty())
-            assertEquals(1, copyBack.first().copyBackProgress)
-            assertEquals(range?.size, copyBack.last().copyBackProgress)
-            assertTrue(visible.any { it.event == FullMergeEvent.RETURN && it.activeRange == range })
-        }
-        assertTrue(visible.any {
-            it.event == FullMergeEvent.COMPARE &&
-                it.currentComparison?.leftElement?.value == it.currentComparison?.rightElement?.value
-        })
-    }
-
-    @Test
-    fun modeSwitchMappingAlwaysSelectsTheMatchingVisibleFrame() {
-        val trace = MergeSortFullTrace.stepsForFullSort()
-        val standard = MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.STANDARD)
-        val detailed = MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.DETAILED)
-
-        trace.indices.forEach { originalIndex ->
-            listOf(standard, detailed).forEach { visibleSteps ->
-                val visibleIndex = MergeSortFullPlayback.nearestVisibleIndex(originalIndex, visibleSteps)
-                assertTrue(visibleIndex in visibleSteps.indices)
-                val selected = visibleSteps[visibleIndex]
-                assertEquals(trace[selected.originalTraceIndex], selected.traceStep)
-                val selectedDistance = kotlin.math.abs(selected.originalTraceIndex - originalIndex)
-                assertTrue(visibleSteps.none {
-                    kotlin.math.abs(it.originalTraceIndex - originalIndex) < selectedDistance
-                })
-            }
-        }
-    }
-
-    @Test
-    fun modeTransitionsKeepDisplayedStepAndControllerPositionAligned() {
-        val trace = MergeSortFullTrace.stepsForFullSort()
-        val modes = listOf(FullMergePlaybackMode.STANDARD, FullMergePlaybackMode.DETAILED)
-        val stepsByMode = modes.associateWith { MergeSortFullPlayback.stepsFor(trace, it) }
-
-        modes.forEach { sourceMode ->
-            val sourceSteps = stepsByMode.getValue(sourceMode)
-            val targetMode = if (sourceMode == FullMergePlaybackMode.STANDARD) {
-                FullMergePlaybackMode.DETAILED
-            } else {
-                FullMergePlaybackMode.STANDARD
-            }
-            val targetSteps = stepsByMode.getValue(targetMode)
-
-            sourceSteps.indices.forEach { controllerIndex ->
-                val displayedSource = sourceSteps[controllerIndex]
-                val mappedControllerIndex = MergeSortFullPlayback.nearestVisibleIndex(
-                    displayedSource.originalTraceIndex,
-                    targetSteps
-                )
-                val displayedAfterSwitch = targetSteps[mappedControllerIndex]
-
-                assertTrue(mappedControllerIndex in targetSteps.indices)
-                assertEquals(trace[displayedAfterSwitch.originalTraceIndex], displayedAfterSwitch.traceStep)
-                assertEquals(
-                    MergeSortFullPlayback.nearestVisibleIndex(displayedSource.originalTraceIndex, targetSteps),
-                    mappedControllerIndex
-                )
-
-                val nextIndex = (mappedControllerIndex + 1).coerceAtMost(targetSteps.lastIndex)
-                val previousIndex = (mappedControllerIndex - 1).coerceAtLeast(0)
-                assertTrue(nextIndex in targetSteps.indices)
-                assertTrue(previousIndex in targetSteps.indices)
-                assertEquals(trace[targetSteps[nextIndex].originalTraceIndex], targetSteps[nextIndex].traceStep)
-                assertEquals(trace[targetSteps[previousIndex].originalTraceIndex], targetSteps[previousIndex].traceStep)
-                assertEquals(trace.first(), targetSteps[0].traceStep)
-                assertEquals(targetSteps.last().traceStep.event, FullMergeEvent.COMPLETE)
-                assertEquals(targetSteps.lastIndex, targetSteps.indexOfLast { it.traceStep.isTerminal })
-            }
-        }
-    }
-
-    @Test
-    fun standardAndDetailedPlaybackCountsStayStable() {
-        val trace = MergeSortFullTrace.stepsForFullSort()
-        assertEquals(48, MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.STANDARD).size)
-        assertEquals(65, MergeSortFullPlayback.stepsFor(trace, FullMergePlaybackMode.DETAILED).size)
+        assertEquals(65, trace.size)
+        assertEquals(FullMergeEvent.entries.toSet(), trace.map { it.event }.toSet())
+        assertEquals(FullMergeEvent.START, trace.first().event)
+        assertEquals(FullMergeEvent.COMPLETE, trace.last().event)
+        assertEquals(listOf(3, 4, 1, 0, 2), trace.last().workingElements.map { it.originalIndex })
     }
 
     @Test

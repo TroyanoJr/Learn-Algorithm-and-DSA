@@ -420,6 +420,8 @@ class GreedySceneGeometryTest {
         assertEquals(expectedStart, short.left)
         assertTrue(kotlin.math.abs(expectedFinish - short.right) < 0.001f)
         assertTrue(short.width < 4f)
+        assertTrue(scene.items.none { it.id == "activity-interval-text-0" })
+        assertTrue(scene.items.single { it.id == "activity-label-0" }.label.contains("[0, 1)"))
         assertEquals(expectedStart, start.left + start.width / 2f)
         assertTrue(kotlin.math.abs(expectedFinish - (finish.left + finish.width / 2f)) < 0.001f)
         val instant = scene.items.single { it.id == "activity-instant-marker-1" }.bounds
@@ -919,17 +921,40 @@ class GreedySceneGeometryTest {
                     assertTrue(kotlin.math.abs(bar.right - expectedRight) < 0.001f)
                     val rowLabel = scene.items.single { it.id == "activity-label-$index" }
                     assertFalse(overlaps(rowLabel.bounds, label.bounds))
-                    if (bar.width < label.label.length * 7f + 12f) {
-                        assertFalse(overlaps(bar, label.bounds), "short interval label crosses its bar")
-                    } else {
-                        assertEquals(bar.left, label.bounds.left)
-                        assertEquals(bar.width, label.bounds.width)
-                    }
+                    assertTrue(bar.contains(label.bounds), "Interval ${label.label} must stay inside its own bar")
+                    assertEquals(bar, label.bounds)
+                    assertTrue(label.bounds.height - label.textVerticalPaddingDp >= label.fontSize + 3)
                 }
                 val labels = scene.items.filter { it.id.startsWith("activity-interval-text-") }.associate { it.id to it.bounds }
                 assertEquals(10, labels.size)
                 reference?.let { assertEquals(it, labels) }
                 reference = labels
+            }
+        }
+    }
+
+    @Test
+    fun measuredActivityLabelsFitInsideEveryDefaultBarWithoutChangingProportions() {
+        val trace = ActivitySelectionTrace.createTrace()
+        for (scale in listOf(1f, 1.5f)) {
+            val metrics = ActivitySelectionTrace.defaultActivities.associate { activity ->
+                val label = "${activity.start}–${activity.finish}"
+                label to GreedyTextMeasurement(label.length * 5.2f * scale, 12f * scale)
+            }
+            for (step in trace) {
+                val scene = ActivitySelectionSceneBuilder.buildMeasured(step, 260f, 224f, metrics)
+                val axis = scene.items.single { it.id == "timeline-axis" }.bounds
+                val activities = step.sortedActivities.ifEmpty { step.allActivities }
+                activities.forEachIndexed { index, activity ->
+                    val bar = scene.items.single { it.id == "activity-bar-$index" }.bounds
+                    val label = scene.items.single { it.id == "activity-interval-text-$index" }
+                    val measured = metrics.getValue(label.label)
+                    assertTrue(bar.contains(label.bounds))
+                    assertTrue(label.bounds.width - label.textHorizontalPaddingDp >= measured.width)
+                    assertTrue(label.bounds.height - label.textVerticalPaddingDp >= measured.height)
+                    assertTrue(kotlin.math.abs(bar.left - (axis.left + activity.start / 16f * axis.width)) < .001f)
+                    assertTrue(kotlin.math.abs(bar.right - (axis.left + activity.finish / 16f * axis.width)) < .001f)
+                }
             }
         }
     }
