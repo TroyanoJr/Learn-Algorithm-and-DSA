@@ -14,7 +14,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -27,13 +29,18 @@ class MultidimensionalArrayDetailsUiTest {
 
     private fun checkLandscapeProductionModal(fontScale: Float?) = runComposeUiTest {
         var observation: MatrixLandscapeObservation? = null
+        lateinit var measurer: TextMeasurer
+        var actualHostScale = 0f
+        val expectedScale = fontScale ?: 1f
         setContent {
-            val originalDensity = LocalDensity.current
-            val testDensity = if (fontScale == null) originalDensity else Density(originalDensity.density, fontScale)
-            CompositionLocalProvider(LocalDensity provides testDensity, LocalMatrixLandscapeObserver provides { observation = it }) {
+            val actualDensity = LocalDensity.current
+            val currentMeasurer = rememberTextMeasurer()
+            SideEffect { actualHostScale = actualDensity.fontScale; measurer = currentMeasurer }
+            CompositionLocalProvider(LocalMatrixLandscapeObserver provides { observation = it }) {
                 RenderVisualizerCardForLesson("lesson_arrays_6", "Multidimensional Arrays")
             }
         }
+        runOnIdle { assertTrue(actualHostScale == expectedScale, "Set real emulator font_scale=$expectedScale; host=$actualHostScale") }
         onNodeWithText("Open multidimensional array visualizer", substring = true).assertIsDisplayed().performClick()
         val labels = listOf("Element Access", "Row Traversal", "Column Traversal", "Element Update",
             "Row-major Memory Layout", "Column-major Memory Layout")
@@ -45,9 +52,8 @@ class MultidimensionalArrayDetailsUiTest {
                 val layouts = mutableListOf<TextLayoutResult>()
                 assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true, text)
                 val layout = layouts.single()
-                assertTrue(visible.width >= node.size.width && visible.height >= node.size.height &&
-                    !layout.didOverflowWidth && !layout.didOverflowHeight && layout.lineCount > 0 &&
-                    layout.getLineEnd(layout.lineCount - 1) == text.length, text)
+                assertTrue(visible.width >= node.size.width && visible.height >= node.size.height, "clipped: $text")
+                assertR1CompleteText(layout, measurer, node, panel, text, "matrix production dialog", expectedScale)
             }
         }
         MatrixScenario.entries.forEachIndexed { scenarioIndex, scenario ->

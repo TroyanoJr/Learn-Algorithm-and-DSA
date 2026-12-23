@@ -16,6 +16,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +59,10 @@ class R1AlgorithmDetailsUiTest {
     ) = runComposeUiTest {
         var scenario by mutableStateOf(0)
         var index by mutableStateOf(0)
+        lateinit var measurer: TextMeasurer
         setContent {
+            val currentMeasurer = rememberTextMeasurer()
+            SideEffect { measurer = currentMeasurer }
             Box(Modifier.width(216.dp).height(viewportHeight.dp).testTag("r1-data-viewport")) {
                 content(scenarios[scenario], index)
             }
@@ -76,10 +82,8 @@ class R1AlgorithmDetailsUiTest {
                         val obtained = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true
                         assertTrue(visible.width + 1f >= node.size.width && visible.height + 1f >= node.size.height,
                             "scenario=$scenarioIndex step=$i clipped: $text")
-                        assertTrue(obtained && layouts.size == 1 && layouts.single().lineCount > 0 &&
-                            !layouts.single().didOverflowWidth && !layouts.single().didOverflowHeight &&
-                            layouts.single().getLineEnd(layouts.single().lineCount - 1) >= text.length,
-                            "scenario=$scenarioIndex step=$i incomplete: $text")
+                        assertTrue(obtained && layouts.size == 1, "scenario=$scenarioIndex step=$i missing layout: $text")
+                        assertR1CompleteText(layouts.single(), measurer, node, panel, text, "scenario=$scenarioIndex step=$i")
                         if (text == explanation(step)) {
                             val size = layouts.single().layoutInput.style.fontSize
                             expectedExplanationSize?.let { assertEquals(it, size, "unexpected explanation size") }

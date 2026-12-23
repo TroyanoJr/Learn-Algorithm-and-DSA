@@ -16,6 +16,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
 import kotlin.test.Test
@@ -87,7 +90,10 @@ class R1SearchDetailsUiTest {
     private fun verifyPanel(heading: String, metadata: String,
         trace: List<VisualizerTimelineEntry>, branchBound: Boolean) = runComposeUiTest {
         var index by mutableStateOf(0)
+        lateinit var measurer: TextMeasurer
         setContent {
+            val currentMeasurer = rememberTextMeasurer()
+            SideEffect { measurer = currentMeasurer }
             val step = trace[index]
             Box(Modifier.width(220.dp).height(224.dp).testTag("search-details-viewport")) {
                 if (branchBound) BranchBoundResponsiveDetails(heading, step.operation, metadata,
@@ -111,10 +117,8 @@ class R1SearchDetailsUiTest {
                     val obtained = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true
                     assertTrue(visible.width + 1f >= node.size.width && visible.height + 1f >= node.size.height,
                         "$heading/$i clipped: $text")
-                    assertTrue(obtained && layouts.size == 1 && layouts.single().lineCount > 0 &&
-                        !layouts.single().didOverflowWidth && !layouts.single().didOverflowHeight &&
-                        layouts.single().getLineEnd(layouts.single().lineCount - 1) >= text.length,
-                        "$heading/$i incomplete: $text")
+                    assertTrue(obtained && layouts.size == 1, "$heading/$i missing layout: $text")
+                    assertR1CompleteText(layouts.single(), measurer, node, panel, text, "$heading/$i")
                     if (text == step.explanation) {
                         val size = layouts.single().layoutInput.style.fontSize
                         explanationSize?.let { assertEquals(it, size, "$heading/$i changed typography during playback") }

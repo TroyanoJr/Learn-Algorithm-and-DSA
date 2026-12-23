@@ -10,6 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -46,14 +50,17 @@ class R1MildSpacingUiTest {
         var scenario by mutableStateOf(0)
         var index by mutableStateOf(0)
         var expectedGap = 0f
+        lateinit var measurer: TextMeasurer
         setContent {
             val gap = with(LocalDensity.current) { 2.dp.roundToPx().toFloat() }
-            SideEffect { expectedGap = gap }
-            Box(Modifier.width(300.dp).height(300.dp)) { content(sequences[scenario], index) }
+            val currentMeasurer = rememberTextMeasurer()
+            SideEffect { expectedGap = gap; measurer = currentMeasurer }
+            Box(Modifier.width(300.dp).height(300.dp).testTag("r1-spacing-viewport")) { content(sequences[scenario], index) }
         }
         sequences.forEachIndexed { s, steps ->
             steps.forEachIndexed { i, step ->
                 runOnIdle { scenario = s; index = i }
+                val panel = onNodeWithTag("r1-spacing-viewport", useUnmergedTree = true).fetchSemanticsNode()
                 val before = onNodeWithText(previous(step), useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
                 val operation = onNodeWithText("CURRENT OPERATION", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
                 val body = onNodeWithText(explanation(step), useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
@@ -64,8 +71,7 @@ class R1MildSpacingUiTest {
                     assertTrue(body.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
                     val layout = layouts.single()
                     assertEquals(13.sp, layout.layoutInput.style.fontSize)
-                    assertTrue(!layout.didOverflowWidth && !layout.didOverflowHeight && layout.lineCount > 0 &&
-                        layout.getLineEnd(layout.lineCount - 1) >= explanation(step).length)
+                    assertR1CompleteText(layout, measurer, body, panel, explanation(step), "scenario=$s step=$i")
                 }
             }
         }

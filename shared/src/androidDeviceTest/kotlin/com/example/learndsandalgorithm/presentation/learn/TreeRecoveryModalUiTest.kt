@@ -317,15 +317,17 @@ class TreeRecoveryModalUiTest {
     private fun checkModal(lesson: String, open: String, scenarios: List<Scenario>, fontScale: Float? = null) = runComposeUiTest {
         var observation: TreeLandscapeObservation? = null
         val sceneOwner = VisualizerRequirementsOwner()
+        var actualHostScale = 0f
+        val expectedScale = fontScale ?: 1f
         setContent {
             val currentMeasurer = rememberTextMeasurer()
-            SideEffect { textMeasurer = currentMeasurer }
             val density = LocalDensity.current
-            val testDensity = if (fontScale == null) density else Density(density.density, fontScale)
-            CompositionLocalProvider(LocalDensity provides testDensity, LocalTreeLandscapeObserver provides { observation = it }, LocalVisualizerSceneRequirements provides sceneOwner) {
+            SideEffect { textMeasurer = currentMeasurer; actualHostScale = density.fontScale }
+            CompositionLocalProvider(LocalTreeLandscapeObserver provides { observation = it }, LocalVisualizerSceneRequirements provides sceneOwner) {
                 RenderVisualizerCardForLesson(lesson, lesson)
             }
         }
+        runOnIdle { assertTrue(actualHostScale == expectedScale, "Set real emulator font_scale=$expectedScale; host=$actualHostScale") }
         onNodeWithText(open, substring = true).assertIsDisplayed().performClick()
         var previousLabel = scenarios.first().selectedLabel
         scenarios.forEach { scenario ->
@@ -368,7 +370,7 @@ class TreeRecoveryModalUiTest {
                         assertTrue(nodes.isNotEmpty(), "$lesson ${scenario.label} step=$index missing $text")
                         val node = nodes.first()
                         runOnIdle {
-                            assertTextGeometry(panel, node, text, "lesson=$lesson scenario=${scenario.label} step=$index allocation=$allocation", fontScale)
+                            assertTextGeometry(panel, node, text, "lesson=$lesson scenario=${scenario.label} step=$index allocation=$allocation", expectedScale)
                         }
                     }
                     val heading = onAllNodes(hasText("CURRENT OPERATION") and hasAnyAncestor(hasTestTag("tree-details-pane")), useUnmergedTree = true).fetchSemanticsNodes().first()
