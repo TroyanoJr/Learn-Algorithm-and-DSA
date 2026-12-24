@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -23,12 +24,16 @@ internal fun MultidimensionalArraySceneRenderer(frame: MatrixSceneFrame, viewpor
     val measurer = rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val layout = rememberMultidimensionalArraySceneLayout()
+    val addressMotion = remember(sequence, index, frame, layout) {
+        matrixAddressMotion(sequence.getOrNull(index - 1)?.step, frame.step, layout)
+    }
+    val motion = rememberB2MotionProgress(sequence, index, addressMotion != null)
     val bounds = if (sequence.isNotEmpty() && sequence.getOrNull(index) == frame) with(density) {
         androidx.compose.ui.unit.IntSize(layout.width.dp.roundToPx(), layout.height.dp.roundToPx())
     } else null
     VisualizerCanvasViewport(Modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState,
         bounds, sequence, requiresSequenceBounds = true) {
-            MultidimensionalArrayCanvas(layout, frame, measurer)
+            MultidimensionalArrayCanvas(layout, frame, measurer, addressMotion, motion)
     }
 }
 
@@ -44,7 +49,9 @@ internal fun rememberMultidimensionalArraySceneLayout(): MatrixLayout {
 }
 
 @Composable
-private fun MultidimensionalArrayCanvas(layout: MatrixLayout, frame: MatrixSceneFrame, measurer: androidx.compose.ui.text.TextMeasurer) {
+private fun MultidimensionalArrayCanvas(layout: MatrixLayout, frame: MatrixSceneFrame,
+    measurer: androidx.compose.ui.text.TextMeasurer, addressMotion: MatrixAddressMotion?,
+    motion: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>) {
         Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
             fun label(text: String, x: Float, y: Float, color: Color = Color(0xFF9CA3AF), size: Int = 11) {
                 drawText(measurer, text, topLeft = Offset(x.dp.toPx(), y.dp.toPx()), style = TextStyle(color = color, fontSize = size.sp))
@@ -85,6 +92,13 @@ private fun MultidimensionalArrayCanvas(layout: MatrixLayout, frame: MatrixScene
             layout.storage.forEach { (index, bounds) ->
                 cell(bounds, storageEntities.first { it.slotKey == "storage:$index" })
                 centered(index.toString(), layout.offsets.getValue(index))
+            }
+            // Synchronized address cursors: these are two views of one cell,
+            // not two values being copied between memory blocks.
+            addressMotion?.let { address ->
+                val color = if (address.write) Color(0xFF10B981) else Color(0xFFFA6E13)
+                drawB2ReferenceMarker(address.coordinateRoute, motion.value, color, 1.8f)
+                drawB2ReferenceMarker(address.storageRoute, motion.value, color, 1.8f)
             }
         }
 }

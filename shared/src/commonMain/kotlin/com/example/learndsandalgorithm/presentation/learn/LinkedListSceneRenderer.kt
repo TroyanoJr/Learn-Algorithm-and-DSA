@@ -89,6 +89,13 @@ internal fun LinkedListSceneRenderer(
             subScene, widthDp, heightDp, textScale, reservedSlots, animatedTops
         )
 
+        val motionKeys = remember(sequence, scene) {
+            linkedReferenceMotionKeys(sequence.getOrNull(scene.stepIndex - 1), scene, variant = false)
+        }
+        val rewires = remember(sequence, scene) {
+            linkedRewireKeys(sequence.getOrNull(scene.stepIndex - 1), scene, variant = false)
+        }
+        val motion = rememberB2MotionProgress(sequence, scene.stepIndex, motionKeys.any { it in layout.connectionRoutes })
         val sequenceBounds = LinkedListSceneLayout.sequenceBounds(sequence, widthDp, heightDp, textScale, reservedSlots)
         val canvasWidthDp = maxOf(widthDp, sequenceBounds.first)
         val canvasHeightDp = maxOf(heightDp, sequenceBounds.second)
@@ -112,8 +119,10 @@ internal fun LinkedListSceneRenderer(
                 // 1. DRAW CONNECTIONS & ARROWHEADS
                 // ==========================================
                 connections.forEach { conn ->
-                    val route = layout.connectionRoutes[conn.connectionKey]
-                    if (route != null && route.size >= 2) {
+                    val fullRoute = layout.connectionRoutes[conn.connectionKey]
+                    val growing = conn.connectionKey in rewires && motion.value < 1f
+                    val route = if (growing && fullRoute != null) b2RoutePrefix(fullRoute, motion.value) else fullRoute
+                    if (fullRoute != null && route != null && route.size >= 2) {
                         val isHigh = conn.visualState == ConnectionVisualState.HIGHLIGHTED
                         val strokeW = if (isHigh) 2.5.dp.toPx() else 1.5.dp.toPx()
                         val color = if (isHigh) OrangeAccent else BlueAccent.copy(alpha = 0.7f)
@@ -124,7 +133,7 @@ internal fun LinkedListSceneRenderer(
                         val endPx = point(route.last())
                         val before = point(route[route.lastIndex - 1])
                         val angle = atan2(endPx.y - before.y, endPx.x - before.x)
-                        val arrowLen = 8.dp.toPx()
+                        val arrowLen = if (growing) minOf(8.dp.toPx(), (endPx - before).getDistance()) else 8.dp.toPx()
                         val arrowAngle = 0.523599f
                         val p1 = Offset(endPx.x - arrowLen * cos(angle - arrowAngle), endPx.y - arrowLen * sin(angle - arrowAngle))
                         val p2 = Offset(endPx.x - arrowLen * cos(angle + arrowAngle), endPx.y - arrowLen * sin(angle + arrowAngle))
@@ -135,6 +144,7 @@ internal fun LinkedListSceneRenderer(
                             close()
                         }
                         drawPath(path = arrowPath, color = color)
+                        if (conn.connectionKey in motionKeys) drawB2ReferenceMarker(fullRoute, motion.value, OrangeAccent, 2.5f * textScale)
                     }
                 }
 

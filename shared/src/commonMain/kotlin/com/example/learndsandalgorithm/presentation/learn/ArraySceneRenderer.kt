@@ -98,15 +98,19 @@ internal fun ArraySceneRenderer(
     // Keep each value's composition keyed by its stable element identity, rather than by slot.
     // A jump such as reset snaps directly; adjacent forward/backward steps interpolate.
     val previousIndex = remember(sequence) { intArrayOf(frame.snapshotIndex) }
-    val adjacent = remember(sequence, frame.snapshotIndex) {
-        val result = kotlin.math.abs(frame.snapshotIndex - previousIndex[0]) == 1
-        previousIndex[0] = frame.snapshotIndex
-        result
+    val fromIndex = remember(sequence, frame.snapshotIndex) {
+        previousIndex[0].also { previousIndex[0] = frame.snapshotIndex }
     }
+    val adjacent = kotlin.math.abs(frame.snapshotIndex - fromIndex) == 1
+    val previousFrame = sequence.getOrNull(fromIndex)
+    val groupedCopy = remember(previousFrame, frame, layout) { arrayGroupedCopy(previousFrame, frame, layout) }
+    val reverseCopy = previousFrame?.let { arrayGroupedCopy(frame, it, layout) } != null
+    val cursorRoute = remember(previousFrame, frame, layout) { arrayTraversalCursor(previousFrame, frame, layout) }
+    val motion = rememberB2MotionProgress(sequence, frame.snapshotIndex, groupedCopy != null || cursorRoute.isNotEmpty())
     val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
     val valuePositions = arrayValueTargets(frame, layout).map { target ->
         key(target.entity.elementId) {
-            val spec = if (adjacent) tween<Float>(durationMillis = playbackDelay(280L, speed).toInt()) else snap()
+            val spec = if (adjacent && groupedCopy == null && !reverseCopy) tween<Float>(durationMillis = playbackDelay(280L, speed).toInt()) else snap()
             val left by animateFloatAsState(target.bounds.left, spec)
             val top by animateFloatAsState(target.bounds.top, spec)
             target.copy(bounds = target.bounds.copy(left = left, top = top))
@@ -175,10 +179,22 @@ internal fun ArraySceneRenderer(
                 )
             }
 
-            frame.regions.forEach { region ->
+            val progress = motion.value
+            val copying = groupedCopy?.takeIf { progress < 1f }
+            // During the copy, the previous old array is still readable. The
+            // authoritative target snapshot is shown as soon as the copies arrive.
+            val displayRegions = frame.regions.map { region ->
+                if (copying != null) {
+                    val previousRegion = copying.sourceFrame.regions.first { it.key == region.key }
+                    if (region.key == "primary") previousRegion
+                    else previousRegion.copy(highlightedIndices = region.highlightedIndices)
+                } else region
+            }
+            displayRegions.forEach { region ->
                 if (!region.visible) return@forEach
                 val regionLayout = layout.regionLayouts[region.key] ?: return@forEach
-                val pane = frame.scene.subScenes.firstOrNull { it.subPaneId == region.key }
+                val source = if (copying != null && region.key == "primary") copying.sourceFrame else frame
+                val pane = source.scene.subScenes.firstOrNull { it.subPaneId == region.key }
                 val entitiesByIndex = pane?.entities.orEmpty().associateBy {
                     it.slotKey.substringAfterLast(':').toIntOrNull()
                 }
@@ -194,7 +210,8 @@ internal fun ArraySceneRenderer(
                     val cellBounds = regionLayout.cellBounds[index] ?: continue
                     val entity = entitiesByIndex[index]
                     val highlighted = index in region.highlightedIndices || entity?.visualState == EntityVisualState.ACTIVE
-                    drawCell(cellBounds, highlighted, entity == null)
+                    val awaitingCopy = copying != null && region.key == "secondary" && entity != null
+                    drawCell(cellBounds, highlighted, entity == null || awaitingCopy)
                     if (entity == null) drawTextIn(
                         "·",
                         cellBounds.copy(left = cellBounds.left + 2f, top = cellBounds.top + 2f, width = cellBounds.width - 4f, height = cellBounds.height - 4f),
@@ -214,7 +231,9 @@ internal fun ArraySceneRenderer(
                     )
                 }
             }
-            valuePositions.forEach { target ->
+            val renderedValues = if (groupedCopy == null) valuePositions else
+                copying?.sources.orEmpty() + groupedCopy.valuesAt(progress)
+            renderedValues.forEach { target ->
                 val bounds = target.bounds
                 drawTextIn(
                     target.entity.dataValue,
@@ -223,6 +242,7 @@ internal fun ArraySceneRenderer(
                     15, bold = true, noWrap = true
                 )
             }
+            drawB2ReferenceMarker(cursorRoute, progress, ArrayCanvasOrange)
         }
     }
 }

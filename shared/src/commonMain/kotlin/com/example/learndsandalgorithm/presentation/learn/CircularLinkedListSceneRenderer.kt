@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
@@ -30,6 +31,9 @@ internal fun CircularLinkedListSceneRenderer(scene: VisualizationScene, slots: L
     val sub = scene.subScenes.single()
     val layout = CircularLinkedListSceneLayout.calculate(scene, slots)
     val canvasSize = linkedVariantCanvasSize(layout.width, layout.height, textScale)
+    val keys = remember(sequence, index, scene) { linkedReferenceMotionKeys(sequence.getOrNull(index - 1), scene, variant = true) }
+    val rewires = remember(sequence, index, scene) { linkedRewireKeys(sequence.getOrNull(index - 1), scene, variant = true) }
+    val motion = rememberB2MotionProgress(sequence, index, keys.any { it in layout.routes })
     val density = LocalDensity.current
     val bounds = if (sequence.isNotEmpty() && sequence.getOrNull(index) == scene) with(density) {
         androidx.compose.ui.unit.IntSize(canvasSize.first.dp.roundToPx(), canvasSize.second.dp.roundToPx())
@@ -47,14 +51,17 @@ internal fun CircularLinkedListSceneRenderer(scene: VisualizationScene, slots: L
             val orange = Color(0xFFFA6E13)
             val blue = Color(0xFF38BDF8)
             sub.connections.forEach { connection ->
-                val route = layout.routes[connection.connectionKey] ?: return@forEach
+                val fullRoute = layout.routes[connection.connectionKey] ?: return@forEach
+                val growing = connection.connectionKey in rewires && motion.value < 1f
+                val route = if (growing) b2RoutePrefix(fullRoute, motion.value) else fullRoute
+                if (route.size < 2) return@forEach
                 val color = if (connection.visualState == ConnectionVisualState.HIGHLIGHTED) orange else if (connection.label == "NEXT") blue else orange
                 val stroke = if (connection.visualState == ConnectionVisualState.HIGHLIGHTED) 3.dp.toPx() else 1.8.dp.toPx()
                 route.zipWithNext().forEach { (a, b) -> drawLine(color, point(a), point(b), stroke) }
                 val end = point(route.last())
                 val before = point(route[route.lastIndex - 1])
                 val angle = atan2(end.y - before.y, end.x - before.x)
-                val len = 8.dp.toPx()
+                val len = if (growing) minOf(8.dp.toPx(), (end - before).getDistance()) else 8.dp.toPx()
                 val arrow = Path().apply {
                     moveTo(end.x, end.y)
                     lineTo(end.x - len * cos(angle - 0.5f), end.y - len * sin(angle - 0.5f))
@@ -62,6 +69,7 @@ internal fun CircularLinkedListSceneRenderer(scene: VisualizationScene, slots: L
                     close()
                 }
                 drawPath(arrow, color)
+                if (connection.connectionKey in keys) drawB2ReferenceMarker(fullRoute, motion.value, orange)
             }
             sub.entities.filterNot { it.elementId.startsWith("null:") }.forEach { entity ->
                 val rect = layout.bounds[entity.elementId] ?: return@forEach
