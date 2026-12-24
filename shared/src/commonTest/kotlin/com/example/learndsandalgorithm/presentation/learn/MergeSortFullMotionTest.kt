@@ -19,6 +19,13 @@ class MergeSortFullMotionTest {
         assertEquals(0, mergeFullTransitionDisplayedIndex(5, 0, FullMergeTransition.SNAP))
     }
 
+    @Test fun speedChangesContinueManualMotionWhileAutoplayPauseHoldsIt() {
+        assertTrue(mergeFullShouldContinueMotion(false, false, false))
+        assertTrue(!mergeFullShouldContinueMotion(false, false, true))
+        assertTrue(mergeFullShouldContinueMotion(true, false, true))
+        assertTrue(mergeFullShouldContinueMotion(false, true, true))
+    }
+
     @Test fun transferMotionsUseTheSelectedIdentityAndExactSlots() {
         frames.filter { it.meta.traceStep.event in setOf(FullMergeEvent.WRITE_BUFFER, FullMergeEvent.FLUSH_REMAINING, FullMergeEvent.COPY_BACK) }.forEach { frame ->
             val step = frame.meta.traceStep
@@ -57,4 +64,56 @@ class MergeSortFullMotionTest {
             assertTrue(mergeFullMotions(frame, layout(frame)).all { it.kind == FullMergeMotionKind.RETURN && it.sourceSlot == it.destinationSlot })
         }
     }
+
+    @Test fun transferCornersAreContinuousAndReverseUsesTheSamePath() {
+        frames.filter { it.meta.traceStep.event == FullMergeEvent.WRITE_BUFFER || it.meta.traceStep.event == FullMergeEvent.FLUSH_REMAINING }
+            .forEach { frame ->
+                val motion = mergeFullMotions(frame, layout(frame)).single()
+                listOf(.3f, .7f).forEach { corner ->
+                    val before = mergeFullMotionPosition(motion, corner - .001f)
+                    val at = mergeFullMotionPosition(motion, corner)
+                    val after = mergeFullMotionPosition(motion, corner + .001f)
+                    assertTrue(kotlin.math.abs(before.left - at.left) < .02f && kotlin.math.abs(after.left - at.left) < .02f)
+                    assertTrue(kotlin.math.abs(before.top - at.top) < .02f && kotlin.math.abs(after.top - at.top) < .02f)
+                }
+                val forward = (0..20).map { mergeFullMotionPosition(motion, it / 20f) }
+                val reverse = (20 downTo 0).map { mergeFullMotionPosition(motion, it / 20f) }
+                assertEquals(forward, reverse.reversed())
+            }
+    }
+
+    @Test fun mergeFramesDoNotNeedToRelocateAnOccupiedBufferGap() {
+        frames.forEachIndexed { index, frame ->
+            if (frame.meta.traceStep.event in setOf(FullMergeEvent.MERGE_START, FullMergeEvent.COMPARE,
+                    FullMergeEvent.WRITE_BUFFER, FullMergeEvent.FLUSH_REMAINING, FullMergeEvent.COPY_BACK)) {
+                assertTrue(index > 0)
+                assertEquals(mergeFullExpandedDepth(frames[index - 1]), mergeFullExpandedDepth(frame),
+                    "buffer depth changes at trace step $index")
+            }
+        }
+    }
+
+    @Test fun conciseExplanationPreservesTransferAndStabilityFacts() {
+        val steps = frames.map { it.meta.traceStep }
+        steps.forEach { step ->
+            val explanation = mergeFullEducationalExplanation(step)
+            assertTrue(explanation.isNotBlank())
+            assertTrue(!Regex("#[0-9]+").containsMatchIn(explanation))
+            when (step.event) {
+                FullMergeEvent.WRITE_BUFFER, FullMergeEvent.FLUSH_REMAINING -> {
+                    assertTrue(explanation.contains(step.selectedElement!!.value.toString()))
+                    assertTrue(explanation.contains("buffer[${step.newlyWrittenBufferSlot}]"))
+                    assertTrue(explanation.contains(step.selectedSource!!.name.lowercase()))
+                    if (step.event == FullMergeEvent.WRITE_BUFFER && step.currentComparison?.let { it.leftElement.value == it.rightElement.value } == true)
+                        assertTrue(explanation.contains("Equal keys") && explanation.contains("first"))
+                }
+                FullMergeEvent.COPY_BACK -> {
+                    assertTrue(explanation.contains(step.selectedElement!!.value.toString()))
+                    assertTrue(explanation.contains("buffer[${step.copyBackIndex}]") && explanation.contains("working[${step.copyBackIndex}]"))
+                }
+                else -> Unit
+            }
+        }
+    }
+
 }

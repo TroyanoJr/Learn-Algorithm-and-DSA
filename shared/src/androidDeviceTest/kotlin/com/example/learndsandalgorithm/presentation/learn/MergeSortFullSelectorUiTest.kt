@@ -3,6 +3,8 @@ package com.example.learndsandalgorithm.presentation.learn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -11,94 +13,111 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.math.abs
 
 @OptIn(ExperimentalTestApi::class)
 class MergeSortFullSelectorUiTest {
-    @Test fun shorterPaneTriesInlineMetadataThenACompactCardAndKeepsBufferVisible() = runComposeUiTest {
-        val trace = MergeSortFullTrace.stepsForFullSort()
-        val sequence = trace
-        var paneHeight by mutableStateOf(600.dp)
-        var measuredDensity: Density = Density(1f)
-        setContent {
-            measuredDensity = LocalDensity.current
-            Box(Modifier.width(360.dp).height(paneHeight).testTag("full-merge-density-panel")) {
-                MergeSortFullDetailsAndStepsContent(sequence.first(), sequence, 0, sequence.size)
-            }
-        }
-        val bufferText = "Auxiliary merge buffer stores up to N occurrences."
-        val initialPanel = onNodeWithTag("full-merge-density-panel", useUnmergedTree = true).fetchSemanticsNode()
-        val initialHeading = onNodeWithText("Steps", useUnmergedTree = true).fetchSemanticsNode()
-        val initialMetadata = onNodeWithText(bufferText, useUnmergedTree = true).fetchSemanticsNode()
-        val initialDescendants = onAllNodes(hasAnyAncestor(hasTestTag("full-merge-density-panel")), useUnmergedTree = true).fetchSemanticsNodes()
-        var initialInset = 0f
-        runOnIdle {
-            initialInset = initialHeading.positionInRoot.x - initialPanel.positionInRoot.x
-            assertTrue(initialDescendants.none { it.config.contains(SemanticsActions.ScrollBy) }, "fitting panel must expose all essential content directly")
-            val normalInset = with(measuredDensity) { 12.dp.toPx() }
-            assertTrue(abs(initialInset - normalInset) <= 1f, "initial inset=$initialInset normal=$normalInset")
-            val requiredPx = initialMetadata.positionInRoot.y + initialMetadata.size.height - initialPanel.positionInRoot.y
-            assertTrue(requiredPx > 2f)
-            paneHeight = with(measuredDensity) { (requiredPx - 2f).toDp() }
-        }
-        val inlinePanel = onNodeWithTag("full-merge-density-panel", useUnmergedTree = true).fetchSemanticsNode()
-        val inlineHeading = onNodeWithText("Steps", useUnmergedTree = true).fetchSemanticsNode()
-        val time = onNodeWithText("TIME COMPLEXITY: O(N log N)", useUnmergedTree = true).fetchSemanticsNode()
-        val space = onNodeWithText("SPACE COMPLEXITY: O(N)", useUnmergedTree = true).fetchSemanticsNode()
-        val inlineBuffer = onNodeWithText(bufferText, useUnmergedTree = true).fetchSemanticsNode()
-        runOnIdle {
-            assertTrue(abs(inlineHeading.positionInRoot.x - inlinePanel.positionInRoot.x - initialInset) <= 1f)
-            assertTrue(time.positionInRoot.x + time.size.width <= space.positionInRoot.x)
-            assertTrue(time.positionInRoot.y < space.positionInRoot.y + space.size.height &&
-                space.positionInRoot.y < time.positionInRoot.y + time.size.height)
-            for (node in listOf(time, space, inlineBuffer)) {
-                val visible = inlinePanel.layoutInfo.coordinates.localBoundingBoxOf(node.layoutInfo.coordinates, clipBounds = true)
-                val layouts = mutableListOf<TextLayoutResult>()
-                assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
-                assertTrue(visible.width >= node.size.width && visible.height >= node.size.height &&
-                    layouts.single().getLineEnd(layouts.single().lineCount - 1) == layouts.single().layoutInput.text.length)
-            }
-            val bottom = inlineBuffer.positionInRoot.y + inlineBuffer.size.height
-            paneHeight = with(measuredDensity) { (bottom - inlinePanel.positionInRoot.y - 2f).toDp() }
-        }
-        val compactPanel = onNodeWithTag("full-merge-density-panel", useUnmergedTree = true).fetchSemanticsNode()
-        val compactHeading = onNodeWithText("Steps", useUnmergedTree = true).fetchSemanticsNode()
-        val compactMetadata = onNodeWithText(bufferText, useUnmergedTree = true).fetchSemanticsNode()
-        runOnIdle {
-            assertTrue(compactHeading.positionInRoot.x - compactPanel.positionInRoot.x < initialInset)
-            val visible = compactPanel.layoutInfo.coordinates.localBoundingBoxOf(compactMetadata.layoutInfo.coordinates, clipBounds = true)
-            assertTrue(visible.width >= compactMetadata.size.width && visible.height >= compactMetadata.size.height)
-        }
-    }
-
-    @Test fun fullTraceShowsTheCurrentExplanationAndOperation() = runComposeUiTest {
+    @Test fun allStepsKeepNaturalEducationalContentVisibleAtNormalAndEnlargedFonts() = runComposeUiTest {
         val sequence = MergeSortFullTrace.stepsForFullSort()
         var index by mutableIntStateOf(0)
+        var fontScale by mutableStateOf(1f)
+        var pixelDensity = 1f
+        lateinit var measurer: TextMeasurer
         setContent {
-            Box(Modifier.width(360.dp).height(600.dp)) {
-                MergeSortFullDetailsAndStepsContent(sequence[index], sequence, index, sequence.size)
+            val density = LocalDensity.current
+            pixelDensity = density.density
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                val currentMeasurer = rememberTextMeasurer()
+                SideEffect { measurer = currentMeasurer }
+                Box(Modifier.width(280.dp).height(224.dp).testTag("merge-details")) {
+                    MergeSortFullDetailsAndStepsContent(sequence[index], sequence, index, sequence.size)
+                }
             }
         }
-        listOf(0, sequence.size / 2, sequence.lastIndex, 0).forEach { next ->
-            runOnIdle { index = next }
-            onNodeWithText(sequence[next].explanation).assertIsDisplayed()
-            onNodeWithText(sequence[next].badgeText).assertIsDisplayed()
+        listOf(1f, 1.5f).forEach { scale ->
+            runOnIdle { fontScale = scale }
+            sequence.indices.forEach { next ->
+                runOnIdle { index = next }
+                onNodeWithText("Steps · ${next + 1} / ${sequence.size}").assertIsDisplayed()
+                onNodeWithText(mergeFullEducationalExplanation(sequence[next])).assertIsDisplayed()
+                onNodeWithText("CURRENT OPERATION").assertIsDisplayed()
+                onNodeWithText(sequence[next].badgeText).assertIsDisplayed()
+                onNodeWithText("TIME: O(N log N)").assertIsDisplayed()
+                onNodeWithText("AUXILIARY SPACE: O(N) · N slots").assertIsDisplayed()
+                onNodeWithText("Stable: equal keys choose left first.").assertIsDisplayed()
+                val explanation = onNodeWithText(mergeFullEducationalExplanation(sequence[next]), useUnmergedTree = true).fetchSemanticsNode()
+                val operation = onNodeWithText("CURRENT OPERATION", useUnmergedTree = true).fetchSemanticsNode()
+                val panel = onNodeWithTag("merge-details", useUnmergedTree = true).fetchSemanticsNode()
+                val naturalPanel = onNodeWithTag("r1-data-details", useUnmergedTree = true).fetchSemanticsNode()
+                val essential = listOf(
+                    "Steps · ${next + 1} / ${sequence.size}", mergeFullEducationalExplanation(sequence[next]), "CURRENT OPERATION", sequence[next].badgeText,
+                    "TIME: O(N log N)", "AUXILIARY SPACE: O(N) · N slots",
+                    "Stable: equal keys choose left first."
+                ).map { it to onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode() }
+                runOnIdle {
+                    val gap = operation.positionInRoot.y - (explanation.positionInRoot.y + explanation.size.height)
+                    assertTrue(gap >= 0f && gap <= 8f * pixelDensity, "step=$next scale=$scale gap=$gap")
+                    assertTrue(!naturalPanel.config.contains(SemanticsActions.ScrollBy), "step=$next scale=$scale")
+                    assertTrue(panel.size.height > 0)
+                    essential.forEach { (expected, node) ->
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
+                        val text = layouts.single()
+                        assertR1CompleteText(text, measurer, node, panel, expected,
+                            "merge full step=$next scale=$scale", expectedFontScale = scale)
+                    }
+                }
+            }
         }
         onNodeWithText("Standard").assertDoesNotExist()
         onNodeWithText("Detailed").assertDoesNotExist()
+    }
+
+    @Test fun productionCanvasReportsFitForRevealedDepthsAndCopyBack() = runComposeUiTest {
+        val sequence = MergeSortFullSceneBuilder.build(MergeSortFullTrace.stepsForFullSort())
+        val owner = VisualizerRequirementsOwner(hasStableScenario = true)
+        var index by mutableIntStateOf(0)
+        var fontScale by mutableStateOf(1f)
+        setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale),
+                LocalVisualizerSceneRequirements provides owner
+            ) {
+                Box(Modifier.width(280.dp).height(170.dp).testTag("merge-scene-fit")) {
+                    MergeSortFullSceneRenderer(sequence[index], sequence)
+                }
+            }
+        }
+        for (scale in listOf(1f, 1.5f)) {
+            for (step in listOf(0, 12, 36, sequence.lastIndex, 0)) {
+                runOnIdle { fontScale = scale; index = step }
+                val node = onNodeWithTag("merge-scene-fit").assertIsDisplayed().fetchSemanticsNode()
+                runOnIdle {
+                    val measured = owner.viewportMeasurements.values.single()
+                    val scene = owner.scenes.values.single()
+                    assertTrue(measured.viewport == node.size, "step=$step fontScale=$scale")
+                    assertTrue(!measured.hasUserInteracted)
+                    assertTrue(scene.widthPx == measured.content.width && scene.heightPx == measured.content.height)
+                    val fit = mergeFullCanvasFit(measured.viewport.width.toFloat(), measured.viewport.height.toFloat(),
+                        measured.content.width.toFloat(), measured.content.height.toFloat())!!
+                    assertTrue(kotlin.math.abs(fit.scale - measured.automaticFitScale) < .0001f)
+                    assertTrue(fit.x + fit.scale * measured.content.width <= measured.viewport.width + .001f)
+                    assertTrue(fit.y + fit.scale * measured.content.height <= measured.viewport.height + .001f)
+                    assertTrue(owner.invalidSceneEnvelopes.isEmpty())
+                }
+            }
+        }
     }
 }

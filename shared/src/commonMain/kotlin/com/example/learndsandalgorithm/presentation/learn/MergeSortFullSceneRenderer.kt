@@ -1,12 +1,27 @@
 package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.ceil
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -46,51 +61,70 @@ internal fun MergeSortFullSceneRenderer(
     reverseMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val valueStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    val smallStyle = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold)
-    val metrics = remember(sequence, density, textMeasurer) {
-        val inputs = sequence.firstOrNull()?.meta?.traceStep?.array.orEmpty()
-        val strings = inputs.map(Int::toString) + inputs.indices.map { "i≤ #$it" } +
-            inputs.indices.map { "i> #$it" } + inputs.indices.flatMap { slot -> inputs.indices.map { origin -> "k [$slot] #$origin" } } +
-            listOf("EMPTY", "·", "i", "j")
-        val maxWidth = strings.maxOf { text ->
-            val style = if (text.firstOrNull()?.let { it == '-' || it.isDigit() } == true) valueStyle else smallStyle
-            textMeasurer.measure(text, style, softWrap = false).size.width
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val paneWidth = maxWidth.value
+        val paneHeight = maxHeight.value
+        val textMeasurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val valueStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        val smallStyle = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        val metrics = remember(sequence, density, textMeasurer) {
+            val inputs = sequence.firstOrNull()?.meta?.traceStep?.array.orEmpty()
+            val strings = inputs.map(Int::toString) + inputs.indices.map { "k [$it]" } +
+                listOf("EMPTY", "·", "i", "j")
+            val maxWidth = strings.maxOf { text ->
+                val style = if (text.firstOrNull()?.let { it == '-' || it.isDigit() } == true) valueStyle else smallStyle
+                textMeasurer.measure(text, style, softWrap = false).size.width
+            }
+            val valueHeight = textMeasurer.measure("-0123456789", valueStyle, softWrap = false).size.height
+            val smallHeight = textMeasurer.measure("k [0123456789]", smallStyle, softWrap = false).size.height
+            val captionWidth = textMeasurer.measure("AUXILIARY BUFFER", smallStyle, softWrap = false).size.width
+            val perCellHeaderWidth = sequence.flatMap { it.meta.visibleNodes }.distinctBy { it.nodeId }.maxOfOrNull { node ->
+                val roles = if (node.parentNodeId == null) listOf("ARRAY ") else listOf("L ", "R ")
+                roles.maxOf { role -> textMeasurer.measure("$role[${node.rangeStart}..${node.rangeEndExclusive})", smallStyle, softWrap = false).size.width }.toFloat() /
+                    node.range.size.coerceAtLeast(1)
+            } ?: 0f
+            with(density) { Triple(maxOf(maxWidth.toDp().value + 6f, captionWidth.toDp().value / 2f + 4f,
+                perCellHeaderWidth.toDp().value + 4f),
+                maxOf(valueHeight.toDp().value / .58f, smallHeight.toDp().value / .42f) + 2f,
+                smallHeight.toDp().value + 2f) }
         }
-        val valueHeight = textMeasurer.measure("-0123456789", valueStyle, softWrap = false).size.height
-        val smallHeight = textMeasurer.measure("BUFFER #0123456789", smallStyle, softWrap = false).size.height
-        val captionWidth = textMeasurer.measure("AUXILIARY BUFFER", smallStyle, softWrap = false).size.width
-        val perCellHeaderWidth = sequence.flatMap { it.meta.visibleNodes }.distinctBy { it.nodeId }.maxOfOrNull { node ->
-            val role = if (node.parentNodeId == null) "ARRAY " else "L "
-            textMeasurer.measure("$role[${node.rangeStart}..${node.rangeEndExclusive})", smallStyle, softWrap = false).size.width.toFloat() /
-                node.range.size.coerceAtLeast(1)
-        } ?: 0f
-        with(density) { Triple(maxOf(maxWidth.toDp().value + 6f, captionWidth.toDp().value / 2f + 4f,
-            perCellHeaderWidth.toDp().value + 4f),
-            maxOf(valueHeight.toDp().value / .58f, smallHeight.toDp().value / .42f) + 2f,
-            smallHeight.toDp().value + 2f) }
-    }
-    val depth = mergeFullExpandedDepth(frame)
-    val layout = remember(sequence, metrics, depth) { MergeSortFullSceneLayout.calculate(sequence, metrics.first, metrics.second, metrics.third, depth) }
-    val viewport = rememberVisualizerCanvasState(key = "merge_sort_full")
-    val bounds = visualizerSequenceCanvasBounds(sequence, frame.scene.stepIndex, frame, layout.requiredSceneWidth, layout.requiredSceneHeight)
-    val step = frame.meta.traceStep
-    val activeNode = frame.meta.visibleNodes.firstOrNull { it.nodeId == step.activeNodeId }
-    val merging = step.event in setOf(FullMergeEvent.MERGE_START, FullMergeEvent.COMPARE, FullMergeEvent.WRITE_BUFFER, FullMergeEvent.FLUSH_REMAINING, FullMergeEvent.COPY_BACK)
-    val activeBuffer = if (merging) activeNode?.nodeId else null
-    val motions = remember(frame, layout, motionActive) { if (motionActive) mergeFullMotions(frame, layout) else emptyList() }
-    val previousStep = sequence.getOrNull(frame.scene.stepIndex - 1)?.meta?.traceStep
+        val depth = mergeFullExpandedDepth(frame)
+        val previousDepth = sequence.getOrNull(frame.scene.stepIndex - 1)?.let(::mergeFullExpandedDepth) ?: depth
+        val merging = mergeFullHasBuffer(frame)
+        val visibleDepth = mergeFullVisibleDepth(frame)
+        val reserveGap = remember(sequence, visibleDepth, frame.meta.traceStep.isTerminal) { mergeFullReserveGap(sequence, frame) }
+        val stageIdentity = remember(sequence, visibleDepth, reserveGap) { Triple(sequence, visibleDepth, reserveGap) }
+        val baseLayout = remember(sequence, metrics, visibleDepth, reserveGap) {
+            MergeSortFullSceneLayout.calculate(sequence, metrics.first, metrics.second, metrics.third,
+                visibleDepthLimit = visibleDepth, reserveBufferGap = reserveGap)
+        }
+        val naturalCellWidth = metrics.first.coerceAtLeast(48f)
+        val cellWidth = mergeFullResponsiveCellWidth(naturalCellWidth, frame.meta.traceStep.array.size,
+            baseLayout.requiredSceneWidth, baseLayout.requiredSceneHeight, paneWidth, paneHeight)
+        // The active buffer requires the entire gap immediately. Gap relocation
+        // follows the same paused, reversible progress as the operation itself.
+        val gapPosition = if (merging || !motionActive) depth.toFloat() else
+            previousDepth + (depth - previousDepth) * motionProgress.coerceIn(0f, 1f)
+        val layout = remember(sequence, metrics, depth, gapPosition, visibleDepth, reserveGap, cellWidth) {
+            MergeSortFullSceneLayout.calculate(sequence, cellWidth, metrics.second, metrics.third,
+                depth, gapPosition, visibleDepthLimit = visibleDepth, reserveBufferGap = reserveGap)
+        }
+        val step = frame.meta.traceStep
+        val activeNode = frame.meta.visibleNodes.firstOrNull { it.nodeId == step.activeNodeId }
+        val activeBuffer = if (merging) activeNode?.nodeId else null
+        val motions = remember(frame, layout, motionActive) { if (motionActive) mergeFullMotions(frame, layout) else emptyList() }
+        val previousStep = sequence.getOrNull(frame.scene.stepIndex - 1)?.meta?.traceStep
 
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewport,
-        sequenceBounds = bounds, sequenceIdentity = sequence, requiresSequenceBounds = true) {
-        Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
+        MergeFullFittedCanvas(layout, stageIdentity, frame.scene.stepIndex) {
             fun rect(rect: Rect2D, color: Color, outline: Color) {
-                val topLeft = Offset(rect.left.dp.toPx(), rect.top.dp.toPx())
-                val size = Size(rect.width.dp.toPx(), rect.height.dp.toPx())
-                drawRect(color, topLeft, size)
-                drawRect(outline, topLeft, size, style = Stroke(1.dp.toPx()))
+                val inset = 1.5.dp.toPx()
+                val topLeft = Offset(rect.left.dp.toPx() + inset, rect.top.dp.toPx() + inset)
+                val size = Size((rect.width.dp.toPx() - 2f * inset).coerceAtLeast(1f),
+                    (rect.height.dp.toPx() - 2f * inset).coerceAtLeast(1f))
+                val radius = CornerRadius(5.dp.toPx())
+                drawRoundRect(color, topLeft, size, cornerRadius = radius)
+                drawRoundRect(outline, topLeft, size, cornerRadius = radius, style = Stroke(1.dp.toPx()))
             }
             fun label(text: String, area: Rect2D, color: Color, style: TextStyle) {
                 val measured = textMeasurer.measure(text, style.copy(color = color), softWrap = false)
@@ -100,12 +134,12 @@ internal fun MergeSortFullSceneRenderer(
                 ))
             }
             fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(
-                Border, Offset(x1.dp.toPx(), y1.dp.toPx()), Offset(x2.dp.toPx(), y2.dp.toPx()), 1.5.dp.toPx()
+                Secondary.copy(alpha = .55f), Offset(x1.dp.toPx(), y1.dp.toPx()), Offset(x2.dp.toPx(), y2.dp.toPx()), 1.5.dp.toPx()
             )
-            drawRect(Background)
             // Edges are painted before nodes and the buffer, so they cannot obscure text.
             frame.meta.visibleNodes.forEach { child ->
                 val parentId = child.parentNodeId ?: return@forEach
+                if (parentId == activeBuffer) return@forEach
                 val edge = layout.connectionLines[MergeSortFullSceneBuilder.branchKey(parentId, child.nodeId)] ?: return@forEach
                 line(edge.start.x, edge.start.y, edge.end.x, edge.end.y)
             }
@@ -116,7 +150,6 @@ internal fun MergeSortFullSceneRenderer(
                     val first = slots.values.first()
                     val last = slots.values.last()
                     val caption = Rect2D(first.left, parent.bottom, last.right - first.left, first.top - parent.bottom)
-                    rect(caption, Background, Background)
                     label("AUXILIARY BUFFER", caption, Green, smallStyle)
                     slots.forEach { (index, cell) ->
                         val writing = motionActive && motions.any {
@@ -131,7 +164,7 @@ internal fun MergeSortFullSceneRenderer(
                         val pointerValue = if (motionActive && !reverseMotion && motions.any { it.kind == FullMergeMotionKind.BUFFER_WRITE })
                             step.pointersBeforeTransfer?.destination else step.destinationPointer
                         val pointer = if (index == pointerValue) "k " else ""
-                        label("$pointer[$index]${element?.let { " #${it.originalIndex}" }.orEmpty()}", lower, Green, smallStyle)
+                        label("$pointer[$index]", lower, Green, smallStyle)
                     }
                     // Keep the connection outside the centered caption and below
                     // the buffer; lines never pass through a value or label.
@@ -146,16 +179,17 @@ internal fun MergeSortFullSceneRenderer(
                 val box = layout.nodeBounds[node.nodeId] ?: return@forEach
                 val isActive = node.nodeId == step.activeNodeId
                 val childOfActive = merging && node.parentNodeId == activeNode?.nodeId
+                val completed = if (motionActive && step.event == FullMergeEvent.COPY_BACK && isActive)
+                    previousStep?.nodes?.firstOrNull { it.nodeId == node.nodeId }?.isCompleted == true else node.isCompleted
                 val isLeft = childOfActive && node.nodeId == activeNode?.leftChildId
                 val isRight = childOfActive && node.nodeId == activeNode?.rightChildId
                 val accent = when {
                     isActive -> Orange
                     isLeft -> Blue
                     isRight -> Purple
-                    node.isCompleted -> Green
+                    completed -> Green
                     else -> Border
                 }
-                rect(box, Panel, accent)
                 val header = Rect2D(box.left, box.top, box.width, layout.headerHeight)
                 val role = if (node.parentNodeId == null) "ARRAY " else if (isLeft) "L " else if (isRight) "R " else ""
                 label("$role[${node.rangeStart}..${node.rangeEndExclusive})", header, if (accent == Border) Secondary else accent, smallStyle)
@@ -181,30 +215,96 @@ internal fun MergeSortFullSceneRenderer(
                         ((isLeft && step.selectedSource == FullMergeSource.LEFT && index == step.pointersBeforeTransfer?.left) ||
                             (isRight && step.selectedSource == FullMergeSource.RIGHT && index == step.pointersBeforeTransfer?.right))
                     val copied = isActive && step.event == FullMergeEvent.COPY_BACK && index == step.copyBackIndex
-                    rect(cell, if (compared || chosen) Orange.copy(alpha = .22f) else if (copied) Green.copy(alpha = .22f) else Background,
-                        if (compared || chosen) Orange else if (copied) Green else accent)
-                    val upper = Rect2D(cell.left, cell.top, cell.width, cell.height * .58f)
-                    val lower = Rect2D(cell.left, upper.bottom, cell.width, cell.height - upper.height)
-                    label(element?.value?.toString() ?: "·", upper, Primary, valueStyle)
+                    val fill = when {
+                        compared || chosen -> Orange.copy(alpha = .22f)
+                        copied -> Green.copy(alpha = .22f)
+                        isLeft -> Blue.copy(alpha = .10f)
+                        isRight -> Purple.copy(alpha = .10f)
+                        completed -> Green.copy(alpha = .09f)
+                        else -> Panel
+                    }
+                    rect(cell, fill, if (compared || chosen) Orange else if (copied) Green else accent)
                     val before = if (motionActive && !reverseMotion && motions.any { it.kind == FullMergeMotionKind.BUFFER_WRITE }) step.pointersBeforeTransfer else null
                     val pointer = when {
-                        isLeft && index == (before?.left ?: step.leftPointer) -> if (compared) {
-                            if (step.currentComparison?.let { it.leftElement.value <= it.rightElement.value } == true) "i≤ " else "i> "
-                        } else "i "
-                        isRight && index == (before?.right ?: step.rightPointer) -> "j "
+                        isLeft && index == (before?.left ?: step.leftPointer) -> "i"
+                        isRight && index == (before?.right ?: step.rightPointer) -> "j"
                         else -> ""
                     }
-                    if (element != null) label("$pointer#${element.originalIndex}", lower, if (pointer.isEmpty()) Secondary else Orange, smallStyle)
+                    val valueArea = if (pointer.isEmpty()) cell else Rect2D(cell.left, cell.top, cell.width, cell.height * .58f)
+                    label(element?.value?.toString() ?: "·", valueArea, Primary, valueStyle)
+                    if (pointer.isNotEmpty() && element != null) {
+                        val lower = Rect2D(cell.left, valueArea.bottom, cell.width, cell.height - valueArea.height)
+                        label(pointer, lower, Orange, smallStyle)
+                    }
                 }
             }
             motions.forEach { motion ->
                 val moving = mergeFullMotionPosition(motion, motionProgress)
                 rect(moving, Panel, if (motion.kind == FullMergeMotionKind.RETURN) Blue else Green)
-                val upper = Rect2D(moving.left, moving.top, moving.width, moving.height * .58f)
-                val lower = Rect2D(moving.left, upper.bottom, moving.width, moving.height - upper.height)
-                label(motion.element.value.toString(), upper, Primary, valueStyle)
-                label("#${motion.element.originalIndex}", lower, Secondary, smallStyle)
+                label(motion.element.value.toString(), moving, Primary, valueStyle)
             }
+        }
+    }
+}
+
+/** Full Merge changes its geometry during playback. Draw directly into the measured pane,
+ * so a stale graphics-layer scale cannot crop an automatically displayed step.
+ * Manual zoom/pan is local to the current step; navigation restores automatic fit.
+ * Report the actual natural scene and its measured fit to the existing modal allocator. */
+@Composable
+private fun MergeFullFittedCanvas(layout: MergeSortFullSceneLayoutResult, stage: Any, stepIndex: Int,
+    drawScene: DrawScope.() -> Unit) {
+    val density = LocalDensity.current
+    val content = with(density) {
+        IntSize(ceil(layout.requiredSceneWidth.dp.toPx()).toInt(), ceil(layout.requiredSceneHeight.dp.toPx()).toInt())
+    }
+    var pane by remember { mutableStateOf(IntSize.Zero) }
+    val state = rememberVisualizerCanvasState(key = Triple(stepIndex, content, pane), autoFitMaxScale = 1.25f)
+    val owner = LocalVisualizerSceneRequirements.current
+    val reportId = remember { Any() }
+    val fit = mergeFullCanvasFit(pane.width.toFloat(), pane.height.toFloat(), content.width.toFloat(), content.height.toFloat())
+    val interacted = state.hasUserInteracted
+    DisposableEffect(owner, reportId) {
+        onDispose {
+            owner?.scenes?.remove(reportId)
+            owner?.expectedSceneIdentities?.remove(reportId)
+            owner?.invalidSceneEnvelopes?.remove(reportId)
+            owner?.viewportMeasurements?.remove(reportId)
+        }
+    }
+    SideEffect {
+        state.updateViewportSize(pane)
+        state.updateContentSize(content)
+        if (owner != null) {
+            owner.expectedSceneIdentities[reportId] = VisualizerExpectedSceneIdentity(stage)
+            if (fit != null) {
+                owner.viewportMeasurements[reportId] = VisualizerViewportMeasurement(pane, content, stage, fit.scale, interacted)
+                owner.scenes[reportId] = VisualizerSceneRequirements(content.width, content.height, fit.scale, interacted, stage)
+                owner.invalidSceneEnvelopes.remove(reportId)
+            } else {
+                owner.viewportMeasurements.remove(reportId)
+                owner.scenes.remove(reportId)
+                owner.invalidSceneEnvelopes[reportId] = true
+            }
+        }
+    }
+    Canvas(Modifier.fillMaxSize().clipToBounds().onSizeChanged { pane = it }
+        .pointerInput(state) { detectTapGestures(onDoubleTap = { state.reset() }) }
+        .pointerInput(state) {
+            detectTransformGestures(panZoomLock = true) { centroid, pan, zoom, _ ->
+                state.onTransform(zoomFactor = zoom, panChange = pan, centroid = centroid)
+            }
+        }) {
+        drawRect(Background)
+        val actual = mergeFullCanvasFit(size.width, size.height, content.width.toFloat(), content.height.toFloat()) ?: return@Canvas
+        val manual = state.hasUserInteracted && state.viewportSize == pane && state.contentSize == content &&
+            pane.width.toFloat() == size.width && pane.height.toFloat() == size.height
+        val sceneScale = if (manual) state.scale else actual.scale
+        val x = if (manual) ((size.width - content.width * sceneScale) / 2f).coerceAtLeast(0f) + state.translationX else actual.x
+        val y = if (manual) ((size.height - content.height * sceneScale) / 2f).coerceAtLeast(0f) + state.translationY else actual.y
+        // Translate in viewport pixels and scale about the scene origin. No additional layer scaling.
+        withTransform({ translate(x, y); scale(scaleX = sceneScale, scaleY = sceneScale, pivot = Offset.Zero) }) {
+            drawScene()
         }
     }
 }

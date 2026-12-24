@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import androidx.compose.ui.unit.IntSize
 
 class MergeSortFullSceneLayoutTest {
     private fun build(input: List<Int>) = MergeSortFullSceneBuilder.build(MergeSortFullTrace.stepsForFullSort(input))
@@ -123,6 +124,39 @@ class MergeSortFullSceneLayoutTest {
     }
 
     @Test
+    fun depthRelocationKeepsOneEnvelopeAndNodesSeparatedAtIntermediatePositions() {
+        val frames = build(listOf(38, 27, 38, 3, 9))
+        val baseline = MergeSortFullSceneLayout.calculate(frames)
+        frames.forEachIndexed { index, frame ->
+            val depth = mergeFullExpandedDepth(frame)
+            val before = frames.getOrNull(index - 1)?.let(::mergeFullExpandedDepth) ?: depth
+            listOf(0f, .25f, .5f, .75f, 1f).forEach { progress ->
+                val position = before + (depth - before) * progress
+                val layout = MergeSortFullSceneLayout.calculate(frames, expandedDepth = depth, expandedDepthPosition = position)
+                assertEquals(baseline.requiredSceneWidth, layout.requiredSceneWidth)
+                assertEquals(baseline.requiredSceneHeight, layout.requiredSceneHeight)
+                layout.nodeBounds.values.forEachIndexed { nodeIndex, node ->
+                    layout.nodeBounds.values.drop(nodeIndex + 1).forEach { other -> assertTrue(!overlaps(node, other)) }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun optInFitEnlargesOnlyWhenBothViewportDimensionsPermit() {
+        val layout = MergeSortFullSceneLayout.calculate(build(listOf(38, 27, 38, 3, 9)))
+        val size = IntSize(layout.requiredSceneWidth.toInt(), layout.requiredSceneHeight.toInt())
+        val original = VisualizerCanvasState(autoFitMaxScale = 1f)
+        val expanded = VisualizerCanvasState(autoFitMaxScale = 1.25f)
+        listOf(original, expanded).forEach { it.updateContentSize(size); it.updateViewportSize(IntSize(400, 320)) }
+        assertEquals(1f, original.scale)
+        assertTrue(expanded.scale > original.scale)
+        assertTrue(size.width * expanded.scale <= 400f && size.height * expanded.scale <= 320f)
+        listOf(original, expanded).forEach { it.updateViewportSize(IntSize(400, 220)) }
+        assertEquals(original.scale, expanded.scale, .0001f)
+    }
+
+    @Test
     fun emptySingletonAndMeasuredLargeTextStayWithinTheScene() {
         listOf(emptyList(), listOf(Int.MIN_VALUE), listOf(Int.MIN_VALUE, -1, 0, Int.MAX_VALUE)).forEach { input ->
             val layout = MergeSortFullSceneLayout.calculate(build(input), 180f, 76f, 42f)
@@ -137,5 +171,84 @@ class MergeSortFullSceneLayoutTest {
             }
             assertNotNull(layout.nodeBounds.values.firstOrNull())
         }
+    }
+
+    @Test fun revealedDepthUsesOnlyVisibleLevelsAndReclaimsTheFinalLane() {
+        val frames = build(listOf(38, 27, 38, 3, 9))
+        val full = MergeSortFullSceneLayout.calculate(frames)
+        frames.forEachIndexed { index, frame ->
+            val depth = mergeFullVisibleDepth(frame)
+            val gap = mergeFullReserveGap(frames, frame)
+            val layout = MergeSortFullSceneLayout.calculate(frames, expandedDepth = mergeFullExpandedDepth(frame),
+                visibleDepthLimit = depth, reserveBufferGap = gap)
+            frame.meta.visibleNodes.forEach { node ->
+                assertTrue(layout.nodeBounds.getValue(node.nodeId).bottom <= layout.requiredSceneHeight)
+            }
+            if (mergeFullHasBuffer(frame)) {
+                val node = frame.meta.traceStep.activeNodeId!!
+                assertTrue(gap && layout.bufferCells.getValue(node).isNotEmpty())
+                assertTrue(layout.bufferCells.getValue(node).values.all { it.bottom <= layout.requiredSceneHeight })
+            }
+            if (index > 0 && mergeFullVisibleDepth(frames[index - 1]) == depth &&
+                mergeFullReserveGap(frames, frames[index - 1]) == gap) {
+                val previous = MergeSortFullSceneLayout.calculate(frames, expandedDepth = mergeFullExpandedDepth(frames[index - 1]),
+                    visibleDepthLimit = depth, reserveBufferGap = gap)
+                assertEquals(previous.requiredSceneHeight, layout.requiredSceneHeight)
+                assertEquals(previous.requiredSceneWidth, layout.requiredSceneWidth)
+            }
+            if (depth < 3 || !gap) assertTrue(layout.requiredSceneHeight < full.requiredSceneHeight)
+        }
+        val last = frames.last()
+        assertTrue(!mergeFullReserveGap(frames, last))
+        assertEquals(9, last.meta.visibleNodes.size)
+    }
+
+    @Test fun responsiveSlotWidthUsesSurplusWithoutReducingFit() {
+        val frames = build(listOf(38, 27, 38, 3, 9))
+        frames.forEach { frame ->
+            val depth = mergeFullVisibleDepth(frame)
+            val gap = mergeFullReserveGap(frames, frame)
+            val base = MergeSortFullSceneLayout.calculate(frames, visibleDepthLimit = depth, reserveBufferGap = gap)
+            listOf(400f to 220f, 240f to 224f, 400f to 320f, 320f to 180f).forEach { (w, h) ->
+                val expanded = mergeFullResponsiveCellWidth(48f, 5, base.requiredSceneWidth, base.requiredSceneHeight, w, h)
+                val next = MergeSortFullSceneLayout.calculate(frames, expanded, visibleDepthLimit = depth, reserveBufferGap = gap)
+                val fit = minOf(w / base.requiredSceneWidth, h / base.requiredSceneHeight, 1.25f)
+                val actual = minOf(w / next.requiredSceneWidth, h / next.requiredSceneHeight, 1.25f)
+                assertTrue(expanded >= 48f && actual + .0001f >= fit)
+            }
+        }
+    }
+
+
+    @Test fun directCanvasFitKeepsEveryAutomaticFrameInsideActualPane() {
+        val frames = build(listOf(38, 27, 38, 3, 9))
+        val panes = listOf(509f to 287f, 400f to 220f, 240f to 224f, 720f to 360f, 160f to 100f)
+        val metrics = listOf(Triple(48f, 30f, 14f), Triple(90f, 48f, 24f))
+        for (frame in frames) for ((cellW, cellH, headerH) in metrics) for ((w, h) in panes) {
+            val depth = mergeFullVisibleDepth(frame)
+            val gap = mergeFullReserveGap(frames, frame)
+            val layout = MergeSortFullSceneLayout.calculate(frames, cellW, cellH, headerH,
+                expandedDepth = mergeFullExpandedDepth(frame), visibleDepthLimit = depth, reserveBufferGap = gap)
+            val fit = assertNotNull(mergeFullCanvasFit(w, h, layout.requiredSceneWidth, layout.requiredSceneHeight))
+            assertTrue(fit.scale > 0f && fit.scale <= 1.25f)
+            assertTrue(fit.x >= 0f && fit.y >= 0f)
+            assertTrue(fit.x + fit.scale * layout.requiredSceneWidth <= w + .001f)
+            assertTrue(fit.y + fit.scale * layout.requiredSceneHeight <= h + .001f)
+            val visible = frame.meta.visibleNodes.map { layout.nodeBounds.getValue(it.nodeId) } +
+                if (mergeFullHasBuffer(frame)) layout.bufferCells.getValue(frame.meta.traceStep.activeNodeId!!).values else emptyList()
+            visible.forEach { rect ->
+                assertTrue(fit.x + fit.scale * rect.left >= 0f && fit.y + fit.scale * rect.top >= 0f)
+                assertTrue(fit.x + fit.scale * rect.right <= w + .001f && fit.y + fit.scale * rect.bottom <= h + .001f)
+            }
+            mergeFullMotions(frame, layout).forEach { motion ->
+                (0..20).forEach { t ->
+                    val rect = mergeFullMotionPosition(motion, t / 20f)
+                    assertTrue(fit.x + fit.scale * rect.left >= 0f && fit.y + fit.scale * rect.top >= 0f)
+                    assertTrue(fit.x + fit.scale * rect.right <= w + .001f && fit.y + fit.scale * rect.bottom <= h + .001f)
+                }
+            }
+        }
+        assertEquals(null, mergeFullCanvasFit(0f, 200f, 300f, 200f))
+        assertEquals(null, mergeFullCanvasFit(400f, 200f, Float.NaN, 200f))
     }
 }

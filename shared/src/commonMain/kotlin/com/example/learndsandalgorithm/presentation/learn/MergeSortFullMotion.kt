@@ -13,6 +13,9 @@ internal fun mergeFullTransition(from: Int, to: Int, reset: Boolean, interrupted
 
 internal fun mergeFullTransitionDisplayedIndex(from: Int, to: Int, transition: FullMergeTransition): Int =
     if (transition == FullMergeTransition.REVERSE) from else to
+
+internal fun mergeFullShouldContinueMotion(isPlaying: Boolean, isCompleted: Boolean, wasAutomatic: Boolean): Boolean =
+    isPlaying || isCompleted || !wasAutomatic
 internal data class FullMergeMotion(
     val kind: FullMergeMotionKind,
     val element: FullMergeElement,
@@ -31,12 +34,13 @@ internal fun mergeFullMotionPosition(motion: FullMergeMotion, progress: Float): 
     if (t <= 0f) return source
     if (t >= 1f) return destination
     fun lerp(a: Float, b: Float, fraction: Float) = a + (b - a) * fraction
+    fun smooth(fraction: Float): Float = fraction * fraction * (3f - 2f * fraction)
     val (left, top) = if (motion.kind == FullMergeMotionKind.BUFFER_WRITE) {
         val laneTop = destination.bottom + 6f
         when {
-            t < .3f -> source.left to lerp(source.top, laneTop, t / .3f)
-            t < .7f -> lerp(source.left, destination.left, (t - .3f) / .4f) to laneTop
-            else -> destination.left to lerp(laneTop, destination.top, (t - .7f) / .3f)
+            t < .3f -> source.left to lerp(source.top, laneTop, smooth(t / .3f))
+            t < .7f -> lerp(source.left, destination.left, smooth((t - .3f) / .4f)) to laneTop
+            else -> destination.left to lerp(laneTop, destination.top, smooth((t - .7f) / .3f))
         }
     } else lerp(source.left, destination.left, t) to lerp(source.top, destination.top, t)
     return Rect2D(left, top, lerp(source.width, destination.width, t), lerp(source.height, destination.height, t))
@@ -89,5 +93,49 @@ internal fun mergeFullMotions(
             }
         }
         else -> emptyList()
+    }
+}
+
+/** A concise rendering of the same trace facts. Occurrence identities stay internal; explain selection using the values and runs. */
+internal fun mergeFullEducationalExplanation(step: MergeSortFullTraceStep): String {
+    val range = step.activeRange
+    val low = range?.start ?: 0
+    val high = range?.endExclusive ?: step.array.size
+    val rangeText = "[$low..$high)"
+    val middle = step.splitIndex
+    val element = step.selectedElement
+    val source = step.selectedSource
+    val slot = step.newlyWrittenBufferSlot
+    return when (step.event) {
+        FullMergeEvent.START -> "Split to singletons, then merge sorted runs back up. Input: ${step.array}."
+        FullMergeEvent.CALL_ENTER -> "Enter recursive sort for $rangeText."
+        FullMergeEvent.DIVIDE -> if (middle == null) step.explanation else
+            "Split $rangeText at $middle: [$low..$middle) and [$middle..$high)."
+        FullMergeEvent.BASE_CASE -> if (low == high) "Empty range $rangeText: nothing to divide."
+            else "One value (${step.workingArray[low]}) in $rangeText: already sorted."
+        FullMergeEvent.MERGE_START -> if (middle == null) step.explanation else
+            "Sorted runs [$low..$middle) and [$middle..$high): merge into buffer, then copy back."
+        FullMergeEvent.COMPARE -> step.explanation
+        FullMergeEvent.WRITE_BUFFER -> if (element == null || source == null || slot == null) step.explanation else {
+            val from = source.name.lowercase()
+            val equal = step.currentComparison?.let { it.leftElement.value == it.rightElement.value } == true
+            if (equal && source == FullMergeSource.LEFT) "Equal keys: take left ${element.value} first → buffer[$slot]."
+            else "Take $from ${element.value} → buffer[$slot]."
+        }
+        FullMergeEvent.FLUSH_REMAINING -> if (element == null || source == null || slot == null) step.explanation else {
+            val exhausted = if (source == FullMergeSource.LEFT) "Right" else "Left"
+            "$exhausted exhausted: copy ${source.name.lowercase()} ${element.value} → buffer[$slot] for $rangeText."
+        }
+        FullMergeEvent.COPY_BACK -> if (element == null || step.copyBackIndex == null) step.explanation else {
+            val index = step.copyBackIndex
+            "Copy buffer[$index] = ${element.value} to working[$index] (${step.copyBackProgress}/${high - low})." +
+                if (step.copyBackProgress == high - low) " $rangeText sorted." else ""
+        }
+        FullMergeEvent.RETURN -> {
+            val parent = step.nodes.firstOrNull { it.nodeId == step.returnToNodeId }
+            if (parent == null) "Return sorted root $rangeText to caller."
+            else "Return sorted $rangeText to parent [${parent.rangeStart}..${parent.rangeEndExclusive})."
+        }
+        FullMergeEvent.COMPLETE -> "Merge Sort complete: sorted array ${step.workingArray}."
     }
 }
