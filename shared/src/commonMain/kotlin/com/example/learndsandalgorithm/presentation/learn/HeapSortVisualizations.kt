@@ -32,6 +32,9 @@ private val TextSecondary = Color(0xFF9CA3AF)
 
 private fun heapSortStatus(step: HeapSortTraceStep): String = when (step.event) {
     HeapSortEvent.START -> "READY · HEAP SORT (IN-PLACE O(N log N))"
+    HeapSortEvent.BUILD_COMPARE -> "BUILD MAX-HEAP · COMPARE"
+    HeapSortEvent.BUILD_SWAP -> "BUILD MAX-HEAP · EXCHANGE"
+    HeapSortEvent.SIFT_COMPARE -> "RESTORE HEAP · COMPARE"
     HeapSortEvent.BUILD_MAX_HEAP -> "MAX-HEAP BUILT · ROOT HAS MAXIMUM VALUE"
     HeapSortEvent.SWAP_ROOT_TO_END -> "SWAPPED ROOT MAX TO END OF ACTIVE HEAP"
     HeapSortEvent.SIFT_DOWN_ROOT -> "SIFTING NEW ROOT DOWN IN SHRINKING HEAP"
@@ -104,9 +107,7 @@ internal fun HeapSortVisualizationCard(
                         sequenceCounts = remember(scenes) { heapSequenceCounts(scenes) },
                         sequence = scenes,
                         motionSteps = remember(steps) { heapSortMotionSteps(steps) },
-                        recordedBuildSwaps = remember(steps) { steps.mapIndexedNotNull { i, step ->
-                            step.buildSwaps.takeIf { it.isNotEmpty() }?.let { i to it }
-                        }.toMap() },
+                        sortMotion = true,
                         transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState
@@ -193,7 +194,7 @@ private fun HeapSortVisualizationContent(step: HeapSortTraceStep, scale: Float) 
             ) {
                 Text("ACTIVE MAX-HEAP PREFIX VIEW:", color = BlueAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
 
-                if (step.array.isNotEmpty()) {
+                if (step.heapBoundaryIndex >= 0 && step.array.isNotEmpty()) {
                     val isSwapped = step.swappedIndices != null && (step.swappedIndices.first == 0 || step.swappedIndices.second == 0)
                     HeapTreeNode(step.array[0], 0, isHighlighted = step.currentRootIndex == 0, isSwapped = isSwapped)
                     TreeBranchConnector(label = "↙     ↘")

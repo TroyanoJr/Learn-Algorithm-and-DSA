@@ -2,7 +2,10 @@ package com.example.learndsandalgorithm.presentation.learn
 
 internal enum class HeapSortEvent {
     START,
+    BUILD_COMPARE,
+    BUILD_SWAP,
     BUILD_MAX_HEAP,
+    SIFT_COMPARE,
     SWAP_ROOT_TO_END,
     SIFT_DOWN_ROOT,
     SORT_COMPLETE
@@ -74,83 +77,56 @@ internal object HeapSortTrace {
             return steps
         }
 
-        // Step 1: Build Max-Heap
-        // For [4, 1, 3, 2] -> Max-Heap is [4, 2, 3, 1]
-        // Simple bottom-up max heapify
-        val buildSwaps = mutableListOf<Pair<Int, Int>>()
-        for (i in (n / 2 - 1) downTo 0) {
-            siftDownMax(a, i, n, buildSwaps)
+        // A single sift implementation emits every actual comparison and exchange.
+        fun sift(start: Int, size: Int, building: Boolean) {
+            var parent = start
+            while (size >= 2 && parent <= (size - 2) / 2) {
+                val left = parent * 2 + 1
+                val right = left + 1
+                val child = if (right < size && a[right] > a[left]) right else left
+                val value = a[parent]
+                val larger = a[child]
+                val phase = if (building) "BUILD" else "SIFT DOWN"
+                val selection = if (right < size) "Children ${a[left]} and ${a[right]}: choose $larger at [$child]." else "Only child $larger at [$child]."
+                steps.add(snapshot(size - 1, parent, child,
+                    event = if (building) HeapSortEvent.BUILD_COMPARE else HeapSortEvent.SIFT_COMPARE,
+                    explanation = "$phase: $selection Compare parent $value with $larger; " +
+                        if (value >= larger) "heap order holds." else "swap required.",
+                    badgeText = "$phase: $value ${if (value >= larger) ">=" else "<"} $larger"))
+                if (value >= larger) break
+                a[parent] = larger
+                a[child] = value
+                steps.add(snapshot(size - 1, child, child, swapped = parent to child,
+                    event = if (building) HeapSortEvent.BUILD_SWAP else HeapSortEvent.SIFT_DOWN_ROOT,
+                    explanation = "$phase: Swap $value at [$parent] with $larger at [$child]. Continue from [$child].",
+                    badgeText = "$phase: SWAP $value ↔ $larger"))
+                parent = child
+            }
         }
 
-        steps.add(
-            snapshot(
-                boundary = n - 1,
-                event = HeapSortEvent.BUILD_MAX_HEAP,
-                buildSwaps = buildSwaps,
-                explanation = "BUILD MAX-HEAP: Reconfigured array into Max-Heap [${a.joinToString(", ")}]. Maximum element ${a[0]} is now at root index 0.",
-                badgeText = "MAX-HEAP BUILT [${a.joinToString(", ")}]"
-            )
-        )
+        for (i in n / 2 - 1 downTo 0) sift(i, n, true)
+        steps.add(snapshot(n - 1, event = HeapSortEvent.BUILD_MAX_HEAP,
+            explanation = "BUILD MAX-HEAP: Root ${a[0]} is the maximum. All parent-child pairs satisfy max-heap order.",
+            badgeText = "MAX-HEAP BUILT [${a.joinToString(", ")}]"))
 
-        // Step 2: Extraction loop from end down to 1
         var boundary = n - 1
         while (boundary > 0) {
             val rootMax = a[0]
             val lastItem = a[boundary]
-
-            // Swap root with end of heap
             a[0] = lastItem
             a[boundary] = rootMax
-
-            steps.add(
-                snapshot(
-                    boundary = boundary - 1,
-                    swapped = Pair(0, boundary),
-                    event = HeapSortEvent.SWAP_ROOT_TO_END,
-                    explanation = "SWAP MAX: Swapped max element $rootMax at root [0] with last item $lastItem at index $boundary. Sorted suffix grows from right.",
-                    badgeText = "PLACED MAX $rootMax AT [$boundary]"
-                )
-            )
-
-            // Sift down new root within shrinking boundary
-            val activeBoundary = boundary
-            var i = 0
-            while (activeBoundary >= 2 && i <= (activeBoundary - 2) / 2) {
-                var child = 2 * i + 1
-                if (child + 1 < activeBoundary && a[child + 1] > a[child]) {
-                    child++
-                }
-
-                if (a[i] >= a[child]) {
-                    break
-                }
-
-                val temp = a[i]
-                a[i] = a[child]
-                a[child] = temp
-
-                steps.add(
-                    snapshot(
-                        boundary = boundary - 1,
-                        rootIdx = child,
-                        childIdx = child,
-                        swapped = Pair(i, child),
-                        event = HeapSortEvent.SIFT_DOWN_ROOT,
-                        explanation = "SIFT DOWN ROOT: Swapped $temp with larger child ${a[i]} at index $child.",
-                        badgeText = "SIFT DOWN ROOT ↔ $child"
-                    )
-                )
-
-                i = child
-            }
-
+            steps.add(snapshot(boundary - 1, swapped = 0 to boundary,
+                event = HeapSortEvent.SWAP_ROOT_TO_END,
+                explanation = "SWAP MAX: Move $rootMax from [0] to [$boundary], and $lastItem to the root. The sorted suffix grows.",
+                badgeText = "PLACED MAX $rootMax AT [$boundary]"))
+            sift(0, boundary, false)
             boundary--
         }
 
         // Complete
         steps.add(
             snapshot(
-                boundary = 0,
+                boundary = -1,
                 event = HeapSortEvent.SORT_COMPLETE,
                 isTerminal = true,
                 explanation = "HEAP SORT COMPLETE! Array fully sorted ascending: [${a.joinToString(", ")}]. Total complexity: O(N log N) time, O(1) auxiliary space.",
@@ -161,19 +137,4 @@ internal object HeapSortTrace {
         return steps
     }
 
-    private fun siftDownMax(a: MutableList<Int>, iStart: Int, size: Int, swaps: MutableList<Pair<Int, Int>>) {
-        var i = iStart
-        while (size >= 2 && i <= (size - 2) / 2) {
-            var child = 2 * i + 1
-            if (child + 1 < size && a[child + 1] > a[child]) {
-                child++
-            }
-            if (a[i] >= a[child]) break
-            val temp = a[i]
-            a[i] = a[child]
-            a[child] = temp
-            swaps.add(i to child)
-            i = child
-        }
-    }
 }

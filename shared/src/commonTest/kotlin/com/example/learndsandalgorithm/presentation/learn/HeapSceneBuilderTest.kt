@@ -41,7 +41,8 @@ class HeapSceneBuilderTest {
             assertEquals(ids, array.map { it.elementId })
             assertEquals(values, array.map { it.dataValue.toInt() })
         }
-        assertEquals(listOf(0 to 1, 1 to 3), steps.first { it.event == HeapSortEvent.BUILD_MAX_HEAP }.buildSwaps)
+        assertEquals(listOf(0 to 1, 1 to 3), steps.filter { it.event == HeapSortEvent.BUILD_SWAP }.map { it.swappedIndices })
+        assertTrue(steps.first { it.event == HeapSortEvent.BUILD_MAX_HEAP }.buildSwaps.isEmpty())
         assertTrue(scenes.last().subScenes.first { it.subPaneId == "heap_array" }.entities.all { it.visualState == EntityVisualState.VISITED })
         assertTrue(HeapSceneBuilder.buildSortScenes(HeapSortTrace.stepsForHeapSort(emptyList())).last().subScenes.all { it.entities.isEmpty() })
     }

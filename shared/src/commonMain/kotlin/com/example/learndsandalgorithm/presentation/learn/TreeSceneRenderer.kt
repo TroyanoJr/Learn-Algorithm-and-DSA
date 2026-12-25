@@ -35,6 +35,7 @@ internal fun TreeSceneRenderer(
     scene: VisualizationScene,
     sequence: List<VisualizationScene> = listOf(scene),
     transitionEpoch: Int = 0,
+    teachingMotion: R2B4TreeMotion? = null,
     modifier: Modifier = Modifier,
     viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
@@ -53,7 +54,7 @@ internal fun TreeSceneRenderer(
     val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
     val progress = remember(sequence, transitionEpoch, scene.stepIndex) { Animatable(if (previousScene == null) 1f else 0f) }
     LaunchedEffect(progress, speed) {
-        if (previousScene != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
+        if (previousScene != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(if (teachingMotion != null) 580L else 280L, speed).toInt(), easing = LinearEasing))
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -82,6 +83,19 @@ internal fun TreeSceneRenderer(
             nodes = extractTraversalNodes(oldLayoutSubScene), availableWidthDp = widthDp, availableHeightDp = heightDp
         ) else layout
 
+        val teaching = remember(oldSubScene, treeSubScene, fromIndex, teachingMotion) {
+            if (fromIndex == scene.stepIndex - 1) b4TreeTeaching(oldSubScene, treeSubScene, teachingMotion) else null
+        }
+        val teachingPoints = teaching?.slots.orEmpty().mapNotNull { layout.nodeBounds[it]?.center }
+        // A successor's value travels independently of the two persistent node identities.
+        val copyRoute = if (teaching?.copySource != null && teaching.copyTarget != null) {
+            val source = layout.nodeBounds[teaching.copySource.slotKey]?.center
+            val target = layout.nodeBounds[teaching.copyTarget.slotKey]?.center
+            if (source != null && target != null) remember(layout, source, target) {
+                b4SafeRoute(source, target, Rect2D(0f, 0f, layout.requiredWidth, layout.requiredHeight),
+                    layout.nodeBounds.filterKeys { it != teaching.copySource.slotKey && it != teaching.copyTarget.slotKey }.values.toList(), 11f)
+            } else emptyList()
+        } else emptyList()
         val canvasWidthDp = maxOf(widthDp, layout.requiredWidth, oldLayout.requiredWidth)
         val canvasHeightDp = maxOf(heightDp, layout.requiredHeight, oldLayout.requiredHeight)
 
@@ -93,7 +107,12 @@ internal fun TreeSceneRenderer(
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, canvasHeightDp.dp)
             ) {
-                val frame = treeTransitionFrame(oldSubScene, treeSubScene, oldLayout.nodeBounds, layout.nodeBounds, progress.value)
+                val t = progress.value
+                val teachingActive = teaching != null && t < 1f && (teaching.copySource == null || copyRoute.isNotEmpty())
+                // Until arrival keep the previous visited/value snapshot, with only the cursor moving.
+                val displayed = if (teachingActive) oldSubScene else treeSubScene
+                val frame = if (teachingActive) treeTransitionFrame(null, displayed, layout.nodeBounds, layout.nodeBounds, 1f)
+                    else treeTransitionFrame(oldSubScene, treeSubScene, oldLayout.nodeBounds, layout.nodeBounds, t)
                 frame.branches.forEach { branch ->
                     if (branch.alpha > 0f) {
                         val line = TreeSceneLayout.calculateBoundaryConnectionLine(branch.from, branch.to)
@@ -106,6 +125,12 @@ internal fun TreeSceneRenderer(
                     }
                 }
 
+                if (teachingActive && teaching?.copySource == null) {
+                    teachingPoints.zipWithNext().forEach { (a,b) ->
+                        drawLine(TreeOrangeAccent.copy(alpha = .8f), Offset(a.x.dp.toPx(),a.y.dp.toPx()),
+                            Offset(b.x.dp.toPx(),b.y.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                }
                 // ==========================================
                 // B, C, D. DRAW NODE BACKGROUNDS, VALUES, & STATES
                 // ==========================================
@@ -181,6 +206,21 @@ internal fun TreeSceneRenderer(
                                     y = centerPx.y - radiusPx - badgeLayout.size.height - 3.dp.toPx()
                                 )
                             )
+                        }
+                    }
+                }
+                if (teachingActive) {
+                    val isCopy = teaching?.copySource != null
+                    val point = b4PointAlong(if (isCopy) copyRoute else teachingPoints, t)
+                    if (point != null) {
+                        val center = Offset(point.x.dp.toPx(), point.y.dp.toPx())
+                        if (isCopy && t > .01f) {
+                            val token = textMeasurer.measure(teaching!!.copySource!!.dataValue, TextStyle(color = TreeGreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                            drawCircle(Color(0xFF123820), 10.dp.toPx(), center)
+                            drawCircle(TreeGreenAccent, 10.dp.toPx(), center, style = Stroke(1.dp.toPx()))
+                            drawText(token, topLeft = Offset(center.x-token.size.width/2f,center.y-token.size.height/2f))
+                        } else if (!isCopy) {
+                            drawCircle(TreeOrangeAccent, 6.dp.toPx(), center, style = Stroke(2.dp.toPx()))
                         }
                     }
                 }

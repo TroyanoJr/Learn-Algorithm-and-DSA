@@ -143,6 +143,7 @@ internal fun BstOperationsVisualizationCard(
                     TreeSceneRenderer(
                         scene = currentScene,
                         sequence = bstOpScenes,
+                        teachingMotion = if (step.opType == BstOpType.DELETE_CASE_3_TWO_CHILDREN) R2B4TreeMotion.SUCCESSOR else null,
                         transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState

@@ -104,24 +104,21 @@ class HeapSceneTransitionsTest {
     }
 
     @Test
-    fun heapSortBuildReplaysRecordedSwapsAndReverseInOrder() {
+    fun heapSortBuildSeparatesRecordedSwapsAndKeepsExactReverseEndpoints() {
         val steps = HeapSortTrace.stepsForHeapSort(listOf(1, 5, 5, 5))
         val scenes = HeapSceneBuilder.buildSortScenes(steps)
-        val i = steps.indexOfFirst { it.buildSwaps.size == 2 }
-        val swaps = steps[i].buildSwaps
-        val before = sub(scenes[i - 1], "heap_array")
-        val after = sub(scenes[i], "heap_array")
+        val indices = steps.indices.filter { steps[it].event == HeapSortEvent.BUILD_SWAP }
+        assertEquals(listOf(0 to 1, 1 to 3), indices.map { steps[it].swappedIndices })
         val (trees, arrays) = heapSequenceCounts(scenes)
         val bounds = HeapSceneLayout.calculateLayout(trees, arrays, 360f, 220f).arrayCellBounds
-        val halfway = heapBuildTransitionEntities(before, after, bounds, 0.5f, swaps, false, arcDistance = 8f).associateBy { it.entity.elementId }
-        val (first, second) = swaps.first()
-        before.forEach { item ->
-            val originalIndex = item.slotKey.substringAfterLast(':').toInt()
-            val expectedIndex = when (originalIndex) { first -> second; second -> first; else -> originalIndex }
-            assertEquals(bounds["array_slot:$expectedIndex"], halfway.getValue(item.elementId).bounds)
+        indices.forEach { i ->
+            val before = sub(scenes[i-1], "heap_array")
+            val after = sub(scenes[i], "heap_array")
+            assertEquals(HeapSortEvent.BUILD_COMPARE, steps[i-1].event)
+            assertEquals(before.map { it.elementId }.toSet(), after.map { it.elementId }.toSet())
+            val forward = heapTransitionEntities(before,after,bounds,.5f,arcDistance=8f).associateBy { it.entity.elementId }
+            val reverse = heapTransitionEntities(after,before,bounds,.5f,arcDistance=8f).associateBy { it.entity.elementId }
+            forward.forEach { (id,item) -> assertEquals(item.bounds,reverse.getValue(id).bounds) }
         }
-        val reverse = heapBuildTransitionEntities(after, before, bounds, 0.5f, swaps, true, arcDistance = 8f).associateBy { it.entity.elementId }
-        before.forEach { item -> assertEquals(halfway.getValue(item.elementId).bounds, reverse.getValue(item.elementId).bounds) }
     }
-
 }

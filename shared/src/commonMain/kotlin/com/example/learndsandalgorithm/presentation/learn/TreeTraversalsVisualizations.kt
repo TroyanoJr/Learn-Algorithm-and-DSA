@@ -132,6 +132,7 @@ internal fun TreeTraversalsVisualizationCard(
                     TreeSceneRenderer(
                         scene = currentScene,
                         sequence = traversalScenes,
+                        teachingMotion = if (step.order == TraversalOrder.LEVEL_ORDER) null else R2B4TreeMotion.DFS,
                         transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState

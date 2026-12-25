@@ -104,6 +104,8 @@ internal fun HeapExtractSiftDownVisualizationCard(
                         sequenceCounts = remember(scenes) { heapSequenceCounts(scenes) },
                         sequence = scenes,
                         motionSteps = remember(steps) { heapExtractMotionSteps(steps) },
+                        savedMinimum = if (stepIndex > 0) step.extractedMin else null,
+                        extractionMotion = true,
                         transitionEpoch = transitionEpoch,
                         modifier = Modifier.fillMaxSize(),
                         viewportState = viewportState

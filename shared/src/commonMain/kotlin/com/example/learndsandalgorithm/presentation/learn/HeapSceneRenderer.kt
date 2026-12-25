@@ -43,6 +43,9 @@ internal fun HeapSceneRenderer(
     motionSteps: Set<Int> = emptySet(),
     recordedBuildSwaps: Map<Int, List<Pair<Int, Int>>> = emptyMap(),
     transitionEpoch: Int = 0,
+    sortMotion: Boolean = false,
+    extractionMotion: Boolean = false,
+    savedMinimum: Int? = null,
     modifier: Modifier = Modifier,
     viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
@@ -80,8 +83,15 @@ internal fun HeapSceneRenderer(
     val reverseBuild = fromIndex != null && fromIndex > scene.stepIndex
     val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
     val progress = remember(sequence, transitionEpoch, scene.stepIndex) { Animatable(if (previousScene == null) 1f else 0f) }
+    val extractionChange = extractionMotion && previousScene != null &&
+        previousScene.subScenes.firstOrNull { it.subPaneId == "heap_tree" }?.entities?.size != scene.subScenes.firstOrNull { it.subPaneId == "heap_tree" }?.entities?.size
     LaunchedEffect(progress, speed) {
-        if (previousScene != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
+        if (previousScene != null) {
+            val duration = if (sortMotion || extractionChange) {
+                (playbackDelay(820L, speed) * (1f - progress.value)).toInt().coerceAtLeast(1)
+            } else playbackDelay(280L, speed).toInt()
+            progress.animateTo(1f, tween(durationMillis = duration, easing = LinearEasing))
+        }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -103,6 +113,24 @@ internal fun HeapSceneRenderer(
             availableHeightDp = heightDp
         )
 
+        // The extra motion is strictly opt-in for the two approved heap lessons.
+        val canonicalOldTree = if (reverseBuild) treeSubScene else oldTree
+        val canonicalNewTree = if (reverseBuild) oldTree else treeSubScene
+        val canonicalOldArray = if (reverseBuild) arraySubScene else oldArray
+        val canonicalNewArray = if (reverseBuild) oldArray else arraySubScene
+        val tokenHalf = if (!sortMotion && !extractionMotion) 11f else with(LocalDensity.current) {
+            // Measure the full value token, including 150% font scale; use the same extent for its route.
+            (sequence.flatMap { it.subScenes }.flatMap { it.entities }.distinctBy { it.dataValue }
+                .maxOfOrNull { entity -> textMeasurer.measure(entity.dataValue, TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)).size.let { maxOf(it.width,it.height).toDp().value/2f + 2f } } ?: 10f).coerceAtLeast(11f)
+        }
+        val planned = (sortMotion || extractionChange) && previousScene != null
+        val treePlan = remember(planned, extractionChange, canonicalOldTree, canonicalNewTree, layout, tokenHalf) {
+            if (!planned) null else if (extractionChange) b4ExtractionTreePlan(canonicalOldTree?.entities.orEmpty(), canonicalNewTree?.entities.orEmpty(), layout, tokenHalf)
+            else b4SwapPlan(canonicalOldTree?.entities.orEmpty(), canonicalNewTree?.entities.orEmpty(), layout.treeNodeBounds, b4HeapTreeDomain(layout), tokenHalf)
+        }
+        val arrayPlan = remember(planned, canonicalOldArray, canonicalNewArray, layout, tokenHalf) {
+            if (!planned) null else b4SwapPlan(canonicalOldArray?.entities.orEmpty(), canonicalNewArray?.entities.orEmpty(), layout.arrayCellBounds, b4HeapArrayDomain(layout), tokenHalf)
+        }
         val canvasWidthDp = maxOf(widthDp, layout.requiredSceneWidth)
         val canvasHeightDp = maxOf(heightDp, layout.requiredSceneHeight)
 
@@ -115,10 +143,19 @@ internal fun HeapSceneRenderer(
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, canvasHeightDp.dp)
             ) {
+                val t = progress.value
+                val f = if (reverseBuild) 1f-t else t
+                val moving = planned && t < 1f && treePlan != null && (arrayPlan != null || canonicalNewArray?.entities.isNullOrEmpty())
+                // At a skipped/reset/unsupported geometry use the exact destination, not an unsafe crossing.
+                val visibleTree = if (moving) canonicalOldTree else treeSubScene
+                val visibleArray = if (moving) canonicalOldArray else arraySubScene
+                val normalProgress = if (planned) 1f else t
+                val normalOldTree = if (planned) null else oldTree
+                val normalOldArray = if (planned) null else oldArray
                 // ==========================================
                 // 1. DRAW TREE CONNECTIONS (Boundary-to-Boundary)
                 // ==========================================
-                treeSubScene?.connections?.forEach { conn ->
+                visibleTree?.connections?.forEach { conn ->
                     val line = layout.treeConnectionLines[conn.connectionKey]
                     if (line != null) {
                         val startPx = Offset(line.start.x.dp.toPx(), line.start.y.dp.toPx())
@@ -140,7 +177,10 @@ internal fun HeapSceneRenderer(
                 // ==========================================
                 // 2. DRAW TREE NODES & COLLISION-FREE BADGES
                 // ==========================================
-                heapBuildTransitionEntities(oldTree?.entities.orEmpty(), treeSubScene?.entities.orEmpty(), layout.treeNodeBounds, progress.value, buildSwaps, reverseBuild).forEach { item ->
+                val treeFrame = if (moving) visibleTree?.entities.orEmpty().filter { it.elementId !in treePlan!!.movingIds }
+                    .mapNotNull { e -> layout.treeNodeBounds[e.slotKey]?.let { HeapTransitionEntity(e,it,1f) } }
+                    else heapBuildTransitionEntities(normalOldTree?.entities.orEmpty(), treeSubScene?.entities.orEmpty(), layout.treeNodeBounds, normalProgress, buildSwaps, reverseBuild)
+                treeFrame.forEach { item ->
                     val entity = item.entity
                     val rect = item.bounds
                     val alpha = item.alpha
@@ -239,12 +279,12 @@ internal fun HeapSceneRenderer(
                 // 3. DRAW ARRAY CELLS & INDEX LABELS
                 // ==========================================
                 // Array cells and index labels are structural slots; only their values move.
-                val currentArray = arraySubScene?.entities.orEmpty()
+                val currentArray = visibleArray?.entities.orEmpty()
                 val occupiedSlots = currentArray.map { it.slotKey }.toSet()
-                val removedSlots = oldArray?.entities.orEmpty().filter { it.slotKey !in occupiedSlots }
+                val removedSlots = normalOldArray?.entities.orEmpty().filter { it.slotKey !in occupiedSlots }
                 (currentArray + removedSlots).forEach { entity ->
                     val rect = layout.arrayCellBounds[entity.slotKey] ?: return@forEach
-                    val alpha = if (entity.slotKey in occupiedSlots) 1f else 1f - progress.value
+                    val alpha = if (entity.slotKey in occupiedSlots) 1f else 1f - normalProgress
                     val high = entity.visualState == EntityVisualState.ACTIVE || entity.visualState == EntityVisualState.TARGET
                     val visited = entity.visualState == EntityVisualState.VISITED
                     val violation = entity.visualState == EntityVisualState.VIOLATION
@@ -256,8 +296,12 @@ internal fun HeapSceneRenderer(
                     drawRoundRect(fill.copy(alpha = fill.alpha * alpha), topLeft, size, radius)
                     drawRoundRect(border.copy(alpha = border.alpha * alpha), topLeft, size, radius, style = Stroke(width = 1.dp.toPx()))
                 }
-                heapBuildTransitionEntities(oldArray?.entities.orEmpty(), currentArray, layout.arrayCellBounds,
-                    progress.value, buildSwaps, reverseBuild, arcDistance = 8f).forEach { item ->
+                val arrayFrame = if (moving) currentArray.filter { it.elementId !in arrayPlan?.movingIds.orEmpty() &&
+                    (arrayPlan != null || canonicalNewArray?.entities?.any { n -> n.elementId == it.elementId } == true) }
+                    .mapNotNull { e -> layout.arrayCellBounds[e.slotKey]?.let { HeapTransitionEntity(e,it,1f) } }
+                    else heapBuildTransitionEntities(normalOldArray?.entities.orEmpty(), currentArray, layout.arrayCellBounds,
+                        normalProgress, buildSwaps, reverseBuild, arcDistance = 8f)
+                arrayFrame.forEach { item ->
                     if (item.alpha > 0f) {
                         val entity = item.entity
                         val high = entity.visualState == EntityVisualState.ACTIVE || entity.visualState == EntityVisualState.TARGET
@@ -270,7 +314,7 @@ internal fun HeapSceneRenderer(
                     }
                 }
                 // Indices describe fixed structural slots, not moving identities.
-                arraySubScene?.entities?.forEach { entity ->
+                visibleArray?.entities?.forEach { entity ->
                     val slot = entity.slotKey.substringAfterLast(':').toIntOrNull() ?: return@forEach
                     val cell = layout.arrayCellBounds[entity.slotKey] ?: return@forEach
                     val label = layout.arrayIndexLabelBounds[entity.slotKey] ?: return@forEach
@@ -281,6 +325,48 @@ internal fun HeapSceneRenderer(
                     drawText(measured, topLeft = Offset(
                         cell.left.dp.toPx() + (cell.width.dp.toPx() - measured.size.width) / 2f,
                         label.top.dp.toPx()))
+                }
+                fun drawValueToken(token: B4ValueToken, color: Color) {
+                    if (token.alpha <= 0f) return
+                    val c = Offset(token.center.x.dp.toPx(),token.center.y.dp.toPx())
+                    val r = tokenHalf.dp.toPx()
+                    val label = textMeasurer.measure(token.entity.dataValue, TextStyle(color = color.copy(alpha=token.alpha), fontSize=11.sp,fontWeight=FontWeight.Bold))
+                    drawCircle(Color(0xFF13131C).copy(alpha=token.alpha),r,c)
+                    drawCircle(color.copy(alpha=token.alpha),r,c,style=Stroke(1.dp.toPx()))
+                    drawText(label,topLeft=Offset(c.x-label.size.width/2f,c.y-label.size.height/2f))
+                }
+                if (moving) {
+                    treePlan!!.tokens(f).forEach { token -> drawValueToken(token, if (extractionChange && token.entity.elementId == treePlan.first.elementId) TreeGreenAccent else TreeOrangeAccent) }
+                    arrayPlan?.tokens(f)?.forEach { drawValueToken(it,TreeOrangeAccent) }
+                }
+                // Saved minimum is a result, not a second live heap node.
+                if (extractionMotion) {
+                    val center = b4SavedMinCenter(layout,treeElementCount)
+                    val saved = if (moving && extractionChange) treePlan!!.first.dataValue else savedMinimum?.toString()
+                    val showLabel = saved != null && center != null && (!moving || f >= .5f)
+                    if (showLabel && center != null && saved != null) {
+                        if (!moving) drawValueToken(B4ValueToken(VisualEntity("saved:min","saved:min",saved,"saved:min"),center),TreeGreenAccent)
+                        val label = textMeasurer.measure("Saved min",TextStyle(color=TreeGreenAccent,fontSize=9.sp,fontWeight=FontWeight.Bold))
+                        val x = (center.x.dp.toPx()-label.size.width/2f).coerceIn(1f,(size.width-label.size.width-1f).coerceAtLeast(1f))
+                        drawText(label,topLeft=Offset(x,(center.y+tokenHalf+3f).dp.toPx()))
+                    }
+                }
+                if (sortMotion) {
+                    val count = visibleTree?.entities?.size ?: 0
+                    val total = currentArray.size
+                    if (count in 1 until total) {
+                        val last = layout.arrayCellBounds["array_slot:${count-1}"]
+                        val next = layout.arrayCellBounds["array_slot:$count"]
+                        if (last != null && next != null) {
+                            val x = ((last.right+next.left)/2f).dp.toPx()
+                            drawLine(TreeGreenAccent,Offset(x,last.top.dp.toPx()),Offset(x,last.bottom.dp.toPx()),strokeWidth=1.5.dp.toPx())
+                        }
+                    }
+                    if (!moving) {
+                        val label = textMeasurer.measure("Active heap: $count  ·  Sorted: ${total-count}",TextStyle(color=TreeGreenAccent,fontSize=10.sp,fontWeight=FontWeight.Bold))
+                        val y = (layout.arrayRegionBounds.top-4f).dp.toPx()-label.size.height
+                        drawText(label,topLeft=Offset((size.width-label.size.width)/2f,y.coerceAtLeast(0f)))
+                    }
                 }
             }
         }

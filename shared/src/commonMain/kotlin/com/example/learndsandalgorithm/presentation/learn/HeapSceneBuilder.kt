@@ -610,7 +610,8 @@ internal object HeapSceneBuilder {
                 val leftChild = 2 * i + 1
                 if (leftChild <= boundary) {
                     val leftElemId = identityAtSlot.getOrElse(leftChild) { "elem:$leftChild" }
-                    val isLeftActive = swapped != null && ((swapped.first == i && swapped.second == leftChild) || (swapped.first == leftChild && swapped.second == i))
+                    val isLeftActive = (step.currentRootIndex == i && step.largerChildIndex == leftChild) ||
+                        (swapped != null && ((swapped.first == i && swapped.second == leftChild) || (swapped.first == leftChild && swapped.second == i)))
                     treeConnections.add(
                         VisualConnection(
                             connectionKey = "branch:tree_slot:$i->tree_slot:$leftChild",
@@ -624,7 +625,8 @@ internal object HeapSceneBuilder {
                 val rightChild = 2 * i + 2
                 if (rightChild <= boundary) {
                     val rightElemId = identityAtSlot.getOrElse(rightChild) { "elem:$rightChild" }
-                    val isRightActive = swapped != null && ((swapped.first == i && swapped.second == rightChild) || (swapped.first == rightChild && swapped.second == i))
+                    val isRightActive = (step.currentRootIndex == i && step.largerChildIndex == rightChild) ||
+                        (swapped != null && ((swapped.first == i && swapped.second == rightChild) || (swapped.first == rightChild && swapped.second == i)))
                     treeConnections.add(
                         VisualConnection(
                             connectionKey = "branch:tree_slot:$i->tree_slot:$rightChild",
@@ -641,10 +643,13 @@ internal object HeapSceneBuilder {
                 val valStr = arr[i].toString()
                 val isSortedSuffix = step.isTerminal || i > boundary
                 val isCurr = step.currentRootIndex == i
+                val isChild = step.largerChildIndex == i
+                val isSwapped = swapped != null && (swapped.first == i || swapped.second == i)
 
                 val entityState = when {
                     isSortedSuffix -> EntityVisualState.VISITED
-                    isCurr -> EntityVisualState.ACTIVE
+                    isSwapped -> EntityVisualState.TARGET
+                    isCurr || isChild -> EntityVisualState.ACTIVE
                     else -> EntityVisualState.DEFAULT
                 }
 
