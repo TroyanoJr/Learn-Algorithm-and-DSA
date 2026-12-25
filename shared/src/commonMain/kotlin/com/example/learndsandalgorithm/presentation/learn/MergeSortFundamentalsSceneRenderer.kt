@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -38,20 +42,28 @@ private val MergeMuted = Color(0xFF667085)
 internal fun MergeSortFundamentalsSceneRenderer(
     frame: MergeSortFundamentalsSceneFrame,
     sequence: List<MergeSortFundamentalsSceneFrame>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    transitionEpoch: Int = 0
 ) {
     val layout = remember(sequence) { MergeSortFundamentalsSceneLayout.calculate(sequence) }
     val viewport = rememberVisualizerCanvasState(key = "merge_sort_fundamentals")
     val textMeasurer = rememberTextMeasurer()
-    val leftScene = frame.scene.subScenes.singleOrNull { it.subPaneId == MergeSortFundamentalsSceneBuilder.LEFT_SCENE_ID }
-        ?: error("Merge scene is missing LEFT input")
-    val rightScene = frame.scene.subScenes.singleOrNull { it.subPaneId == MergeSortFundamentalsSceneBuilder.RIGHT_SCENE_ID }
-        ?: error("Merge scene is missing RIGHT input")
-    val outputScene = frame.scene.subScenes.singleOrNull { it.subPaneId == MergeSortFundamentalsSceneBuilder.OUTPUT_SCENE_ID }
-        ?: error("Merge scene is missing OUTPUT slots")
-    val leftEntities = leftScene.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
-    val rightEntities = rightScene.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
-    val outputEntities = outputScene.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
+    val previousIndex = remember(sequence, transitionEpoch) { intArrayOf(frame.snapshotIndex) }
+    val transfer = remember(sequence, transitionEpoch, frame.snapshotIndex) {
+        val prior = sequence.getOrNull(previousIndex[0])
+        previousIndex[0] = frame.snapshotIndex
+        mergeFundamentalsTransfer(prior, frame, layout)
+    }
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val progress = remember(sequence, transitionEpoch, frame.snapshotIndex) {
+        Animatable(if (transfer == null) 1f else 0f)
+    }
+    LaunchedEffect(progress, speed) {
+        if (transfer != null && progress.value < 1f) {
+            val remainingMillis = ((1f - progress.value) * divideConquerMotionMillis(600, speed)).toInt().coerceAtLeast(1)
+            progress.animateTo(1f, tween(durationMillis = remainingMillis, easing = LinearEasing))
+        }
+    }
 
     val bounds = visualizerSequenceCanvasBounds(sequence, frame.scene.stepIndex, frame, layout.requiredSceneWidth, layout.requiredSceneHeight)
     VisualizerCanvasViewport(
@@ -60,6 +72,20 @@ internal fun MergeSortFundamentalsSceneRenderer(
         state = viewport, sequenceBounds = bounds, sequenceIdentity = sequence, requiresSequenceBounds = true
     ) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
+            val fraction = progress.value
+            val active = transfer?.takeIf { fraction < 1f }
+            val displayed = active?.before ?: frame
+            val sourceFrame = active?.after ?: displayed
+            val leftScene = sourceFrame.scene.subScenes.singleOrNull { it.subPaneId == MergeSortFundamentalsSceneBuilder.LEFT_SCENE_ID }
+                ?: error("Merge scene is missing LEFT input")
+            val rightScene = sourceFrame.scene.subScenes.singleOrNull { it.subPaneId == MergeSortFundamentalsSceneBuilder.RIGHT_SCENE_ID }
+                ?: error("Merge scene is missing RIGHT input")
+            val outputScene = displayed.scene.subScenes.singleOrNull { it.subPaneId == MergeSortFundamentalsSceneBuilder.OUTPUT_SCENE_ID }
+                ?: error("Merge scene is missing OUTPUT slots")
+            val leftEntities = leftScene.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
+            val rightEntities = rightScene.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
+            val outputEntities = outputScene.entities.associateBy { it.slotKey.substringAfterLast(':').toInt() }
+
             fun drawTextInBounds(
                 value: String,
                 bounds: Rect2D,
@@ -160,7 +186,8 @@ internal fun MergeSortFundamentalsSceneRenderer(
             }
 
             val hasTransfer = outputScene.referenceConnections.any { it.visualState == ConnectionVisualState.HIGHLIGHTED }
-            if (hasTransfer) layout.transferRoutes[frame.snapshotIndex]?.let(::drawTransferRoute)
+            if (active != null) drawTransferRoute(if (active.reverse) active.route.reversed() else active.route)
+            else if (hasTransfer) layout.transferRoutes[frame.snapshotIndex]?.let(::drawTransferRoute)
 
             drawCard(layout.headerBounds, MergeBackground, MergeBorder)
             drawTextInBounds(frame.statusText, layout.headerBounds, MergePrimary, 10f, bold = true)
@@ -175,7 +202,7 @@ internal fun MergeSortFundamentalsSceneRenderer(
             }
             drawCard(layout.comparisonBounds, MergeCard, indicatorColor)
             drawTextInBounds(
-                MergeSortFundamentalsSceneLayout.indicatorText(frame.step),
+                MergeSortFundamentalsSceneLayout.indicatorText(active?.indicatorStep(frame.step) ?: frame.step),
                 layout.comparisonBounds,
                 indicatorColor,
                 9f,
@@ -183,29 +210,29 @@ internal fun MergeSortFundamentalsSceneRenderer(
             )
 
             drawTextInBounds(
-                MergeSortFundamentalsSceneLayout.inputLabel(MergeSource.LEFT, frame.step),
+                MergeSortFundamentalsSceneLayout.inputLabel(MergeSource.LEFT, displayed.step),
                 layout.leftLabelBounds,
-                if (frame.step.leftExhausted) MergeMuted else MergeOrange,
+                if (displayed.step.leftExhausted) MergeMuted else MergeOrange,
                 9f,
                 bold = true
             )
             drawTextInBounds(
-                MergeSortFundamentalsSceneLayout.inputLabel(MergeSource.RIGHT, frame.step),
+                MergeSortFundamentalsSceneLayout.inputLabel(MergeSource.RIGHT, displayed.step),
                 layout.rightLabelBounds,
-                if (frame.step.rightExhausted) MergeMuted else MergeBlue,
+                if (displayed.step.rightExhausted) MergeMuted else MergeBlue,
                 9f,
                 bold = true
             )
-            layout.leftMarkerBounds[frame.step.i]?.let { drawTextInBounds("i", it, MergeOrange, 9f, bold = true) }
-            layout.rightMarkerBounds[frame.step.j]?.let { drawTextInBounds("j", it, MergeBlue, 9f, bold = true) }
+            layout.leftMarkerBounds[displayed.step.i]?.let { drawTextInBounds("i", it, MergeOrange, 9f, bold = true) }
+            layout.rightMarkerBounds[displayed.step.j]?.let { drawTextInBounds("j", it, MergeBlue, 9f, bold = true) }
 
-            if (frame.step.leftArr.isEmpty()) {
+            if (displayed.step.leftArr.isEmpty()) {
                 layout.emptyLeftBounds?.let { bounds ->
                     drawCard(bounds, MergeCard, MergeBorder)
                     drawTextInBounds("EMPTY LEFT INPUT", bounds, MergeMuted, 10f, bold = true)
                 }
             } else {
-                frame.step.leftArr.indices.forEach { index ->
+                displayed.step.leftArr.indices.forEach { index ->
                     val entity = leftEntities[index] ?: error("Missing stable LEFT entity at $index")
                     val bounds = layout.leftCellBounds[index] ?: error("Missing LEFT geometry at $index")
                     val colors = sourceColors(entity.visualState, MergeOrange, MergeOrangeFill)
@@ -214,13 +241,13 @@ internal fun MergeSortFundamentalsSceneRenderer(
                     layout.leftIndexBounds[index]?.let { drawTextInBounds("[$index]", it, if (entity.visualState == EntityVisualState.VISITED) MergeMuted else MergeSecondary, 8f) }
                 }
             }
-            if (frame.step.rightArr.isEmpty()) {
+            if (displayed.step.rightArr.isEmpty()) {
                 layout.emptyRightBounds?.let { bounds ->
                     drawCard(bounds, MergeCard, MergeBorder)
                     drawTextInBounds("EMPTY RIGHT INPUT", bounds, MergeMuted, 10f, bold = true)
                 }
             } else {
-                frame.step.rightArr.indices.forEach { index ->
+                displayed.step.rightArr.indices.forEach { index ->
                     val entity = rightEntities[index] ?: error("Missing stable RIGHT entity at $index")
                     val bounds = layout.rightCellBounds[index] ?: error("Missing RIGHT geometry at $index")
                     val colors = sourceColors(entity.visualState, MergeBlue, MergeBlueFill)
@@ -230,9 +257,9 @@ internal fun MergeSortFundamentalsSceneRenderer(
                 }
             }
 
-            val totalOutput = frame.step.leftArr.size + frame.step.rightArr.size
-            drawTextInBounds("MERGED OUTPUT · k=${frame.step.k}/$totalOutput · O(N)", layout.outputLabelBounds, MergeGreen, 9f, bold = true)
-            layout.outputMarkerBounds[frame.step.k]?.let { drawTextInBounds("k", it, MergeGreen, 9f, bold = true) }
+            val totalOutput = displayed.step.leftArr.size + displayed.step.rightArr.size
+            drawTextInBounds("MERGED OUTPUT · k=${displayed.step.k}/$totalOutput · O(N)", layout.outputLabelBounds, MergeGreen, 9f, bold = true)
+            layout.outputMarkerBounds[displayed.step.k]?.let { drawTextInBounds("k", it, MergeGreen, 9f, bold = true) }
             if (totalOutput == 0) {
                 layout.emptyOutputBounds?.let { bounds ->
                     drawCard(bounds, MergeCard, MergeBorder)
@@ -268,6 +295,16 @@ internal fun MergeSortFundamentalsSceneRenderer(
                     layout.outputIndexBounds[index]?.let { drawTextInBounds("[$index]", it, MergeSecondary, 8f) }
                 }
             }
+            if (active != null) {
+                val carrier = active.carrierBounds(fraction)
+                drawCard(carrier, MergeGreenFill, MergeGreen, stroke = 0.8f)
+                // The transient carrier uses the existing narrow routing channel; fit its glyph
+                // to that geometry independently of the settled scene and its accessible labels.
+                val scale = fontScale.coerceAtLeast(1f)
+                drawTextInBounds(active.value.toString(), carrier, MergePrimary,
+                    (if (carrier.height >= 12f) 10f else 8f) / scale, bold = true, minimumFontSize = 3f / scale)
+            }
+
         }
     }
 }

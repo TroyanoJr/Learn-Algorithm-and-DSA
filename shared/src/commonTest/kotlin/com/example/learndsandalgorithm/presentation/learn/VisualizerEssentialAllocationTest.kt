@@ -10,6 +10,105 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Density
 
 class VisualizerEssentialAllocationTest {
+    @Test fun onlyOptedInSceneReportsIgnoreViewportFitChanges() {
+        val scene = VisualizerSceneRequirements(100, 120, 1f, false, "stage")
+        assertTrue(visualizerSceneAllocationKey(scene) != visualizerSceneAllocationKey(scene.copy(automaticFitScale = .8f)))
+        val stable = scene.copy(stableAllocationIdentity = true)
+        assertEquals(visualizerSceneAllocationKey(stable), visualizerSceneAllocationKey(stable.copy(automaticFitScale = .8f)))
+        assertTrue(visualizerSceneAllocationKey(stable) != visualizerSceneAllocationKey(stable.copy(sequenceIdentity = "other")))
+    }
+    @Test fun measurementOwnerScopeChangesWithConstraintsDensityAndScenario() {
+        val scope = VisualizerAllocationScope("scenario", 600, 300, 8, 1f, 4f, false, 1f, 1f)
+        assertTrue(scope != scope.copy(width = 601))
+        assertTrue(scope != scope.copy(height = 301))
+        assertTrue(scope != scope.copy(gap = 9))
+        assertTrue(scope != scope.copy(density = 2f))
+        assertTrue(scope != scope.copy(fontScale = 1.5f))
+        assertTrue(scope != scope.copy(scenario = "other"))
+        assertEquals(scope, scope.copy())
+    }
+    @Test fun allocationMeasurementCacheKeysAllInputsAndExpiresWithPass() {
+        var calls = 0
+        val measure: (String, TextStyle, Int) -> Int = { _, _, width -> calls++; width }
+        val cached = allocationMeasurementCache(measure)
+        val style = TextStyle()
+        assertEquals(20, cached("a", style, 20))
+        assertEquals(20, cached("a", style, 20))
+        assertEquals(1, calls)
+        cached("b", style, 20)
+        cached("a", style, 21)
+        cached("a", TextStyle(color = androidx.compose.ui.graphics.Color.Red), 20)
+        assertEquals(4, calls)
+        allocationMeasurementCache(measure)("a", style, 20)
+        assertEquals(5, calls)
+    }
+
+    @Test fun allocationCacheReplaysOverflowAndInvalidResults() {
+        var calls = 0
+        val cached = allocationMeasurementCache { text, _, _ ->
+            calls++
+            if (text == "overflow") VISUALIZER_TEXT_WIDTH_OVERFLOW else -1
+        }
+        repeat(2) {
+            assertEquals(VISUALIZER_TEXT_WIDTH_OVERFLOW, cached("overflow", TextStyle(), 10))
+            assertEquals(-1, cached("invalid", TextStyle(), 10))
+        }
+        assertEquals(2, calls)
+    }
+    @Test fun cachedAllocationMatchesUncachedAndReusesRepeatedText() {
+        val item = VisualizerEssentialText("same", TextStyle())
+        val requirements = VisualizerDetailsRequirements(listOf(item), 0, 0, List(8) { listOf(item) })
+        val scene = VisualizerSceneRequirements(20, 20, 1f, false)
+        var cachedCalls = 0
+        val outcome = resolveVisualizerAllocation(requirements, true, false, 90, 100,
+            { _, _, _ -> cachedCalls++; 20 }) { measured ->
+            allocateVisualizerHorizontalPanes(100, 100, 10, 30, scene, requirements, measured)
+        }
+        var plainCalls = 0
+        val plain = allocateVisualizerHorizontalPanes(100, 100, 10, 30, scene, requirements) { _, _, _ -> plainCalls++; 20 }
+        assertEquals(plain, (outcome as VisualizerAllocationOutcome.Valid<VisualizerHorizontalAllocation>).allocation)
+        assertTrue(cachedCalls < plainCalls)
+    }
+    @Test fun sequenceCacheReusesEquivalentPassesAndInvalidatesContentAndWidth() {
+        val item = VisualizerEssentialText("same", TextStyle())
+        val requirements = VisualizerDetailsRequirements(listOf(item), 0, 0, List(4) { listOf(item) })
+        val cache = VisualizerMeasurementCache()
+        var calls = 0
+        val measure: (String, TextStyle, Int) -> Int = { _, _, _ -> calls++; 20 }
+        val first = cache.sequenceHeight(requirements, requirements.sequence!!, 100, measure)
+        val afterFirst = calls
+        assertEquals(first, cache.sequenceHeight(requirements, requirements.sequence!!, 100, measure))
+        assertEquals(afterFirst, calls)
+        cache.sequenceHeight(requirements, requirements.sequence!!, 101, measure)
+        assertTrue(calls > afterFirst)
+        val beforeContent = calls
+        val changed = listOf(listOf(VisualizerEssentialText("changed", TextStyle())))
+        cache.sequenceHeight(requirements.copy(sequence = changed), changed, 100, measure)
+        assertTrue(calls > beforeContent)
+        val beforeScenario = calls
+        VisualizerMeasurementCache().sequenceHeight(requirements, requirements.sequence!!, 100, measure)
+        assertTrue(calls > beforeScenario)
+    }
+    @Test fun crossPassSequenceReusePreservesAllocationAndDoesNotCacheInvalidMeasurements() {
+        val item = VisualizerEssentialText("required", TextStyle())
+        val requirements = VisualizerDetailsRequirements(listOf(item), 0, 0, List(3) { listOf(item) })
+        val scene = VisualizerSceneRequirements(20, 20, 1f, false)
+        val cache = VisualizerMeasurementCache()
+        var calls = 0
+        val measure: (String, TextStyle, Int) -> Int = { _, _, _ -> calls++; 20 }
+        val first = allocateVisualizerHorizontalPanes(100, 100, 10, 30, scene, requirements, cache, measure)
+        val afterFirst = calls
+        val second = allocateVisualizerHorizontalPanes(100, 100, 10, 30, scene, requirements, cache, measure)
+        assertEquals(first, second)
+        assertEquals(afterFirst, calls)
+        val broken = VisualizerMeasurementCache()
+        var invalidCalls = 0
+        val invalid: (String, TextStyle, Int) -> Int = { _, _, _ -> invalidCalls++; -1 }
+        assertNull(allocateVisualizerHorizontalPanes(100, 100, 10, 30, scene, requirements, broken, invalid))
+        val afterInvalid = invalidCalls
+        assertNull(allocateVisualizerHorizontalPanes(100, 100, 10, 30, scene, requirements, broken, invalid))
+        assertTrue(invalidCalls > afterInvalid)
+    }
     @Test fun structuredCandidateWidthsRejectInvalidOrImpossiblePaneDimensions() {
         assertTrue(structuredCandidateWidths(100, 100, 40, 1).isEmpty())
         assertTrue(structuredCandidateWidths(100, 30, 40, 0).isEmpty())

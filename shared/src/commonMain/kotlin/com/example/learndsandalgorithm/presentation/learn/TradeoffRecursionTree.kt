@@ -171,6 +171,7 @@ private fun CompactComplexityAnnotations(
 
 @Composable
 private fun PartitionDiagram(model: TradeoffTreePresentationModel, layout: TradeoffPartitionDiagramLayout, modifier: Modifier = Modifier) {
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
     val nodeById = remember(model.nodes) { model.nodes.associateBy { it.id } }
     val textMeasurer = rememberTextMeasurer()
     val edgeByKey = remember(model.edges) { model.edges.associateBy { it.connectionKey } }
@@ -179,8 +180,8 @@ private fun PartitionDiagram(model: TradeoffTreePresentationModel, layout: Trade
         val progress by animateFloatAsState(
             targetValue = if (edge.visible) 1f else 0f,
             animationSpec = tween(
-                durationMillis = TRADEOFF_NODE_TRANSITION_MILLIS,
-                delayMillis = if (edge.visible) tradeoffConnectionRevealDelayMillis(model, edge) else 0
+                durationMillis = divideConquerMotionMillis(TRADEOFF_NODE_TRANSITION_MILLIS, speed),
+                delayMillis = divideConquerMotionMillis(if (edge.visible) tradeoffConnectionRevealDelayMillis(model, edge) else 0, speed)
             ),
             label = "${edge.connectionKey}:drawing"
         )
@@ -191,15 +192,17 @@ private fun PartitionDiagram(model: TradeoffTreePresentationModel, layout: Trade
         key(model.selection, node.id) {
             val revealDelay = tradeoffNodeRevealDelayMillis(model, node)
             val alpha by animateFloatAsState(if (node.visible) 1f else 0.45f,
-                tween(TRADEOFF_NODE_TRANSITION_MILLIS, delayMillis = if (node.visible) revealDelay else 0), label = "${node.id}:reveal-alpha")
+                tween(divideConquerMotionMillis(TRADEOFF_NODE_TRANSITION_MILLIS, speed),
+                    delayMillis = divideConquerMotionMillis(if (node.visible) revealDelay else 0, speed)), label = "${node.id}:reveal-alpha")
             val scale by animateFloatAsState(if (node.visible) 1f else 0.92f,
-                tween(TRADEOFF_NODE_TRANSITION_MILLIS, delayMillis = if (node.visible) revealDelay else 0), label = "${node.id}:reveal-scale")
+                tween(divideConquerMotionMillis(TRADEOFF_NODE_TRANSITION_MILLIS, speed),
+                    delayMillis = divideConquerMotionMillis(if (node.visible) revealDelay else 0, speed)), label = "${node.id}:reveal-scale")
             val target = when (node.status) {
                 TradeoffNodeStatus.PENDING -> TreeBlue
                 TradeoffNodeStatus.ACTIVE -> TreeOrange
                 TradeoffNodeStatus.COMPLETED -> TreeGreen
             }
-            val accent by animateColorAsState(target, tween(320), label = "${node.id}:bar-state")
+            val accent by animateColorAsState(target, tween(divideConquerMotionMillis(320, speed)), label = "${node.id}:bar-state")
             val label = when {
                 model.selection == TradeoffTreeSelection.UNBALANCED && bar.bounds.width >= 32f && bar.bounds.height >= 22f -> "${node.size}\n${node.rangeLabel}"
                 model.selection == TradeoffTreeSelection.BALANCED && bar.bounds.width >= 34f -> node.rangeLabel

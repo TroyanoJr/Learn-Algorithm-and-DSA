@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.math.ceil
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -56,15 +58,15 @@ internal fun mergeFullNodeElements(node: MergeTreeNode, active: MergeTreeNode?, 
 internal fun MergeSortFullSceneRenderer(
     frame: MergeSortFullSceneFrame,
     sequence: List<MergeSortFullSceneFrame>,
-    motionProgress: Float = 1f,
+    motionProgress: () -> Float = { 1f },
     motionActive: Boolean = false,
-    reverseMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val paneWidth = maxWidth.value
         val paneHeight = maxHeight.value
-        val textMeasurer = rememberTextMeasurer()
+        // The scene repeatedly draws the same values, indices and headers.
+        val textMeasurer = rememberTextMeasurer(cacheSize = 128)
         val density = LocalDensity.current
         val valueStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
         val smallStyle = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -90,11 +92,19 @@ internal fun MergeSortFullSceneRenderer(
                 smallHeight.toDp().value + 2f) }
         }
         val depth = mergeFullExpandedDepth(frame)
-        val previousDepth = sequence.getOrNull(frame.scene.stepIndex - 1)?.let(::mergeFullExpandedDepth) ?: depth
+        val previousFrame = sequence.getOrNull(frame.scene.stepIndex - 1) ?: frame
+        val previousDepth = mergeFullExpandedDepth(previousFrame)
         val merging = mergeFullHasBuffer(frame)
         val visibleDepth = mergeFullVisibleDepth(frame)
         val reserveGap = remember(sequence, visibleDepth, frame.meta.traceStep.isTerminal) { mergeFullReserveGap(sequence, frame) }
-        val stageIdentity = remember(sequence, visibleDepth, reserveGap) { Triple(sequence, visibleDepth, reserveGap) }
+        val previousVisibleDepth = mergeFullVisibleDepth(previousFrame)
+        val previousReserveGap = remember(sequence, previousFrame) { mergeFullReserveGap(sequence, previousFrame) }
+        // Allocate against one sequence envelope, not each moving/expanding stage.
+        // This reference NEVER drives the drawing fit: each visible stage is fitted independently below.
+        val allocationIdentity = remember(sequence, metrics) { sequence to metrics }
+        val allocationLayout = remember(sequence, metrics) {
+            mergeFullAllocationEnvelope(sequence, metrics.first, metrics.second, metrics.third)
+        }
         val baseLayout = remember(sequence, metrics, visibleDepth, reserveGap) {
             MergeSortFullSceneLayout.calculate(sequence, metrics.first, metrics.second, metrics.third,
                 visibleDepthLimit = visibleDepth, reserveBufferGap = reserveGap)
@@ -102,21 +112,51 @@ internal fun MergeSortFullSceneRenderer(
         val naturalCellWidth = metrics.first.coerceAtLeast(48f)
         val cellWidth = mergeFullResponsiveCellWidth(naturalCellWidth, frame.meta.traceStep.array.size,
             baseLayout.requiredSceneWidth, baseLayout.requiredSceneHeight, paneWidth, paneHeight)
+        val previousBase = remember(sequence, metrics, previousVisibleDepth, previousReserveGap) {
+            MergeSortFullSceneLayout.calculate(sequence, metrics.first, metrics.second, metrics.third,
+                visibleDepthLimit = previousVisibleDepth, reserveBufferGap = previousReserveGap)
+        }
+        val previousCellWidth = mergeFullResponsiveCellWidth(naturalCellWidth, frame.meta.traceStep.array.size,
+            previousBase.requiredSceneWidth, previousBase.requiredSceneHeight, paneWidth, paneHeight)
         // The active buffer requires the entire gap immediately. Gap relocation
         // follows the same paused, reversible progress as the operation itself.
-        val gapPosition = if (merging || !motionActive) depth.toFloat() else
-            previousDepth + (depth - previousDepth) * motionProgress.coerceIn(0f, 1f)
-        val layout = remember(sequence, metrics, depth, gapPosition, visibleDepth, reserveGap, cellWidth) {
+        val targetLayout = remember(sequence, metrics, depth, visibleDepth, reserveGap, cellWidth) {
             MergeSortFullSceneLayout.calculate(sequence, cellWidth, metrics.second, metrics.third,
-                depth, gapPosition, visibleDepthLimit = visibleDepth, reserveBufferGap = reserveGap)
+                depth, depth.toFloat(), visibleDepthLimit = visibleDepth, reserveBufferGap = reserveGap)
         }
+        val previousLayout = remember(sequence, metrics, previousDepth, previousVisibleDepth, previousReserveGap, previousCellWidth) {
+            MergeSortFullSceneLayout.calculate(sequence, previousCellWidth, metrics.second, metrics.third,
+                previousDepth, previousDepth.toFloat(), visibleDepthLimit = previousVisibleDepth,
+                reserveBufferGap = previousReserveGap)
+        }
+        val relocating = previousDepth != depth || previousVisibleDepth != visibleDepth ||
+            previousReserveGap != reserveGap || previousCellWidth != cellWidth
+        val exitingBuffer = motionActive && !merging && mergeFullHasBuffer(previousFrame)
+        val openingBuffer = motionActive && merging && !mergeFullHasBuffer(previousFrame) && relocating
+        val geometryProgress = if (!motionActive || !relocating) 1f else when {
+            exitingBuffer -> mergeFullExitGeometryProgress(motionProgress())
+            openingBuffer -> (2f * motionProgress()).coerceIn(0f, 1f)
+            else -> motionProgress()
+        }
+        val startLayout = remember(previousLayout, targetLayout) { mergeFullInterpolateLayout(previousLayout, targetLayout, 0f) }
+        val layout = if (geometryProgress == 1f) targetLayout else
+            mergeFullInterpolateLayout(previousLayout, targetLayout, geometryProgress)
         val step = frame.meta.traceStep
         val activeNode = frame.meta.visibleNodes.firstOrNull { it.nodeId == step.activeNodeId }
-        val activeBuffer = if (merging) activeNode?.nodeId else null
-        val motions = remember(frame, layout, motionActive) { if (motionActive) mergeFullMotions(frame, layout) else emptyList() }
+        val activeBuffer = if (merging) activeNode?.nodeId else if (exitingBuffer) previousFrame.meta.traceStep.activeNodeId else null
+        val targetMotions = remember(frame, targetLayout) { mergeFullMotions(frame, targetLayout) }
+        val startMotions = remember(frame, startLayout) { mergeFullMotions(frame, startLayout) }
+        val motions = if (!motionActive) emptyList() else if (geometryProgress == 1f) targetMotions else
+            mergeFullInterpolateMotions(startMotions, targetMotions, geometryProgress)
         val previousStep = sequence.getOrNull(frame.scene.stepIndex - 1)?.meta?.traceStep
 
-        MergeFullFittedCanvas(layout, stageIdentity, frame.scene.stepIndex) {
+        MergeFullFittedCanvas(layout, allocationLayout, allocationIdentity, frame.scene.stepIndex) {
+            val bufferAlpha = when {
+                exitingBuffer -> mergeFullExitBufferAlpha(motionProgress())
+                openingBuffer -> (2f * motionProgress() - 1f).coerceIn(0f, 1f)
+                motionActive && merging && !mergeFullHasBuffer(previousFrame) -> motionProgress().coerceIn(0f, 1f)
+                else -> 1f
+            }
             fun rect(rect: Rect2D, color: Color, outline: Color) {
                 val inset = 1.5.dp.toPx()
                 val topLeft = Offset(rect.left.dp.toPx() + inset, rect.top.dp.toPx() + inset)
@@ -139,13 +179,19 @@ internal fun MergeSortFullSceneRenderer(
             // Edges are painted before nodes and the buffer, so they cannot obscure text.
             frame.meta.visibleNodes.forEach { child ->
                 val parentId = child.parentNodeId ?: return@forEach
-                if (parentId == activeBuffer) return@forEach
+                if (parentId == activeBuffer && bufferAlpha > 0f) return@forEach
+                if (!mergeFullNodeHasClearParent(layout, child.nodeId)) return@forEach
                 val edge = layout.connectionLines[MergeSortFullSceneBuilder.branchKey(parentId, child.nodeId)] ?: return@forEach
                 line(edge.start.x, edge.start.y, edge.end.x, edge.end.y)
             }
             activeBuffer?.let { nodeId ->
-                val slots = layout.bufferCells[nodeId].orEmpty()
-                if (slots.isNotEmpty()) {
+                val alpha = bufferAlpha
+                val slots = if (exitingBuffer) previousLayout.bufferCells[nodeId].orEmpty() else layout.bufferCells[nodeId].orEmpty()
+                val bufferStep = if (exitingBuffer) previousFrame.meta.traceStep else step
+                if (slots.isNotEmpty() && alpha > 0f && layout.nodeBounds.containsKey(nodeId)) {
+                    // A normal opaque buffer needs no offscreen full-canvas compositing.
+                    val fading = alpha < 1f
+                    if (fading) drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { this.alpha = alpha })
                     val parent = layout.nodeBounds.getValue(nodeId)
                     val first = slots.values.first()
                     val last = slots.values.last()
@@ -155,14 +201,14 @@ internal fun MergeSortFullSceneRenderer(
                         val writing = motionActive && motions.any {
                             it.kind == FullMergeMotionKind.BUFFER_WRITE && it.destinationSlot == index
                         }
-                        val element = if (writing) previousStep?.auxiliaryBuffer?.getOrNull(index) else step.auxiliaryBuffer[index]
-                        val emphasized = index == step.newlyWrittenBufferSlot || index == step.copyBackIndex
+                        val element = if (writing) previousStep?.auxiliaryBuffer?.getOrNull(index) else bufferStep.auxiliaryBuffer[index]
+                        val emphasized = index == bufferStep.newlyWrittenBufferSlot || index == bufferStep.copyBackIndex
                         rect(cell, if (emphasized) Green.copy(alpha = .24f) else Panel, if (emphasized) Green else Border)
                         val upper = Rect2D(cell.left, cell.top, cell.width, cell.height * .58f)
                         val lower = Rect2D(cell.left, upper.bottom, cell.width, cell.height - upper.height)
                         label(element?.value?.toString() ?: "·", upper, if (element == null) Secondary else Primary, valueStyle)
-                        val pointerValue = if (motionActive && !reverseMotion && motions.any { it.kind == FullMergeMotionKind.BUFFER_WRITE })
-                            step.pointersBeforeTransfer?.destination else step.destinationPointer
+                        val pointerValue = if (motionActive && motions.any { it.kind == FullMergeMotionKind.BUFFER_WRITE })
+                            bufferStep.pointersBeforeTransfer?.destination else bufferStep.destinationPointer
                         val pointer = if (index == pointerValue) "k " else ""
                         label("$pointer[$index]", lower, Green, smallStyle)
                     }
@@ -170,13 +216,16 @@ internal fun MergeSortFullSceneRenderer(
                     // the buffer; lines never pass through a value or label.
                     line(first.left + 2f, parent.bottom, first.left + 2f, first.top)
                     frame.meta.visibleNodes.filter { it.parentNodeId == nodeId }.forEach { child ->
+                        if (!mergeFullNodeHasClearParent(layout, child.nodeId)) return@forEach
                         val childBox = layout.nodeBounds.getValue(child.nodeId)
                         line(childBox.center.x, first.bottom, childBox.center.x, childBox.top)
                     }
+                    if (fading) drawContext.canvas.restore()
                 }
             }
             frame.meta.visibleNodes.forEach { node ->
                 val box = layout.nodeBounds[node.nodeId] ?: return@forEach
+                if (!mergeFullNodeHasClearParent(layout, node.nodeId)) return@forEach
                 val isActive = node.nodeId == step.activeNodeId
                 val childOfActive = merging && node.parentNodeId == activeNode?.nodeId
                 val completed = if (motionActive && step.event == FullMergeEvent.COPY_BACK && isActive)
@@ -224,7 +273,7 @@ internal fun MergeSortFullSceneRenderer(
                         else -> Panel
                     }
                     rect(cell, fill, if (compared || chosen) Orange else if (copied) Green else accent)
-                    val before = if (motionActive && !reverseMotion && motions.any { it.kind == FullMergeMotionKind.BUFFER_WRITE }) step.pointersBeforeTransfer else null
+                    val before = if (motionActive && motions.any { it.kind == FullMergeMotionKind.BUFFER_WRITE }) step.pointersBeforeTransfer else null
                     val pointer = when {
                         isLeft && index == (before?.left ?: step.leftPointer) -> "i"
                         isRight && index == (before?.right ?: step.rightPointer) -> "j"
@@ -239,7 +288,7 @@ internal fun MergeSortFullSceneRenderer(
                 }
             }
             motions.forEach { motion ->
-                val moving = mergeFullMotionPosition(motion, motionProgress)
+                val moving = mergeFullMotionPosition(motion, motionProgress())
                 rect(moving, Panel, if (motion.kind == FullMergeMotionKind.RETURN) Blue else Green)
                 label(motion.element.value.toString(), moving, Primary, valueStyle)
             }
@@ -250,19 +299,23 @@ internal fun MergeSortFullSceneRenderer(
 /** Full Merge changes its geometry during playback. Draw directly into the measured pane,
  * so a stale graphics-layer scale cannot crop an automatically displayed step.
  * Manual zoom/pan is local to the current step; navigation restores automatic fit.
- * Report the actual natural scene and its measured fit to the existing modal allocator. */
+ * Report a stable allocation-only envelope and the actual changing viewport separately. */
 @Composable
-private fun MergeFullFittedCanvas(layout: MergeSortFullSceneLayoutResult, stage: Any, stepIndex: Int,
+private fun MergeFullFittedCanvas(layout: MergeSortFullSceneLayoutResult, reportLayout: MergeSortFullSceneLayoutResult, stage: Any, stepIndex: Int,
     drawScene: DrawScope.() -> Unit) {
     val density = LocalDensity.current
     val content = with(density) {
         IntSize(ceil(layout.requiredSceneWidth.dp.toPx()).toInt(), ceil(layout.requiredSceneHeight.dp.toPx()).toInt())
     }
+    val reportContent = with(density) {
+        IntSize(ceil(reportLayout.requiredSceneWidth.dp.toPx()).toInt(), ceil(reportLayout.requiredSceneHeight.dp.toPx()).toInt())
+    }
     var pane by remember { mutableStateOf(IntSize.Zero) }
-    val state = rememberVisualizerCanvasState(key = Triple(stepIndex, content, pane), autoFitMaxScale = 1.25f)
+    val state = rememberVisualizerCanvasState(key = Triple(stepIndex, reportContent, pane), autoFitMaxScale = 1.25f)
     val owner = LocalVisualizerSceneRequirements.current
     val reportId = remember { Any() }
     val fit = mergeFullCanvasFit(pane.width.toFloat(), pane.height.toFloat(), content.width.toFloat(), content.height.toFloat())
+    val reportFit = mergeFullCanvasFit(pane.width.toFloat(), pane.height.toFloat(), reportContent.width.toFloat(), reportContent.height.toFloat())
     val interacted = state.hasUserInteracted
     DisposableEffect(owner, reportId) {
         onDispose {
@@ -277,9 +330,10 @@ private fun MergeFullFittedCanvas(layout: MergeSortFullSceneLayoutResult, stage:
         state.updateContentSize(content)
         if (owner != null) {
             owner.expectedSceneIdentities[reportId] = VisualizerExpectedSceneIdentity(stage)
-            if (fit != null) {
+            if (fit != null && reportFit != null) {
                 owner.viewportMeasurements[reportId] = VisualizerViewportMeasurement(pane, content, stage, fit.scale, interacted)
-                owner.scenes[reportId] = VisualizerSceneRequirements(content.width, content.height, fit.scale, interacted, stage)
+                owner.scenes[reportId] = VisualizerSceneRequirements(reportContent.width, reportContent.height, reportFit.scale, interacted, stage,
+                    stableAllocationIdentity = true)
                 owner.invalidSceneEnvelopes.remove(reportId)
             } else {
                 owner.viewportMeasurements.remove(reportId)

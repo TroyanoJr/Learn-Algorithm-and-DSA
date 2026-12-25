@@ -24,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +34,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -94,6 +97,10 @@ internal fun AdaptiveVisualizerRow(
         val owner = remember(scope) {
             VisualizerRequirementsOwner(scenarioKey != null)
         }
+        val fontResolver = LocalFontFamilyResolver.current
+        val layoutDirection = LocalLayoutDirection.current
+        val measurementCache = remember(owner, measurer, fontResolver, layoutDirection) { VisualizerMeasurementCache() }
+        val measurementRevision = measurementCache.revision()
         var previousDetails by remember(owner, widthPx, heightPx, density.density, density.fontScale) {
             mutableStateOf<VisualizerDetailsRequirements?>(null)
         }
@@ -107,8 +114,10 @@ internal fun AdaptiveVisualizerRow(
         val scene = owner.scenes.values.singleOrNull()
         val expectedIdentity = owner.expectedSceneIdentities.values.singleOrNull()
         val responsiveHeap = owner.responsiveHeaps.values.singleOrNull()
+        // The allocator needs the number of sources, not their transient viewport values.
+        val viewportSourceCount by remember(owner) { derivedStateOf { owner.viewportMeasurements.size } }
         val ambiguousScenes = visualizerAmbiguousSceneSources(owner.scenes.size, owner.expectedSceneIdentities.size,
-            owner.responsiveHeaps.size, owner.viewportMeasurements.size)
+            owner.responsiveHeaps.size, viewportSourceCount)
         var referenceHeap by remember(owner, widthPx, heightPx, density.density, density.fontScale, sequence) {
             mutableStateOf<ResponsiveHeapRequirements?>(null)
         }
@@ -128,7 +137,7 @@ internal fun AdaptiveVisualizerRow(
         }
         val outcome = remember(owner, widthPx, heightPx, gapPx, visualWeight, requirements?.sequence,
             requirements?.horizontalPaddingPx, requirements?.verticalPaddingPx, requirements?.stepsCard, requirements?.sequenceGroups, referenceScene, referenceHeap,
-            scene, responsiveHeap, expectedIdentity, hasInvalidSceneEnvelope, ambiguousScenes, density, measurer) {
+            scene != null, visualizerSceneAllocationKey(scene), responsiveHeap, expectedIdentity, hasInvalidSceneEnvelope, ambiguousScenes, density, measurer, measurementCache, measurementRevision) {
             val reference = referenceScene
             val heap = referenceHeap
             val useHeap = heap != null && scene == null
@@ -137,15 +146,15 @@ internal fun AdaptiveVisualizerRow(
                 (scene != null && reference != null && scene.sequenceIdentity != reference.sequenceIdentity) ||
                 (responsiveHeap != null && heap != null && responsiveHeap.sequenceIdentity != heap.sequenceIdentity)
             val measure: (String, TextStyle, Int) -> Int = { text, style, width ->
-                measurer.visualizerTextHeight(text, style, width)
+                measurementCache.textHeight(measurer, text, style, width)
             }
             resolveVisualizerAllocation(requirements, (useHeap || reference != null) && visualWeight.isFinite() && visualWeight > 0f,
                 stale, (widthPx - gapPx).coerceAtLeast(0), heightPx, measure) { measured ->
                 val preferred = ((widthPx - gapPx).coerceAtLeast(0) / (visualWeight + 1f)).toInt()
                 if (useHeap && heap != null && requirements != null)
-                    allocateResponsiveHeapRow(widthPx, heightPx, gapPx, preferred, heap, density.density, requirements, measured)
+                    allocateResponsiveHeapRow(widthPx, heightPx, gapPx, preferred, heap, density.density, requirements, measurementCache, measured)
                 else if (reference != null && requirements != null)
-                    allocateVisualizerHorizontalPanes(widthPx, heightPx, gapPx, preferred, reference, requirements, measured)
+                    allocateVisualizerHorizontalPanes(widthPx, heightPx, gapPx, preferred, reference, requirements, measurementCache, measured)
                 else null
             }
         }

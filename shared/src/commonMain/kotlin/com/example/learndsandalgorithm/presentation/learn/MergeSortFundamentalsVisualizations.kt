@@ -36,6 +36,7 @@ internal fun MergeSortFundamentalsVisualizationCard(
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0)
+    var transitionEpoch by remember { mutableStateOf(0) }
     val stepIndex = playback.safeStepIndex
     val step = steps[stepIndex]
 
@@ -74,11 +75,12 @@ internal fun MergeSortFundamentalsVisualizationCard(
             isPlaying = playback.isPlaying,
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { transitionEpoch++; playback.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 isExpanded = false
             },
@@ -86,7 +88,8 @@ internal fun MergeSortFundamentalsVisualizationCard(
                 MergeSortFundamentalsSceneRenderer(
                     frame = sceneFrames[stepIndex],
                     sequence = sceneFrames,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    transitionEpoch = transitionEpoch
                 )
             },
             detailsContent = {

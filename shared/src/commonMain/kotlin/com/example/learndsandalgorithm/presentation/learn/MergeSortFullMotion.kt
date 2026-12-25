@@ -16,6 +16,8 @@ internal fun mergeFullTransitionDisplayedIndex(from: Int, to: Int, transition: F
 
 internal fun mergeFullShouldContinueMotion(isPlaying: Boolean, isCompleted: Boolean, wasAutomatic: Boolean): Boolean =
     isPlaying || isCompleted || !wasAutomatic
+internal fun mergeFullCanReverseInFlight(reset: Boolean, active: Boolean, target: Int, start: Int, previousTarget: Int): Boolean =
+    !reset && active && target == start && target != previousTarget
 internal data class FullMergeMotion(
     val kind: FullMergeMotionKind,
     val element: FullMergeElement,
@@ -27,6 +29,20 @@ internal data class FullMergeMotion(
     val destinationSlot: Int
 )
 
+/** Endpoint descriptors belong to the same trace operation and occurrence identities. */
+internal fun mergeFullInterpolateMotions(from: List<FullMergeMotion>, to: List<FullMergeMotion>, progress: Float): List<FullMergeMotion> {
+    val t = progress.coerceIn(0f, 1f)
+    fun lerp(a: Float, b: Float) = a + (b - a) * t
+    fun rect(a: Rect2D, b: Rect2D) = Rect2D(lerp(a.left, b.left), lerp(a.top, b.top), lerp(a.width, b.width), lerp(a.height, b.height))
+    return to.map { target ->
+        val start = from.firstOrNull { it.kind == target.kind && it.element.identity == target.element.identity &&
+            it.sourceNodeId == target.sourceNodeId && it.destinationNodeId == target.destinationNodeId &&
+            it.sourceSlot == target.sourceSlot && it.destinationSlot == target.destinationSlot }
+        if (start == null) target else target.copy(source = rect(start.source, target.source),
+            destination = rect(start.destination, target.destination))
+    }
+}
+
 internal fun mergeFullMotionPosition(motion: FullMergeMotion, progress: Float): Rect2D {
     val t = progress.coerceIn(0f, 1f)
     val source = motion.source
@@ -34,16 +50,44 @@ internal fun mergeFullMotionPosition(motion: FullMergeMotion, progress: Float): 
     if (t <= 0f) return source
     if (t >= 1f) return destination
     fun lerp(a: Float, b: Float, fraction: Float) = a + (b - a) * fraction
-    fun smooth(fraction: Float): Float = fraction * fraction * (3f - 2f * fraction)
     val (left, top) = if (motion.kind == FullMergeMotionKind.BUFFER_WRITE) {
         val laneTop = destination.bottom + 6f
-        when {
-            t < .3f -> source.left to lerp(source.top, laneTop, smooth(t / .3f))
-            t < .7f -> lerp(source.left, destination.left, smooth((t - .3f) / .4f)) to laneTop
-            else -> destination.left to lerp(laneTop, destination.top, smooth((t - .7f) / .3f))
-        }
+        mergeFullTransferPoint(source.left, source.top, destination.left, destination.top, laneTop, t)
     } else lerp(source.left, destination.left, t) to lerp(source.top, destination.top, t)
     return Rect2D(left, top, lerp(source.width, destination.width, t), lerp(source.height, destination.height, t))
+}
+
+/** Rounded orthogonal corridor, parametrised by approximate travelled distance.
+ * One dp corners stay inside the existing corridor clearance. */
+internal fun mergeFullTransferPoint(x0: Float, y0: Float, x1: Float, y1: Float, lane: Float, progress: Float): Pair<Float, Float> {
+    val dx = x1 - x0
+    val first = kotlin.math.abs(lane - y0)
+    val across = kotlin.math.abs(dx)
+    val last = kotlin.math.abs(y1 - lane)
+    val sy0 = if (lane >= y0) 1f else -1f
+    val sx = if (dx >= 0f) 1f else -1f
+    val sy1 = if (y1 >= lane) 1f else -1f
+    val radius = minOf(1f, first / 2f, across / 2f, last / 2f)
+    val arc = radius * 1.6232252f
+    val lengths = floatArrayOf(first - radius, arc, across - 2f * radius, arc, last - radius)
+    val total = lengths.sum()
+    if (total <= 0f || !total.isFinite()) return x0 to y0
+    var distance = progress.coerceIn(0f, 1f) * total
+    for (segment in lengths.indices) {
+        val length = lengths[segment]
+        if (distance <= length && length > 0f) {
+            val u = (distance / length).coerceIn(0f, 1f)
+            return when (segment) {
+                0 -> x0 to (y0 + sy0 * length * u)
+                1 -> (x0 + sx * radius * u * u) to (lane - sy0 * radius * (1f - u) * (1f - u))
+                2 -> (x0 + sx * (radius + length * u)) to lane
+                3 -> (x1 - sx * radius * (1f - u) * (1f - u)) to (lane + sy1 * radius * u * u)
+                else -> x1 to (lane + sy1 * (radius + length * u))
+            }
+        }
+        distance -= length
+    }
+    return x1 to y1
 }
 
 internal fun mergeFullMotions(

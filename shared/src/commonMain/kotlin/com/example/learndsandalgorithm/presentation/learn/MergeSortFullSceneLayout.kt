@@ -13,6 +13,63 @@ internal data class MergeSortFullSceneLayoutResult(
     val requiredSceneHeight: Float
 )
 
+/** Fade the old buffer before its reserved corridor starts closing. */
+internal fun mergeFullExitBufferAlpha(progress: Float): Float = (1f - 2f * progress.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+internal fun mergeFullExitGeometryProgress(progress: Float): Float = ((progress.coerceIn(0f, 1f) - .5f) * 2f).coerceIn(0f, 1f)
+
+/** A newly revealed frame is painted only after it clears its parent. */
+internal fun mergeFullNodeHasClearParent(layout: MergeSortFullSceneLayoutResult, nodeId: String): Boolean {
+    var childId = nodeId
+    repeat(layout.parentIds.size + 1) {
+        val parentId = layout.parentIds[childId] ?: return true
+        val parent = layout.nodeBounds[parentId] ?: return false
+        val child = layout.nodeBounds[childId] ?: return false
+        if (child.top < parent.bottom) return false
+        childId = parentId
+    }
+    return false
+}
+
+/** Interpolate stage geometry; newly revealed slots originate at their nearest visible ancestor. */
+internal fun mergeFullInterpolateLayout(from: MergeSortFullSceneLayoutResult, to: MergeSortFullSceneLayoutResult, progress: Float): MergeSortFullSceneLayoutResult {
+    val t = progress.coerceIn(0f, 1f)
+    fun lerp(a: Float, b: Float) = a + (b - a) * t
+    fun rect(a: Rect2D, b: Rect2D) = Rect2D(lerp(a.left, b.left), lerp(a.top, b.top), lerp(a.width, b.width), lerp(a.height, b.height))
+    fun sourceCell(id: String, index: Int): Rect2D? {
+        var current: String? = id
+        while (current != null) {
+            from.nodeCells[current]?.get(index)?.let { return it }
+            current = to.parentIds[current]
+        }
+        return null
+    }
+    fun sourceBounds(id: String, target: Rect2D): Rect2D {
+        from.nodeBounds[id]?.let { return it }
+        val range = to.nodeRanges[id] ?: return target
+        val first = sourceCell(id, range.start) ?: return target
+        val last = sourceCell(id, range.endExclusive - 1) ?: first
+        return Rect2D(first.left, first.top - from.headerHeight, last.right - first.left, target.height)
+    }
+    fun cells(a: Map<String, Map<Int, Rect2D>>, b: Map<String, Map<Int, Rect2D>>) = b.mapValues { (id, slots) ->
+        slots.mapValues { (index, value) -> (a[id]?.get(index) ?: sourceCell(id, index))?.let { rect(it, value) } ?: value }
+    }
+    val bounds = to.nodeBounds.mapValues { (id, value) -> rect(sourceBounds(id, value), value) }
+    return to.copy(
+        nodeBounds = bounds,
+        nodeCells = cells(from.nodeCells, to.nodeCells),
+        bufferCells = cells(from.bufferCells, to.bufferCells),
+        connectionLines = to.parentIds.mapNotNull { (id, parent) ->
+            val child = bounds[id] ?: return@mapNotNull null
+            val parentId = parent ?: return@mapNotNull null
+            val parentBox = bounds[parentId] ?: return@mapNotNull null
+            MergeSortFullSceneBuilder.branchKey(parentId, id) to
+                LineSegment2D(Point2D(parentBox.center.x, parentBox.bottom), Point2D(child.center.x, child.top))
+        }.toMap(),
+        requiredSceneWidth = lerp(from.requiredSceneWidth, to.requiredSceneWidth),
+        requiredSceneHeight = lerp(from.requiredSceneHeight, to.requiredSceneHeight)
+    )
+}
+
 internal object MergeSortFullSceneLayout {
     private const val MARGIN = 6f
     private const val CELL_GAP = 4f
@@ -88,6 +145,11 @@ internal object MergeSortFullSceneLayout {
         )
     }
 }
+
+/** Allocation-only reference. It is not the geometry or fit used to draw an early stage. */
+internal fun mergeFullAllocationEnvelope(sequence: List<MergeSortFullSceneFrame>, cellWidth: Float,
+    cellHeight: Float, headerHeight: Float): MergeSortFullSceneLayoutResult =
+    MergeSortFullSceneLayout.calculate(sequence, cellWidth, cellHeight, headerHeight, reserveBufferGap = true)
 
 /** The active parent owns the reserved buffer gap. Base cases and returns use their parent's depth. */
 internal fun mergeFullExpandedDepth(frame: MergeSortFullSceneFrame): Int {

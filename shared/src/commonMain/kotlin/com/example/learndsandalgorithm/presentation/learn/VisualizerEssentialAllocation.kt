@@ -2,6 +2,7 @@ package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -60,6 +61,59 @@ else maxOf(labelHeight, counterHeight)
 
 /** A width-specific overflow is different from an invalid measurement. */
 internal const val VISUALIZER_TEXT_WIDTH_OVERFLOW = Int.MIN_VALUE
+
+private data class AllocationTextKey(val text: String, val style: TextStyle, val width: Int)
+
+/** Owned by one scenario and measurement context; never shared between modals. */
+internal class VisualizerMeasurementCache {
+    private val texts = mutableMapOf<AllocationTextKey, TextLayoutResult>()
+    private val sequences = mutableMapOf<VisualizerSequenceKey, VisualizerWidthMeasurement>()
+    private var generation = 0
+
+    fun invalidateStaleFonts() {
+        if (texts.values.any { it.multiParagraph.intrinsics.hasStaleResolvedFonts }) {
+            texts.clear()
+            sequences.clear()
+            generation++
+        }
+    }
+
+    fun revision(): Int { invalidateStaleFonts(); return generation }
+
+    fun textHeight(measurer: TextMeasurer, text: String, style: TextStyle, width: Int): Int {
+        if (width <= 0 || width == Constraints.Infinity) return -1
+        val key = AllocationTextKey(text, style, width)
+        val result = texts[key] ?: measurer.measure(text, style, constraints = Constraints(maxWidth = width)).also {
+            if (texts.size >= 2048) { texts.clear(); sequences.clear(); generation++ }
+            texts[key] = it
+        }
+        return visualizerMeasuredTextHeight(result.size.height, result.didOverflowWidth, result.didOverflowHeight)
+    }
+
+    internal fun sequenceHeight(requirements: VisualizerDetailsRequirements, sequence: List<List<VisualizerEssentialText>>,
+        width: Int, measure: (String, TextStyle, Int) -> Int): VisualizerWidthMeasurement {
+        val key = VisualizerSequenceKey(requirements.copy(text = emptyList()), sequence, width)
+        val currentGeneration = generation
+        return sequences[key] ?: measureVisualizerSequenceAtWidth(requirements, sequence, width, measure).also {
+            if (it is VisualizerWidthMeasurement.Valid && generation == currentGeneration) {
+                if (sequences.size >= 256) sequences.clear()
+                sequences[key] = it
+            }
+        }
+    }
+}
+
+private data class VisualizerSequenceKey(val requirements: VisualizerDetailsRequirements,
+    val sequence: List<List<VisualizerEssentialText>>, val width: Int)
+
+/** Local to one synchronous allocation, so font and density changes cannot reuse stale results. */
+internal fun allocationMeasurementCache(measure: (String, TextStyle, Int) -> Int): (String, TextStyle, Int) -> Int {
+    val cache = mutableMapOf<AllocationTextKey, Int>()
+    return { text, style, width ->
+        val key = AllocationTextKey(text, style, width)
+        cache[key] ?: measure(text, style, width).also { if (cache.size < 2048) cache[key] = it }
+    }
+}
 
 internal fun visualizerMeasuredTextHeight(height: Int, overflowWidth: Boolean, overflowHeight: Boolean): Int = when {
     height < 0 || overflowHeight -> -1
@@ -189,8 +243,9 @@ internal fun <T> resolveVisualizerAllocation(
         return VisualizerAllocationOutcome.MissingOrInvalidMeasurement
     var invalid = false
     var widthOverflow = false
+    val cachedHeight = allocationMeasurementCache(measureHeight)
     val measure: (String, TextStyle, Int) -> Int = { text, style, width ->
-        measureHeight(text, style, width).also {
+        cachedHeight(text, style, width).also {
             if (it == VISUALIZER_TEXT_WIDTH_OVERFLOW) widthOverflow = true
             else if (it < 0) invalid = true
         }
@@ -290,6 +345,13 @@ internal fun allocateResponsiveHeapRow(
     widthPx: Int, heightPx: Int, gapPx: Int, preferredDetailsPx: Int,
     heap: ResponsiveHeapRequirements, density: Float, requirements: VisualizerDetailsRequirements,
     measureHeight: (String, TextStyle, Int) -> Int
+): VisualizerHorizontalAllocation? = allocateResponsiveHeapRow(widthPx, heightPx, gapPx, preferredDetailsPx,
+    heap, density, requirements, null, measureHeight)
+
+internal fun allocateResponsiveHeapRow(
+    widthPx: Int, heightPx: Int, gapPx: Int, preferredDetailsPx: Int,
+    heap: ResponsiveHeapRequirements, density: Float, requirements: VisualizerDetailsRequirements,
+    cache: VisualizerMeasurementCache?, measureHeight: (String, TextStyle, Int) -> Int
 ): VisualizerHorizontalAllocation? {
     if (widthPx <= 0 || heightPx <= 0 || gapPx < 0 || gapPx >= widthPx || preferredDetailsPx <= 0 ||
         requirements.horizontalPaddingPx < 0 || !heap.referenceScale.isFinite() || heap.referenceScale <= 0f) return null
@@ -309,7 +371,9 @@ internal fun allocateResponsiveHeapRow(
         if (sceneFits(middle)) low = middle else high = middle - 1
     }
     val maxDetails = low
-    fun heightAt(width: Int) = measureVisualizerSequenceAtWidth(requirements, sequence, width, measureHeight)
+    val heights = mutableMapOf<Int, VisualizerWidthMeasurement>()
+    fun heightAt(width: Int) = heights.getOrPut(width) { cache?.sequenceHeight(requirements, sequence, width, measureHeight)
+        ?: measureVisualizerSequenceAtWidth(requirements, sequence, width, measureHeight) }
     val maxHeight = heightAt(maxDetails) as? VisualizerWidthMeasurement.Valid ?: return null
     if (maxHeight.heightPx > heightPx) return null
     low = preferredDetailsPx.coerceIn(first, maxDetails)
@@ -344,8 +408,13 @@ internal data class VisualizerSceneRequirements(
     val heightPx: Int,
     val automaticFitScale: Float,
     val hasUserInteracted: Boolean,
-    val sequenceIdentity: Any? = null
+    val sequenceIdentity: Any? = null,
+    /** Identity includes the natural envelope; viewport-dependent fit reports may vary. */
+    val stableAllocationIdentity: Boolean = false
 )
+
+internal fun visualizerSceneAllocationKey(scene: VisualizerSceneRequirements?): Any? =
+    if (scene?.stableAllocationIdentity == true) scene.sequenceIdentity else scene
 
 /** Identity known before the current child measurement is available. */
 internal data class VisualizerExpectedSceneIdentity(val sequenceIdentity: Any?, val requiresEnvelope: Boolean = true)
@@ -496,6 +565,13 @@ internal fun allocateVisualizerHorizontalPanes(
     scene: VisualizerSceneRequirements,
     requirements: VisualizerDetailsRequirements,
     measureHeight: (String, TextStyle, Int) -> Int
+): VisualizerHorizontalAllocation? = allocateVisualizerHorizontalPanes(widthPx, heightPx, gapPx,
+    preferredDetailsPx, scene, requirements, null, measureHeight)
+
+internal fun allocateVisualizerHorizontalPanes(
+    widthPx: Int, heightPx: Int, gapPx: Int, preferredDetailsPx: Int,
+    scene: VisualizerSceneRequirements, requirements: VisualizerDetailsRequirements,
+    cache: VisualizerMeasurementCache?, measureHeight: (String, TextStyle, Int) -> Int
 ): VisualizerHorizontalAllocation? {
     if (widthPx <= 0 || heightPx <= 0 || gapPx < 0 || gapPx >= widthPx ||
         preferredDetailsPx <= 0 || scene.widthPx <= 0 || scene.heightPx <= 0 ||
@@ -510,7 +586,9 @@ internal fun allocateVisualizerHorizontalPanes(
     val minimumDetails = visualizerMinimumDetailsWidth(requirements) ?: return null
     if (minimumDetails > maxDetails) return null
     val minDetails = maxOf(preferredDetailsPx.coerceAtMost(maxDetails), minimumDetails)
-    fun heightAt(width: Int) = measureVisualizerSequenceAtWidth(requirements, sequence, width, measureHeight)
+    val heights = mutableMapOf<Int, VisualizerWidthMeasurement>()
+    fun heightAt(width: Int) = heights.getOrPut(width) { cache?.sequenceHeight(requirements, sequence, width, measureHeight)
+        ?: measureVisualizerSequenceAtWidth(requirements, sequence, width, measureHeight) }
     val maxHeight = heightAt(maxDetails) as? VisualizerWidthMeasurement.Valid ?: return null
     if (maxHeight.heightPx > heightPx) return null
     var low = minDetails
@@ -528,7 +606,7 @@ internal fun allocateVisualizerHorizontalPanes(
     return VisualizerHorizontalAllocation(availableWidth - low, low, height)
 }
 
-private sealed class VisualizerWidthMeasurement {
+internal sealed class VisualizerWidthMeasurement {
     data class Valid(val heightPx: Int) : VisualizerWidthMeasurement()
     object TooNarrow : VisualizerWidthMeasurement()
     object Invalid : VisualizerWidthMeasurement()

@@ -13,9 +13,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 private val FullMergeOrange = Color(0xFFFA6E13)
 private val FullMergeBlue = Color(0xFF38BDF8)
@@ -40,12 +44,37 @@ internal fun MergeSortFullVisualizationCard(
     var motionActive by remember { mutableStateOf(false) }
     var motionWasAutomatic by remember { mutableStateOf(false) }
     var reverseMotion by remember { mutableStateOf(false) }
+    var transitionStart by remember { mutableIntStateOf(targetIndex) }
     val motionProgress = remember { Animatable(1f) }
     val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    LaunchedEffect(playback.isPlaying, targetIndex, playback.stepCount, playback.playbackGeneration, speed) {
+        if (playback.isPlaying && !playback.isCompleted) {
+            val generation = playback.playbackGeneration
+            delay(playbackDelay(1000L, speed))
+            snapshotFlow { !motionActive }.first { it }
+            if (playback.playbackGeneration == generation && playback.isPlaying && !playback.isCompleted)
+                playback.stepIndex++
+        } else if (playback.isCompleted) playback.isPlaying = false
+    }
     LaunchedEffect(targetIndex, resetGeneration, speed, playback.isPlaying) {
         val from = previousTarget
         val interrupted = motionActive
         val reset = seenResetGeneration != resetGeneration
+        if (mergeFullCanReverseInFlight(reset, interrupted, targetIndex, transitionStart, from)) {
+            transitionStart = from
+            previousTarget = targetIndex
+            reverseMotion = !reverseMotion
+            motionWasAutomatic = playback.isPlaying
+            val destination = if (reverseMotion) 0f else 1f
+            val remaining = kotlin.math.abs(destination - motionProgress.value)
+            motionProgress.animateTo(destination, tween(
+                durationMillis = (playbackDelay(600L, speed) * remaining).toInt().coerceAtLeast(1),
+                easing = FastOutSlowInEasing
+            ))
+            motionActive = false
+            visibleStepIndex = targetIndex
+            return@LaunchedEffect
+        }
         if (!reset && from == targetIndex && interrupted) {
             // A pause leaves the operation and its explanatory text on screen.
             // Resume (or a speed change while playing) continues from this position.
@@ -67,6 +96,7 @@ internal fun MergeSortFullVisualizationCard(
         motionActive = false
         val transition = mergeFullTransition(from, targetIndex, reset, interrupted)
         if (transition != FullMergeTransition.SNAP) {
+            transitionStart = from
             reverseMotion = transition == FullMergeTransition.REVERSE
             motionWasAutomatic = playback.isPlaying
             visibleStepIndex = mergeFullTransitionDisplayedIndex(from, targetIndex, transition)
@@ -79,7 +109,13 @@ internal fun MergeSortFullVisualizationCard(
         visibleStepIndex = targetIndex
     }
     val step = completeTrace[visibleStepIndex]
-    val resetPlayback = { resetGeneration++; playback.reset() }
+    val resetPlayback = {
+        resetGeneration++
+        playback.reset()
+        // Do not display a stale operation between reset/close and effect cancellation.
+        motionActive = false
+        visibleStepIndex = playback.safeStepIndex
+    }
 
     if (!autoExpand) {
         ArrayWindowButton(text = "Open full merge sort visualizer") {
@@ -120,10 +156,9 @@ internal fun MergeSortFullVisualizationCard(
                 MergeSortFullSceneRenderer(
                     frame = sceneFrames[visibleStepIndex],
                     sequence = sceneFrames,
-                    motionProgress = motionProgress.value,
+                    motionProgress = { motionProgress.value },
                     motionActive = motionActive,
-                    reverseMotion = reverseMotion,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().testTag("merge-full-scene")
                 )
             },
             detailsContent = {
@@ -142,12 +177,6 @@ internal fun MergeSortFullVisualizationCard(
 private fun rememberMergeSortFullPlaybackController(stepCount: Int): VisualizerPlaybackState {
     val playback = rememberSaveable(stepCount, saver = VisualizerPlaybackState.saver(initialStep = 0, stepCount = stepCount)) {
         createMergeSortFullPlaybackController(stepCount, 0)
-    }
-    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
-    LaunchedEffect(playback.isPlaying, playback.safeStepIndex, playback.stepCount, speed) {
-        if (playback.isPlaying && !playback.isCompleted) {
-            advancePlaybackAfterDelay(playback, playbackDelay(1000L, speed))
-        } else if (playback.isCompleted) playback.isPlaying = false
     }
     return playback
 }
