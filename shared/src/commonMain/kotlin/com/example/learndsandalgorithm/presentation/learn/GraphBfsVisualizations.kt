@@ -96,7 +96,9 @@ internal fun GraphBfsVisualizationCard(
                 isExpanded = false
             },
             visualContent = {
-                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes)
+                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes,
+                    r2b5Motions = graphR2B5BfsMotion(steps.getOrNull(stepIndex - 1), step),
+                    r2b5Frame = GraphTransitionFrame(stepIndex, transitionEpoch))
             },
             detailsContent = {
                 GraphBfsDetailsAndStepsContent(

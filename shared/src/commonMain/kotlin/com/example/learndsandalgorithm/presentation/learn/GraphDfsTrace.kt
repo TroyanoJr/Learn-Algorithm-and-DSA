@@ -4,6 +4,7 @@ internal enum class DfsStepEvent {
     START,
     EXPLORE_VERTEX,
     BACKTRACK,
+    RETURN_ROOT,
     DFS_COMPLETE
 }
 
@@ -93,8 +94,18 @@ internal object GraphDfsTrace {
             }
         }
 
-        // All remaining recursive calls return before traversal is complete.
-        callStack.clear()
+        // Each return removes exactly one recursive call, including the root.
+        while (callStack.isNotEmpty()) {
+            val returning = callStack.removeAt(callStack.lastIndex)
+            val parent = callStack.lastOrNull()
+            steps.add(snapshot(
+                v = parent,
+                event = if (parent == null) DfsStepEvent.RETURN_ROOT else DfsStepEvent.BACKTRACK,
+                explanation = if (parent == null) "Return from root $returning. The call stack is now empty."
+                    else "BACKTRACK to $parent: Pop $returning. Resume $parent after its recursive call.",
+                badgeText = if (parent == null) "RETURN FROM ROOT $returning" else "BACKTRACK TO $parent"
+            ))
+        }
         // Complete
         steps.add(
             snapshot(

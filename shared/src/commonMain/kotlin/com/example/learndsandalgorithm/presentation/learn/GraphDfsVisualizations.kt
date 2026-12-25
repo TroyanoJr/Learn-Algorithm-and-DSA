@@ -61,6 +61,7 @@ internal fun GraphDfsVisualizationCard(
                 DfsStepEvent.START -> "DFS START · RECURSIVE DEEP EXPLORATION"
                 DfsStepEvent.EXPLORE_VERTEX -> "EXPLORING VERTEX ${item.currentVertex}"
                 DfsStepEvent.BACKTRACK -> "BACKTRACKING TO ${item.currentVertex}"
+                DfsStepEvent.RETURN_ROOT -> "RETURN FROM ROOT"
                 DfsStepEvent.DFS_COMPLETE -> "DFS TRAVERSAL COMPLETE"
             }
         } }
@@ -68,7 +69,7 @@ internal fun GraphDfsVisualizationCard(
 
         val statusColor = when (step.event) {
             DfsStepEvent.DFS_COMPLETE -> GreenAccent
-            DfsStepEvent.BACKTRACK -> OrangeAccent
+            DfsStepEvent.BACKTRACK, DfsStepEvent.RETURN_ROOT -> OrangeAccent
             else -> BlueAccent
         }
 
@@ -96,7 +97,9 @@ internal fun GraphDfsVisualizationCard(
                 isExpanded = false
             },
             visualContent = {
-                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes)
+                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes,
+                    r2b5Motions = graphR2B5DfsMotion(steps.getOrNull(stepIndex - 1), step),
+                    r2b5Frame = GraphTransitionFrame(stepIndex, transitionEpoch))
             },
             detailsContent = {
                 GraphDfsDetailsAndStepsContent(
@@ -130,7 +133,7 @@ private fun GraphDfsDetailsAndStepsContent(
             }
             Text(step.badgeText, color = when (step.event) {
                 DfsStepEvent.DFS_COMPLETE -> GreenAccent
-                DfsStepEvent.BACKTRACK -> OrangeAccent
+                DfsStepEvent.BACKTRACK, DfsStepEvent.RETURN_ROOT -> OrangeAccent
                 else -> BlueAccent
             }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }

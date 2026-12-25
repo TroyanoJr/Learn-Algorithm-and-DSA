@@ -18,7 +18,8 @@ internal data class UnweightedShortestPathTraceStep(
     val event: ShortestPathEvent,
     val explanation: String,
     val badgeText: String,
-    val isTerminal: Boolean = false
+    val isTerminal: Boolean = false,
+    val reconstructionBackwards: List<String>? = null
 )
 
 internal object GraphUnweightedShortestPathTrace {
@@ -52,7 +53,8 @@ internal object GraphUnweightedShortestPathTrace {
             event: ShortestPathEvent,
             isTerminal: Boolean = false,
             explanation: String,
-            badgeText: String
+            badgeText: String,
+            backwards: List<String>? = null
         ) = UnweightedShortestPathTraceStep(
             source = source,
             target = target,
@@ -64,7 +66,8 @@ internal object GraphUnweightedShortestPathTrace {
             event = event,
             explanation = explanation,
             badgeText = badgeText,
-            isTerminal = isTerminal
+            isTerminal = isTerminal,
+            reconstructionBackwards = backwards
         )
 
         // Step 0: Ready
@@ -109,18 +112,20 @@ internal object GraphUnweightedShortestPathTrace {
             )
         }
 
-        // Reconstruct Path: E -> D -> B -> A => A -> B -> D -> E
-        val reconstructed = listOf("A", "B", "D", "E")
-
-        steps.add(
-            snapshot(
-                curr = target,
-                path = reconstructed,
-                event = ShortestPathEvent.RECONSTRUCT_PATH,
-                explanation = "Reconstructing Shortest Path from target E backward via predecessors: E ← pred[E]=D ← pred[D]=B ← pred[B]=A. Reversing yields A-B-D-E.",
-                badgeText = "RECONSTRUCTED: A-B-D-E"
-            )
-        )
+        // Reconstruct by following the actual predecessor table, one edge per step.
+        val backwards = mutableListOf(target)
+        steps.add(snapshot(curr = target, event = ShortestPathEvent.RECONSTRUCT_PATH,
+            explanation = "Start reconstruction at target $target. Follow its predecessor.",
+            badgeText = "START RECONSTRUCTION AT $target", backwards = backwards.toList()))
+        while (backwards.last() != source) {
+            val vertex = backwards.last()
+            val parent = checkNotNull(pred[vertex])
+            backwards.add(parent)
+            steps.add(snapshot(curr = parent, event = ShortestPathEvent.RECONSTRUCT_PATH,
+                explanation = "Follow pred[$vertex] = $parent. Backward chain: ${backwards.joinToString(" → ")}.",
+                badgeText = "FOLLOW pred[$vertex] = $parent", backwards = backwards.toList()))
+        }
+        val reconstructed = backwards.reversed()
 
         steps.add(
             snapshot(
@@ -142,7 +147,7 @@ internal object GraphUnweightedShortestPathTrace {
     ): List<UnweightedShortestPathTraceStep> {
         val distances = adjacency.keys.associateWith { null as Int? }.toMutableMap()
         val predecessors = adjacency.keys.associateWith { null as String? }.toMutableMap()
-        val queue = ArrayDeque<String>().apply { addLast(source) }
+        val queue = ArrayDeque<String>().apply { add(source) }
         val steps = mutableListOf<UnweightedShortestPathTraceStep>()
         distances[source] = 0
         fun add(current: String?, path: List<String>?, event: ShortestPathEvent, explanation: String, terminal: Boolean = false) {
@@ -157,16 +162,27 @@ internal object GraphUnweightedShortestPathTrace {
                 if (distances[neighbor] == null) {
                     distances[neighbor] = distances.getValue(current)!! + 1
                     predecessors[neighbor] = current
-                    queue.addLast(neighbor)
+                    queue.add(neighbor)
                 }
             }
             add(current, null, ShortestPathEvent.DEQUEUE_AND_UPDATE_DIST, "Processed $current and discovered its previously unseen neighbors.")
         }
         val path = if (distances[target] == null) null else {
-            val reversed = mutableListOf<String>()
-            var vertex: String? = target
-            while (vertex != null) { reversed.add(vertex); vertex = predecessors[vertex] }
-            reversed.reversed()
+            val backwards = mutableListOf(target)
+            fun recordBackward(current: String, explanation: String, badge: String) {
+                steps.add(UnweightedShortestPathTraceStep(source, target, current, distances.toMap(),
+                    predecessors.toMap(), queue.toList(), null, ShortestPathEvent.RECONSTRUCT_PATH,
+                    explanation, badge, reconstructionBackwards = backwards.toList()))
+            }
+            recordBackward(target, "Start reconstruction at target $target.", "START RECONSTRUCTION AT $target")
+            while (backwards.last() != source) {
+                val vertex = backwards.last()
+                val parent = checkNotNull(predecessors[vertex])
+                backwards.add(parent)
+                recordBackward(parent, "Follow pred[$vertex] = $parent. Backward chain: ${backwards.joinToString(" → ")}.",
+                    "FOLLOW pred[$vertex] = $parent")
+            }
+            backwards.reversed()
         }
         add(null, path, ShortestPathEvent.PATH_COMPLETE,
             if (path == null) "No path from $source to $target exists; the target is unreachable."

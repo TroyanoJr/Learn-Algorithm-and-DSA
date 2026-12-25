@@ -15,6 +15,7 @@ internal object GraphSceneBuilder {
         val uniqueEdges = normalizeUndirectedEdges(graph)
 
         return steps.mapIndexed { stepIndex, step ->
+            val motions = graphR2B5BfsMotion(steps.getOrNull(stepIndex - 1), step)
             val entities = allVertices.map { v ->
                 val isActive = v == step.currentVertex
                 val isQueued = v in step.queue
@@ -47,7 +48,8 @@ internal object GraphSceneBuilder {
                     fromVisualKey = "graph:vertex:$u",
                     toVisualKey = "graph:vertex:$v",
                     type = ConnectionType.GRAPH_EDGE,
-                    visualState = ConnectionVisualState.DEFAULT,
+                    visualState = if (motions.any { (it.from == u && it.to == v) || (it.from == v && it.to == u) })
+                        ConnectionVisualState.HIGHLIGHTED else ConnectionVisualState.DEFAULT,
                     directed = false
                 )
             }
@@ -81,6 +83,7 @@ internal object GraphSceneBuilder {
         val uniqueEdges = normalizeUndirectedEdges(graph)
 
         return steps.mapIndexed { stepIndex, step ->
+            val motions = graphR2B5DfsMotion(steps.getOrNull(stepIndex - 1), step)
             val entities = allVertices.map { v ->
                 val isActive = v == step.currentVertex
                 val inStack = v in step.callStack
@@ -113,7 +116,8 @@ internal object GraphSceneBuilder {
                     fromVisualKey = "graph:vertex:$u",
                     toVisualKey = "graph:vertex:$v",
                     type = ConnectionType.GRAPH_EDGE,
-                    visualState = ConnectionVisualState.DEFAULT,
+                    visualState = if (motions.any { (it.from == u && it.to == v) || (it.from == v && it.to == u) })
+                        ConnectionVisualState.HIGHLIGHTED else ConnectionVisualState.DEFAULT,
                     directed = false
                 )
             }
@@ -162,6 +166,7 @@ internal object GraphSceneBuilder {
         }
 
         return steps.mapIndexed { stepIndex, step ->
+            val motions = graphR2B5ComponentMotion(step)
             val cycleEndpoints = if (step.cycleDetected && step.cycleEdges != null) {
                 setOf(step.cycleEdges.first, step.cycleEdges.second)
             } else {
@@ -227,7 +232,10 @@ internal object GraphSceneBuilder {
                     fromVisualKey = "graph:vertex:$u",
                     toVisualKey = "graph:vertex:$v",
                     type = ConnectionType.GRAPH_EDGE,
-                    visualState = if (isCycleEdge) ConnectionVisualState.HIGHLIGHTED else ConnectionVisualState.DEFAULT,
+                    visualState = if (isCycleEdge || motions.any {
+                        it.role == GraphR2B5EdgeRole.TRAVERSE &&
+                            ((it.from == u && it.to == v) || (!isDirected && it.from == v && it.to == u))
+                    }) ConnectionVisualState.HIGHLIGHTED else ConnectionVisualState.DEFAULT,
                     directed = isDirected
                 )
             }
@@ -347,11 +355,13 @@ internal object GraphSceneBuilder {
         val uniqueEdges = normalizeUndirectedEdges(graph)
 
         return steps.mapIndexed { stepIndex, step ->
+            val motions = graphR2B5ShortestMotion(steps.getOrNull(stepIndex - 1), step)
+            val displayedPath = step.reconstructionBackwards ?: step.reconstructedPath
             val pathEdges = mutableSetOf<Pair<String, String>>()
-            if (step.reconstructedPath != null && step.reconstructedPath.size >= 2) {
-                for (i in 0 until step.reconstructedPath.size - 1) {
-                    val u = step.reconstructedPath[i]
-                    val v = step.reconstructedPath[i + 1]
+            if (displayedPath != null && displayedPath.size >= 2) {
+                for (i in 0 until displayedPath.size - 1) {
+                    val u = displayedPath[i]
+                    val v = displayedPath[i + 1]
                     val minK = if (u <= v) u else v
                     val maxK = if (u <= v) v else u
                     pathEdges.add(minK to maxK)
@@ -360,7 +370,7 @@ internal object GraphSceneBuilder {
 
             val entities = allVertices.map { v ->
                 val isCurrent = v == step.currentVertex
-                val isInPath = step.reconstructedPath != null && v in step.reconstructedPath
+                val isInPath = displayedPath != null && v in displayedPath
                 val dist = step.distances[v]
                 val pred = step.predecessors[v]
                 val qIdx = step.queue.indexOf(v)
@@ -408,7 +418,11 @@ internal object GraphSceneBuilder {
                     fromVisualKey = "graph:vertex:$u",
                     toVisualKey = "graph:vertex:$v",
                     type = ConnectionType.GRAPH_EDGE,
-                    visualState = if (isPathEdge) ConnectionVisualState.PATH else ConnectionVisualState.DEFAULT,
+                    visualState = when {
+                        isPathEdge -> ConnectionVisualState.PATH
+                        motions.any { (it.from == u && it.to == v) || (it.from == v && it.to == u) } -> ConnectionVisualState.HIGHLIGHTED
+                        else -> ConnectionVisualState.DEFAULT
+                    },
                     directed = false
                 )
             }

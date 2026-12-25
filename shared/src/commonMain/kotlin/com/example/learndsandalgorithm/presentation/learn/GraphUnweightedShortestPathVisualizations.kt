@@ -97,7 +97,9 @@ internal fun GraphUnweightedShortestPathVisualizationCard(
                 isExpanded = false
             },
             visualContent = {
-                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes)
+                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportState = viewportState, sequence = scenes,
+                    r2b5Motions = graphR2B5ShortestMotion(steps.getOrNull(stepIndex - 1), step),
+                    r2b5Frame = GraphTransitionFrame(stepIndex, transitionEpoch))
             },
             detailsScrollable = false,
             detailsContent = {
@@ -176,6 +178,11 @@ internal fun GraphUnweightedShortestPathDetailsAndStepsContent(
                         }
                     }
                 }
+        }
+        step.reconstructionBackwards?.let { chain ->
+            Text("BACKWARD CHAIN: ${chain.joinToString(" → ")}", color = OrangeAccent,
+                fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = if (animateChanges) Modifier.graphChangeHighlight(chain, frame) else Modifier)
         }
         step.reconstructedPath?.let { path ->
             Text("RECONSTRUCTED SHORTEST PATH: ${path.joinToString(" - ")}", color = GreenAccent,

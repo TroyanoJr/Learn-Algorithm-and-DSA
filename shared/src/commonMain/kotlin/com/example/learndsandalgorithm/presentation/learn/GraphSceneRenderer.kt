@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -16,6 +17,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
@@ -177,7 +179,9 @@ internal fun GraphSceneRenderer(
     modifier: Modifier = Modifier,
     viewportKey: Any? = graphViewportSequenceKey(scene.sceneId),
     viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(key = viewportKey),
-    sequence: List<VisualizationScene> = emptyList()
+    sequence: List<VisualizationScene> = emptyList(),
+    r2b5Motions: List<GraphR2B5EdgeMotion> = emptyList(),
+    r2b5Frame: GraphTransitionFrame? = null
 ) {
     val textMeasurer = rememberTextMeasurer()
     val relaxationPulse = remember { Animatable(0f) }
@@ -192,6 +196,21 @@ internal fun GraphSceneRenderer(
             relaxationPulse.animateTo(0f, tween(500))
         } else {
             relaxationPulse.snapTo(0f)
+        }
+    }
+
+    // Only the four explicitly opted-in visualizers supply a frame. A new scenario or
+    // reset epoch owns a fresh history; an old animation cannot leak into a new step.
+    val motionHistory = remember(sequence, r2b5Frame?.epoch) { mutableStateOf<Int?>(null) }
+    val motionProgress = remember(sequence, r2b5Frame) { Animatable(1f) }
+    val motionSpeed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    LaunchedEffect(sequence, r2b5Frame, r2b5Motions) {
+        val frame = r2b5Frame ?: return@LaunchedEffect
+        val animate = graphR2B5ShouldAnimate(motionHistory.value, frame.stepIndex)
+        motionHistory.value = frame.stepIndex
+        if (animate && r2b5Motions.any { it.role != GraphR2B5EdgeRole.SKIP_PARENT }) {
+            motionProgress.snapTo(0f)
+            motionProgress.animateTo(1f, tween(graphR2B5MotionDuration(motionSpeed)))
         }
     }
 
@@ -379,7 +398,13 @@ internal fun GraphSceneRenderer(
                     val isPath = conn?.visualState == ConnectionVisualState.PATH
                     val baseStroke = if (isHigh || isPath) 3.dp.toPx() else 1.5.dp.toPx()
                     val strokeW = baseStroke + if (conn?.visualState == ConnectionVisualState.RELAXING) 2.dp.toPx() * relaxationPulse.value else 0f
+                    val revealing = r2b5Frame != null && motionProgress.value < 1f && conn != null &&
+                        r2b5Motions.any { it.role != GraphR2B5EdgeRole.SKIP_PARENT && it.matches(conn) }
+                    val cycleEdge = r2b5Frame != null && conn != null &&
+                        r2b5Motions.any { it.role == GraphR2B5EdgeRole.CYCLE && it.matches(conn) }
                     val color = when {
+                        revealing -> GBranchDefaultColor.copy(alpha = 0.6f)
+                        cycleEdge -> GRedAccent
                         isHigh -> GBranchHighlightColor
                         isPath -> GBranchPathColor
                         else -> GBranchDefaultColor.copy(alpha = 0.6f)
@@ -417,6 +442,35 @@ internal fun GraphSceneRenderer(
                         drawPath(path = arrowPath, color = color)
                     }
 
+                }
+
+                // Overlay traversal on the exact clipped line segment from the graph layout.
+                // The normalized edge key does not determine movement direction.
+                if (r2b5Frame != null) {
+                    val progress = motionProgress.value.coerceIn(0f, 1f)
+                    r2b5Motions.forEach { motion ->
+                        val connection = edgeMap.values.firstOrNull { motion.matches(it) } ?: return@forEach
+                        val line = edgeLines[connection.connectionKey] ?: return@forEach
+                        val travel = motion.travelSegment(connection, line) ?: return@forEach
+                        val start = Offset(travel.start.x.dp.toPx(), travel.start.y.dp.toPx())
+                        val end = Offset(travel.end.x.dp.toPx(), travel.end.y.dp.toPx())
+                        val tip = start + (end - start) * progress
+                        val color = when (motion.role) {
+                            GraphR2B5EdgeRole.CYCLE -> GRedAccent
+                            GraphR2B5EdgeRole.RECONSTRUCT -> if (progress >= 1f) GBranchPathColor else GOrangeAccent
+                            GraphR2B5EdgeRole.SKIP_PARENT -> GTextPrimary.copy(alpha = 0.65f)
+                            else -> GOrangeAccent
+                        }
+                        if (motion.role == GraphR2B5EdgeRole.SKIP_PARENT) {
+                            drawLine(color, start, end, strokeWidth = 2.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())))
+                        } else {
+                            drawLine(color, start, tip, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                            if (progress in 0f..<1f) {
+                                drawCircle(color, radius = 4.dp.toPx(), center = tip)
+                            }
+                        }
+                    }
                 }
 
                 // Draw every line and arrow before any weight label, so later edges

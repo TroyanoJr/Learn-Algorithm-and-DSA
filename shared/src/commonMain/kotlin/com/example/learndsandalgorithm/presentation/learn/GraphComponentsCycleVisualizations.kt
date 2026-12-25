@@ -56,6 +56,7 @@ internal fun GraphComponentsCycleVisualizationCard(
         key = selectedTopic
     )
     val viewportState = rememberVisualizerCanvasState(key = selectedTopic)
+    var transitionEpoch by remember { mutableStateOf(0) }
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -97,11 +98,12 @@ internal fun GraphComponentsCycleVisualizationCard(
             fullWidthVisualWeight = 0.65f,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset(); viewportState.reset() },
+            onReset = { transitionEpoch++; playback.reset(); viewportState.reset() },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
+                transitionEpoch++
                 playback.reset()
                 viewportState.reset()
                 isExpanded = false
@@ -111,6 +113,7 @@ internal fun GraphComponentsCycleVisualizationCard(
                     selectedTopic = selectedTopic,
                     onTopicSelected = { newTopic ->
                         if (newTopic != selectedTopic) {
+                            transitionEpoch++
                             playback.reset()
                             selectedTopic = newTopic
                         }
@@ -118,7 +121,9 @@ internal fun GraphComponentsCycleVisualizationCard(
                 )
             },
             visualContent = {
-                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportKey = selectedTopic, viewportState = viewportState, sequence = scenes)
+                GraphSceneRenderer(scene = scene, modifier = Modifier.fillMaxSize(), viewportKey = selectedTopic, viewportState = viewportState, sequence = scenes,
+                    r2b5Motions = graphR2B5ComponentMotion(step),
+                    r2b5Frame = GraphTransitionFrame(stepIndex, transitionEpoch))
             },
             detailsContent = {
                 GraphComponentsCycleDetailsAndStepsContent(
