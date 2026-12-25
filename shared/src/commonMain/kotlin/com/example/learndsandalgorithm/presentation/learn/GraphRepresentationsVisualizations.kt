@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,7 +76,20 @@ internal fun GraphRepresentationsVisualizationCard(
             RepresentationView.COMPARISON -> OrangeAccent
         }
 
+        // The probe subcompositions may outlive a scenario switch until the next measure.
+        // Keep their composable callbacks scoped to the original trace, not the next one.
+        val structured = key(selectedView) {
+            graphR2B5BStructuredDetails(steps, stepIndex, steps,
+                badge = { it.badgeText }, explanation = { it.explanation }, badgeSize = 15,
+                extraWidth = { item ->
+                    row(naturalText("CURRENT REPRESENTATION", 9), text("Graph G = (V, E)", 10), gap = 8f)
+                }) { i, _ ->
+                GraphRepresentationsDetailsAndStepsContent(steps[i], i, steps.size, 1f)
+            }
+        }
+
         VisualizerModal(
+            structuredDetails = structured,
             title = title,
             allocationScenarioKey = selectedView,
             statusText = statusText,
@@ -299,16 +313,13 @@ private fun GraphRepresentationsDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp * scale)
-    ) {
+    GraphR2B5BDetailsColumn(5.dp * scale) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -329,7 +340,7 @@ private fun GraphRepresentationsDetailsAndStepsContent(
             }
         }
 
-        StepsCard(
+        GraphR2B5BStepsCard(
             label = "Steps",
             explanation = step.explanation,
             stepIndex = stepIndex,

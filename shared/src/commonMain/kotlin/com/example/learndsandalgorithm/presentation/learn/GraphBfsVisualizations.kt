@@ -72,7 +72,21 @@ internal fun GraphBfsVisualizationCard(
             else -> BlueAccent
         }
 
+        val structured = graphR2B5BStructuredDetails(steps, stepIndex, scenes,
+            badge = { it.badgeText }, explanation = { it.explanation }, badgeSize = 15,
+            sceneFits = rememberGraphCandidateSceneFit(scenes, GraphSceneLayout.MIN_CLEARANCE_DP),
+            extraWidth = { item ->
+                val set = item.visited.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "Empty"
+                val order = item.visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty"
+                maxOf(row(naturalText("CURRENT BFS STEP", 10), text("Complexity: O(V + E) · O(V) space", 10)),
+                    equal(queue("QUEUE (FRONT → REAR):", item.queue),
+                        inset(maxOf(text("VISITED SET / DISCOVERY ORDER", 10), text("Set: $set", 11, false), text("Order: $order", 11, false)), 3f), gap = 4f))
+            }) { i, trial ->
+            GraphBfsDetailsAndStepsContent(steps[i], i, steps.size, GraphTransitionFrame(i, if (trial) 0 else transitionEpoch), 1f, animateChanges = !trial)
+        }
+
         VisualizerModal(
+            structuredDetails = structured,
             title = title,
             allocationScenarioKey = Unit,
             statusText = statusText,
@@ -122,11 +136,8 @@ internal fun GraphBfsDetailsAndStepsContent(
     scale: Float,
     animateChanges: Boolean = true
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(3.dp * scale)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    GraphR2B5BDetailsColumn(2.dp * scale) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("CURRENT BFS STEP", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text("Complexity: O(V + E) · O(V) space", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -137,12 +148,12 @@ internal fun GraphBfsDetailsAndStepsContent(
                 else -> BlueAccent
             }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
-        StepsCard(
+        GraphR2B5BStepsCard(
             label = "Steps", explanation = step.explanation, stepIndex = stepIndex,
             totalSteps = totalSteps, isCompleted = stepIndex == totalSteps - 1, compact = true
         )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.weight(1f)) { GraphQueueRow(items = step.queue, title = "QUEUE (FRONT → REAR):", frame = frame, animateChanges = animateChanges) }
+            Box(Modifier.weight(1f)) { GraphQueueRow(items = step.queue, title = "QUEUE (FRONT → REAR):", frame = frame, animateChanges = animateChanges, compactInsets = true) }
             GraphBfsVisitedPanel(step.visited, frame, Modifier.weight(1f), animateChanges)
         }
     }
@@ -154,7 +165,7 @@ private fun GraphBfsVisitedPanel(visited: List<String>, frame: GraphTransitionFr
     val order = visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty"
     val surfaceModifier = if (animateChanges) modifier.fillMaxWidth().graphChangeHighlight(visited, frame) else modifier.fillMaxWidth()
     Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = surfaceModifier) {
-        Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.fillMaxWidth().padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("VISITED SET / DISCOVERY ORDER", color = BlueAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("Set: $set", color = Color.White, fontSize = 11.sp)
             Text("Order: $order", color = Color.White, fontSize = 11.sp)

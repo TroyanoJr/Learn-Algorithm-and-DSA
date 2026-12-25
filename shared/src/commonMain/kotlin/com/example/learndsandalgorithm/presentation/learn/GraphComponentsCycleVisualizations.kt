@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,7 +87,27 @@ internal fun GraphComponentsCycleVisualizationCard(
             else -> BlueAccent
         }
 
+        // The probe subcompositions may outlive a scenario switch until the next measure.
+        // Keep their composable callbacks scoped to the original trace, not the next one.
+        val structured = key(selectedTopic) {
+            graphR2B5BStructuredDetails(steps, stepIndex, scenes,
+                badge = { it.badgeText }, explanation = { it.explanation }, badgeSize = 13,
+                sceneFits = rememberGraphCandidateSceneFit(scenes, GraphSceneLayout.MIN_CLEARANCE_DP),
+                extraWidth = { item ->
+                    val aux = when {
+                        item.topic == ComponentCycleTopic.CONNECTED_COMPONENTS -> maxOf(equal(text("Components Found: ${item.components.size}", 11), text("Vertex F is isolated.", 10, false), gap = 4f), text("UNDIRECTED COMPONENTS ({AB, BC}, {DE}, {F})", 10, false))
+                        item.cycleDetected -> inset(maxOf(text("CYCLE DETECTED", 12), text("CYCLE DETECTED AT EDGE ${item.cycleEdges?.first}-${item.cycleEdges?.second}", 11), text("TRIANGLE GRAPH {A, B, C}", 10, false)), 5f)
+                        else -> equal(text("Checking cycle invariant...", 11), text("TRIANGLE GRAPH {A, B, C}", 10, false), gap = 4f)
+                    }
+                    maxOf(row(naturalText("CURRENT CHECK", 9), text(item.topic.displayName, 10), gap = 8f), text("Outer Loop: O(V + E)", 10), aux)
+                }) { i, _ ->
+                GraphComponentsCycleDetailsAndStepsContent(steps[i], i, steps.size, 1f)
+            }
+        }
+
         VisualizerModal(
+            structuredDetails = structured,
+            compactGraphChrome = selectedTopic != ComponentCycleTopic.CONNECTED_COMPONENTS,
             title = title,
             allocationScenarioKey = selectedTopic,
             statusText = statusText,
@@ -162,14 +184,17 @@ private fun GraphComponentsCycleDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(
-            if (step.topic == ComponentCycleTopic.CONNECTED_COMPONENTS) 0.dp else 3.dp * scale
-        )
-    ) {
+    // The terminal cycle card is the limiting state at enlarged text; keep the
+    // same text and grouping, trimming only decorative vertical insets.
+    val compactTerminal = step.cycleDetected && LocalDensity.current.fontScale > 1f
+    val panelGap = when {
+        step.topic == ComponentCycleTopic.CONNECTED_COMPONENTS -> 0.dp
+        compactTerminal -> 1.dp * scale
+        else -> 2.dp * scale
+    }
+    GraphR2B5BDetailsColumn(panelGap) {
                 Column(verticalArrangement = Arrangement.spacedBy(
-                    if (step.topic == ComponentCycleTopic.CONNECTED_COMPONENTS) 0.dp else 2.dp
+                    if (step.topic == ComponentCycleTopic.CONNECTED_COMPONENTS || compactTerminal) 0.dp else 1.dp
                 )) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("CURRENT CHECK", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
@@ -179,7 +204,7 @@ private fun GraphComponentsCycleDetailsAndStepsContent(
                     Text("Outer Loop: O(V + E)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
 
-                StepsCard(
+                GraphR2B5BStepsCard(
                     label = "Steps",
                     explanation = step.explanation,
                     stepIndex = stepIndex,
@@ -200,7 +225,8 @@ private fun GraphComponentsCycleDetailsAndStepsContent(
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = if (compactTerminal) 2.dp else 5.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (compactTerminal) 1.dp else 2.dp)) {
                             Text("CYCLE DETECTED", color = RedAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             step.cycleEdges?.let { edge ->
                                 Text("CYCLE DETECTED AT EDGE ${edge.first}-${edge.second}", color = RedAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)

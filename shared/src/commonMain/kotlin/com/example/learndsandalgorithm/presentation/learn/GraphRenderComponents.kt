@@ -195,7 +195,8 @@ internal fun GraphQueueRow(
     items: List<String>,
     frame: GraphTransitionFrame,
     accentColor: Color = GraphBlueAccent,
-    animateChanges: Boolean = true
+    animateChanges: Boolean = true,
+    compactInsets: Boolean = false
 ) {
     val motion = if (animateChanges) rememberGraphSequenceMotion(items, frame) else emptySet<Int>() to 1f
     val surfaceModifier = if (animateChanges) Modifier.fillMaxWidth().graphChangeHighlight(items, frame) else Modifier.fillMaxWidth()
@@ -206,7 +207,7 @@ internal fun GraphQueueRow(
         modifier = surfaceModifier
     ) {
         Column(
-            modifier = Modifier.padding(4.dp).fillMaxWidth(),
+            modifier = Modifier.padding(if (compactInsets) 3.dp else 4.dp).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(title, color = accentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -230,7 +231,7 @@ internal fun GraphQueueRow(
                                 color = accentColor,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = if (compactInsets) 5.dp else 6.dp, vertical = if (compactInsets) 1.dp else 2.dp)
                             )
                         }
                     }

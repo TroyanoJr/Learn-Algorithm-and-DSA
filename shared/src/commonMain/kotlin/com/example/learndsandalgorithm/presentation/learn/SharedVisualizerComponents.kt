@@ -4,6 +4,8 @@ import androidx.compose.ui.semantics.contentDescription
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -31,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -386,7 +390,8 @@ internal fun StepsCard(
     footer: String? = null,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
-    cardDensity: DetailsDensity = if (compact) DetailsDensity.COMPACT else DetailsDensity.NORMAL
+    cardDensity: DetailsDensity = if (compact) DetailsDensity.COMPACT else DetailsDensity.NORMAL,
+    scrollExplanation: Boolean = false
 ) {
     val cardMetrics = stepsCardLayoutMetrics(cardDensity)
     Surface(
@@ -423,7 +428,28 @@ internal fun StepsCard(
                     }
                 }
             }
-            Text(explanation, color = VisualizerTextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
+            if (scrollExplanation) {
+                val minimumProbe = LocalGraphR2B5BMinimumProbe.current
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val measurer = rememberTextMeasurer()
+                    val style = LocalTextStyle.current.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
+                    val measured = measurer.measure(explanation, style, constraints = Constraints(maxWidth = constraints.maxWidth))
+                    val probeHeight = if (measured.lineCount <= 1) measured.size.height else
+                        kotlin.math.ceil(measured.getLineBottom(0).toDouble()).toInt() + 1
+                    val available = if (minimumProbe) minOf(constraints.maxHeight, probeHeight) else constraints.maxHeight
+                    val needsScroll = available < measured.size.height
+                    key(stepIndex, explanation) {
+                        val scroll = rememberScrollState()
+                        val viewport = if (minimumProbe) Modifier.heightIn(max = with(density) { available.toDp() }) else Modifier
+                        Text(explanation, color = VisualizerTextPrimary, fontSize = 13.sp, lineHeight = 18.sp,
+                            modifier = if (needsScroll) viewport.testTag("r2b5b-steps-scroll").verticalScroll(scroll)
+                                else viewport.testTag("r2b5b-steps-text"))
+                    }
+                }
+            } else {
+                Text(explanation, color = VisualizerTextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
+            }
             if (footer != null) {
                 Text(footer, color = VisualizerGreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }

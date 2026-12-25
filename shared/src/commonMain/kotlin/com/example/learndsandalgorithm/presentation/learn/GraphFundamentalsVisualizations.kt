@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,7 +77,22 @@ internal fun GraphFundamentalsVisualizationCard(
             else -> BlueAccent
         }
 
+        // The probe subcompositions may outlive a scenario switch until the next measure.
+        // Keep their composable callbacks scoped to the original trace, not the next one.
+        val structured = key(selectedTopic) {
+            graphR2B5BStructuredDetails(steps, stepIndex, scenes,
+                badge = { it.badgeText }, explanation = { it.explanation }, badgeSize = 15,
+                sceneFits = rememberGraphCandidateSceneFit(scenes, GraphSceneLayout.MIN_CLEARANCE_DP),
+                extraWidth = { item ->
+                    maxOf(row(naturalText("CURRENT CONCEPT", 9), text("Graph Topology G=(V,E)", 10), gap = 8f),
+                        inset(text("GRAPH TOPOLOGY: V = {A, B, C, D, E}; E = {AB, AC, BD, CD, DE}; Vertices = 5, Edges = 5", 11), 3f))
+                }) { i, _ ->
+                GraphFundamentalsDetailsAndStepsContent(steps[i], i, steps.size, 1f)
+            }
+        }
+
         VisualizerModal(
+            structuredDetails = structured,
             title = title,
             allocationScenarioKey = selectedTopic,
             statusText = statusText,
@@ -150,9 +166,8 @@ private fun GraphFundamentalsDetailsAndStepsContent(
     totalSteps: Int,
     scale: Float
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp * scale)) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    GraphR2B5BDetailsColumn(2.dp * scale) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("CURRENT CONCEPT", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Text("Graph Topology G=(V,E)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -169,7 +184,7 @@ private fun GraphFundamentalsDetailsAndStepsContent(
                 )
             }
 
-            StepsCard(
+            GraphR2B5BStepsCard(
                 label = "Steps",
                 explanation = step.explanation,
                 stepIndex = stepIndex,
@@ -181,13 +196,12 @@ private fun GraphFundamentalsDetailsAndStepsContent(
             GraphFundamentalsInfo(
                 "GRAPH TOPOLOGY: V = {A, B, C, D, E}; E = {AB, AC, BD, CD, DE}; Vertices = 5, Edges = 5"
             )
-        }
     }
 }
 
 @Composable
 private fun GraphFundamentalsInfo(text: String, modifier: Modifier = Modifier) {
     Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = modifier.fillMaxWidth()) {
-        Text(text, color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(4.dp))
+        Text(text, color = GreenAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(3.dp))
     }
 }

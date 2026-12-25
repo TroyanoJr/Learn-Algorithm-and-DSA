@@ -31,6 +31,7 @@ internal class VisualizerStructuredDetails(
     val sceneIdentity: Any = identity,
     /** Test/diagnostic observer: must not write Compose snapshot state from measurement. */
     val observe: ((StructuredAllocationObservation) -> Unit)? = null,
+    val graphStepsFallback: Boolean = false,
     val panel: @Composable (Int, DetailsDensity, Boolean) -> Unit
 )
 

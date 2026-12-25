@@ -368,6 +368,7 @@ internal fun VisualizerModal(
     allocationScenarioKey: Any? = null,
     trimStackedSceneSurplus: Boolean = false,
     structuredDetails: VisualizerStructuredDetails? = null,
+    compactGraphChrome: Boolean = false,
     landscapeBody: (@Composable (Modifier, androidx.compose.ui.unit.Dp, Float, @Composable () -> Unit, @Composable () -> Unit, @Composable () -> Unit) -> Unit)? = null,
     portraitBody: (@Composable (Modifier, @Composable () -> Unit, @Composable () -> Unit) -> Unit)? = null,
     visualContent: @Composable () -> Unit,
@@ -386,11 +387,15 @@ internal fun VisualizerModal(
             val isShortLandscape = isLandscape && maxHeight < 360.dp
             val isWideWindow = maxWidth > 900.dp
             val compactTreeHeader = portraitBody != null && isLandscape && LocalDensity.current.fontScale > 1f
+            // Only explicitly opted-in graph cards recover decorative vertical space at large text.
+            // Keep the existing tree path and every other caller unchanged.
+            val compactGraphSpacing = compactGraphChrome && isShortLandscape && LocalDensity.current.fontScale > 1f
+            val tightVerticalChrome = compactTreeHeader || compactGraphSpacing
 
-            val verticalPadding = if (compactTreeHeader) 0.dp else if (isShortLandscape) 4.dp else 8.dp
+            val verticalPadding = if (tightVerticalChrome) 0.dp else if (isShortLandscape) 4.dp else 8.dp
             val horizontalPadding = if (compactTreeHeader) 4.dp else if (isShortLandscape) 12.dp else 14.dp
-            val headerSpacing = if (compactTreeHeader) 0.dp else if (isShortLandscape) 2.dp else 4.dp
-            val spacerHeight = if (compactTreeHeader) 0.dp else if (isShortLandscape) 2.dp else 4.dp
+            val headerSpacing = if (tightVerticalChrome) 0.dp else if (isShortLandscape) 2.dp else 4.dp
+            val spacerHeight = if (tightVerticalChrome) 0.dp else if (isShortLandscape) 2.dp else 4.dp
 
             Surface(
                 color = VisualizerDarkCardBgColor,
@@ -412,7 +417,7 @@ internal fun VisualizerModal(
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(if (compactTreeHeader) 0.dp else 2.dp)
+                                verticalArrangement = Arrangement.spacedBy(if (tightVerticalChrome) 0.dp else 2.dp)
                             ) {
                                 Text(
                                     text = title.uppercase(),

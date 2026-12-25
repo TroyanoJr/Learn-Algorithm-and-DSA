@@ -33,6 +33,10 @@ private data class StructuredFallbackSlot(val identity: Any)
 private data class StructuredColumnSlot(val identity: Any, val density: DetailsDensity, val step: Int)
 private data class StructuredColumnLiveSlot(val identity: Any, val density: DetailsDensity)
 private data class StructuredColumnFallbackSlot(val identity: Any)
+private data class GraphMinimumRowSlot(val identity: Any, val candidate: StructuredCandidate, val step: Int)
+private data class GraphBoundedRowSlot(val identity: Any, val candidate: StructuredCandidate)
+private data class GraphMinimumColumnSlot(val identity: Any, val density: DetailsDensity, val step: Int)
+private data class GraphBoundedColumnSlot(val identity: Any, val density: DetailsDensity, val height: Int)
 
 internal data class StructuredWidthFrame(
     val header: List<VisualizerEssentialText>, val card: List<VisualizerEssentialText>,
@@ -158,6 +162,7 @@ internal fun StructuredVisualizerRow(
             widthPx, heightPx, density.density, density.fontScale, direction, textStyle, resolver) {
             mutableMapOf<StructuredCandidate, List<Int>>()
         }
+        val minimumCache = remember(cache) { mutableMapOf<StructuredCandidate, List<Int>>() }
         val scene = owner.scenes.values.singleOrNull()
         val expected = owner.expectedSceneIdentities.values.singleOrNull()
         val invalid = owner.invalidSceneEnvelopes.isNotEmpty() ||
@@ -244,6 +249,42 @@ internal fun StructuredVisualizerRow(
                         }
                         if (chosen != null) break
                     }
+                    // Only the seven opted-in graph panels can use this second pass.
+                    // Measure every state with a full first explanation line and all essential siblings.
+                    if (chosen == null && details.graphStepsFallback) {
+                        for (mode in DetailsDensity.entries) {
+                            val minimum = details.minimumWidthsPx[mode] ?: continue
+                            if (minimum <= 0 || minimum > maximumDetails) continue
+                            for (candidateWidth in structuredCandidateWidths(available, sceneMinimum, preferred, minimum)) {
+                                if (details.sceneFits?.invoke(available - candidateWidth, height, ref, density.density) == false) continue
+                                val candidate = StructuredCandidate(candidateWidth, mode)
+                                val requirements = minimumCache[candidate] ?: buildList {
+                                    for (index in 0 until details.stepCount) {
+                                        val child = subcompose(GraphMinimumRowSlot(details.identity, candidate, index)) {
+                                            CompositionLocalProvider(LocalGraphR2B5BMinimumProbe provides true) {
+                                                details.panel(index, mode, true)
+                                            }
+                                        }.singleOrNull()?.measure(Constraints(minWidth = candidateWidth, maxWidth = candidateWidth)) ?: break
+                                        if (child.width != candidateWidth || child.height <= 0) break
+                                        add(child.height)
+                                    }
+                                }.also { if (it.size == details.stepCount) minimumCache[candidate] = it }
+                                val required = requirements.maxOrNull() ?: continue
+                                if (requirements.size != details.stepCount || required > height) continue
+                                val live = subcompose(GraphBoundedRowSlot(details.identity, candidate)) {
+                                    details.panel(details.currentStep, mode, false)
+                                }.singleOrNull()?.measure(Constraints(minWidth = candidateWidth, maxWidth = candidateWidth, maxHeight = height)) ?: continue
+                                if (live.width != candidateWidth || live.height < requirements[details.currentStep] || live.height > height) continue
+                                chosen = candidate
+                                chosenPlaceable = live
+                                measuredCandidate = candidate
+                                measuredHeight = required
+                                limitingStep = requirements.indexOf(required)
+                                break
+                            }
+                            if (chosen != null) break
+                        }
+                    }
                 }
             }
             val detailsWidth = chosen?.width ?: preferred
@@ -300,6 +341,7 @@ internal fun StructuredVisualizerColumn(
             widthPx, heightPx, density.density, density.fontScale, direction, textStyle, resolver) {
             mutableMapOf<DetailsDensity, List<Int>>()
         }
+        val minimumCache = remember(cache) { mutableMapOf<DetailsDensity, List<Int>>() }
         val scene = owner.scenes.values.singleOrNull()
         val expected = owner.expectedSceneIdentities.values.singleOrNull()
         val invalid = owner.invalidSceneEnvelopes.isNotEmpty() ||
@@ -388,6 +430,43 @@ internal fun StructuredVisualizerColumn(
                             break
                         }
                         if (chosenMode != null) break
+                    }
+                    if (chosenMode == null && details.graphStepsFallback) {
+                        for (mode in DetailsDensity.entries) {
+                            val minimumWidth = details.minimumWidthsPx[mode] ?: continue
+                            if (minimumWidth <= 0 || minimumWidth > width) continue
+                            val requirements = minimumCache[mode] ?: buildList {
+                                for (index in 0 until details.stepCount) {
+                                    val child = subcompose(GraphMinimumColumnSlot(details.identity, mode, index)) {
+                                        CompositionLocalProvider(LocalGraphR2B5BMinimumProbe provides true) {
+                                            details.panel(index, mode, true)
+                                        }
+                                    }.singleOrNull()?.measure(Constraints(minWidth = width, maxWidth = width)) ?: break
+                                    if (child.width != width || child.height <= 0) break
+                                    add(child.height)
+                                }
+                            }.also { if (it.size == details.stepCount) minimumCache[mode] = it }
+                            val required = requirements.maxOrNull() ?: continue
+                            if (requirements.size != details.stepCount || required > maximumDetails) continue
+                            val candidateHeights = listOf(maxOf(required, preferred).coerceAtMost(maximumDetails), required, maximumDetails).distinct()
+                            for (detailsHeight in candidateHeights) {
+                                val sceneHeight = available - detailsHeight
+                                if (detailsHeight <= 0 || sceneHeight <= 0 ||
+                                    details.sceneFits?.invoke(width, sceneHeight, ref, density.density) == false) continue
+                                val live = subcompose(GraphBoundedColumnSlot(details.identity, mode, detailsHeight)) {
+                                    details.panel(details.currentStep, mode, false)
+                                }.singleOrNull()?.measure(Constraints(minWidth = width, maxWidth = width, maxHeight = detailsHeight)) ?: continue
+                                if (live.width != width || live.height < requirements[details.currentStep] || live.height > detailsHeight) continue
+                                chosenMode = mode
+                                chosenHeight = detailsHeight
+                                chosenPlaceable = live
+                                measuredHeight = required
+                                limitingStep = requirements.indexOf(required)
+                                measuredMode = mode
+                                break
+                            }
+                            if (chosenMode != null) break
+                        }
                     }
                 }
             }

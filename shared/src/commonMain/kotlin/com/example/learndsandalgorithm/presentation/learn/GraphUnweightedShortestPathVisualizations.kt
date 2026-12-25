@@ -74,7 +74,22 @@ internal fun GraphUnweightedShortestPathVisualizationCard(
             else -> BlueAccent
         }
 
+        val structured = graphR2B5BStructuredDetails(steps, stepIndex, scenes,
+            badge = { it.badgeText }, explanation = { it.explanation }, badgeSize = 12,
+            sceneFits = rememberGraphCandidateSceneFit(scenes, GraphSceneLayout.MIN_CLEARANCE_DP),
+            extraWidth = { item ->
+                val cells = item.distances.map { (v, d) -> inset(inset(maxOf(text("$v: ${d ?: "∞"}", 11), text("pred: ${item.predecessors[v] ?: "—"}", 10, false)), 1.5f), 1f) }
+                maxOf(text("CURRENT STEP · Fewest Edges: O(V + E)", 10), text("QUEUE (FRONT → REAR):", 11),
+                    text("DISTANCE & PREDECESSOR TABLE:", 10), equal(*cells.toIntArray()),
+                    text(item.reconstructionBackwards?.let { "BACKWARD CHAIN: ${it.joinToString(" → ")}" } ?: "Empty", 11),
+                    text(item.reconstructedPath?.let { "RECONSTRUCTED SHORTEST PATH: ${it.joinToString(" - ")}" } ?: "Empty", 11))
+            }) { i, trial ->
+            GraphUnweightedShortestPathDetailsAndStepsContent(steps[i], i, steps.size, GraphTransitionFrame(i, if (trial) 0 else transitionEpoch), animateChanges = !trial)
+        }
+
         VisualizerModal(
+            structuredDetails = structured,
+            compactGraphChrome = true,
             title = title,
             allocationScenarioKey = Unit,
             statusText = statusText,
@@ -124,7 +139,7 @@ internal fun GraphUnweightedShortestPathDetailsAndStepsContent(
     cardDensity: DetailsDensity = DetailsDensity.COMPACT,
     animateChanges: Boolean = true
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    GraphR2B5BDetailsColumn(2.dp) {
         Text("CURRENT STEP · Fewest Edges: O(V + E)", color = TextSecondary, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
         Text(
             step.badgeText,
@@ -137,7 +152,7 @@ internal fun GraphUnweightedShortestPathDetailsAndStepsContent(
             lineHeight = 15.sp,
             fontWeight = FontWeight.Bold
         )
-        StepsCard(
+        GraphR2B5BStepsCard(
             label = "Steps", explanation = step.explanation, stepIndex = stepIndex,
             totalSteps = totalSteps, isCompleted = stepIndex == totalSteps - 1, compact = true, cardDensity = cardDensity
         )
@@ -171,7 +186,7 @@ internal fun GraphUnweightedShortestPathDetailsAndStepsContent(
                                 if (animateChanges) it.graphChangeHighlight(distance to predecessor, frame) else it
                             }
                         ) {
-                            Column(Modifier.padding(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.padding(horizontal = 1.5.dp, vertical = 1.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("$vertex: ${distance ?: "∞"}", color = GreenAccent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
                                 Text("pred: $predecessor", color = BlueAccent, fontSize = 10.sp, lineHeight = 13.sp)
                             }

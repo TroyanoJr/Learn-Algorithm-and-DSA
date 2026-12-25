@@ -73,7 +73,19 @@ internal fun GraphDfsVisualizationCard(
             else -> BlueAccent
         }
 
+        val structured = graphR2B5BStructuredDetails(steps, stepIndex, scenes,
+            badge = { it.badgeText }, explanation = { it.explanation }, badgeSize = 15,
+            sceneFits = rememberGraphCandidateSceneFit(scenes, GraphSceneLayout.MIN_CLEARANCE_DP),
+            extraWidth = { item ->
+                maxOf(row(naturalText("CURRENT DFS STEP", 9), text("Stack Depth: ${item.callStack.size} · O(V+E)", 10)),
+                    equal(queue("CALL STACK (BOTTOM → TOP):", item.callStack),
+                        inset(maxOf(text("VISITED SEQUENCE", 9), text(item.visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty", 11, false)), 3f), gap = 4f))
+            }) { i, trial ->
+            GraphDfsDetailsAndStepsContent(steps[i], i, steps.size, GraphTransitionFrame(i, if (trial) 0 else transitionEpoch), 1f, animateChanges = !trial)
+        }
+
         VisualizerModal(
+            structuredDetails = structured,
             title = title,
             allocationScenarioKey = Unit,
             statusText = statusText,
@@ -120,13 +132,11 @@ private fun GraphDfsDetailsAndStepsContent(
     stepIndex: Int,
     totalSteps: Int,
     frame: GraphTransitionFrame,
-    scale: Float
+    scale: Float,
+    animateChanges: Boolean = true
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(3.dp * scale)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    GraphR2B5BDetailsColumn(2.dp * scale) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("CURRENT DFS STEP", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Text("Stack Depth: ${step.callStack.size} · O(V+E)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -138,7 +148,7 @@ private fun GraphDfsDetailsAndStepsContent(
             }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
 
-        StepsCard(
+        GraphR2B5BStepsCard(
             label = "Steps",
             explanation = step.explanation,
             stepIndex = stepIndex,
@@ -148,16 +158,16 @@ private fun GraphDfsDetailsAndStepsContent(
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.weight(1f)) { GraphQueueRow(title = "CALL STACK (BOTTOM → TOP):", items = step.callStack, frame = frame) }
-            GraphDfsInfoPanel("VISITED SEQUENCE", step.visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty", frame, Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { GraphQueueRow(title = "CALL STACK (BOTTOM → TOP):", items = step.callStack, frame = frame, animateChanges = animateChanges, compactInsets = true) }
+            GraphDfsInfoPanel("VISITED SEQUENCE", step.visited.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Empty", frame, Modifier.weight(1f), animateChanges)
         }
     }
 }
 
 @Composable
-private fun GraphDfsInfoPanel(title: String, value: String, frame: GraphTransitionFrame, modifier: Modifier = Modifier) {
-    Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = modifier.fillMaxWidth().graphChangeHighlight(value, frame)) {
-        Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun GraphDfsInfoPanel(title: String, value: String, frame: GraphTransitionFrame, modifier: Modifier = Modifier, animateChanges: Boolean = true) {
+    Surface(color = Color(0xFF13131C), shape = RoundedCornerShape(8.dp), modifier = modifier.fillMaxWidth().let { if (animateChanges) it.graphChangeHighlight(value, frame) else it }) {
+        Column(Modifier.fillMaxWidth().padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = BlueAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Text(value, color = Color.White, fontSize = 11.sp)
         }
