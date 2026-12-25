@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -39,19 +44,23 @@ private val CoinActiveFill = Color(0xFF2A1C12)
 @Composable
 internal fun GreedyCoinChangeSceneRenderer(
     presentation: GreedyCoinChangeScenePresentation,
-    frame: GreedyCoinChangeSceneFrame
+    frame: GreedyCoinChangeSceneFrame,
+    resetGeneration: Int = 0
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val textMeasurer = rememberTextMeasurer()
         val density = LocalDensity.current
         fun naturalExtent(text: String, fontSize: Float, weight: FontWeight): CoinChangeTextExtent {
-            val measured = textMeasurer.measure(
+            fun measure() = textMeasurer.measure(
                 AnnotatedString(text),
                 TextStyle(fontSize = fontSize.sp, fontWeight = weight),
                 maxLines = 1,
                 softWrap = false,
                 constraints = Constraints()
             )
+            // Observe resolved-font state so a late font resolution invalidates the derived metrics.
+            val initial = measure()
+            val measured = if (initial.multiParagraph.intrinsics.hasStaleResolvedFonts) measure() else initial
             return with(density) {
                 CoinChangeTextExtent(
                     width = measured.size.width.toDp().value,
@@ -60,41 +69,47 @@ internal fun GreedyCoinChangeSceneRenderer(
             }
         }
         fun maximumExtent(texts: Iterable<String>, fontSize: Float, weight: FontWeight): CoinChangeTextExtent {
-            val measured = texts.map { naturalExtent(it, fontSize, weight) }
+            val measured = texts.distinct().map { naturalExtent(it, fontSize, weight) }
             return CoinChangeTextExtent(
                 width = measured.maxOfOrNull { it.width } ?: 0f,
                 height = measured.maxOfOrNull { it.height } ?: 0f
             )
         }
-        val allDenominations = presentation.frames.flatMap { it.step.denominations }.distinct()
-        val allRemainingAmounts = presentation.frames.map { it.step.remainingAmount }
-        val allSelectedCoinCounts = presentation.frames.map { it.selectedCoinOccurrences.size }.distinct()
-        val allSelectedAmounts = presentation.frames.map { it.selectedAmount }
-        val denominationListLabels = presentation.frames.map { "Denominations: [${it.step.denominations.joinToString()}]" }
-        val measurements = CoinChangeTextMeasurements(
-            targetTitle = maximumExtent(presentation.frames.map { "TARGET AMOUNT: ${it.step.targetAmount}" }, 11f, FontWeight.Bold),
-            denominationList = maximumExtent(denominationListLabels, 10f, FontWeight.Normal),
-            remainingHeading = naturalExtent("REMAINING", 8f, FontWeight.Bold),
-            remainingValue = maximumExtent(allRemainingAmounts.map(Int::toString), 16f, FontWeight.Bold),
-            denominationHeading = naturalExtent("DENOMINATIONS (LARGEST FIRST):", 10f, FontWeight.Bold),
-            denominationState = maximumExtent(listOf("TAKE", "SKIP", "ACTIVE", "PENDING"), 9f, FontWeight.Bold),
-            denominationValue = maximumExtent(allDenominations.map(Int::toString), 16f, FontWeight.Bold),
-            selectedHeading = naturalExtent("SELECTED COINS SEQUENCE:", 10f, FontWeight.Bold),
-            selectedTotal = maximumExtent(allSelectedCoinCounts.map { "Total: $it coins" }, 10f, FontWeight.Normal),
-            selectedValue = maximumExtent(
-                presentation.frames.flatMap { it.selectedCoinOccurrences }.map { it.value.toString() },
-                13f,
-                FontWeight.Bold
-            ),
-            emptyMessage = naturalExtent("No coins selected yet.", 11f, FontWeight.Normal),
-            selectedAmount = maximumExtent(
-                allSelectedAmounts.indices.map { index ->
-                    "Amount: ${allSelectedAmounts[index]} / ${presentation.frames[index].step.targetAmount}"
-                },
-                9f,
-                FontWeight.Normal
-            )
-        )
+        val resolver = LocalFontFamilyResolver.current
+        val direction = LocalLayoutDirection.current
+        val measurements = remember(presentation, density, resolver, direction, textMeasurer) {
+            derivedStateOf {
+                val allDenominations = presentation.frames.flatMap { it.step.denominations }.distinct()
+                val allRemainingAmounts = presentation.frames.map { it.step.remainingAmount }
+                val allSelectedCoinCounts = presentation.frames.map { it.selectedCoinOccurrences.size }.distinct()
+                val allSelectedAmounts = presentation.frames.map { it.selectedAmount }
+                val denominationListLabels = presentation.frames.map { "Denominations: [${it.step.denominations.joinToString()}]" }
+                CoinChangeTextMeasurements(
+                    targetTitle = maximumExtent(presentation.frames.map { "TARGET AMOUNT: ${it.step.targetAmount}" }, 11f, FontWeight.Bold),
+                    denominationList = maximumExtent(denominationListLabels, 10f, FontWeight.Normal),
+                    remainingHeading = naturalExtent("REMAINING", 8f, FontWeight.Bold),
+                    remainingValue = maximumExtent(allRemainingAmounts.map(Int::toString), 16f, FontWeight.Bold),
+                    denominationHeading = naturalExtent("DENOMINATIONS (LARGEST FIRST):", 10f, FontWeight.Bold),
+                    denominationState = maximumExtent(listOf("TAKE", "SKIP", "ACTIVE", "PENDING"), 9f, FontWeight.Bold),
+                    denominationValue = maximumExtent(allDenominations.map(Int::toString), 16f, FontWeight.Bold),
+                    selectedHeading = naturalExtent("SELECTED COINS SEQUENCE:", 10f, FontWeight.Bold),
+                    selectedTotal = maximumExtent(allSelectedCoinCounts.map { "Total: $it coins" }, 10f, FontWeight.Normal),
+                    selectedValue = maximumExtent(
+                        presentation.frames.flatMap { it.selectedCoinOccurrences }.map { it.value.toString() },
+                        13f,
+                        FontWeight.Bold
+                    ),
+                    emptyMessage = naturalExtent("No coins selected yet.", 11f, FontWeight.Normal),
+                    selectedAmount = maximumExtent(
+                        allSelectedAmounts.indices.map { index ->
+                            "Amount: ${allSelectedAmounts[index]} / ${presentation.frames[index].step.targetAmount}"
+                        },
+                        9f,
+                        FontWeight.Normal
+                    )
+                )
+            }
+        }.value
         val denominationDiameter = maxOf(48f, measurements.denominationValue.width + 12f, measurements.denominationValue.height + 12f)
         val selectedCoinDiameter = maxOf(36f, measurements.selectedValue.width + 12f, measurements.selectedValue.height + 12f)
         val layout = remember(presentation, maxWidth, maxHeight, measurements, denominationDiameter, selectedCoinDiameter) {
@@ -107,6 +122,12 @@ internal fun GreedyCoinChangeSceneRenderer(
                 viewportHeight = maxHeight.value
             )
         }
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val occurrences = remember(presentation) { presentation.frames.maxBy { it.selectedCoinOccurrences.size }.selectedCoinOccurrences }
+        val visibility = occurrences.map { occurrence ->
+            key(occurrence.id) { greedyAnimatedValue(greedyCoinVisibility(frame, occurrence), speed, resetGeneration) }
+        }
+        val drawTextCache = remember(frame, layout, density, resolver, direction, textMeasurer) { GreedyDrawTextCache() }
         VisualizerCanvasViewport(
             modifier = Modifier.fillMaxSize(),
             mode = VisualizerCanvasMode.HYBRID,
@@ -123,7 +144,7 @@ internal fun GreedyCoinChangeSceneRenderer(
                     weight: FontWeight,
                     align: TextAlign,
                     softWrap: Boolean
-                ) = textMeasurer.measure(
+                ) = drawTextCache.measure(listOf(value, bounds.width, bounds.height, size, weight, align, softWrap)) { textMeasurer.measure(
                     AnnotatedString(value),
                     TextStyle(color = CoinPrimary, fontSize = size.sp, fontWeight = weight, textAlign = align),
                     maxLines = if (softWrap) Int.MAX_VALUE else 1,
@@ -132,7 +153,7 @@ internal fun GreedyCoinChangeSceneRenderer(
                         maxWidth = bounds.width.dp.roundToPx().coerceAtLeast(1),
                         maxHeight = bounds.height.dp.roundToPx().coerceAtLeast(1)
                     )
-                )
+                ) }
 
                 fun label(
                     value: String,
@@ -163,29 +184,32 @@ internal fun GreedyCoinChangeSceneRenderer(
                     )
                 }
 
-                fun coin(circle: CoinChangeRect, fill: Color, border: Color, value: String, fontSize: Float) {
+                fun coin(circle: CoinChangeRect, fill: Color, border: Color, value: String, fontSize: Float, visibility: Float = 1f) {
                     val left = circle.x.dp.toPx()
                     val top = circle.y.dp.toPx()
                     val diameter = minOf(circle.width, circle.height).dp.toPx()
                     val center = Offset(left + diameter / 2f, top + diameter / 2f)
-                    drawCircle(fill, diameter / 2f, center)
-                    drawCircle(border, diameter / 2f, center, style = Stroke(1.dp.toPx()))
+                    val scaleFactor = greedyCoinScale(visibility)
+                    scale(scaleFactor, scaleFactor, center) {
+                        drawCircle(fill.copy(alpha = visibility), diameter / 2f, center)
+                        drawCircle(border.copy(alpha = visibility), diameter / 2f, center, style = Stroke(1.dp.toPx()))
 
-                    val inset = 4.dp.toPx()
-                    val measured = textMeasurer.measure(
-                        AnnotatedString(value),
-                        TextStyle(fontSize = fontSize.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
-                        maxLines = 1,
-                        softWrap = false,
-                        constraints = Constraints()
-                    )
-                    // Layout reserves the sequence-wide measured width and height plus 12dp;
-                    // the 4dp inset still leaves a positive margin on both axes.
-                    drawText(
-                        measured,
-                        topLeft = Offset(center.x - measured.size.width / 2f, center.y - measured.size.height / 2f),
-                        color = CoinPrimary
-                    )
+                        val measured = drawTextCache.measure(listOf("coin", value, fontSize)) { textMeasurer.measure(
+                            AnnotatedString(value),
+                            TextStyle(fontSize = fontSize.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                            maxLines = 1,
+                            softWrap = false,
+                            constraints = Constraints()
+                        )
+                        }
+                        // Layout reserves the sequence-wide measured width and height plus 12dp;
+                        // the 4dp inset still leaves a positive margin on both axes.
+                        drawText(
+                            measured,
+                            topLeft = Offset(center.x - measured.size.width / 2f, center.y - measured.size.height / 2f),
+                            color = CoinPrimary, alpha = visibility
+                        )
+                    }
                 }
 
                 region(layout.targetRegion)
@@ -235,12 +259,15 @@ internal fun GreedyCoinChangeSceneRenderer(
                 region(layout.selectedRegion)
                 label("SELECTED COINS SEQUENCE:", layout.selectedHeading, CoinGreen, 10f, FontWeight.Bold, TextAlign.Left)
                 label("Total: ${frame.selectedCoinOccurrences.size} coins", layout.totalCount, CoinSecondary, 10f, align = TextAlign.Right)
-                if (frame.selectedCoinOccurrences.isEmpty()) {
-                    label("No coins selected yet.", layout.emptyMessage, CoinSecondary, 11f, align = TextAlign.Left)
-                } else {
-                    frame.selectedCoinOccurrences.forEach { occurrence ->
+                if (visibility.none { it.value > 0f }) {
+                    if (frame.selectedCoinOccurrences.isEmpty())
+                        label("No coins selected yet.", layout.emptyMessage, CoinSecondary, 11f, align = TextAlign.Left)
+                }
+                occurrences.forEach { occurrence ->
+                    val alpha = visibility[occurrence.sequenceIndex].value.coerceIn(0f, 1f)
+                    if (alpha > 0f) {
                         val placement = layout.selectedCoins[occurrence.sequenceIndex]
-                        coin(placement.circle, CoinSelectedFill, CoinGreen, occurrence.value.toString(), 13f)
+                        coin(placement.circle, CoinSelectedFill, CoinGreen, occurrence.value.toString(), 13f, alpha)
                     }
                 }
                 label(

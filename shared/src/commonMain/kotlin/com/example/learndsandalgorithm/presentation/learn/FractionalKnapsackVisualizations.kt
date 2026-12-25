@@ -10,6 +10,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -42,6 +43,7 @@ internal fun FractionalKnapsackVisualizationCard(title: String = "Fractional Kna
         else -> GreedySceneTone.ACCENT
     }
     val statusText = fractionalKnapsackStatusText(step)
+    var motionResetGeneration by remember { mutableIntStateOf(0) }
     val autoExpand = LocalAutoExpandVisualizer.current
     var expanded by rememberSaveable { mutableStateOf(autoExpand) }
     if (!autoExpand) ArrayWindowButton(text = "Open fractional knapsack visualizer") { expanded = true }
@@ -64,12 +66,12 @@ internal fun FractionalKnapsackVisualizationCard(title: String = "Fractional Kna
                 GreedySceneTone.ACCENT -> Color(0xFF38BDF8)
                 else -> Color(0xFFFA6E13)
             },
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); motionResetGeneration++ },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = { playback.reset(); expanded = false },
-            visualContent = { FractionalKnapsackSceneRenderer(presentation, frame) },
+            visualContent = { FractionalKnapsackSceneRenderer(presentation, frame, motionResetGeneration) },
             detailsContent = {
                 FractionalKnapsackDetails(step, tone, stepIndex, steps.size, playback.isCompleted, sequence = steps)
             }

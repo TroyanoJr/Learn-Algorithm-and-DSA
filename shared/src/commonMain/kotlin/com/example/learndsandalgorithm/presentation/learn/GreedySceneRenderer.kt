@@ -10,16 +10,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -279,21 +282,25 @@ internal fun GreedySceneRenderer(
             GreedySceneTone.MUTED to Triple(Color(0xFF181824), Color(0xFF4B5563), Color(0xFF9CA3AF))
         )
     }
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
     val animatedItems = scene.items.map { item ->
         key(item.id) {
             val (fill, border, textColor) = colors.getValue(item.tone)
             val targetProgress = item.fillFraction ?: if (item.tone == GreedySceneTone.SELECTED || item.tone == GreedySceneTone.REJECTED ||
                 (item.id.startsWith("activity-bar-") && item.tone == GreedySceneTone.ACTIVE)) 1f else 0f
-            val fraction by animateFloatAsState(targetProgress, tween(420))
-            val animatedLeft by animateFloatAsState(item.bounds.left, tween(420))
+            val fraction = greedyAnimatedValue(targetProgress, speed, viewportResetGeneration)
+            val animatedLeft = if (item.id.startsWith("timeline-last-finish-marker"))
+                greedyAnimatedValue(item.bounds.left, speed, viewportResetGeneration)
+            else rememberUpdatedState(item.bounds.left)
             val isSequenceCoin = item.shape == GreedySceneShape.CIRCLE && (item.id.startsWith("selected-coin-") || item.id.startsWith("greedy-coin-") || item.id.startsWith("optimal-coin-"))
             val appearance = remember(item.id) { Animatable(if (isSequenceCoin) 0f else 1f) }
-            LaunchedEffect(item.id) { if (isSequenceCoin) appearance.animateTo(1f, tween(420)) }
-            GreedyAnimatedItem(item, fill, border, textColor, fraction, appearance.value,
-                if (item.id.startsWith("timeline-last-finish-marker")) animatedLeft else item.bounds.left)
+            LaunchedEffect(item.id) { if (isSequenceCoin) appearance.animateTo(1f, tween(greedyMotionDuration(speed))) }
+            GreedyAnimatedItem(item, fill, border, textColor, fraction, appearance.asState(), animatedLeft)
         }
     }
-    val measuredText = remember(scene, density.density, density.fontScale) {
+    val resolver = LocalFontFamilyResolver.current
+    val direction = LocalLayoutDirection.current
+    val measuredText = remember(scene, density.density, density.fontScale, textMeasurer, resolver, direction) {
         measureGreedySceneText(scene) { item, mode, availableWidthDp ->
             val maxWidth = if (mode == GreedyTextMeasureMode.NATURAL_WIDTH) {
                 Constraints.Infinity
@@ -317,24 +324,26 @@ internal fun GreedySceneRenderer(
     }
     val overflow = remember(scene, measuredText) { overflowingGreedySceneItems(scene, measuredText) }
     SideEffect { onTextOverflow(snapshotIndex, stableGreedyOverflowItems(overflow)) }
-    val drawableIds = remember(overflow) { scene.items.map { it.id }.toSet() - overflow.map { it.id }.toSet() }
+    val drawableIds = remember(scene, overflow) { scene.items.map { it.id }.toSet() - overflow.map { it.id }.toSet() }
+    val drawTextCache = remember(scene, density, resolver, direction, textMeasurer) { GreedyDrawTextCache() }
+    val orderedItems = animatedItems.sortedBy { when {
+        it.item.id.startsWith("activity-interval-text-") -> 2
+        it.item.id.startsWith("timeline-last-finish-marker") -> 1
+        else -> 0
+    } }
     VisualizerCanvasViewport(Modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewport) {
         Canvas(Modifier.size(scene.width.dp, scene.height.dp)) {
-            animatedItems.sortedBy { when {
-                it.item.id.startsWith("activity-interval-text-") -> 2
-                it.item.id.startsWith("timeline-last-finish-marker") -> 1
-                else -> 0
-            } }.forEach { animated ->
+            orderedItems.forEach { animated ->
                 val item = animated.item
                 val rect = item.bounds
-                val topLeft = Offset(animated.left.dp.toPx(), rect.top.dp.toPx())
+                val topLeft = Offset((if (item.id.startsWith("timeline-last-finish-marker")) animated.left.value else rect.left).dp.toPx(), rect.top.dp.toPx())
                 val size = Size(rect.width.dp.toPx(), rect.height.dp.toPx())
                 if (item.filled) {
                     if (item.shape == GreedySceneShape.CIRCLE) {
                         val center = topLeft + Offset(size.width / 2f, size.height / 2f)
-                        drawCircle(animated.fill.copy(alpha = animated.appearance), radius = size.width / 2f, center = center)
-                        if (animated.progress > 0f) drawCircle(animated.border.copy(alpha = 0.35f * animated.progress * animated.appearance), radius = size.width / 2f, center = center)
-                        drawCircle(animated.border.copy(alpha = animated.appearance), radius = size.width / 2f, center = center, style = Stroke(1.5.dp.toPx()))
+                        drawCircle(animated.fill.copy(alpha = animated.appearance.value), radius = size.width / 2f, center = center)
+                        if (animated.progress.value > 0f) drawCircle(animated.border.copy(alpha = 0.35f * animated.progress.value * animated.appearance.value), radius = size.width / 2f, center = center)
+                        drawCircle(animated.border.copy(alpha = animated.appearance.value), radius = size.width / 2f, center = center, style = Stroke(1.5.dp.toPx()))
                     } else {
                         drawRoundRect(if (item.progressTrack) Color(0xFF242431) else animated.fill, topLeft, size, CornerRadius(8.dp.toPx()))
                         if (item.fractionGauge) {
@@ -344,19 +353,19 @@ internal fun GreedySceneRenderer(
                             val gaugeTopLeft = Offset(topLeft.x + gaugeInset, topLeft.y + size.height - 8.dp.toPx())
                             val gaugeSize = Size(gaugeWidth, gaugeHeight)
                             drawRoundRect(Color(0xFF343444), gaugeTopLeft, gaugeSize, CornerRadius(gaugeHeight / 2f))
-                            if (animated.progress > 0f) {
+                            if (animated.progress.value > 0f) {
                                 drawRoundRect(
                                     animated.border,
                                     gaugeTopLeft,
-                                    Size(gaugeWidth * animated.progress.coerceIn(0f, 1f), gaugeHeight),
+                                    Size(gaugeWidth * animated.progress.value.coerceIn(0f, 1f), gaugeHeight),
                                     CornerRadius(gaugeHeight / 2f)
                                 )
                             }
-                        } else if (animated.progress > 0f) {
+                        } else if (animated.progress.value > 0f) {
                             drawRoundRect(
                                 animated.border.copy(alpha = if (item.progressTrack) 1f else 0.45f),
                                 topLeft,
-                                Size(size.width * animated.progress.coerceIn(0f, 1f), size.height),
+                                Size(size.width * animated.progress.value.coerceIn(0f, 1f), size.height),
                                 CornerRadius(8.dp.toPx())
                             )
                         }
@@ -365,17 +374,18 @@ internal fun GreedySceneRenderer(
                 }
                 if (item.id in drawableIds) {
                     val textBounds = item.textBounds
-                    val measured = textMeasurer.measure(
+                    val measured = drawTextCache.measure(listOf(item.id)) { textMeasurer.measure(
                         text = item.label,
-                        style = greedySceneTextStyle(item, animated.textColor.copy(alpha = animated.appearance)),
+                        style = greedySceneTextStyle(item, animated.textColor),
                         softWrap = if (item.id.startsWith("activity-interval-text-")) false else if (scene.constrainedTextMeasurement) item.wrapText else true,
                         constraints = Constraints(
                             maxWidth = with(density) { (textBounds.width - item.textHorizontalPaddingDp).dp.roundToPx().coerceAtLeast(1) },
                             maxHeight = with(density) { (textBounds.height - item.textVerticalPaddingDp).dp.roundToPx().coerceAtLeast(1) }
                         )
-                    )
+                    ) }
                     drawText(
                         measured,
+                        alpha = animated.appearance.value,
                         topLeft = Offset(
                             textBounds.left.dp.toPx() + (textBounds.width.dp.toPx() - measured.size.width) / 2f,
                             textBounds.top.dp.toPx() + (textBounds.height.dp.toPx() - measured.size.height) / 2f
@@ -401,7 +411,7 @@ private data class GreedyAnimatedItem(
     val fill: Color,
     val border: Color,
     val textColor: Color,
-    val progress: Float,
-    val appearance: Float,
-    val left: Float
+    val progress: State<Float>,
+    val appearance: State<Float>,
+    val left: State<Float>
 )

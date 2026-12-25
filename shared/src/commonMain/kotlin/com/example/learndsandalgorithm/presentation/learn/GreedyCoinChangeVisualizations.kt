@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -34,6 +35,7 @@ internal fun GreedyCoinChangeVisualizationCard(title: String = "Greedy Coin Chan
         CoinChangeStatus.INIT -> GreedySceneTone.ACCENT
     }
     val status = greedyCoinChangeStatusText(step)
+    var motionResetGeneration by remember { mutableIntStateOf(0) }
     val autoExpand = LocalAutoExpandVisualizer.current
     var expanded by rememberSaveable { mutableStateOf(autoExpand) }
     if (!autoExpand) ArrayWindowButton(text = "Open coin change visualizer") { expanded = true }
@@ -54,12 +56,12 @@ internal fun GreedyCoinChangeVisualizationCard(title: String = "Greedy Coin Chan
                 GreedySceneTone.ACCENT -> Color(0xFF38BDF8)
                 else -> Color(0xFFFA6E13)
             },
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); motionResetGeneration++ },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = { playback.reset(); expanded = false },
-            visualContent = { GreedyCoinChangeSceneRenderer(presentation, frame) },
+            visualContent = { GreedyCoinChangeSceneRenderer(presentation, frame, motionResetGeneration) },
             detailsContent = { R1GreedyCoinDetails(steps, stepIndex) }
         )
     }

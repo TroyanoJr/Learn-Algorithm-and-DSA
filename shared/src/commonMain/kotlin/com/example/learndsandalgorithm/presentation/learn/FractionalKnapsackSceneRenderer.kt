@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -44,7 +45,8 @@ private val KnapsackTrack = Color(0xFF22222E)
 @Composable
 internal fun FractionalKnapsackSceneRenderer(
     presentation: FractionalKnapsackScenePresentation,
-    frame: FractionalKnapsackSceneFrame
+    frame: FractionalKnapsackSceneFrame,
+    resetGeneration: Int = 0
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val textMeasurer = rememberTextMeasurer()
@@ -59,6 +61,12 @@ internal fun FractionalKnapsackSceneRenderer(
             FractionalKnapsackSceneLayout.calculate(presentation = presentation, viewportWidth = maxWidth.value,
                 textExtents = measuredExtents, viewportHeight = maxHeight.value)
         }
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val animatedCapacity = greedyAnimatedValue(fractionalCapacityProgress(frame), speed, resetGeneration)
+        val fractions = frame.items.map { item ->
+            key(item.occurrence.id) { greedyAnimatedValue(item.fraction.toFloat(), speed, resetGeneration) }
+        }
+        val drawTextCache = remember(frame, layout, density, fontResolver, layoutDirection, textMeasurer) { GreedyDrawTextCache() }
         VisualizerCanvasViewport(
             modifier = Modifier.fillMaxSize(),
             mode = VisualizerCanvasMode.HYBRID,
@@ -78,7 +86,7 @@ internal fun FractionalKnapsackSceneRenderer(
                     weight: FontWeight,
                     align: TextAlign,
                     wrap: Boolean
-                ): TextLayoutResult =
+                ): TextLayoutResult = drawTextCache.measure(listOf(text, bounds.width, bounds.height, size, weight, align, wrap)) {
                     textMeasurer.measure(
                         AnnotatedString(text),
                         TextStyle(fontSize = size.sp, fontWeight = weight, textAlign = align),
@@ -89,6 +97,8 @@ internal fun FractionalKnapsackSceneRenderer(
                             maxHeight = bounds.height.dp.roundToPx().coerceAtLeast(1)
                         )
                     )
+
+                }
 
                 fun label(
                     text: String,
@@ -145,7 +155,7 @@ internal fun FractionalKnapsackSceneRenderer(
                     "REMAINING ${formatGreedyDecimal(frame.remainingCapacity)}",
                     layout.capacityRemaining, KnapsackSecondary, 9f, FontWeight.Bold, TextAlign.Left
                 )
-                val capacityProgress = if (frame.step.capacity > 0.0) frame.selectedWeight / frame.step.capacity else 0.0
+                val capacityProgress = animatedCapacity.value.toDouble()
                 bar(layout.capacityTrack, capacityProgress, if (capacityProgress >= 1.0) KnapsackGreen else KnapsackBlue)
 
                 region(layout.itemsRegion)
@@ -193,7 +203,7 @@ internal fun FractionalKnapsackSceneRenderer(
                         placement.contribution, style.third, 9f, FontWeight.Bold
                     )
                     label("FRACTION $percentage", placement.fraction, style.third, 9f)
-                    bar(placement.gaugeTrack, itemFrame.fraction, style.second, rounded = 3f)
+                    bar(placement.gaugeTrack, fractions[placement.sortedIndex].value.toDouble(), style.second, rounded = 3f)
                 }
 
                 region(layout.resultRegion)
