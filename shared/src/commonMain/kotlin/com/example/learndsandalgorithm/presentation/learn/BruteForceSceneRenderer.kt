@@ -1,9 +1,13 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -35,11 +39,34 @@ internal fun BruteForceSceneRenderer(
     frame: BruteForceSceneFrame,
     sequence: List<BruteForceSceneFrame>,
     modifier: Modifier = Modifier,
-    viewportKey: Any
+    viewportKey: Any,
+    transitionEpoch: Int = 0
 ) {
     val layout = remember(sequence) { BruteForceSceneLayout.calculate(sequence) }
     val viewport = rememberVisualizerCanvasState(key = viewportKey)
     val measurer = rememberTextMeasurer()
+    // Only string matching opts into motion. Other brute-force drawing paths are unchanged.
+    val shift: NaivePatternShift?
+    val shiftProgress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>?
+    if (frame.meta.lesson == BruteForceLesson.STRING_MATCHING) {
+        val lastIndex = remember(sequence, transitionEpoch) { intArrayOf(frame.scene.stepIndex) }
+        shift = remember(sequence, transitionEpoch, frame.scene.stepIndex) {
+            val previous = sequence.getOrNull(lastIndex[0])
+            lastIndex[0] = frame.scene.stepIndex
+            naivePatternShift(previous, frame)
+        }
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val progress = remember(sequence, transitionEpoch, frame.scene.stepIndex) {
+            Animatable(if (shift == null) 1f else 0f)
+        }
+        shiftProgress = progress
+        LaunchedEffect(progress, speed) {
+            if (shift != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
+        }
+    } else {
+        shift = null
+        shiftProgress = null
+    }
 
     VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewport) {
         Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
@@ -259,7 +286,13 @@ internal fun BruteForceSceneRenderer(
                     val terminalPresentation = BruteForceSceneLayout.terminalStringMatchPresentation(frame, layout)
                     text("NAIVE PATTERN MATCHING", layout.titleBounds, BruteOrange, 10, true)
                     text("TEXT \"${frame.meta.text}\" · PATTERN \"${frame.meta.pattern}\"", layout.goalBounds, BruteSecondary, 9, true)
-                    if (terminalPresentation == null) {
+                    val progress = shiftProgress?.value ?: 1f
+                    val moving = shift?.isMoving(progress) == true
+                    val offsetX = shift?.horizontalOffset(layout, progress) ?: 0f
+                    if (moving && shift != null) {
+                        card(layout.statusBounds, Color(0xFF2A1C12), BruteOrange, 6f)
+                        centered("SHIFT ${shift.from} → ${shift.to}", layout.statusBounds, BruteOrange, 8, true)
+                    } else if (terminalPresentation == null) {
                         card(layout.statusBounds, when { frame.meta.fullAlignmentMatch -> Color(0xFF123820); frame.meta.mismatchOffset != null -> Color(0xFF381212); else -> Color(0xFF2A1C12) }, when { frame.meta.fullAlignmentMatch -> BruteGreen; frame.meta.mismatchOffset != null -> BruteRed; else -> BruteOrange }, 6f)
                         centered("ALIGN ${frame.meta.alignmentStart ?: "—"}", layout.statusBounds, when { frame.meta.fullAlignmentMatch -> BruteGreen; frame.meta.mismatchOffset != null -> BruteRed; else -> BruteOrange }, 8, true)
                     } else {
@@ -268,10 +301,10 @@ internal fun BruteForceSceneRenderer(
                         centeredFitted(terminalPresentation.resultText, layout.statusBounds, if (foundMatches) BruteGreen else BruteRed, 8, true)
                     }
                     frame.meta.text.forEachIndexed { index, char ->
-                        val comparing = frame.meta.alignmentStart != null && frame.meta.comparisonOffset != null && index == frame.meta.alignmentStart + frame.meta.comparisonOffset
+                        val comparing = !moving && frame.meta.alignmentStart != null && frame.meta.comparisonOffset != null && index == frame.meta.alignmentStart + frame.meta.comparisonOffset
                         val previousMatch = terminalPresentation?.let { index in it.matchedTextIndices }
                             ?: frame.meta.foundMatches.any { start -> index in start until start + frame.meta.pattern.length }
-                        centered(when { comparing -> "COMPARE"; previousMatch -> "MATCH"; index == frame.meta.alignmentStart -> "START"; else -> "" }, layout.labelBounds.getValue(index), when { comparing -> BruteOrange; previousMatch -> BruteGreen; else -> BruteBlue }, 8, true)
+                        centered(when { comparing -> "COMPARE"; previousMatch -> "MATCH"; !moving && index == frame.meta.alignmentStart -> "START"; else -> "" }, layout.labelBounds.getValue(index), when { comparing -> BruteOrange; previousMatch -> BruteGreen; else -> BruteBlue }, 8, true)
                         val bounds = layout.cellBounds.getValue(index)
                         val mismatch = comparing && frame.meta.comparisonMatches == false
                         card(bounds, when { mismatch -> Color(0xFF381212); comparing -> Color(0xFF2A1C12); previousMatch -> Color(0xFF123820); else -> BruteBg }, when { mismatch -> BruteRed; comparing -> BruteOrange; previousMatch -> BruteGreen; else -> BruteBorder })
@@ -287,14 +320,17 @@ internal fun BruteForceSceneRenderer(
                         }
                     } else {
                         val patternBounds = BruteForceSceneLayout.patternCellBounds(frame, layout)
-                        patternBounds.forEach { (offset, bounds) ->
-                            val matched = offset in frame.meta.matchedOffsets
-                            val mismatch = offset == frame.meta.mismatchOffset
+                        val indexBounds = BruteForceSceneLayout.patternIndexBounds(frame, layout)
+                        patternBounds.forEach { (offset, targetBounds) ->
+                            val bounds = targetBounds.copy(left = targetBounds.left + offsetX)
+                            val matched = !moving && offset in frame.meta.matchedOffsets
+                            val mismatch = !moving && offset == frame.meta.mismatchOffset
                             card(bounds, when { mismatch -> Color(0xFF381212); matched -> Color(0xFF123820); else -> BruteBg }, when { mismatch -> BruteRed; matched -> BruteGreen; else -> BruteBlue })
                             centered("'${frame.meta.pattern[offset]}'", bounds, BrutePrimary, 12, true)
-                            centered("p[$offset]", BruteForceSceneLayout.patternIndexBounds(frame, layout).getValue(offset), BruteSecondary, 8)
+                            val targetIndex = indexBounds.getValue(offset)
+                            centered("p[$offset]", targetIndex.copy(left = targetIndex.left + offsetX), BruteSecondary, 8)
                         }
-                        BruteForceSceneLayout.comparisonMarkerBounds(frame, layout)?.let { marker ->
+                        if (!moving) BruteForceSceneLayout.comparisonMarkerBounds(frame, layout)?.let { marker ->
                             centered(if (frame.meta.comparisonMatches == false) "≠" else "=", marker, if (frame.meta.comparisonMatches == false) BruteRed else BruteGreen, 12, true)
                         }
                     }

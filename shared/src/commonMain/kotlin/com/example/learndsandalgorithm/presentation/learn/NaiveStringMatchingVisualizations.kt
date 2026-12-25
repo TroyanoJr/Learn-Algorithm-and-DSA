@@ -30,6 +30,7 @@ internal fun NaiveStringMatchingVisualizationCard(title: String = "Naive String 
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
     val playback = rememberVisualizerPlaybackState(steps.size, initialStep = 0, key = "naive_string_matching")
+    var transitionEpoch by remember { mutableStateOf(0) }
     val stepIndex = playback.safeStepIndex
     val step = steps[stepIndex]
 
@@ -57,12 +58,12 @@ internal fun NaiveStringMatchingVisualizationCard(title: String = "Naive String 
         isPlaying = playback.isPlaying,
         layoutMode = VisualizerLayoutMode.FULL_WIDTH,
         detailsScrollable = false,
-        onReset = playback::reset,
+        onReset = { transitionEpoch++; playback.reset() },
         onPrevious = playback::previous,
         onTogglePlayback = playback::togglePlayback,
         onNext = playback::next,
-        onClose = { playback.reset(); isExpanded = false },
-        visualContent = { BruteForceSceneRenderer(frames[stepIndex], frames, Modifier.fillMaxSize(), "naive_string_matching") },
+        onClose = { transitionEpoch++; playback.reset(); isExpanded = false },
+        visualContent = { BruteForceSceneRenderer(frames[stepIndex], frames, Modifier.fillMaxSize(), "naive_string_matching", transitionEpoch = transitionEpoch) },
         detailsContent = { R1NaiveMatchingDetails(steps, stepIndex) }
     )
 }
