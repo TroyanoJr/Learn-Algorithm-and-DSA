@@ -56,7 +56,11 @@ internal fun SearchSortSceneRenderer(
     val fromIndex = remember(sequence, transitionEpoch, frame.scene.stepIndex) {
         val old = lastIndex[0]
         lastIndex[0] = frame.scene.stepIndex
-        old.takeIf { sortingAdjacentMotionStep(it, frame.scene.stepIndex, motionSteps) }
+        old.takeIf {
+            if (frame.visualMode == SearchSortVisualMode.CELLS) {
+                searchingAdjacentMotionStep(sequence.getOrNull(it), frame)
+            } else sortingAdjacentMotionStep(it, frame.scene.stepIndex, motionSteps)
+        }
     }
     val previous = fromIndex?.let { sequence.getOrNull(it) }
     val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
@@ -111,26 +115,29 @@ internal fun SearchSortSceneRenderer(
             }
 
             if (frame.visualMode == SearchSortVisualMode.CELLS) {
-                val markerLabels = buildMap<Int, MutableList<String>> {
-                    fun marker(label: String, index: Int?) {
-                        if (index != null) getOrPut(index) { mutableListOf() }.add(label)
+                frame.values.indices.forEach { index ->
+                    val bounds = layout.cellBounds.getValue(index)
+                    val (fill, border) = colors(index)
+                    drawRoundRect(fill, Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx()), Size(bounds.width.dp.toPx(), bounds.height.dp.toPx()), CornerRadius(9.dp.toPx()))
+                    drawRoundRect(border, Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx()), Size(bounds.width.dp.toPx(), bounds.height.dp.toPx()), CornerRadius(9.dp.toPx()), style = Stroke(if (index in frame.meta.highlightedIndices || index == frame.meta.foundIndex) 1.5.dp.toPx() else 1.dp.toPx()))
+                }
+                val fraction = progress.value
+                // Keep the true destination colors/Steps; the traveling outline is not a new comparison.
+                // Paint the outline before the labels so its vertical sides cannot obscure digits.
+                if (previous != null && fraction < 1f) {
+                    searchingFocusBounds(previous, frame, layout, fraction)?.let { focus ->
+                        drawRoundRect(SearchSortOrange.copy(alpha = 0.8f), Offset(focus.left.dp.toPx(), focus.top.dp.toPx()),
+                            Size(focus.width.dp.toPx(), focus.height.dp.toPx()), CornerRadius(9.dp.toPx()),
+                            style = Stroke(1.5.dp.toPx()))
                     }
-                    marker("L", frame.meta.leftIndex)
-                    marker("M", frame.meta.midIndex)
-                    marker("R", frame.meta.rightIndex)
                 }
                 frame.values.indices.forEach { index ->
                     val bounds = layout.cellBounds.getValue(index)
-                    val (fill, border, valueColor) = colors(index)
-                    drawRoundRect(fill, Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx()), Size(bounds.width.dp.toPx(), bounds.height.dp.toPx()), CornerRadius(9.dp.toPx()))
-                    drawRoundRect(border, Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx()), Size(bounds.width.dp.toPx(), bounds.height.dp.toPx()), CornerRadius(9.dp.toPx()), style = Stroke(if (index in frame.meta.highlightedIndices || index == frame.meta.foundIndex) 1.5.dp.toPx() else 1.dp.toPx()))
-                    text(frame.values[index].toString(), bounds, valueColor, 15, true)
+                    text(frame.values[index].toString(), bounds, colors(index).third, 15, true)
                     text(index.toString(), layout.indexBounds.getValue(index), if (index in frame.meta.highlightedIndices) SearchSortOrange else SearchSortSecondary, 10, index in frame.meta.highlightedIndices)
-                    markerLabels[index]?.let { labels ->
-                        val pointerBounds = Rect2D(bounds.left, bounds.top - 24f, bounds.width, 20f)
-                        val pointerColor = if ("M" in labels) SearchSortOrange else SearchSortBlue
-                        text(labels.joinToString(","), pointerBounds, pointerColor, 10, true)
-                    }
+                }
+                searchingPointerPoses(previous, frame, layout, fraction).forEach { pointer ->
+                    text(pointer.label, pointer.bounds, if ("M" in pointer.label) SearchSortOrange else SearchSortBlue, 10, true)
                 }
             } else {
                 frame.values.indices.forEach { index ->

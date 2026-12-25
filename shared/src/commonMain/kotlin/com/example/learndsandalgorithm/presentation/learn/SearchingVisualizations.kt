@@ -64,6 +64,7 @@ private fun SearchVisualizationModal(
     val autoExpand = LocalAutoExpandVisualizer.current
     var isExpanded by rememberSaveable { mutableStateOf(autoExpand) }
     val playback = rememberVisualizerPlaybackState(stepCount = frames.size, initialStep = 0, key = viewportKey)
+    var transitionEpoch by remember(frames) { mutableStateOf(0) }
     val viewportState = rememberVisualizerCanvasState(key = viewportKey, autoFitMaxScale = 1.25f)
     val frame = frames[playback.safeStepIndex]
 
@@ -86,15 +87,16 @@ private fun SearchVisualizationModal(
         stepCount = frames.size,
         isPlaying = playback.isPlaying,
         layoutMode = VisualizerLayoutMode.FULL_WIDTH,
-        onReset = { playback.reset() },
+        onReset = { transitionEpoch++; playback.reset() },
         onPrevious = { playback.previous() },
         onTogglePlayback = { playback.togglePlayback() },
         onNext = { playback.next() },
         onClose = {
+            transitionEpoch++
             playback.reset()
             isExpanded = false
         },
-        visualContent = { SearchSortSceneRenderer(frame, frames, Modifier.fillMaxSize(), viewportKey, viewportState = viewportState) },
+        visualContent = { SearchSortSceneRenderer(frame, frames, Modifier.fillMaxSize(), viewportKey, transitionEpoch = transitionEpoch, viewportState = viewportState) },
         detailsContent = {
             val entries = remember(frames, detailsLabel) {
                 frames.map { item -> VisualizerStepCardEntry(
