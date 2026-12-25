@@ -28,7 +28,7 @@ internal object HashTableApplicationsSceneLayout {
     }
     fun sceneHeight(scenario: ApplicationScenario) = when (scenario) {
         ApplicationScenario.FREQUENCY_COUNTER -> 174f
-        ApplicationScenario.RANGE_QUERY_COMPARISON -> 184f
+        ApplicationScenario.RANGE_QUERY_COMPARISON -> 240f
         ApplicationScenario.MUTABLE_KEY_PITFALL -> 154f
     }
 
@@ -47,16 +47,16 @@ internal object HashTableApplicationsSceneLayout {
         ApplicationScenario.RANGE_QUERY_COMPARISON -> {
             fun row(top: Float) = (0..7).associateWith { Rect2D(18f + it * 43f, top, 38f, 34f) }
             HashTableApplicationsLayoutResult(
-                380f, 184f,
+                380f, 240f,
                 primaryCard = Rect2D(10f, 8f, 360f, 78f),
-                secondaryCard = Rect2D(10f, 96f, 360f, 78f),
+                secondaryCard = Rect2D(10f, 92f, 360f, 143f),
                 annotationBounds = mapOf(
                     "hash_title" to Rect2D(20f, 16f, 145f, 15f),
                     "hash_complexity" to Rect2D(174f, 16f, 186f, 15f),
-                    "bst_title" to Rect2D(20f, 104f, 132f, 15f),
-                    "bst_complexity" to Rect2D(160f, 104f, 200f, 15f)
+                    "bst_title" to Rect2D(20f, 96f, 132f, 15f),
+                    "bst_complexity" to Rect2D(160f, 96f, 200f, 15f)
                 ),
-                hashBounds = row(43f), bstBounds = row(131f)
+                hashBounds = row(43f), bstBounds = rangeTreeBounds(rangeQueryComparisonKeys)
             )
         }
         ApplicationScenario.MUTABLE_KEY_PITFALL -> HashTableApplicationsLayoutResult(
@@ -74,4 +74,22 @@ internal object HashTableApplicationsSceneLayout {
 
     fun initialFitScale(scenario: ApplicationScenario, viewportWidth: Float, viewportHeight: Float): Float =
         min(1f, min(viewportWidth / sceneWidth(scenario), viewportHeight / sceneHeight(scenario)))
+}
+
+/** Horizontal ranks are sorted-key indices; depth follows the shared midpoint tree. */
+internal fun rangeTreeBounds(keys: List<Int>): Map<Int, Rect2D> = buildMap {
+    fun place(node: RangeQueryNode?, depth: Int) {
+        if (node == null) return
+        val index = keys.indexOf(node.key)
+        val x = 30f + 320f * index / (keys.size - 1).coerceAtLeast(1)
+        put(index, Rect2D(x - 13f, 127f + depth * 30f - 13f, 26f, 26f))
+        place(node.left, depth + 1)
+        place(node.right, depth + 1)
+    }
+    place(midpointRangeTree(keys), 0)
+}
+
+internal fun rangeVisitRoute(step: ApplicationsTraceStep, layout: HashTableApplicationsLayoutResult): List<Point2D> {
+    val keys = step.bstKeys.orEmpty()
+    return step.bstPath.map { layout.bstBounds.getValue(keys.indexOf(it)).center }
 }

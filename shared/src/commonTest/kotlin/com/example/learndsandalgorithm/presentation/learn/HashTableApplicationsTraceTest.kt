@@ -79,7 +79,7 @@ class HashTableApplicationsTraceTest {
         val range = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON)
         val mutable = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL)
         assertEquals(7, frequency.size)
-        assertEquals(10, range.size)
+        assertEquals(15, range.size)
         assertEquals(5, mutable.size)
         assertEquals(listOf(null, 0, 1, 2, 3, 4, null), frequency.map { it.currentCharIndex })
         range.drop(1).take(8).forEachIndexed { index, step -> assertEquals((0..index).toSet(), step.hashVisitedBuckets) }
@@ -100,6 +100,8 @@ class HashTableApplicationsTraceTest {
         assertEquals(
             listOf("READY · RANGE [10..25]") +
                 listOf(42, 15, 7, 91, 18, 3, 22, 60).mapIndexed { index, value -> "HASH TABLE SCAN: [$index] = $value" } +
+                listOf("BST VISIT: 18 · MATCH", "BST VISIT: 7 · BOUNDARY", "BST VISIT: 15 · MATCH",
+                    "BST VISIT: 42 · BOUNDARY", "BST VISIT: 22 · MATCH") +
                 "BST RANGE MATCH: {15, 18, 22}",
             range.map { it.badgeText }
         )
@@ -148,8 +150,8 @@ class HashTableApplicationsTraceTest {
         val frequency = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.FREQUENCY_COUNTER).last()
         assertTrue(frequency.explanation.contains("O(n) total"))
         val range = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON).last()
-        assertTrue(range.explanation.contains("visits 7 and 42 (orange boundaries)"))
-        assertTrue(range.explanation.contains("matches {15, 18, 22} (green)"))
+        assertTrue(range.explanation.contains("Boundaries 7, 42"))
+        assertTrue(range.explanation.contains("matches {15, 18, 22}"))
         val mutable = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL).last()
         assertTrue(mutable.explanation.contains("hash- and equality-relevant key fields stable"))
     }
@@ -162,4 +164,21 @@ class HashTableApplicationsTraceTest {
         assertEquals("LOOKUP FAILED", hashApplicationStatus(steps[4]))
     }
 
+    @Test
+    fun rangeVisitsAndPruningAreRevealedOnlyAtTheirOwnSteps() {
+        val steps = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON)
+        assertTrue(steps.take(9).all { it.bstVisitedKeys.isEmpty() && it.bstPrunedKeys.isEmpty() && it.bstMatchedKeys.isEmpty() })
+        val visits = rangeQueryVisits(midpointRangeTree(rangeQueryComparisonKeys), 10, 25)
+        steps.subList(9, 14).zip(visits).forEach { (step, visit) ->
+            assertEquals(visit.key, step.bstCurrentKey)
+            assertEquals(visit.path, step.bstPath)
+            assertEquals(visit.visited, step.bstVisitedKeys)
+            assertEquals(visit.matched, step.bstMatchedKeys)
+            assertEquals(visit.pruned, step.bstPrunedKeys)
+            assertEquals((0..7).toSet(), step.hashVisitedBuckets)
+        }
+        assertTrue(steps.dropLast(1).none { it.isTerminal })
+        assertEquals(null, steps.last().bstCurrentKey)
+        assertEquals(setOf(3, 60, 91), steps.last().bstPrunedKeys)
+    }
 }

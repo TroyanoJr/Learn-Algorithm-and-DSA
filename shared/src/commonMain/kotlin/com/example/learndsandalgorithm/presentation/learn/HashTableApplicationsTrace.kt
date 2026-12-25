@@ -32,7 +32,10 @@ internal data class ApplicationsTraceStep(
     val keyInserted: Boolean = true,
     val explanation: String,
     val badgeText: String,
-    val isTerminal: Boolean = false
+    val isTerminal: Boolean = false,
+    val bstCurrentKey: Int? = null,
+    val bstPrunedKeys: Set<Int> = emptySet(),
+    val bstPath: List<Int> = emptyList()
 )
 
 internal fun hashApplicationStatus(step: ApplicationsTraceStep): String = when (step.scenario) {
@@ -117,12 +120,15 @@ internal object HashTableApplicationsTrace {
         val rangeMin = 10
         val rangeMax = 25
         val hashBuckets = listOf(42, 15, 7, 91, 18, 3, 22, 60)
-        val bstSortedKeys = listOf(3, 7, 15, 18, 22, 42, 60, 91)
+        val bstSortedKeys = rangeQueryComparisonKeys
 
         fun snapshot(
             hashVisited: Set<Int> = emptySet(),
             bstVisited: Set<Int> = emptySet(),
             bstMatched: Set<Int> = emptySet(),
+            bstCurrent: Int? = null,
+            bstPruned: Set<Int> = emptySet(),
+            bstPath: List<Int> = emptyList(),
             isTerminal: Boolean = false,
             explanation: String,
             badgeText: String
@@ -135,6 +141,9 @@ internal object HashTableApplicationsTrace {
             bstKeys = bstSortedKeys,
             bstVisitedKeys = bstVisited,
             bstMatchedKeys = bstMatched,
+            bstCurrentKey = bstCurrent,
+            bstPrunedKeys = bstPruned,
+            bstPath = bstPath,
             isTerminal = isTerminal,
             explanation = explanation,
             badgeText = badgeText
@@ -162,30 +171,31 @@ internal object HashTableApplicationsTrace {
             )
         }
 
-        // BST Range Query Scan
-        // Use a specific balanced BST obtained by choosing the midpoint of each sorted range.
-        // Visit boundary ancestors as well as matches, pruning only impossible subtrees.
-        val visitedBst = linkedSetOf<Int>()
-        fun visit(low: Int, high: Int) {
-            if (low > high) return
-            val mid = low + (high - low) / 2
-            val key = bstSortedKeys[mid]
-            visitedBst.add(key)
-            if (key > rangeMin) visit(low, mid - 1)
-            if (key < rangeMax) visit(mid + 1, high)
-        }
-        visit(0, bstSortedKeys.lastIndex)
-        val matchingBst = visitedBst.filter { it in rangeMin..rangeMax }.toSet()
-        steps.add(
-            snapshot(
+        // The same midpoint topology drives visits, pruning and Canvas edges.
+        val visits = rangeQueryVisits(midpointRangeTree(bstSortedKeys), rangeMin, rangeMax)
+        visits.forEach { visit ->
+            val key = visit.key
+            val explanation = when {
+                key < rangeMin -> "Visit $key: below $rangeMin. Skip its left subtree; search right."
+                key > rangeMax -> "Visit $key: above $rangeMax. Skip its right subtree; search left."
+                else -> "Visit $key: in range [$rangeMin..$rangeMax]. Keep it; search eligible children."
+            }
+            steps.add(snapshot(
                 hashVisited = hashBuckets.indices.toSet(),
-                bstVisited = visitedBst,
-                bstMatched = matchingBst,
-                isTerminal = true,
-                explanation = "Balanced midpoint BST, range [10..25]: visits 7 and 42 (orange boundaries); matches {15, 18, 22} (green). Range traversal costs O(log N + k); BST supports ordered keys and range queries.",
-                badgeText = "BST RANGE MATCH: {15, 18, 22}"
-            )
-        )
+                bstVisited = visit.visited, bstMatched = visit.matched,
+                bstCurrent = key, bstPruned = visit.pruned, bstPath = visit.path,
+                explanation = explanation,
+                badgeText = "BST VISIT: $key · ${if (key in rangeMin..rangeMax) "MATCH" else "BOUNDARY"}"
+            ))
+        }
+        val last = visits.last()
+        steps.add(snapshot(
+            hashVisited = hashBuckets.indices.toSet(),
+            bstVisited = last.visited, bstMatched = last.matched, bstPruned = last.pruned,
+            isTerminal = true,
+            explanation = "Range [10..25]: hash scans 8 buckets; balanced midpoint BST visits 5 nodes. Boundaries 7, 42; matches {15, 18, 22}. Ordered keys support range queries: O(log N + k).",
+            badgeText = "BST RANGE MATCH: {15, 18, 22}"
+        ))
 
         return steps
     }

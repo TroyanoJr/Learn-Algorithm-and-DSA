@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
@@ -36,13 +38,27 @@ internal fun HashTableApplicationsSceneRenderer(
     viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
     val layout = HashTableApplicationsSceneLayout.calculate(step.scenario)
-    VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
-        ApplicationsCanvas(scene, step, layout)
+    if (step.scenario == ApplicationScenario.RANGE_QUERY_COMPARISON) {
+        val density = LocalDensity.current
+        val natural = HashTableApplicationsSceneLayout.canvasSize(step.scenario, density.fontScale)
+        val bounds = with(density) { IntSize(natural.first.dp.roundToPx(), natural.second.dp.roundToPx()) }
+        val steps = remember { HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON) }
+        val progress = rememberB2MotionProgress(steps, scene.stepIndex, step.bstPath.size > 1, 650L)
+        val prior = steps.getOrNull(scene.stepIndex - 1)
+        VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState,
+            sequenceBounds = bounds, sequenceIdentity = steps, requiresSequenceBounds = true) {
+            ApplicationsCanvas(scene, step, layout, prior) { progress.value }
+        }
+    } else {
+        VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
+            ApplicationsCanvas(scene, step, layout)
+        }
     }
 }
 
 @Composable
-private fun ApplicationsCanvas(scene: VisualizationScene, step: ApplicationsTraceStep, layout: HashTableApplicationsLayoutResult) {
+private fun ApplicationsCanvas(scene: VisualizationScene, step: ApplicationsTraceStep, layout: HashTableApplicationsLayoutResult,
+    previous: ApplicationsTraceStep? = null, progress: () -> Float = { 1f }) {
     val measurer = rememberTextMeasurer()
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val canvasSize = HashTableApplicationsSceneLayout.canvasSize(step.scenario, fontScale)
@@ -109,17 +125,37 @@ private fun ApplicationsCanvas(scene: VisualizationScene, step: ApplicationsTrac
                 step.hashBucketKeys.orEmpty().forEachIndexed { index, value ->
                     val visited = index in step.hashVisitedBuckets
                     val inRange = value != null && value in (step.rangeMin ?: 0)..(step.rangeMax ?: 0)
-                    cell(layout.hashBounds.getValue(index), value?.toString() ?: "·", when { visited && inRange -> Color(0xFF123820); visited -> Color(0xFF2A1C12); else -> Color(0xFF181824) }, when { visited && inRange -> AppGreen; visited -> AppOrange; else -> AppBorder }, if (inRange) AppGreen else AppText)
+                    cell(layout.hashBounds.getValue(index), value?.toString() ?: "·", when { visited && inRange -> Color(0xFF123820); visited -> Color(0xFF2A1C12); else -> Color(0xFF181824) }, when { visited && inRange -> AppGreen; visited -> AppOrange; else -> AppBorder }, if (visited && inRange) AppGreen else AppText)
                 }
-                label("BALANCED BST (SORTED):", layout.annotationBounds.getValue("bst_title"), AppBlue, 10, true)
-                label("Range [10..25] O(log N + k) tree traversal", layout.annotationBounds.getValue("bst_complexity"), AppSecondary, 9)
-                step.bstKeys.orEmpty().forEachIndexed { index, value ->
-                    val matched = value in step.bstMatchedKeys
-                    val visited = value in step.bstVisitedKeys
-                    cell(layout.bstBounds.getValue(index), value.toString(),
-                        if (matched) Color(0xFF123820) else if (visited) Color(0xFF2A1C12) else Color(0xFF181824),
-                        if (matched) AppGreen else if (visited) AppOrange else AppBorder,
-                        if (matched) AppGreen else if (visited) AppOrange else AppSecondary)
+                label("BALANCED BST:", layout.annotationBounds.getValue("bst_title"), AppBlue, 10, true)
+                label("Range [10..25] · O(log N + k)", layout.annotationBounds.getValue("bst_complexity"), AppSecondary, 10)
+                val keys = step.bstKeys.orEmpty()
+                val fraction = progress().coerceIn(0f, 1f)
+                val moving = fraction < 1f && previous != null && step.bstPath.size > 1
+                // Do not announce a match or prune a subtree until the cursor arrives.
+                val shown = if (moving) previous!! else step
+                fun bounds(key: Int) = layout.bstBounds.getValue(keys.indexOf(key))
+                scene.subScenes.first().connections.forEach { edge ->
+                    val parent = edge.fromVisualKey.substringAfterLast(':').toInt()
+                    val child = edge.toVisualKey.substringAfterLast(':').toInt()
+                    val a = bounds(parent).center; val b = bounds(child).center
+                    drawLine(if (child in shown.bstPrunedKeys) AppBorder else if (child in shown.bstVisitedKeys) AppBlue else AppSecondary.copy(alpha = .55f),
+                        Offset(a.x.dp.toPx(), a.y.dp.toPx()), Offset(b.x.dp.toPx(), b.y.dp.toPx()), 1.5.dp.toPx())
+                }
+                // Draw the marker under the nodes, so it cannot hide their values.
+                if (moving) drawB2ReferenceMarker(rangeVisitRoute(step, layout), fraction, AppOrange, 3f)
+                keys.forEach { value ->
+                    val matched = value in shown.bstMatchedKeys
+                    val visited = value in shown.bstVisitedKeys
+                    val pruned = value in shown.bstPrunedKeys
+                    val r = bounds(value)
+                    val center = Offset(r.center.x.dp.toPx(), r.center.y.dp.toPx())
+                    val fill = when { matched -> Color(0xFF123820); visited -> Color(0xFF2A1C12); else -> Color(0xFF181824) }
+                    val border = when { matched -> AppGreen; visited -> AppOrange; pruned -> AppBorder; else -> AppSecondary.copy(alpha = .6f) }
+                    drawCircle(fill, 13.dp.toPx(), center)
+                    drawCircle(border, 13.dp.toPx(), center, style = Stroke(1.dp.toPx()))
+                    centered(value.toString(), r, if (pruned) AppSecondary.copy(alpha = .45f) else AppText, 12, true)
+                    if (!moving && value == step.bstCurrentKey) drawCircle(AppOrange, 15.dp.toPx(), center, style = Stroke(1.5.dp.toPx()))
                 }
             }
             ApplicationScenario.MUTABLE_KEY_PITFALL -> {

@@ -11,7 +11,9 @@ internal data class StackSceneLayoutResult(
     val headLabelBounds: Rect2D,
     val nullBounds: Rect2D,
     val requiredSceneWidth: Float,
-    val requiredSceneHeight: Float
+    val requiredSceneHeight: Float,
+    val delimiterHeading: Rect2D? = null,
+    val delimiterCells: List<Rect2D> = emptyList()
 )
 
 internal object StackSceneLayout {
@@ -100,4 +102,25 @@ internal fun stackTransitionPose(bounds: Rect2D, progress: Float, entering: Bool
     val offset = 16f * if (entering) 1f - fraction else fraction
     val moved = if (linked) bounds.copy(top = bounds.top + offset) else bounds.copy(left = bounds.left + offset)
     return StackTransitionPose(moved, if (entering) fraction else 1f - fraction)
+}
+
+/** Reserve an independent input strip above the existing vertical stack. */
+internal fun stackDelimiterLayout(base: StackSceneLayoutResult, count: Int, cellWidth: Float,
+    cellHeight: Float, headingHeight: Float): StackSceneLayoutResult {
+    if (count <= 0) return base
+    val margin = 8f
+    val gap = 4f
+    val width = maxOf(base.requiredSceneWidth, 2 * margin + count * cellWidth + (count - 1) * gap)
+    val heading = Rect2D(margin, margin, width - 2 * margin, headingHeight)
+    val rowWidth = count * cellWidth + (count - 1) * gap
+    val cells = List(count) { i -> Rect2D((width - rowWidth) / 2 + i * (cellWidth + gap), heading.bottom + 5f, cellWidth, cellHeight) }
+    val shift = cells.last().bottom + 4f - margin
+    fun move(r: Rect2D) = r.copy(top = r.top + shift)
+    return base.copy(
+        arrayBounds = base.arrayBounds.mapValues { move(it.value) },
+        arrayIndexBounds = base.arrayIndexBounds.mapValues { move(it.value) },
+        emptyStateBounds = move(base.emptyStateBounds), topLabelBounds = move(base.topLabelBounds),
+        bottomLabelBounds = move(base.bottomLabelBounds), requiredSceneWidth = width,
+        requiredSceneHeight = base.requiredSceneHeight + shift, delimiterHeading = heading, delimiterCells = cells
+    )
 }

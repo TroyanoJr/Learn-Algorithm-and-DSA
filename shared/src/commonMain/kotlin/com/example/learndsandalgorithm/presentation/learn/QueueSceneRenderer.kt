@@ -54,7 +54,8 @@ internal fun QueueSceneRenderer(
     step: QueueTraceStep,
     sequence: List<QueueTraceStep>,
     modifier: Modifier = Modifier,
-    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(key = step.representation)
+    viewportState: VisualizerCanvasState = rememberVisualizerCanvasState(key = step.representation),
+    animateCircularReferences: Boolean = false
 ) {
     val measurer = rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -128,7 +129,9 @@ internal fun QueueSceneRenderer(
         linkedValueHeight, linkedNextHeight
     )
     }
-    val layout = measurement.layout
+    val layout = remember(measurement, animateCircularReferences) {
+        if (animateCircularReferences && !showLinked) queueCircularReferenceLayout(measurement.layout) else measurement.layout
+    }
     val linkedValueHeight = measurement.linkedValueHeight
     val linkedNextHeight = measurement.linkedNextHeight
     val previousIndex = remember(sequence) { intArrayOf(scene.stepIndex) }
@@ -143,6 +146,7 @@ internal fun QueueSceneRenderer(
         if (fromIndex != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
     }
     val previousStep = fromIndex?.let { sequence.getOrNull(it) }
+    val referenceProgress = if (animateCircularReferences) rememberB2MotionProgress(sequence, scene.stepIndex, true, 500L) else null
     val animatedLinkedBounds = queueLinkedTargets(scene, layout).map { (id, target) ->
         key(id) {
             val spec = if (fromIndex != null) tween<Float>(durationMillis = playbackDelay(280L, speed).toInt()) else snap()
@@ -196,7 +200,7 @@ internal fun QueueSceneRenderer(
                     if (isHighlighted) QueueCanvasOrange else QueueCanvasBorder,
                     9f)
                 val marker = queueSlotMarker(step, index)
-                if (marker.isNotEmpty()) drawTextIn(marker, layout.frontRearLabelBounds.getValue(index), if (step.frontIndex == index) QueueCanvasOrange else QueueCanvasBlue, 8, true)
+                if (layout.circularReferenceHeight == 0f && marker.isNotEmpty()) drawTextIn(marker, layout.frontRearLabelBounds.getValue(index), if (step.frontIndex == index) QueueCanvasOrange else QueueCanvasBlue, 8, true)
                 val valueBounds = layout.arrayValueBounds.getValue(index)
                 val oldValue = previousStep?.slots?.getOrNull(index) ?: if (previousStep == null) value else null
                 val valueColor = if (isHighlighted) QueueCanvasOrange else QueueCanvasText
@@ -208,6 +212,27 @@ internal fun QueueSceneRenderer(
                 if (item != null && item.dataValue != value) error("Queue scene item does not match slot $index")
             }
 
+            if (layout.circularReferenceHeight > 0f) {
+                fun reference(rear: Boolean, label: String, color: Color) {
+                    val target = if (rear) step.nextRearIndex else step.frontIndex
+                    val from = previousStep?.let { if (rear) it.nextRearIndex else it.frontIndex } ?: target
+                    val fraction = referenceProgress?.value ?: 1f
+                    val pose = queueReferencePose(layout, from, target, rear, fraction) ?: return
+                    if (from != target && kotlin.math.abs(from - target) == step.capacity - 1 && fraction < 1f) {
+                        val path = Path()
+                        (0..20).forEach { i ->
+                            val p = queueReferencePose(layout, from, target, rear, i / 20f) ?: return@forEach
+                            val x = p.center.x.dp.toPx(); val y = (p.top - 1f).dp.toPx()
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(path, color.copy(alpha = .55f), style = Stroke(1.dp.toPx()))
+                    }
+                    drawTextIn(label, pose, color, 8, true)
+                    drawCircle(color, 2.dp.toPx(), Offset(pose.center.x.dp.toPx(), (pose.top - 1f).dp.toPx()))
+                }
+                reference(false, if (step.size == 0) "CURSOR" else "FRONT", QueueCanvasOrange)
+                reference(true, "NEXT REAR", QueueCanvasBlue)
+            }
             if (showLinked) {
                 val logical = scene.subScenes.firstOrNull { it.subPaneId == "queue_linked" }
                 val entities = logical?.entities.orEmpty().sortedBy { it.slotKey.substringAfterLast(':').toIntOrNull() ?: 0 }

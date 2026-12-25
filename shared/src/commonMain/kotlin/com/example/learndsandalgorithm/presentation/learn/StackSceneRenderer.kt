@@ -105,10 +105,18 @@ internal fun StackSceneRenderer(
         if (fromIndex != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt()))
     }
     val includeEmpty = !linked && sequence.any { it.values.isEmpty() }
-    val layout = StackSceneLayout.calculate(
+    val baseLayout = StackSceneLayout.calculate(
         maxDepth, maxValueWidth, maxValueHeight, linked, includeEmpty, titleWidth, headerHeight,
         headTextWidth, headTextHeight, indexLabelWidth, nullLabelSize.first, nullLabelSize.second, pointerWidth, topMarkerWidth
     )
+    val layout = if (!linked && step.delimiterInput.isNotEmpty()) with(density) {
+        val glyphs = step.delimiterInput.map { measurer.measure(it, TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)) }
+        val heading = measurer.measure("INPUT", TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
+        stackDelimiterLayout(baseLayout, step.delimiterInput.size,
+            maxOf(27f, (glyphs.maxOfOrNull { it.size.width } ?: 0).toDp().value + 10f),
+            maxOf(28f, (glyphs.maxOfOrNull { it.size.height } ?: 0).toDp().value + 8f),
+            heading.size.height.toDp().value + 2f)
+    } else baseLayout
     val bounds = if (sequence.isNotEmpty() && sequence.getOrNull(scene.stepIndex) == step &&
         sequence.all { it.representation == step.representation }) with(density) {
         androidx.compose.ui.unit.IntSize(layout.requiredSceneWidth.dp.roundToPx(), layout.requiredSceneHeight.dp.roundToPx())
@@ -213,6 +221,29 @@ internal fun StackSceneRenderer(
                 drawRoundRect(StackCanvasBorder, Offset(nullRect.left.dp.toPx(), nullRect.top.dp.toPx()), Size(nullRect.width.dp.toPx(), nullRect.height.dp.toPx()), CornerRadius(5.dp.toPx()), style = Stroke(1.dp.toPx()))
                 drawTextIn("→ null", nullRect, StackCanvasSecondary, 10, true)
             } else {
+                layout.delimiterHeading?.let { heading ->
+                    drawTextIn("INPUT", heading, StackCanvasBlue, 11, true)
+                    layout.delimiterCells.forEachIndexed { index, rect ->
+                        val state = when (step.delimiterStates.getOrNull(index)) {
+                            DelimiterInputState.MATCHED -> EntityVisualState.VISITED
+                            DelimiterInputState.OPEN -> EntityVisualState.ACTIVE
+                            DelimiterInputState.INVALID, DelimiterInputState.CAPACITY_BLOCKED -> EntityVisualState.VIOLATION
+                            else -> EntityVisualState.DEFAULT
+                        }
+                        cell(rect, state, 5f)
+                        drawTextIn(step.delimiterInput[index], rect, StackCanvasText, 14, true)
+                    }
+                    val cursor = step.delimiterCursor
+                    if (cursor != null) {
+                        val target = layout.delimiterCells.getOrNull(cursor)
+                        val previous = fromIndex?.let { sequence.getOrNull(it)?.delimiterCursor }?.let { layout.delimiterCells.getOrNull(it) }
+                        if (target != null) {
+                            val x = previous?.let { it.center.x + (target.center.x - it.center.x) * fraction } ?: target.center.x
+                            val color = if (step.delimiterStates[cursor] in listOf(DelimiterInputState.INVALID, DelimiterInputState.CAPACITY_BLOCKED)) StackCanvasRed else StackCanvasOrange
+                            drawLine(color, Offset((x - 6f).dp.toPx(), (target.bottom + 2f).dp.toPx()), Offset((x + 6f).dp.toPx(), (target.bottom + 2f).dp.toPx()), 2.dp.toPx(), cap = StrokeCap.Round)
+                        }
+                    }
+                }
                 val title = if (step.representation == StackRepresentation.ARRAY_AND_LINKED) "ARRAY - TOP = LAST INDEX" else "TOP ↓"
                 drawTextIn(title, layout.topLabelBounds.copy(width = layout.requiredSceneWidth - 24f), StackCanvasOrange, 12, true)
                 if (step.values.isEmpty()) {

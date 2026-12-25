@@ -11,7 +11,8 @@ internal data class QueueSceneLayoutResult(
     val linkedFrontBounds: Rect2D,
     val linkedNullBounds: Rect2D,
     val requiredSceneWidth: Float,
-    val requiredSceneHeight: Float
+    val requiredSceneHeight: Float,
+    val circularReferenceHeight: Float = 0f
 )
 
 internal data class QueueSceneLayoutArgs(
@@ -130,4 +131,27 @@ internal object QueueSceneLayout {
 
     fun initialFitScale(layout: QueueSceneLayoutResult, viewportWidth: Float, viewportHeight: Float): Float =
         minOf(1f, viewportWidth / layout.requiredSceneWidth, viewportHeight / layout.requiredSceneHeight)
+}
+
+internal fun queueCircularReferenceLayout(base: QueueSceneLayoutResult): QueueSceneLayoutResult {
+    val old = base.frontRearLabelBounds.values.firstOrNull() ?: return base
+    val lane = old.height + 14f
+    val shift = 2 * lane - old.height
+    fun move(r: Rect2D) = r.copy(top = r.top + shift)
+    return base.copy(arraySlotBounds = base.arraySlotBounds.mapValues { move(it.value) },
+        arrayIndexBounds = base.arrayIndexBounds.mapValues { move(it.value) },
+        arrayValueBounds = base.arrayValueBounds.mapValues { move(it.value) },
+        requiredSceneHeight = base.requiredSceneHeight + shift, circularReferenceHeight = lane)
+}
+
+/** A wrap is a return across the reserved reference lane, never movement of stored data. */
+internal fun queueReferencePose(layout: QueueSceneLayoutResult, from: Int, to: Int, rear: Boolean, progress: Float): Rect2D? {
+    val a = layout.frontRearLabelBounds[from] ?: return null
+    val b = layout.frontRearLabelBounds[to] ?: return null
+    val t = progress.coerceIn(0f, 1f)
+    val lane = layout.circularReferenceHeight
+    val wrap = from != to && kotlin.math.abs(from - to) == layout.arraySlotBounds.size - 1
+    val rise = if (wrap) 8f * kotlin.math.sin(kotlin.math.PI.toFloat() * t) else 0f
+    return b.copy(left = a.left + (b.left - a.left) * t,
+        top = a.top + (if (rear) lane else 0f) + 12f - rise)
 }

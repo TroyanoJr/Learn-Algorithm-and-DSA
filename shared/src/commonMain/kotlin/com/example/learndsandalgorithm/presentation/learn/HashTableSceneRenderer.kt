@@ -132,7 +132,11 @@ internal fun HashTableSceneRenderer(
     val progress = remember(animationSequence, scene.stepIndex) { Animatable(if (previousScene == null) 1f else 0f) }
     val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
     LaunchedEffect(progress, speed) {
-        if (previousScene != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
+        if (previousScene != null) {
+            val duration = if (scene.hashTableMeta?.strategy == CollisionStrategy.SEPARATE_CHAINING) 420L else 500L
+            val remaining = (1f - progress.value).coerceIn(0f, 1f)
+            if (remaining > 0f) progress.animateTo(1f, tween(durationMillis = (playbackDelay(duration, speed) * remaining).toInt().coerceAtLeast(1), easing = LinearEasing))
+        }
     }
     val structureOnly = mode == HashTableSceneMode.COLLISION_STRUCTURE && scene.hashTableMeta?.strategy != null
     // Measure the complete strategy sequence so values appearing later cannot resize playback.
@@ -153,6 +157,20 @@ internal fun HashTableSceneRenderer(
         )
     }
 
+    val motionLaneHeight = when {
+        animationSequence.isEmpty() -> 0f
+        scene.hashTableMeta?.strategy == CollisionStrategy.SEPARATE_CHAINING -> 0f
+        else -> with(density) {
+            // Compact transfer tile; retain the existing bucket dimensions and avoid reserving an entire extra row.
+            val entries = animationSequence.flatMap { it.subScenes }.flatMap { it.entities }.filter { it.entryKey != null }.distinctBy { it.entryKey to it.entryValue }
+            val height = entries.maxOfOrNull { entity ->
+                val key = textMeasurer.measure(entity.entryKey.orEmpty(), TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                val value = textMeasurer.measure(entity.entryValue.orEmpty(), TextStyle(fontSize = 9.sp))
+                (key.size.height + value.size.height).toDp().value + 6f
+            } ?: 32f
+            maxOf(32f, height) + 8f
+        }
+    }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val widthDp = maxWidth.value
         val heightDp = maxHeight.value
@@ -176,13 +194,13 @@ internal fun HashTableSceneRenderer(
             strategy = meta?.strategy,
             maxChainDepth = meta?.maxChainDepth ?: 0,
             mode = mode,
-            metrics = metrics
+            metrics = metrics, motionLaneHeight = motionLaneHeight
         )
         val previousLayout = previousScene?.let { previous ->
             HashTableSceneLayout.calculateLayout(
                 capacity = capacity, availableWidthDp = widthDp, availableHeightDp = heightDp,
                 subScene = previous.subScenes.firstOrNull(), strategy = previous.hashTableMeta?.strategy,
-                maxChainDepth = previous.hashTableMeta?.maxChainDepth ?: 0, mode = mode, metrics = metrics
+                maxChainDepth = previous.hashTableMeta?.maxChainDepth ?: 0, mode = mode, metrics = metrics, motionLaneHeight = motionLaneHeight
             )
         }
 
@@ -192,6 +210,9 @@ internal fun HashTableSceneRenderer(
         val isSeparateChaining = meta?.strategy == CollisionStrategy.SEPARATE_CHAINING || entities.any { it.slotKey.startsWith("chain_slot:") }
         val isLinearProbing = meta?.strategy == CollisionStrategy.LINEAR_PROBING
 
+        val flight = hashEntryFlight(previousScene, scene, layout, motionLaneHeight)
+        val chainAdded = hashAddedEntry(previousScene, scene)?.takeIf { it.slotKey.startsWith("chain_slot:") }
+        val probeRoute = hashProbeRoute(previousScene, scene, layout, motionLaneHeight)
         val diagram: @Composable () -> Unit = {
             Canvas(
                 modifier = Modifier.size(canvasWidthDp.dp, (if (sequence.isEmpty()) canvasHeightDp else layout.requiredSceneHeight).dp)
@@ -397,9 +418,17 @@ internal fun HashTableSceneRenderer(
                 // 2. DRAW STRUCTURE REGION (Chaining vs Probing)
                 // ==========================================
                 // Draw all pre-calculated connection lines (including final node-to-null connections)
-                layout.chainConnectionLines.forEach { (_, connLine) ->
+                val phase = progress.value
+                val movingEntry = flight?.takeIf { phase < 1f }
+                val movingChainSlot = chainAdded?.slotKey?.takeIf { phase < 1f }
+                layout.chainConnectionLines.forEach { (connectionKey, connLine) ->
                     val startPx = Offset(connLine.start.x.dp.toPx(), connLine.start.y.dp.toPx())
-                    val endPx = Offset(connLine.end.x.dp.toPx(), connLine.end.y.dp.toPx())
+                    if (movingChainSlot != null && connectionKey.startsWith("link:$movingChainSlot->")) return@forEach
+                    val growing = movingChainSlot != null && connectionKey.endsWith("->$movingChainSlot")
+                    if (growing && phase <= 0f) return@forEach
+                    val end = if (growing) Point2D(connLine.start.x + (connLine.end.x - connLine.start.x) * phase,
+                        connLine.start.y + (connLine.end.y + 4f * (1f - phase) - connLine.start.y) * phase) else connLine.end
+                    val endPx = Offset(end.x.dp.toPx(), end.y.dp.toPx())
                     drawLine(
                         color = BlueAccent.copy(alpha = 0.7f),
                         start = startPx,
@@ -506,7 +535,9 @@ internal fun HashTableSceneRenderer(
                             } else {
                                 chainEntities.forEachIndexed { _, chainEntity ->
                                     val chainSlotKey = chainEntity.slotKey
-                                    val nodeRect = layout.chainNodeBounds[chainSlotKey]
+                                    val nodeRect = layout.chainNodeBounds[chainSlotKey]?.let {
+                                        if (chainSlotKey == movingChainSlot) hashChainNodePose(it, phase) else it
+                                    }
                                     if (nodeRect != null) {
                                         val nLeft = nodeRect.left.dp.toPx()
                                         val nTop = nodeRect.top.dp.toPx()
@@ -606,7 +637,7 @@ internal fun HashTableSceneRenderer(
                             }
 
                             // Probe Upper Label
-                            if (badgeLabel != null && probeLabelRect != null) {
+                            if (badgeLabel != null && probeLabelRect != null && (movingEntry == null || movingEntry.entity.slotKey != entryEntity?.slotKey)) {
                                 val pTextLayout = textMeasurer.measure(
                                     text = badgeLabel,
                                     style = TextStyle(
@@ -645,7 +676,8 @@ internal fun HashTableSceneRenderer(
                             )
 
                             // Key & Value or Empty Dot (using structured entryKey and entryValue strictly)
-                            if (isOccupied && entryEntity != null && entryEntity.entryKey != null) {
+                            if (isOccupied && entryEntity != null && entryEntity.entryKey != null &&
+                                movingEntry?.entity?.elementId != entryEntity.elementId) {
                                 val keyStr = entryEntity.entryKey
                                 val valStr = entryEntity.entryValue ?: ""
                                 val entryAlpha = if (keyStr in addedKeys) hashEntryTransitionAlpha(true, progress.value) else 1f
@@ -712,6 +744,26 @@ internal fun HashTableSceneRenderer(
                         }
                     }
                 }
+                if (probeRoute.isNotEmpty() && phase < 1f) {
+                    val path = Path()
+                    probeRoute.forEachIndexed { i, point ->
+                        if (i == 0) path.moveTo(point.x.dp.toPx(), point.y.dp.toPx()) else path.lineTo(point.x.dp.toPx(), point.y.dp.toPx())
+                    }
+                    drawPath(path, OrangeAccent.copy(alpha = .55f), style = Stroke(1.dp.toPx()))
+                    drawB2ReferenceMarker(probeRoute, phase, OrangeAccent, 3f)
+                }
+                movingEntry?.let { flight ->
+                    val bounds = flight.boundsAt(phase)
+                    val left = bounds.left.dp.toPx(); val top = bounds.top.dp.toPx()
+                    val width = bounds.width.dp.toPx(); val height = bounds.height.dp.toPx()
+                    drawRoundRect(Color(0xFF123820), Offset(left, top), Size(width, height), CornerRadius(7.dp.toPx()))
+                    drawRoundRect(GreenAccent, Offset(left, top), Size(width, height), CornerRadius(7.dp.toPx()), style = Stroke(1.dp.toPx()))
+                    val keyText = textMeasurer.measure(flight.entity.entryKey.orEmpty(), TextStyle(color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold), constraints = Constraints(maxWidth = (width - 4.dp.toPx()).toInt().coerceAtLeast(1)))
+                    val valueText = textMeasurer.measure(flight.entity.entryValue.orEmpty(), TextStyle(color = BlueAccent, fontSize = 9.sp), constraints = Constraints(maxWidth = (width - 4.dp.toPx()).toInt().coerceAtLeast(1)))
+                    val textTop = top + (height - keyText.size.height - valueText.size.height - 2.dp.toPx()) / 2f
+                    drawText(keyText, topLeft = Offset(left + (width - keyText.size.width) / 2f, textTop))
+                    drawText(valueText, topLeft = Offset(left + (width - valueText.size.width) / 2f, textTop + keyText.size.height + 2.dp.toPx()))
+                }
                 if (removedKeys.isNotEmpty() && previousLayout != null && progress.value < 1f) {
                     val alpha = hashEntryTransitionAlpha(false, progress.value)
                     previousScene?.subScenes.orEmpty().flatMap { it.entities }
@@ -742,7 +794,7 @@ internal fun HashTableSceneRenderer(
                         HashTableSceneLayout.calculateLayout(capacity, widthDp,
                             subScene = snapshot.subScenes.first(), strategy = snapshot.hashTableMeta?.strategy,
                             maxChainDepth = snapshot.hashTableMeta?.maxChainDepth ?: 0,
-                            mode = mode, metrics = metrics)
+                            mode = mode, metrics = metrics, motionLaneHeight = motionLaneHeight)
                     }
                 }
                 val calculations = remember(sequence) { sequence.map { collisionCalculationMetadata(it.hashTableMeta!!) } }

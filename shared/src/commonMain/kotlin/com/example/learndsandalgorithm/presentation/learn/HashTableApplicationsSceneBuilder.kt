@@ -17,7 +17,11 @@ internal object HashTableApplicationsSceneBuilder {
                         type = HashTableApplicationsSceneLayout.structureType(step.scenario),
                         minRequiredWidthDp = HashTableApplicationsSceneLayout.sceneWidth(step.scenario),
                         minRequiredHeightDp = HashTableApplicationsSceneLayout.sceneHeight(step.scenario),
-                        entities = entities
+                        entities = entities,
+                        connections = if (step.scenario == ApplicationScenario.RANGE_QUERY_COMPARISON)
+                            rangeQueryEdges(midpointRangeTree(step.bstKeys.orEmpty())).map { (parent, child) ->
+                                VisualConnection("range:edge:$parent:$child", "range:bst:$parent", "range:bst:$child")
+                            } else emptyList()
                     )
                 ),
                 globalMessage = step.explanation
@@ -75,6 +79,7 @@ internal object HashTableApplicationsSceneBuilder {
                     elementId = "range:value:$value",
                     dataValue = value.toString(),
                     slotKey = "bst:$index",
+                    badgeLabel = if (value in step.bstPrunedKeys) "Pruned" else null,
                     visualState = when {
                         value in step.bstMatchedKeys -> EntityVisualState.TARGET
                         value in step.bstVisitedKeys -> EntityVisualState.ACTIVE

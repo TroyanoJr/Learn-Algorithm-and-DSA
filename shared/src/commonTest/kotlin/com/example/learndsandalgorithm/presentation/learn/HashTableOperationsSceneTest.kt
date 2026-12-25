@@ -45,7 +45,7 @@ class HashTableOperationsSceneTest {
     @Test
     fun sequenceGeometryIsStableContainedAndNonOverlapping() {
         val layouts = steps.map { HashTableOperationsSceneLayout.calculate(it, measuredLoadCardHeightDp) }
-        assertTrue(layouts.all { it.requiredSceneWidth == 400f && it.requiredSceneHeight == 269f })
+        assertTrue(layouts.all { it.requiredSceneWidth == 400f && it.requiredSceneHeight == 291f })
         assertEquals(1, layouts.map { it.loadCardBounds }.distinct().size)
         assertEquals(1, layouts.map { it.oldHeadingBounds.top }.distinct().size)
         assertEquals(1, layouts.map { it.currentHeadingBounds.top }.distinct().size)
@@ -70,9 +70,9 @@ class HashTableOperationsSceneTest {
     @Test
     fun representativeLandscapeFitUsesBothDimensions() {
         val sceneHeight = HashTableOperationsSceneLayout.calculate(steps.first(), measuredLoadCardHeightDp).requiredSceneHeight
-        assertEquals(0.85347825f, HashTableOperationsSceneLayout.initialFitScale(341.3913f, 234f, sceneHeight))
-        assertEquals(0.9739777f, HashTableOperationsSceneLayout.initialFitScale(395.65216f, 262f, sceneHeight))
-        assertEquals(0.4275093f, HashTableOperationsSceneLayout.initialFitScale(400f, 115f, sceneHeight))
+        assertEquals(minOf(341.3913f / 400f, 234f / 291f), HashTableOperationsSceneLayout.initialFitScale(341.3913f, 234f, sceneHeight))
+        assertEquals(minOf(395.65216f / 400f, 262f / 291f), HashTableOperationsSceneLayout.initialFitScale(395.65216f, 262f, sceneHeight))
+        assertEquals(115f / 291f, HashTableOperationsSceneLayout.initialFitScale(400f, 115f, sceneHeight))
     }
 
     @Test
@@ -105,7 +105,7 @@ class HashTableOperationsSceneTest {
             HashTableOperationsSceneLayout.calculate(it, measuredLoadCardHeightDp = selectedMaximum.toFloat())
         }
         assertTrue(layouts.all { it.loadCardBounds.height == selectedMaximum.toFloat() })
-        assertTrue(layouts.all { it.requiredSceneHeight == selectedMaximum + 179f })
+        assertTrue(layouts.all { it.requiredSceneHeight == selectedMaximum + 201f })
     }
 
     @Test

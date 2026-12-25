@@ -75,7 +75,8 @@ internal object HashTableSceneLayout {
         strategy: CollisionStrategy? = null,
         maxChainDepth: Int = 0,
         mode: HashTableSceneMode = HashTableSceneMode.COMPLETE,
-        metrics: HashTableStructuralMetrics = HashTableStructuralMetrics()
+        metrics: HashTableStructuralMetrics = HashTableStructuralMetrics(),
+        motionLaneHeight: Float = 0f
     ): HashTableSceneLayoutResult {
         if (capacity <= 0) {
             return HashTableSceneLayoutResult(
@@ -182,7 +183,7 @@ internal object HashTableSceneLayout {
 
         val entities = subScene?.entities ?: emptyList()
 
-        val targetArrowY = if (structureOnly) VERTICAL_MARGIN_DP else hashCardBounds.bottom + GAP_BETWEEN_REGIONS_DP
+        val targetArrowY = (if (structureOnly) VERTICAL_MARGIN_DP else hashCardBounds.bottom + GAP_BETWEEN_REGIONS_DP) + motionLaneHeight.coerceAtLeast(0f)
         val markerHeight = if (structureOnly) labelHeight else TARGET_ARROW_HEIGHT_DP
         val bucketY = targetArrowY + markerHeight
 

@@ -21,7 +21,7 @@ class HashTableApplicationsSceneTest {
             val state = VisualizerCanvasState(autoFitMaxScale = 1.25f)
             state.updateViewportSize(IntSize(520, 260))
             state.updateContentSize(IntSize(layout.requiredSceneWidth.toInt(), layout.requiredSceneHeight.toInt()))
-            assertEquals(1.25f, state.scale)
+            assertEquals(minOf(1.25f, 520f / layout.requiredSceneWidth, 260f / layout.requiredSceneHeight), state.scale)
             assertTrue(layout.requiredSceneWidth * state.scale <= 520f)
             assertTrue(layout.requiredSceneHeight * state.scale <= 260f)
             state.updateViewportSize(IntSize(320, 180))
@@ -69,10 +69,15 @@ class HashTableApplicationsSceneTest {
             val layout = HashTableApplicationsSceneLayout.calculate(scenario)
             val bounds = layout.annotationBounds.values + layout.inputBounds.values + layout.mapBounds.values + layout.hashBounds.values + layout.bstBounds.values + layout.mutableSlotBounds.values
             assertTrue(bounds.all { it.left >= 0f && it.top >= 0f && it.right <= layout.requiredSceneWidth && it.bottom <= layout.requiredSceneHeight })
-            listOf(layout.inputBounds.values, layout.mapBounds.values, layout.hashBounds.values, layout.bstBounds.values, layout.mutableSlotBounds.values).forEach { row ->
+            listOf(layout.inputBounds.values, layout.mapBounds.values, layout.hashBounds.values, layout.mutableSlotBounds.values).forEach { row ->
                 row.sortedBy { it.left }.zipWithNext().forEach { (a, b) -> assertTrue(a.right <= b.left) }
             }
             if (scenario == ApplicationScenario.RANGE_QUERY_COMPARISON) {
+                val tree = layout.bstBounds.values.toList()
+                tree.forEachIndexed { index, a -> tree.drop(index + 1).forEach { b ->
+                    assertTrue(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)
+                } }
+                assertTrue(tree.all { it.top >= layout.annotationBounds.getValue("bst_title").bottom })
                 assertTrue(layout.annotationBounds.getValue("hash_title").right <= layout.annotationBounds.getValue("hash_complexity").left)
                 assertTrue(layout.annotationBounds.getValue("bst_title").right <= layout.annotationBounds.getValue("bst_complexity").left)
             }
@@ -83,10 +88,10 @@ class HashTableApplicationsSceneTest {
     fun initialFitCalculationsUseCompleteScenarioBounds() {
         val smallestVisualWidth = 329.45456f
         assertEquals(0.8669857f, HashTableApplicationsSceneLayout.initialFitScale(ApplicationScenario.FREQUENCY_COUNTER, smallestVisualWidth, 194f))
-        assertEquals(0.8669857f, HashTableApplicationsSceneLayout.initialFitScale(ApplicationScenario.RANGE_QUERY_COMPARISON, smallestVisualWidth, 194f))
+        assertEquals(194f / 240f, HashTableApplicationsSceneLayout.initialFitScale(ApplicationScenario.RANGE_QUERY_COMPARISON, smallestVisualWidth, 194f))
         assertEquals(0.8236364f, HashTableApplicationsSceneLayout.initialFitScale(ApplicationScenario.MUTABLE_KEY_PITFALL, smallestVisualWidth, 194f))
         assertEquals(1f, HashTableApplicationsSceneLayout.initialFitScale(ApplicationScenario.FREQUENCY_COUNTER, 381.81818f, 220f))
-        assertEquals(1f, HashTableApplicationsSceneLayout.initialFitScale(ApplicationScenario.RANGE_QUERY_COMPARISON, 381.81818f, 220f))
+        assertEquals(220f / 240f, HashTableApplicationsSceneLayout.initialFitScale(ApplicationScenario.RANGE_QUERY_COMPARISON, 381.81818f, 220f))
         assertEquals(0.95454544f, HashTableApplicationsSceneLayout.initialFitScale(ApplicationScenario.MUTABLE_KEY_PITFALL, 381.81818f, 220f))
         ApplicationScenario.entries.forEach { scenario ->
             assertEquals(1f, HashTableApplicationsSceneLayout.initialFitScale(scenario, 436.36365f, 253f))
@@ -106,8 +111,8 @@ class HashTableApplicationsSceneTest {
         }
         val range = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON)
         val terminalExplanation = range.last().explanation
-        listOf("[10..25]", "Balanced midpoint BST", "visits 7 and 42 (orange boundaries)",
-            "matches {15, 18, 22} (green)", "O(log N + k)", "ordered keys and range queries")
+        listOf("[10..25]", "balanced midpoint BST", "Boundaries 7, 42",
+            "matches {15, 18, 22}", "O(log N + k)", "Ordered keys support range queries", "8 buckets", "5 nodes")
             .forEach { assertTrue(terminalExplanation.contains(it), it) }
         val mutable = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.MUTABLE_KEY_PITFALL)
         assertEquals("ENTRY UNFINDABLE! (TRAPPED AT [5])", mutable.last().badgeText)
@@ -125,4 +130,29 @@ class HashTableApplicationsSceneTest {
         assertEquals(EntityVisualState.DEFAULT, state(91))
     }
 
+    @Test
+    fun rangeTreeEdgesAndAllAnimatedRouteSamplesAreContained() {
+        val steps = HashTableApplicationsTrace.stepsForScenario(ApplicationScenario.RANGE_QUERY_COMPARISON)
+        val layout = HashTableApplicationsSceneLayout.calculate(ApplicationScenario.RANGE_QUERY_COMPARISON)
+        val edges = rangeQueryEdges(midpointRangeTree(rangeQueryComparisonKeys)).toSet()
+        assertEquals(7, edges.size)
+        HashTableApplicationsSceneBuilder.buildScenes(steps).forEach { scene ->
+            assertEquals(edges, scene.subScenes.single().connections.map {
+                it.fromVisualKey.substringAfterLast(':').toInt() to it.toVisualKey.substringAfterLast(':').toInt()
+            }.toSet())
+        }
+        steps.forEach { step ->
+            step.bstPath.zipWithNext().forEach { (a,b) -> assertTrue(a to b in edges || b to a in edges) }
+            val route = rangeVisitRoute(step, layout)
+            if (route.isNotEmpty()) {
+                assertEquals(route.first(), b2PointAlongRoute(route, 0f))
+                assertEquals(route.last(), b2PointAlongRoute(route, 1f))
+                for (i in 0..100) {
+                    val p = b2PointAlongRoute(route, i / 100f)!!
+                    assertTrue(p.x - 4f >= 0f && p.x + 4f <= layout.requiredSceneWidth)
+                    assertTrue(p.y - 4f >= 0f && p.y + 4f <= layout.requiredSceneHeight)
+                }
+            }
+        }
+    }
 }

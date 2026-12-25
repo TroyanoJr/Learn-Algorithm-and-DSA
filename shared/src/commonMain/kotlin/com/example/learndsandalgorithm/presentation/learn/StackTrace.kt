@@ -33,6 +33,8 @@ internal enum class StackTraceEvent {
     COMPLETE
 }
 
+internal enum class DelimiterInputState { UNPROCESSED, OPEN, MATCHED, INVALID, CAPACITY_BLOCKED }
+
 internal data class StackTraceStep(
     val values: List<String>,
     val capacity: Int?,
@@ -44,7 +46,10 @@ internal data class StackTraceStep(
     val representation: StackRepresentation = StackRepresentation.ABSTRACT,
     val operationValue: String? = null,
     val isValid: Boolean? = null,
-    val validationIncomplete: Boolean = false
+    val validationIncomplete: Boolean = false,
+    val delimiterInput: List<String> = emptyList(),
+    val delimiterStates: List<DelimiterInputState> = emptyList(),
+    val delimiterCursor: Int? = null
 )
 
 internal object StackTrace {
@@ -105,6 +110,16 @@ internal object StackTrace {
         var delimiterFailure = false
         var delimiterCapacityFailure = false
         val hasDelimiterOperations = operations.any { it is StackOperation.OpenDelimiter || it is StackOperation.CloseDelimiter }
+        val input = operations.mapNotNull { when (it) {
+            is StackOperation.OpenDelimiter -> it.value
+            is StackOperation.CloseDelimiter -> it.value
+            else -> null
+        } }
+        val inputStates = MutableList(input.size) { DelimiterInputState.UNPROCESSED }
+        // Parallel origin stack: ordinary values and initial items have no delimiter index.
+        val origins = MutableList<Int?>(initialValues.size) { null }
+        var cursor: Int? = null
+        var nextInput = 0
         return buildList {
             fun snapshot(
                 event: StackTraceEvent,
@@ -118,7 +133,8 @@ internal object StackTrace {
                 highlightedIndex = highlightedIndex, returnedValue = returnedValue,
                 isTerminal = isTerminal, explanation = explanationPrefix + explanation,
                 representation = representation, operationValue = operationValue, isValid = valid,
-                validationIncomplete = delimiterCapacityFailure
+                validationIncomplete = delimiterCapacityFailure,
+                delimiterInput = input, delimiterStates = inputStates.toList(), delimiterCursor = cursor
             )
 
             add(snapshot(
@@ -129,6 +145,10 @@ internal object StackTrace {
 
             operations.forEach { operation ->
                 if (delimiterFailure || delimiterCapacityFailure) return@forEach
+                cursor = when (operation) {
+                    is StackOperation.OpenDelimiter, is StackOperation.CloseDelimiter -> nextInput++
+                    else -> null
+                }
                 when (operation) {
                     is StackOperation.Push -> {
                         if (capacity != null && values.size == capacity) {
@@ -136,6 +156,7 @@ internal object StackTrace {
                                 explanation = "Cannot push ${operation.value}: the stack is full at capacity $capacity."))
                         } else {
                             values.add(operation.value)
+                            origins.add(null)
                             add(snapshot(StackTraceEvent.PUSH, operationValue = operation.value,
                                 explanation = "Push ${operation.value} onto the top; the newest item is now first to be popped."))
                         }
@@ -146,6 +167,7 @@ internal object StackTrace {
                                 explanation = "Cannot pop: the stack is empty, so there is no top item."))
                         } else {
                             val removed = values.removeAt(values.lastIndex)
+                            origins.removeAt(origins.lastIndex)
                             add(snapshot(StackTraceEvent.POP, returnedValue = removed,
                                 explanation = "Pop $removed from the top; it was the most recently pushed item."))
                         }
@@ -162,10 +184,13 @@ internal object StackTrace {
                     is StackOperation.OpenDelimiter -> {
                         if (capacity != null && values.size == capacity) {
                             delimiterCapacityFailure = true
+                            inputStates[cursor!!] = DelimiterInputState.CAPACITY_BLOCKED
                             add(snapshot(StackTraceEvent.OVERFLOW, highlightedIndex = null, operationValue = operation.value,
                                 explanation = "Cannot push opening delimiter ${operation.value}: the stack is full at capacity $capacity; validation is incomplete."))
                         } else {
                             values.add(operation.value)
+                            origins.add(cursor)
+                            inputStates[cursor!!] = DelimiterInputState.OPEN
                             add(snapshot(StackTraceEvent.PUSH, operationValue = operation.value,
                                 explanation = "Push opening delimiter ${operation.value}; it must be closed by a matching delimiter."))
                         }
@@ -174,17 +199,23 @@ internal object StackTrace {
                         if (values.isEmpty()) {
                             valid = false
                             delimiterFailure = true
+                            inputStates[cursor!!] = DelimiterInputState.INVALID
                             add(snapshot(StackTraceEvent.UNMATCHED_CLOSER, highlightedIndex = null, operationValue = operation.value,
                                 explanation = "Closing delimiter ${operation.value} has no opener to match."))
                         } else {
                             val opener = values.removeAt(values.lastIndex)
+                            val origin = origins.removeAt(origins.lastIndex)
                             val matches = (opener to operation.value) in setOf("(" to ")", "[" to "]", "{" to "}")
                             if (matches) {
+                                inputStates[cursor!!] = DelimiterInputState.MATCHED
+                                origin?.let { inputStates[it] = DelimiterInputState.MATCHED }
                                 add(snapshot(StackTraceEvent.DELIMITER_MATCH, returnedValue = opener, operationValue = operation.value,
                                     explanation = "${operation.value} matches the most recent opener $opener; pop that opener."))
                             } else {
                                 valid = false
                                 delimiterFailure = true
+                                inputStates[cursor!!] = DelimiterInputState.INVALID
+                                origin?.let { inputStates[it] = DelimiterInputState.INVALID }
                                 add(snapshot(StackTraceEvent.DELIMITER_MISMATCH, returnedValue = opener, operationValue = operation.value,
                                     explanation = "${operation.value} does not match the most recent opener $opener; validation fails."))
                             }
@@ -200,6 +231,7 @@ internal object StackTrace {
                 null -> if (values.isEmpty()) "Sequence complete. The stack is empty." else
                     "Sequence complete. ${values.last()} remains at the top."
             }
+            cursor = null
             add(snapshot(StackTraceEvent.COMPLETE, isTerminal = true, explanation = completionText))
         }
     }

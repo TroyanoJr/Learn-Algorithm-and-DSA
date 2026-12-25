@@ -101,7 +101,8 @@ internal data class HashTableOperationsLayoutResult(
     val rehashArrow: LineSegment2D?,
     val rehashRouteY: Float?,
     val requiredSceneWidth: Float,
-    val requiredSceneHeight: Float
+    val requiredSceneHeight: Float,
+    val transferHeight: Float = 34f
 )
 
 /** Follow the same three-segment route as the displayed rehash arrow. */
@@ -121,6 +122,38 @@ internal fun rehashMarkerPosition(line: LineSegment2D, routeY: Float, progress: 
         distance -= length
     }
     return line.end
+}
+
+internal data class HashOperationsMetrics(
+    val slotWidth: Float = 43f,
+    val transferHeight: Float = 34f,
+    val currentHeight: Float = 50f,
+    val oldHeadingHeight: Float = 15f,
+    val currentHeadingHeight: Float = 17f,
+    val indexHeight: Float = 14f,
+    val currentHeadingWidth: Float = 188f
+) {
+    val sceneWidth: Float get() = maxOf(400f, 24f + 8 * slotWidth + 7 * 4f,
+        24f + 4 * slotWidth + 4 * 4f + currentHeadingWidth)
+}
+
+internal data class RehashFlight(val source: Rect2D, val target: Rect2D, val entry: HashOpEntry, val routeY: Float, val height: Float) {
+    fun boundsAt(progress: Float): Rect2D {
+        val p = rehashMarkerPosition(LineSegment2D(source.center, target.center), routeY, progress)
+        return Rect2D(p.x - source.width / 2f, p.y - height / 2f, source.width, height)
+    }
+}
+
+internal fun rehashFlight(step: OperationsTraceStep, layout: HashTableOperationsLayoutResult): RehashFlight? {
+    if (step.activeOp != HashOpType.RESIZE_REHASH || layout.rehashArrow == null) return null
+    val key = step.activeKey ?: return null
+    val sourceIndex = step.oldBuckets?.indexOfFirst { it?.key == key } ?: -1
+    if (sourceIndex < 0) return null
+    val destination = step.targetIndex ?: return null
+    val entry = step.buckets.getOrNull(destination) ?: return null
+    if (entry.key != key || step.oldBuckets?.getOrNull(sourceIndex) != entry) return null
+    return RehashFlight(layout.oldSlotBounds.getValue(sourceIndex), layout.currentSlotBounds.getValue(destination), entry,
+        layout.rehashRouteY ?: return null, layout.transferHeight)
 }
 
 internal object HashTableOperationsSceneLayout {
@@ -151,44 +184,48 @@ internal object HashTableOperationsSceneLayout {
         )
     }
 
-    fun calculate(step: OperationsTraceStep, measuredLoadCardHeightDp: Float): HashTableOperationsLayoutResult {
+    fun calculate(step: OperationsTraceStep, measuredLoadCardHeightDp: Float, metrics: HashOperationsMetrics = HashOperationsMetrics()): HashTableOperationsLayoutResult {
         val cardHeight = measuredLoadCardHeightDp.coerceAtLeast(0f)
         val cardBottom = LOAD_CARD_TOP_DP + cardHeight
         val oldHeadingTop = cardBottom + CARD_TO_OLD_HEADING_GAP_DP
-        val oldHeadingHeight = 15f
+        val oldHeadingHeight = metrics.oldHeadingHeight
         val oldSlotTop = oldHeadingTop + oldHeadingHeight + HEADING_TO_ROW_GAP_DP
-        val oldSlotHeight = 34f
+        val oldSlotHeight = metrics.transferHeight
         val currentHeadingTop = oldSlotTop + oldSlotHeight + ROW_TO_CURRENT_HEADING_GAP_DP
-        val currentHeadingHeight = 17f
-        val currentSlotTop = currentHeadingTop + currentHeadingHeight + CURRENT_MARKER_HEIGHT_DP
-        val currentSlotHeight = 50f
+        val currentHeadingHeight = metrics.currentHeadingHeight
+        val corridorHeight = maxOf(CURRENT_MARKER_HEIGHT_DP, metrics.transferHeight + 4f)
+        val currentSlotTop = currentHeadingTop + currentHeadingHeight + corridorHeight
+        val currentSlotHeight = metrics.currentHeight
         val indexTop = currentSlotTop + currentSlotHeight + INDEX_GAP_DP
-        val indexHeight = 14f
+        val indexHeight = metrics.indexHeight
         val requiredSceneHeight = indexTop + indexHeight + SCENE_BOTTOM_PADDING_DP
 
         fun slots(capacity: Int, top: Float, height: Float): Map<Int, Rect2D> =
             (0 until capacity).associateWith { index ->
-                Rect2D(MARGIN_DP + index * (SLOT_WIDTH_DP + SLOT_GAP_DP), top, SLOT_WIDTH_DP, height)
+                Rect2D(MARGIN_DP + index * (metrics.slotWidth + SLOT_GAP_DP), top, metrics.slotWidth, height)
             }
         val old = slots(step.oldCapacity ?: 4, oldSlotTop, oldSlotHeight)
         val current = slots(step.capacity, currentSlotTop, currentSlotHeight)
         val indices = current.mapValues { (_, bounds) -> Rect2D(bounds.left, indexTop, bounds.width, indexHeight) }
         val oldIndex = step.oldBuckets?.indexOfFirst { it?.key == step.activeKey } ?: -1
         val target = step.targetIndex
-        val arrow = if (oldIndex >= 0 && target != null && step.buckets.getOrNull(target)?.key == step.activeKey) {
+        val arrow = if (step.activeOp == HashOpType.RESIZE_REHASH && oldIndex >= 0 && target != null && step.buckets.getOrNull(target)?.key == step.activeKey) {
             LineSegment2D(old.getValue(oldIndex).center.copy(y = old.getValue(oldIndex).bottom), current.getValue(target).center.copy(y = current.getValue(target).top))
         } else null
+        val oldWidth = old.values.maxOf { it.right } - MARGIN_DP
+        val currentHeadingLeft = old.values.maxOf { it.right } + SLOT_GAP_DP
         return HashTableOperationsLayoutResult(
-            loadCardBounds = Rect2D(MARGIN_DP, LOAD_CARD_TOP_DP, SCENE_WIDTH_DP - MARGIN_DP * 2f, cardHeight),
-            oldHeadingBounds = Rect2D(MARGIN_DP, oldHeadingTop, 184f, oldHeadingHeight),
+            loadCardBounds = Rect2D(MARGIN_DP, LOAD_CARD_TOP_DP, metrics.sceneWidth - MARGIN_DP * 2f, cardHeight),
+            oldHeadingBounds = Rect2D(MARGIN_DP, oldHeadingTop, oldWidth, oldHeadingHeight),
             oldSlotBounds = old,
-            currentHeadingBounds = Rect2D(200f, currentHeadingTop, 188f, currentHeadingHeight),
+            currentHeadingBounds = Rect2D(currentHeadingLeft, currentHeadingTop, metrics.sceneWidth - MARGIN_DP - currentHeadingLeft, currentHeadingHeight),
             currentSlotBounds = current,
             currentIndexBounds = indices,
             rehashArrow = arrow,
-            rehashRouteY = arrow?.let { currentSlotTop - 3f },
-            requiredSceneWidth = SCENE_WIDTH_DP,
-            requiredSceneHeight = requiredSceneHeight
+            rehashRouteY = arrow?.let { currentSlotTop - metrics.transferHeight / 2f - 2f },
+            requiredSceneWidth = metrics.sceneWidth,
+            requiredSceneHeight = requiredSceneHeight,
+            transferHeight = metrics.transferHeight
         )
     }
 

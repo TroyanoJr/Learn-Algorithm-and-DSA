@@ -54,6 +54,25 @@ internal fun HashTableOperationsSceneRenderer(
     viewportState: VisualizerCanvasState = rememberVisualizerCanvasState()
 ) {
     val sequence = remember { HashTableOperationsTrace.stepsForOperations() }
+    val measurer = rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val metrics = remember(sequence, density.density, density.fontScale, measurer) { with(density) {
+        val all = sequence.flatMap { it.buckets + it.oldBuckets.orEmpty() }.filterNotNull().distinct()
+        fun measure(text: String, spSize: Int, bold: Boolean = false) = measurer.measure(text, TextStyle(fontSize = spSize.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)).size
+        val keys = all.map { measure(it.key, 11, true) }
+        val oldKeys = all.map { measure("${it.key} [7]", 9, true) }
+        val values = all.map { measure(it.value, 9) }
+        val oldHeading = measure("OLD SNAPSHOT · CAP 4", 9, true)
+        val currentHeading = measure("CURRENT HASH TABLE (Capacity 8):", 10, true)
+        val index = measure("[7]", 10, true)
+        val slotWidth = maxOf(43f, ((keys + oldKeys + values + index).maxOfOrNull { it.width } ?: 0).toDp().value + 5f,
+            (oldHeading.width.toDp().value + 4f - 12f) / 4f)
+        val transferHeight = maxOf(34f, (oldKeys.maxOf { it.height } + values.maxOf { it.height }).toDp().value + 6f)
+        HashOperationsMetrics(slotWidth, transferHeight,
+            maxOf(50f, transferHeight, (keys.maxOf { it.height } + values.maxOf { it.height }).toDp().value + 8f),
+            maxOf(15f, oldHeading.height.toDp().value + 2f), maxOf(17f, currentHeading.height.toDp().value + 2f),
+            maxOf(14f, index.height.toDp().value + 2f), maxOf(188f, currentHeading.width.toDp().value + 4f))
+    } }
     val previousIndex = remember { intArrayOf(scene.stepIndex) }
     val movingForward = remember(scene.stepIndex) {
         val forward = scene.stepIndex == previousIndex[0] + 1
@@ -62,8 +81,8 @@ internal fun HashTableOperationsSceneRenderer(
     }
     VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, viewportState) {
         SubcomposeLayout { _ ->
-            val sceneWidthPx = HashTableOperationsSceneLayout.SCENE_WIDTH_DP.dp.roundToPx()
-            val cardWidthDp = HashTableOperationsSceneLayout.SCENE_WIDTH_DP - HashTableOperationsSceneLayout.MARGIN_DP * 2f
+            val sceneWidthPx = metrics.sceneWidth.dp.roundToPx()
+            val cardWidthDp = metrics.sceneWidth - HashTableOperationsSceneLayout.MARGIN_DP * 2f
             val cardWidthPx = cardWidthDp.dp.roundToPx()
 
             val measuredCardHeights = sequence.mapIndexed { index, sequenceStep ->
@@ -74,7 +93,7 @@ internal fun HashTableOperationsSceneRenderer(
             val maximumCardHeightPx = selectMaximumOperationsLoadCardHeightPx(measuredCardHeights)
             val layout = HashTableOperationsSceneLayout.calculate(
                 step = step,
-                measuredLoadCardHeightDp = maximumCardHeightPx.toDp().value
+                measuredLoadCardHeightDp = maximumCardHeightPx.toDp().value, metrics = metrics
             )
             val sceneHeightPx = layout.requiredSceneHeight.dp.roundToPx()
             val structure = subcompose("operations_structure") {
@@ -149,9 +168,12 @@ private fun OperationsLoadFactorCard(step: OperationsTraceStep, modifier: Modifi
 private fun OperationsStructureCanvas(scene: VisualizationScene, step: OperationsTraceStep, layout: HashTableOperationsLayoutResult, movingForward: Boolean) {
     val measurer = rememberTextMeasurer()
     val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
-    val progress = remember(scene.stepIndex) { Animatable(if (movingForward && layout.rehashArrow != null) 0f else 1f) }
+    val flight = remember(step, layout) { rehashFlight(step, layout) }
+    val progress = remember(scene.stepIndex) { Animatable(if (movingForward && flight != null) 0f else 1f) }
     LaunchedEffect(progress, speed) {
-        if (movingForward && layout.rehashArrow != null) progress.animateTo(1f, tween(durationMillis = playbackDelay(280L, speed).toInt(), easing = LinearEasing))
+        val remaining = (1f - progress.value).coerceIn(0f, 1f)
+        if (movingForward && flight != null && remaining > 0f) progress.animateTo(1f,
+            tween(durationMillis = (playbackDelay(560L, speed) * remaining).toInt().coerceAtLeast(1), easing = LinearEasing))
     }
     Canvas(Modifier.size(layout.requiredSceneWidth.dp, layout.requiredSceneHeight.dp)) {
         fun drawCentered(text: String, bounds: Rect2D, color: Color, sizeSp: Int, bold: Boolean = false) {
@@ -164,6 +186,14 @@ private fun OperationsStructureCanvas(scene: VisualizationScene, step: Operation
                 )
             )
         }
+        fun drawEntry(bounds: Rect2D, entry: HashOpEntry, key: String, keySize: Int, color: Color) {
+            val widthPx = bounds.width.dp.roundToPx().coerceAtLeast(1)
+            val k = measurer.measure(key, TextStyle(color = color, fontSize = keySize.sp, fontWeight = FontWeight.Bold), constraints = Constraints(maxWidth = widthPx))
+            val v = measurer.measure(entry.value, TextStyle(color = OpsBlue, fontSize = 9.sp), constraints = Constraints(maxWidth = widthPx))
+            val top = bounds.top.dp.toPx() + (bounds.height.dp.toPx() - k.size.height - v.size.height - 2.dp.toPx()) / 2f
+            drawText(k, topLeft = Offset(bounds.left.dp.toPx() + (bounds.width.dp.toPx() - k.size.width) / 2f, top))
+            drawText(v, topLeft = Offset(bounds.left.dp.toPx() + (bounds.width.dp.toPx() - v.size.width) / 2f, top + k.size.height + 2.dp.toPx()))
+        }
         fun drawSlot(bounds: Rect2D, entry: HashOpEntry?, highlighted: Boolean, old: Boolean = false, index: Int? = null) {
             val violation = highlighted && step.activeOp == HashOpType.DELETE
             val stroke = when { violation -> OpsRed; highlighted -> OpsOrange; entry != null && !old -> OpsBlue; else -> OpsBorder }
@@ -174,23 +204,21 @@ private fun OperationsStructureCanvas(scene: VisualizationScene, step: Operation
             drawRoundRect(stroke, top, pxSize, CornerRadius(7.dp.toPx()), style = Stroke(1.dp.toPx()))
             if (entry == null) drawCentered("·", bounds, OpsSecondary.copy(alpha = .55f), 14, true)
             else if (old) {
-                drawCentered("${entry.key} [${index ?: "?"}]", bounds, OpsSecondary, 9, true)
+                drawEntry(bounds, entry, "${entry.key} [${index ?: "?"}]", 9, OpsSecondary)
             }
-            else {
-                drawCentered(entry.key, Rect2D(bounds.left, bounds.top + 5f, bounds.width, 18f), OpsText, 11, true)
-                drawCentered(entry.value, Rect2D(bounds.left, bounds.top + 24f, bounds.width, 16f), OpsBlue, 9)
-            }
+            else drawEntry(bounds, entry, entry.key, 11, OpsText)
         }
         if (step.oldBuckets != null && step.oldCapacity != null) {
-            drawCentered("OLD ARRAY (Capacity ${step.oldCapacity}):", layout.oldHeadingBounds, OpsSecondary, 9, true)
+            drawCentered("OLD SNAPSHOT · CAP ${step.oldCapacity}", layout.oldHeadingBounds, OpsSecondary, 9, true)
             step.oldBuckets.forEachIndexed { index, entry -> drawSlot(layout.oldSlotBounds.getValue(index), entry, highlighted = false, old = true, index = index) }
         }
         drawCentered("CURRENT HASH TABLE (Capacity ${step.capacity}):", layout.currentHeadingBounds, OpsOrange, 10, true)
+        val transferring = flight?.takeIf { movingForward && progress.value < 1f }
         step.buckets.forEachIndexed { index, entry ->
             val bounds = layout.currentSlotBounds.getValue(index)
             val highlighted = index == step.highlightedIndex || index == step.targetIndex
-            if (highlighted) drawCentered("↓", Rect2D(bounds.left, bounds.top - 16f, bounds.width, 14f), if (step.activeOp == HashOpType.DELETE) OpsRed else OpsOrange, 12, true)
-            drawSlot(bounds, entry, highlighted)
+            if (highlighted && !(transferring != null && index == step.targetIndex)) drawCentered("↓", Rect2D(bounds.left, bounds.top - 16f, bounds.width, 14f), if (step.activeOp == HashOpType.DELETE) OpsRed else OpsOrange, 12, true)
+            drawSlot(bounds, if (transferring != null && index == step.targetIndex) null else entry, highlighted)
             drawCentered("[$index]", layout.currentIndexBounds.getValue(index), if (highlighted) OpsOrange else OpsSecondary, 10, true)
         }
         layout.rehashArrow?.let { line ->
@@ -206,9 +234,13 @@ private fun OperationsStructureCanvas(scene: VisualizationScene, step: Operation
             drawPath(route, OpsOrange, style = Stroke(2.dp.toPx()))
             val path = Path().apply { moveTo(end.x, end.y); lineTo(end.x - 5.dp.toPx(), end.y - 7.dp.toPx()); lineTo(end.x + 5.dp.toPx(), end.y - 7.dp.toPx()); close() }
             drawPath(path, OpsOrange)
-            if (movingForward && progress.value < 1f) {
-                val marker = rehashMarkerPosition(line, layout.rehashRouteY ?: line.end.y, progress.value)
-                drawCircle(OpsOrange, radius = 3.dp.toPx(), center = Offset(marker.x.dp.toPx(), marker.y.dp.toPx()))
+            transferring?.let { transfer ->
+                val bounds = transfer.boundsAt(progress.value)
+                val topLeft = Offset(bounds.left.dp.toPx(), bounds.top.dp.toPx())
+                val tileSize = androidx.compose.ui.geometry.Size(bounds.width.dp.toPx(), bounds.height.dp.toPx())
+                drawRoundRect(Color(0xFF123820), topLeft, tileSize, CornerRadius(6.dp.toPx()))
+                drawRoundRect(OpsGreen, topLeft, tileSize, CornerRadius(6.dp.toPx()), style = Stroke(1.dp.toPx()))
+                drawEntry(bounds, transfer.entry, transfer.entry.key, 9, OpsText)
             }
         }
     }

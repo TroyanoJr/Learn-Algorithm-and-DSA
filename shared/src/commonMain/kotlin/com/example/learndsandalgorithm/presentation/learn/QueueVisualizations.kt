@@ -110,7 +110,8 @@ internal fun QueueVisualizationCard(
                     step = step,
                     sequence = steps,
                     modifier = Modifier.fillMaxSize(),
-                    viewportState = viewportState
+                    viewportState = viewportState,
+                    animateCircularReferences = demonstration == QueueDemonstration.CIRCULAR_BUFFER
                 )
             },
             detailsContent = {
