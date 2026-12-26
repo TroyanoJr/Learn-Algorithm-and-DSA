@@ -35,9 +35,9 @@ private fun tabFormula(step: DpTabulationStep): String {
 }
 
 @Composable
-internal fun DpTabulationSceneRenderer(scene: TabulationPresentation, frame: TabulationSceneFrame) {
+internal fun DpTabulationSceneRenderer(scene: TabulationPresentation, frame: TabulationSceneFrame, stepIndex: Int, resetGeneration: Int) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val measurer = rememberTextMeasurer(); val density = LocalDensity.current
+        val measurer = rememberTextMeasurer(cacheSize = 128); val density = LocalDensity.current
         fun measure(value: String, size: Int): Pair<Float, Float> {
             val result = measurer.measure(AnnotatedString(value), TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), softWrap = false)
             return with(density) { ceil(result.size.width.toDp().value) to ceil(result.size.height.toDp().value) }
@@ -57,9 +57,20 @@ internal fun DpTabulationSceneRenderer(scene: TabulationPresentation, frame: Tab
                 TabMetrics(heading.first, heading.second, maxOf(indices.first, values.first), values.second, indices.second,
                     rolling.first, variables.first, variables.second, formula.first, formula.second))
         }
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+            tabulationCommitMotion(scene.frames[lo], scene.frames[hi])
+        }
         VisualizerCanvasViewport(modifier = Modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID,
             state = rememberVisualizerCanvasState(key = "dp-tabulation", initialScaleMode = VisualizerCanvasInitialScale.AUTO_FIT)) {
             Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+                val candidateEdge = backtrackingMotionEdge(stepIndex, motion.value, scene.frames.size)
+                    ?.takeIf { tabulationCommitMotion(scene.frames[it.lower], scene.frames[it.upper]) }
+                val frame = candidateEdge?.let { scene.frames[if (it.progress <= 0f) it.lower else it.upper] } ?: frame
+                val edge = candidateEdge?.takeIf { it.progress > 0f && it.progress < 1f }
+                val progress = edge?.progress ?: 1f
+                val previous = edge?.let { scene.frames[it.lower] }
+                val reveal = dpCommitReveal(progress)
                 fun card(rect: TabRect, fill: Color, border: Color) {
                     val pos = Offset(rect.x.dp.toPx(), rect.y.dp.toPx()); val size = Size(rect.width.dp.toPx(), rect.height.dp.toPx())
                     drawRoundRect(fill, pos, size, CornerRadius(6.dp.toPx()))
@@ -72,21 +83,6 @@ internal fun DpTabulationSceneRenderer(scene: TabulationPresentation, frame: Tab
                 }
                 card(layout.table, Color(0xFF13131C), TabBorder)
                 text("DP TABULATION TABLE dp[]:  →", layout.heading, TabOrange, 10)
-                frame.dependencies.forEachIndexed { index, edge ->
-                    val arrow = layout.dependencyArrow(edge, index)
-                    val start = arrow.startX.dp.toPx()
-                    val end = arrow.endX.dp.toPx()
-                    val y = arrow.laneY.dp.toPx(); val head = 3.dp.toPx()
-                    val bottom = arrow.destinationY.dp.toPx()
-                    drawLine(TabOrange, Offset(start, arrow.sourceY.dp.toPx()), Offset(start, y), 1.dp.toPx())
-                    drawLine(TabOrange, Offset(start, arrow.sourceY.dp.toPx()), Offset(layout.cells[edge.source].x.dp.toPx(), arrow.sourceY.dp.toPx()), 1.dp.toPx())
-                    drawLine(TabOrange, Offset(start, y), Offset(end, y), 1.dp.toPx())
-                    drawLine(TabOrange, Offset(end, y), Offset(end, bottom), 1.dp.toPx())
-                    val cellEdge = if (index == 0) layout.cells[edge.destination].x else layout.cells[edge.destination].right
-                    drawLine(TabOrange, Offset(end, bottom), Offset(cellEdge.dp.toPx(), bottom), 1.dp.toPx())
-                    drawLine(TabOrange, Offset(end, bottom), Offset(end - head, bottom - head), 1.dp.toPx())
-                    drawLine(TabOrange, Offset(end, bottom), Offset(end + head, bottom - head), 1.dp.toPx())
-                }
                 frame.step.dpTable.forEachIndexed { index, value ->
                     val dest = frame.step.action == TabulationAction.FILL_TABLE && frame.step.currentIndex == index
                     val source = frame.dependencies.any { it.source == index }
@@ -95,7 +91,14 @@ internal fun DpTabulationSceneRenderer(scene: TabulationPresentation, frame: Tab
                     val color = if (dest || final) TabGreen else if (source) TabOrange else if (computed) TabBlue else TabBorder
                     text("dp[$index]", layout.indices[index], if (dest) TabOrange else TabSecondary, 9, true)
                     card(layout.cells[index], if (dest || final) Color(0xFF123820) else if (source) Color(0xFF2A1C12) else if (computed) Color(0xFF122C38) else Color(0xFF181824), color)
-                    text(value.toString(), layout.cells[index], if (computed) Color.White else TabSecondary, 13, true)
+                    if (dest && previous != null && reveal <= 0f) {
+                        text(previous.step.dpTable[index].toString(), layout.cells[index], TabSecondary, 13, true)
+                    } else text(value.toString(), layout.cells[index], if (computed) Color.White else TabSecondary, 13, true)
+                }
+                frame.dependencies.forEachIndexed { index, dependency ->
+                    val arrow = layout.dependencyArrow(dependency, index)
+                    drawCenteredDpArrow(arrow.startX, arrow.endX, arrow.laneY, arrow.sourceY, arrow.destinationY,
+                        dpArrowReveal(progress), TabOrange, TabOrange)
                 }
                 card(layout.rolling, Color(0xFF13131C), TabBorder)
                 text("ROLLING VARIABLES (O(1) ALTERNATIVE):", layout.rollingHeading, TabBlue, 10)

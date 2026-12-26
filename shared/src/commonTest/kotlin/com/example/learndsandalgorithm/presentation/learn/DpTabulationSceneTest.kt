@@ -39,7 +39,7 @@ class DpTabulationSceneTest {
         listOf(360f to 224f, 400f to 260f, 460f to 320f, 240f to 224f).forEach { (w, h) ->
             val layout = DpTabulationSceneLayout.calculate(scene, w, h)
             assertEquals(6, layout.cells.size)
-            assertTrue(layout.arrowLane.bottom < layout.indices.first().y)
+            assertTrue(layout.indices.first().bottom < layout.arrowLane.y)
             assertTrue(layout.table.bottom < layout.rolling.y)
             assertTrue(layout.rolling.bottom <= layout.height)
             assertTrue(layout.spaceBadge.y >= layout.formula.bottom)
@@ -58,14 +58,15 @@ class DpTabulationSceneTest {
                     val edge = frame.dependencies[i]
                     val source = layout.cells[edge.source]
                     val destination = layout.cells[edge.destination]
-                    assertEquals(source.x - 2f, arrow.startX)
-                    assertEquals(if (i == 0) destination.x - 2f else destination.right + 2f, arrow.endX)
+                    assertEquals(source.centerX, arrow.startX)
+                    assertEquals(destination.centerX, arrow.endX)
                     assertTrue(arrow.startX >= layout.table.x && arrow.endX + 3f <= layout.table.right)
-                    assertEquals(source.y, arrow.sourceY)
-                    assertEquals(destination.y, arrow.destinationY)
+                    assertEquals(source.y + 2f, arrow.sourceY)
+                    assertEquals(destination.y + 2f, arrow.destinationY)
                     assertTrue(arrow.laneY >= layout.arrowLane.y && arrow.laneY <= layout.arrowLane.bottom)
                 }
-                assertTrue(arrows[1].endX - arrows[0].endX >= 6f)
+                assertTrue(arrows[1].laneY > arrows[0].laneY)
+                assertEquals(arrows[0].endX, arrows[1].endX)
             }
         }
     }

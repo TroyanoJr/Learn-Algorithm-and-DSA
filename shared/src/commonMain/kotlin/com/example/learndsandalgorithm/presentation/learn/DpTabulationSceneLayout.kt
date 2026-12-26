@@ -16,8 +16,8 @@ internal data class TabSceneLayout(val width: Float, val height: Float, val tabl
     fun dependencyArrow(edge: TabulationDependency, index: Int): TabArrowGeometry {
         val source = cells[edge.source]
         val destination = cells[edge.destination]
-        return TabArrowGeometry(source.x - 2f, if (index == 0) destination.x - 2f else destination.right + 2f,
-            arrowLane.y + 4f + index * 5f, source.y, destination.y)
+        return TabArrowGeometry(source.centerX, destination.centerX,
+            arrowLane.y + 4f + index * 5f, source.y + 2f, destination.y + 2f)
     }
 }
 internal data class TabArrowGeometry(val startX: Float, val endX: Float, val laneY: Float,
@@ -29,11 +29,11 @@ internal object DpTabulationSceneLayout {
             m.headingWidth + 36f, m.rollingHeadingWidth + 36f, 3f * m.variableWidth + 44f, m.formulaWidth + 36f)
         val inner = width - 16f
         val heading = TabRect(18f, 16f, inner - 20f, m.headingHeight)
-        val arrows = TabRect(18f, heading.bottom + 3f, inner - 20f, 14f)
         val total = scene.tableSize * cellWidth + (scene.tableSize - 1).coerceAtLeast(0) * 4f
         val start = (width - total) / 2f
-        val indices = (0 until scene.tableSize).map { TabRect(start + it * (cellWidth + 4f), arrows.bottom + 2f, cellWidth, m.indexHeight) }
-        val cells = indices.map { TabRect(it.x, it.bottom + 2f, cellWidth, maxOf(32f, m.valueHeight + 8f)) }
+        val indices = (0 until scene.tableSize).map { TabRect(start + it * (cellWidth + 4f), heading.bottom + 3f, cellWidth, m.indexHeight) }
+        val arrows = TabRect(18f, heading.bottom + 3f + m.indexHeight + 2f, inner - 20f, 14f)
+        val cells = indices.map { TabRect(it.x, arrows.bottom + 2f, cellWidth, maxOf(32f, m.valueHeight + 8f)) }
         val tableBottom = (cells.maxOfOrNull { it.bottom } ?: arrows.bottom) + 8f
         val table = TabRect(8f, 8f, inner, tableBottom - 8f)
         val rollingHeading = TabRect(18f, table.bottom + 14f, inner - 20f, m.headingHeight)

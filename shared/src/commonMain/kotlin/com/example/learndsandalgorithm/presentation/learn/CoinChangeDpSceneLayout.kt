@@ -11,8 +11,8 @@ internal data class CoinDpLayout(val width: Float, val height: Float, val table:
     val heading: CoinDpRect, val coins: List<CoinDpRect>, val arrowLane: CoinDpRect,
     val indices: List<CoinDpRect>, val cells: List<CoinDpRect>, val summary: List<CoinDpRect>) {
     fun dependencyArrow(source: Int, destination: Int): CoinArrowGeometry =
-        CoinArrowGeometry(cells[source].x - 2f, cells[destination].x - 2f, arrowLane.y + 6f,
-            cells[source].y, cells[destination].y)
+        CoinArrowGeometry(cells[source].centerX, cells[destination].centerX, arrowLane.y + 6f,
+            cells[source].y + 2f, cells[destination].y + 2f)
 }
 internal data class CoinArrowGeometry(val startX: Float, val endX: Float, val laneY: Float,
     val sourceY: Float, val destinationY: Float)
@@ -26,11 +26,11 @@ internal object CoinChangeDpSceneLayout {
         val heading = CoinDpRect(18f, 16f, width - 36f, metrics.textHeight)
         val coinY = heading.bottom + 5f
         val coins = (0 until coinCount).map { CoinDpRect(18f + it * (coinWidth + 4f), coinY, coinWidth, metrics.textHeight + 12f) }
-        val arrow = CoinDpRect(18f, coinY + metrics.textHeight + 16f, width - 36f, 12f)
         val rowWidth = scene.tableSize * cellWidth + (scene.tableSize - 1).coerceAtLeast(0) * 4f
         val rowX = (width - rowWidth) / 2f
-        val indices = (0 until scene.tableSize).map { CoinDpRect(rowX + it * (cellWidth + 4f), arrow.bottom + 2f, cellWidth, metrics.textHeight) }
-        val cells = indices.map { CoinDpRect(it.x, it.bottom + 2f, cellWidth, metrics.textHeight + 14f) }
+        val indices = (0 until scene.tableSize).map { CoinDpRect(rowX + it * (cellWidth + 4f), coinY + metrics.textHeight + 16f, cellWidth, metrics.textHeight) }
+        val arrow = CoinDpRect(18f, coinY + 2f * metrics.textHeight + 18f, width - 36f, 12f)
+        val cells = indices.map { CoinDpRect(it.x, arrow.bottom + 2f, cellWidth, metrics.textHeight + 14f) }
         val tableBottom = (cells.maxOfOrNull { it.bottom } ?: arrow.bottom) + 8f
         val table = CoinDpRect(8f, 8f, width - 16f, tableBottom - 8f)
         val summary = (0..2).map { CoinDpRect(18f, tableBottom + 12f + it * (metrics.textHeight + 3f), width - 36f, metrics.textHeight) }

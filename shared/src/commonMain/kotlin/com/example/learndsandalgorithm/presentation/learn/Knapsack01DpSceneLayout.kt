@@ -14,8 +14,8 @@ internal data class KnapsackDpLayout(val width: Float, val height: Float, val it
     val tableHeading: KnapsackDpRect, val arrowLane: KnapsackDpRect, val indices: List<KnapsackDpRect>,
     val cells: List<KnapsackDpRect>, val decisionRegion: KnapsackDpRect, val summary: List<KnapsackDpRect>) {
     fun dependencyArrow(source: Int, destination: Int): KnapsackArrowGeometry =
-        KnapsackArrowGeometry(cells[source].x - 2f, cells[destination].x - 2f, arrowLane.y + 6f,
-            cells[source].y, cells[destination].y)
+        KnapsackArrowGeometry(cells[source].centerX, cells[destination].centerX, arrowLane.y + 6f,
+            cells[source].y + 2f, cells[destination].y + 2f)
 }
 internal data class KnapsackArrowGeometry(val startX: Float, val endX: Float, val laneY: Float,
     val sourceY: Float, val destinationY: Float)
@@ -36,11 +36,11 @@ internal object Knapsack01DpSceneLayout {
         val itemRegion = KnapsackDpRect(8f, 8f, inner, itemTop + rows * itemHeight + (rows - 1) * 4f)
         val tableTop = itemRegion.bottom + 6f
         val tableHeading = KnapsackDpRect(18f, tableTop + 8f, inner - 20f, m.tableHeadingHeight)
-        val arrowLane = KnapsackDpRect(18f, tableHeading.bottom + 2f, inner - 20f, 12f)
         val rowWidth = scene.tableSize * cellWidth + (scene.tableSize - 1).coerceAtLeast(0) * 4f
         val rowX = (width - rowWidth) / 2f
-        val indices = (0 until scene.tableSize).map { i -> KnapsackDpRect(rowX + i * (cellWidth + 4f), arrowLane.bottom + 2f, cellWidth, m.indexHeight) }
-        val cells = indices.map { KnapsackDpRect(it.x, it.bottom + 2f, cellWidth, maxOf(30f, m.valueHeight + 8f)) }
+        val indices = (0 until scene.tableSize).map { i -> KnapsackDpRect(rowX + i * (cellWidth + 4f), tableHeading.bottom + 2f, cellWidth, m.indexHeight) }
+        val arrowLane = KnapsackDpRect(18f, tableHeading.bottom + 2f + m.indexHeight + 2f, inner - 20f, 12f)
+        val cells = indices.map { KnapsackDpRect(it.x, arrowLane.bottom + 2f, cellWidth, maxOf(30f, m.valueHeight + 8f)) }
         val tableBottom = (cells.maxOfOrNull { it.bottom } ?: arrowLane.bottom) + 8f
         val table = KnapsackDpRect(8f, tableTop, inner, tableBottom - tableTop)
         val decisionY = table.bottom + 6f

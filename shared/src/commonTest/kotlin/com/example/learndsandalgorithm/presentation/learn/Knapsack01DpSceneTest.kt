@@ -53,10 +53,10 @@ class Knapsack01DpSceneTest {
             val source = frame.source!!
             val destination = frame.destination!!
             val arrow = layout.dependencyArrow(source, destination)
-            assertEquals(layout.cells[source].x - 2f, arrow.startX)
-            assertEquals(layout.cells[destination].x - 2f, arrow.endX)
-            assertEquals(layout.cells[source].y, arrow.sourceY)
-            assertEquals(layout.cells[destination].y, arrow.destinationY)
+            assertEquals(layout.cells[source].centerX, arrow.startX)
+            assertEquals(layout.cells[destination].centerX, arrow.endX)
+            assertEquals(layout.cells[source].y + 2f, arrow.sourceY)
+            assertEquals(layout.cells[destination].y + 2f, arrow.destinationY)
             assertTrue(arrow.laneY in layout.arrowLane.y..layout.arrowLane.bottom)
             assertTrue(arrow.endX - 3f >= layout.tableRegion.x && arrow.endX + 3f <= layout.tableRegion.right)
             assertTrue(arrow.destinationY - 3f >= layout.tableRegion.y && arrow.destinationY <= layout.tableRegion.bottom)

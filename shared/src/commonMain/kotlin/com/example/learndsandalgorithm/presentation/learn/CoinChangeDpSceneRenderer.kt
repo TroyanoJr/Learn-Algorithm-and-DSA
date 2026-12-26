@@ -52,9 +52,9 @@ private fun coinSummary(frame: CoinChangeFrame): List<String> {
 }
 
 @Composable
-internal fun CoinChangeDpSceneRenderer(scene: CoinChangePresentation, frame: CoinChangeFrame) {
+internal fun CoinChangeDpSceneRenderer(scene: CoinChangePresentation, frame: CoinChangeFrame, stepIndex: Int, resetGeneration: Int) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val measurer = rememberTextMeasurer()
+        val measurer = rememberTextMeasurer(cacheSize = 128)
         val density = LocalDensity.current
         fun measure(s: String, size: Int = 10): Pair<Float, Float> {
             val result = measurer.measure(AnnotatedString(s), TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), softWrap = false)
@@ -71,9 +71,20 @@ internal fun CoinChangeDpSceneRenderer(scene: CoinChangePresentation, frame: Coi
             val coins = maximum(scene.frames.flatMap { it.step.coins }.map(Int::toString), 11)
             CoinChangeDpSceneLayout.calculate(scene, maxWidth.value, CoinDpMetrics(text.first, maxOf(text.second, cells.second, coins.second), cells.first, coins.first))
         }
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+            coinCommitMotion(scene.frames[lo], scene.frames[hi])
+        }
         VisualizerCanvasViewport(modifier = Modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID,
             state = rememberVisualizerCanvasState(key = "dp-coin-change", initialScaleMode = VisualizerCanvasInitialScale.AUTO_FIT)) {
             Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+                val candidateEdge = backtrackingMotionEdge(stepIndex, motion.value, scene.frames.size)
+                    ?.takeIf { coinCommitMotion(scene.frames[it.lower], scene.frames[it.upper]) }
+                val frame = candidateEdge?.let { scene.frames[if (it.progress <= 0f) it.lower else it.upper] } ?: frame
+                val edge = candidateEdge?.takeIf { it.progress > 0f && it.progress < 1f }
+                val progress = edge?.progress ?: 1f
+                val previous = edge?.let { scene.frames[it.lower] }
+                val reveal = dpCommitReveal(progress)
                 fun text(value: String, rect: CoinDpRect, color: Color, center: Boolean = false, size: Int = 10) {
                     val result = measurer.measure(AnnotatedString(value), TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), softWrap = false)
                     val x = rect.x.dp.toPx() + if (center) (rect.width.dp.toPx() - result.size.width) / 2f else 0f
@@ -93,19 +104,6 @@ internal fun CoinChangeDpSceneRenderer(scene: CoinChangePresentation, frame: Coi
                     text(coin.toString(), rect, color, true, 11)
                 }
                 val source = frame.source; val destination = frame.destination
-                if (source != null && destination != null) {
-                    val arrow = layout.dependencyArrow(source, destination)
-                    val start = arrow.startX.dp.toPx(); val end = arrow.endX.dp.toPx()
-                    val y = arrow.laneY.dp.toPx(); val h = 3.dp.toPx()
-                    val cellTop = arrow.destinationY.dp.toPx()
-                    drawLine(CoinOrange, Offset(start, arrow.sourceY.dp.toPx()), Offset(start, y), 1.dp.toPx())
-                    drawLine(CoinOrange, Offset(start, arrow.sourceY.dp.toPx()), Offset(layout.cells[source].x.dp.toPx(), arrow.sourceY.dp.toPx()), 1.dp.toPx())
-                    drawLine(CoinBlue, Offset(start, y), Offset(end, y), 1.dp.toPx())
-                    drawLine(CoinBlue, Offset(end, y), Offset(end, cellTop), 1.dp.toPx())
-                    drawLine(CoinBlue, Offset(end, cellTop), Offset(layout.cells[destination].x.dp.toPx(), cellTop), 1.dp.toPx())
-                    drawLine(CoinBlue, Offset(end, cellTop), Offset(end - h, cellTop - h), 1.dp.toPx())
-                    drawLine(CoinBlue, Offset(end, cellTop), Offset(end + h, cellTop - h), 1.dp.toPx())
-                }
                 frame.step.dpTable.forEachIndexed { i, value ->
                     val terminal = frame.step.action == CoinChangeDpAction.FINISHED && i == frame.step.targetAmount
                     val color = if (terminal) { if (value == CoinChangeDpTrace.INF) CoinRed else CoinGreen }
@@ -113,9 +111,16 @@ internal fun CoinChangeDpSceneRenderer(scene: CoinChangePresentation, frame: Coi
                         else if (value != CoinChangeDpTrace.INF) CoinBlue else CoinGray
                     text("w=$i", layout.indices[i], color, true)
                     card(layout.cells[i], if (i == destination && frame.step.action == CoinChangeDpAction.UPDATE_DP) CoinGreen else color)
-                    text(coinValue(value), layout.cells[i], color, true, 11)
+                    if (i == destination && previous != null && reveal <= 0f) {
+                        text(coinValue(previous.step.dpTable[i]), layout.cells[i], color, true, 11)
+                    } else text(coinValue(value), layout.cells[i], color, true, 11)
                 }
-                coinSummary(frame).forEachIndexed { i, s -> text(s, layout.summary[i],
+                if (source != null && destination != null) {
+                    val arrow = layout.dependencyArrow(source, destination)
+                    drawCenteredDpArrow(arrow.startX, arrow.endX, arrow.laneY, arrow.sourceY, arrow.destinationY,
+                        dpArrowReveal(progress), CoinOrange, CoinBlue)
+                }
+                coinSummary(if (previous != null && reveal <= 0f) previous else frame).forEachIndexed { i, s -> text(s, layout.summary[i],
                     if (i == 2 && frame.step.action == CoinChangeDpAction.FINISHED && frame.step.candidateVal == -1) CoinRed
                     else if (i == 2) CoinGreen else Color.White) }
             }

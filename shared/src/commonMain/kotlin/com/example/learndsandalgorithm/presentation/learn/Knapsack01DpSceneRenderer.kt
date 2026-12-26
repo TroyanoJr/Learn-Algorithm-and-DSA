@@ -51,9 +51,9 @@ private fun knSummary(frame: KnapsackDpFrame): List<String> {
 }
 
 @Composable
-internal fun Knapsack01DpSceneRenderer(scene: KnapsackDpPresentation, frame: KnapsackDpFrame) {
+internal fun Knapsack01DpSceneRenderer(scene: KnapsackDpPresentation, frame: KnapsackDpFrame, stepIndex: Int, resetGeneration: Int) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val measurer = rememberTextMeasurer()
+        val measurer = rememberTextMeasurer(cacheSize = 128)
         val density = LocalDensity.current
         fun measure(value: String, size: Int): Pair<Float, Float> {
             val result = measurer.measure(AnnotatedString(value), TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), softWrap = false)
@@ -73,9 +73,20 @@ internal fun Knapsack01DpSceneRenderer(scene: KnapsackDpPresentation, frame: Kna
                 KnapsackDpMetrics(header.first, header.second, items.first, items.second, heading.first, heading.second,
                     cells.first, cells.second, cells.second, summary.first, summary.second))
         }
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+            knapsackCommitMotion(scene.frames[lo], scene.frames[hi])
+        }
         VisualizerCanvasViewport(modifier = Modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID,
             state = rememberVisualizerCanvasState(key = "dp-knapsack", initialScaleMode = VisualizerCanvasInitialScale.AUTO_FIT)) {
             Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+                val candidateEdge = backtrackingMotionEdge(stepIndex, motion.value, scene.frames.size)
+                    ?.takeIf { knapsackCommitMotion(scene.frames[it.lower], scene.frames[it.upper]) }
+                val frame = candidateEdge?.let { scene.frames[if (it.progress <= 0f) it.lower else it.upper] } ?: frame
+                val edge = candidateEdge?.takeIf { it.progress > 0f && it.progress < 1f }
+                val progress = edge?.progress ?: 1f
+                val previous = edge?.let { scene.frames[it.lower] }
+                val reveal = dpCommitReveal(progress)
                 fun card(rect: KnapsackDpRect, fill: Color, border: Color) {
                     val pos = Offset(rect.x.dp.toPx(), rect.y.dp.toPx()); val size = Size(rect.width.dp.toPx(), rect.height.dp.toPx())
                     drawRoundRect(fill, pos, size, CornerRadius(6.dp.toPx()))
@@ -96,25 +107,6 @@ internal fun Knapsack01DpSceneRenderer(scene: KnapsackDpPresentation, frame: Kna
                 card(layout.tableRegion, Color(0xFF13131C), KnBorder)
                 text("1D BACKWARD DP TABLE dp[c] (MAX VALUE):", layout.tableHeading, KnBlue, 10)
                 val source = frame.source; val destination = frame.destination
-                if (source != null && destination != null) {
-                    val arrow = layout.dependencyArrow(source, destination)
-                    val x1 = arrow.startX.dp.toPx(); val x2 = arrow.endX.dp.toPx()
-                    val y = arrow.laneY.dp.toPx(); val h = 3.dp.toPx()
-                    val top = arrow.destinationY.dp.toPx()
-                    if (source == destination) {
-                        drawLine(KnBlue, Offset(x1, top), Offset(x1, y), 1.dp.toPx())
-                        drawLine(KnBlue, Offset(x1, top), Offset(layout.cells[source].x.dp.toPx(), top), 1.dp.toPx())
-                        drawCircle(KnBlue, h, Offset(x1 + h, y), style = Stroke(1.dp.toPx()))
-                    } else {
-                        drawLine(KnBlue, Offset(x1, arrow.sourceY.dp.toPx()), Offset(x1, y), 1.dp.toPx())
-                        drawLine(KnBlue, Offset(x1, arrow.sourceY.dp.toPx()), Offset(layout.cells[source].x.dp.toPx(), arrow.sourceY.dp.toPx()), 1.dp.toPx())
-                        drawLine(KnBlue, Offset(x1, y), Offset(x2, y), 1.dp.toPx())
-                        drawLine(KnBlue, Offset(x2, y), Offset(x2, top), 1.dp.toPx())
-                        drawLine(KnBlue, Offset(x2, top), Offset(layout.cells[destination].x.dp.toPx(), top), 1.dp.toPx())
-                        drawLine(KnBlue, Offset(x2, top), Offset(x2 - h, top - h), 1.dp.toPx())
-                        drawLine(KnBlue, Offset(x2, top), Offset(x2 + h, top - h), 1.dp.toPx())
-                    }
-                }
                 frame.step.dpTable.forEachIndexed { i, value ->
                     val dest = destination == i; val src = source == i
                     text("c=$i", layout.indices[i], if (dest) KnOrange else KnSecondary, 10, true)
@@ -122,10 +114,24 @@ internal fun Knapsack01DpSceneRenderer(scene: KnapsackDpPresentation, frame: Kna
                     val border = if (final || dest && frame.decision == KnapsackDecision.UPDATED) KnGreen
                         else if (dest) KnOrange else if (src) KnSource else if (value > 0) KnBlue else KnBorder
                     card(layout.cells[i], Color(0xFF181824), border)
-                    text(value.toString(), layout.cells[i], Color.White, 11, true)
+                    if (dest && previous != null && reveal <= 0f) {
+                        text(previous.step.dpTable[i].toString(), layout.cells[i], Color.White, 11, true)
+                    } else text(value.toString(), layout.cells[i], Color.White, 11, true)
+                }
+                if (source != null && destination != null) {
+                    val arrow = layout.dependencyArrow(source, destination)
+                    val fraction = dpArrowReveal(progress)
+                    if (source == destination) {
+                        // A zero-weight item reads the previous value of this same cell, not a second item.
+                        val start = Offset(arrow.startX.dp.toPx(), arrow.sourceY.dp.toPx())
+                        val end = Offset(arrow.startX.dp.toPx(), arrow.laneY.dp.toPx())
+                        if (fraction > 0f) drawLine(KnBlue, start, start + (end - start) * fraction, 1.dp.toPx())
+                        if (fraction >= 1f) drawCircle(KnBlue, 3.dp.toPx(), Offset(end.x + 3.dp.toPx(), end.y), style = Stroke(1.dp.toPx()))
+                    } else drawCenteredDpArrow(arrow.startX, arrow.endX, arrow.laneY, arrow.sourceY, arrow.destinationY,
+                        fraction, KnBlue, KnBlue)
                 }
                 card(layout.decisionRegion, Color(0xFF13131C), KnBorder)
-                knSummary(frame).forEachIndexed { i, value -> text(value, layout.summary[i], if (i == 2) KnGreen else Color.White, 10) }
+                knSummary(if (previous != null && reveal <= 0f) previous else frame).forEachIndexed { i, value -> text(value, layout.summary[i], if (i == 2) KnGreen else Color.White, 10) }
             }
         }
     }
