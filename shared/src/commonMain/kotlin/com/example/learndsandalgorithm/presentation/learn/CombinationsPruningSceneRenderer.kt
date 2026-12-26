@@ -13,7 +13,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -47,10 +50,17 @@ private fun combinationCondition(frame: CombinationSceneFrame): String =
     else "SUM > TARGET PRUNING REQUIRES NONNEGATIVE CANDIDATES"
 
 @Composable
-internal fun CombinationsPruningSceneRenderer(presentation: CombinationsPresentation, frame: CombinationSceneFrame) {
+internal fun CombinationsPruningSceneRenderer(presentation: CombinationsPresentation, frame: CombinationSceneFrame, stepIndex: Int, resetGeneration: Int) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+            combinationMotionItem(presentation.frames[lo], presentation.frames[hi]) != null
+        }
+        val resolver = LocalFontFamilyResolver.current
+        val direction = LocalLayoutDirection.current
+        val textCache = remember(measurer, density, resolver, direction, frame) { GreedyDrawTextCache() }
         fun measure(text: String, size: Int, bold: Boolean = true): Pair<Float, Float> {
             val result = measurer.measure(AnnotatedString(text), TextStyle(fontSize = size.sp,
                 fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), softWrap = false)
@@ -91,8 +101,10 @@ internal fun CombinationsPruningSceneRenderer(presentation: CombinationsPresenta
                         pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) else null))
                 }
                 fun label(text: String, rect: CombinationRect, color: Color, size: Int, bold: Boolean = true, align: Int = 0) {
-                    val result = measurer.measure(AnnotatedString(text), TextStyle(fontSize = size.sp,
-                        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), softWrap = false)
+                    val result = textCache.measure(listOf(text, size, bold)) {
+                        measurer.measure(AnnotatedString(text), TextStyle(fontSize = size.sp,
+                            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), softWrap = false)
+                    }
                     val spare = rect.width.dp.toPx() - result.size.width
                     val x = rect.x.dp.toPx() + when (align) { 1 -> spare / 2f; 2 -> spare; else -> 0f }
                     drawText(result, topLeft = Offset(x, rect.y.dp.toPx() + (rect.height.dp.toPx() - result.size.height) / 2f), color = color)
@@ -104,7 +116,14 @@ internal fun CombinationsPruningSceneRenderer(presentation: CombinationsPresenta
                 label(combinationDifference(frame), layout.difference, tone, 9)
                 val track = layout.progress
                 drawRoundRect(Color(0xFF22222E), Offset(track.x.dp.toPx(), track.y.dp.toPx()), Size(track.width.dp.toPx(), track.height.dp.toPx()), CornerRadius(5.dp.toPx()))
-                val fraction = combinationProgress(frame.step.currentSum, frame.step.target)
+                val edge = backtrackingMotionEdge(stepIndex, motion.value, presentation.frames.size)
+                val before = edge?.let { presentation.frames[it.lower] }
+                val after = edge?.let { presentation.frames[it.upper] }
+                val moving = if (before != null && after != null) combinationMotionItem(before, after) else null
+                val fraction = if (moving != null && edge != null && before != null && after != null)
+                    backtrackingMix(combinationProgress(before.step.currentSum, before.step.target),
+                        combinationProgress(after.step.currentSum, after.step.target), edge.progress)
+                    else combinationProgress(frame.step.currentSum, frame.step.target)
                 if (fraction > 0f) drawRoundRect(tone, Offset(track.x.dp.toPx(), track.y.dp.toPx()), Size((track.width * fraction).dp.toPx(), track.height.dp.toPx()), CornerRadius(5.dp.toPx()))
                 card(layout.stackRegion, CombinationRegion, CombinationBorder)
                 label("CURRENT COMBINATION STACK:", layout.stackHeading, CombinationBlue, 10)
@@ -117,6 +136,7 @@ internal fun CombinationsPruningSceneRenderer(presentation: CombinationsPresenta
                 label(combinationOperation(frame), layout.operation, if (frame.popped != null) CombinationRed else CombinationOrange, 9)
                 if (frame.stack.isEmpty() && frame.popped == null) label("[] (empty candidate stack)", layout.empty, CombinationSecondary, 11, false)
                 frame.stack.forEachIndexed { index, item ->
+                    if (item.id == moving?.occurrence?.id) return@forEachIndexed
                     val fill = when { frame.difference == 0L -> Color(0xFF123820); frame.difference < 0 -> Color(0xFF381215); else -> Color(0xFF2A1C12) }
                     val border = if (item.id == frame.pushed?.id) CombinationOrange else if (frame.difference <= 0) tone else CombinationOrange
                     card(layout.stack[index], fill, border)
@@ -126,6 +146,32 @@ internal fun CombinationsPruningSceneRenderer(presentation: CombinationsPresenta
                     val rect = layout.stack[frame.stack.size]
                     card(rect, CombinationRegion, CombinationRed, dashed = true)
                     label("+${item.value}", rect, CombinationRed, 12, align = 1)
+                }
+                if (moving != null && edge != null && moving.slot in layout.stack.indices && moving.occurrence.candidateIndex in layout.candidates.indices) {
+                    val visibility = if (moving.pushing) edge.progress else 1f - edge.progress
+                    if (visibility > 0f) {
+                        val slot = layout.stack[moving.slot]
+                        // Use the same clearance for both traversal directions, including in-flight reversal.
+                        val operationWidth = listOf(before ?: frame, after ?: frame).maxOf { endpoint ->
+                            val operationText = combinationOperation(endpoint)
+                            textCache.measure(listOf(operationText, 9, true)) {
+                                measurer.measure(AnnotatedString(operationText), TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold), softWrap = false)
+                            }.size.width.toFloat() / density.density
+                        }
+                        val rect = combinationMotionBounds(layout.candidates[moving.occurrence.candidateIndex], slot, visibility,
+                            layout.operation, operationWidth, layout.stackRegion, slot.y == layout.stack.first().y)
+                        val alpha = (visibility * 3f).coerceIn(0f, 1f)
+                        val occupied = if (moving.pushing) after ?: frame else before ?: frame
+                        val fill = when { occupied.difference == 0L -> Color(0xFF123820); occupied.difference < 0 -> Color(0xFF381215); else -> Color(0xFF2A1C12) }
+                        val border = if (occupied.pushed?.id == moving.occurrence.id) CombinationOrange else when {
+                            occupied.difference == 0L -> CombinationGreen; occupied.difference < 0L -> CombinationRed; else -> CombinationOrange
+                        }
+                        card(rect, fill.copy(alpha = alpha), border.copy(alpha = alpha))
+                        val factor = rect.width / slot.width
+                        val center = Offset((rect.x + rect.width / 2f).dp.toPx(), (rect.y + rect.height / 2f).dp.toPx())
+                        val labelRect = CombinationRect(rect.x + (rect.width - slot.width) / 2f, rect.y + (rect.height - slot.height) / 2f, slot.width, slot.height)
+                        scale(factor, factor, center) { label("+${moving.occurrence.value}", labelRect, Color.White.copy(alpha = alpha), 12, align = 1) }
+                    }
                 }
                 card(layout.solutionsRegion, CombinationRegion, CombinationBorder)
                 label("Found Solutions:", layout.solutionsHeading, Color.White, 11)

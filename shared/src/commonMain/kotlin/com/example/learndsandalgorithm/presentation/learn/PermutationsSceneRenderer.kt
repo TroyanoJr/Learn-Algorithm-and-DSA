@@ -12,7 +12,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -31,10 +34,17 @@ private val PermBlue = Color(0xFF38BDF8)
 private val PermSecondary = Color(0xFF9CA3AF)
 
 @Composable
-internal fun PermutationsSceneRenderer(presentation: PermutationsPresentation, frame: PermutationsSceneFrame) {
+internal fun PermutationsSceneRenderer(presentation: PermutationsPresentation, frame: PermutationsSceneFrame, stepIndex: Int, resetGeneration: Int) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+            permutationMotionPair(presentation.frames[lo], presentation.frames[hi]) != null
+        }
+        val resolver = LocalFontFamilyResolver.current
+        val direction = LocalLayoutDirection.current
+        val textCache = remember(measurer, density, resolver, direction, frame) { GreedyDrawTextCache() }
         fun extent(text: String, size: Int, bold: Boolean): Pair<Float, Float> {
             val result = measurer.measure(AnnotatedString(text), TextStyle(fontSize = size.sp,
                 fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), softWrap = false)
@@ -67,8 +77,10 @@ internal fun PermutationsSceneRenderer(presentation: PermutationsPresentation, f
                     drawRoundRect(border, pos, size, CornerRadius(8.dp.toPx()), style = Stroke(1.dp.toPx()))
                 }
                 fun label(text: String, bounds: PermutationRect, color: Color, size: Int, bold: Boolean = true, align: Int = 0) {
-                    val result = measurer.measure(AnnotatedString(text), TextStyle(fontSize = size.sp,
-                        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), softWrap = false)
+                    val result = textCache.measure(listOf(text, size, bold)) {
+                        measurer.measure(AnnotatedString(text), TextStyle(fontSize = size.sp,
+                            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), softWrap = false)
+                    }
                     val spare = bounds.width.dp.toPx() - result.size.width
                     val x = bounds.x.dp.toPx() + when (align) { 1 -> spare / 2f; 2 -> spare; else -> 0f }
                     val y = bounds.y.dp.toPx() + (bounds.height.dp.toPx() - result.size.height) / 2f
@@ -91,7 +103,12 @@ internal fun PermutationsSceneRenderer(presentation: PermutationsPresentation, f
                     drawLine(color, Offset(right, y), Offset(right - arrow, y - arrow), 1.5.dp.toPx())
                     drawLine(color, Offset(right, y), Offset(right - arrow, y + arrow), 1.5.dp.toPx())
                 }
-                frame.working.forEachIndexed { index, occurrence ->
+                val edge = backtrackingMotionEdge(stepIndex, motion.value, presentation.frames.size)
+                val before = edge?.let { presentation.frames[it.lower] }
+                val after = edge?.let { presentation.frames[it.upper] }
+                val pair = if (before != null && after != null) permutationMotionPair(before, after) else null
+                // Draw all cell backgrounds before values, so moving glyphs are never covered by another cell.
+                frame.working.forEachIndexed { index, _ ->
                     val isI = swap?.first == index
                     val isJ = swap?.second == index
                     val start = frame.step.startIndex == index
@@ -102,7 +119,33 @@ internal fun PermutationsSceneRenderer(presentation: PermutationsPresentation, f
                     val fill = when { solved -> Color(0xFF123820); isI || isJ -> Color(0xFF2A1C12); else -> Color(0xFF181824) }
                     val border = when { solved -> PermGreen; isI || isJ -> accent; else -> PermBorder }
                     card(layout.cells[index], fill, border)
-                    label(occurrence.value.toString(), layout.cells[index], Color.White, 16, align = 1)
+                }
+                val valueHeight = frame.working.maxOfOrNull { occurrence ->
+                    val text = occurrence.value.toString()
+                    val result = textCache.measure(listOf(text, 16, true)) {
+                        measurer.measure(AnnotatedString(text), TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold), softWrap = false)
+                    }
+                    result.size.height.toFloat() / density.density
+                } ?: 1f
+                frame.working.forEachIndexed { index, occurrence ->
+                    if (pair == null || edge == null || index !in listOf(pair.first, pair.second)) {
+                        val rect = layout.cells[index]
+                        val factor = if (pair != null && edge != null && index > pair.first && index < pair.second)
+                            permutationMiddleScale(rect, valueHeight, edge.progress) else 1f
+                        scale(factor, factor, Offset(rect.centerX.dp.toPx(), (rect.y + rect.height / 2f).dp.toPx())) {
+                            label(occurrence.value.toString(), rect, Color.White, 16, align = 1)
+                        }
+                    }
+                }
+                if (pair != null && edge != null && before != null) {
+                    for ((fromIndex, toIndex) in listOf(pair.first to pair.second, pair.second to pair.first)) {
+                        val from = layout.cells[fromIndex]; val to = layout.cells[toIndex]
+                        val pose = permutationMotionPose(from, to, edge.progress, valueHeight, pair.second - pair.first > 1)
+                        val bounds = from.copy(x = pose.centerX - from.width / 2f, y = pose.centerY - from.height / 2f)
+                        scale(pose.textScale, pose.textScale, Offset(pose.centerX.dp.toPx(), pose.centerY.dp.toPx())) {
+                            label(before.working[fromIndex].value.toString(), bounds, Color.White, 16, align = 1)
+                        }
+                    }
                 }
                 card(layout.resultRegion, PermRegion, PermBorder)
                 label("GENERATED PERMUTATIONS (TOTAL ${frame.results.size} / ${presentation.maximumResultCount}):", layout.resultHeading, PermBlue, 10)

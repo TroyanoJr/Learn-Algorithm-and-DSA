@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -31,10 +33,17 @@ private val QueenRed = Color(0xFFEF4444)
 private val QueenSecondary = Color(0xFF9CA3AF)
 
 @Composable
-internal fun NQueensSceneRenderer(presentation: NQueensPresentation, frame: NQueensSceneFrame) {
+internal fun NQueensSceneRenderer(presentation: NQueensPresentation, frame: NQueensSceneFrame, stepIndex: Int, resetGeneration: Int) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+            queenCheckMotion(presentation.frames[lo], presentation.frames[hi])
+        }
+        val resolver = LocalFontFamilyResolver.current
+        val direction = LocalLayoutDirection.current
+        val textCache = remember(measurer, density, resolver, direction, frame) { GreedyDrawTextCache() }
         fun measure(text: String, size: Int, bold: Boolean = true): Pair<Float, Float> {
             val result = measurer.measure(AnnotatedString(text), TextStyle(fontSize = size.sp,
                 fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), softWrap = false)
@@ -66,21 +75,28 @@ internal fun NQueensSceneRenderer(presentation: NQueensPresentation, frame: NQue
                         pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) else null))
                 }
                 fun label(text: String, rect: QueensRect, color: Color, size: Int, bold: Boolean = true, align: Int = 0) {
-                    val result = measurer.measure(AnnotatedString(text), TextStyle(fontSize = size.sp,
-                        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), softWrap = false)
+                    val result = textCache.measure(listOf(text, size, bold)) {
+                        measurer.measure(AnnotatedString(text), TextStyle(fontSize = size.sp,
+                            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), softWrap = false)
+                    }
                     val extra = rect.width.dp.toPx() - result.size.width
                     val x = rect.x.dp.toPx() + when (align) { 1 -> extra / 2f; 2 -> extra; else -> 0f }
                     drawText(result, topLeft = Offset(x, rect.y.dp.toPx() + (rect.height.dp.toPx() - result.size.height) / 2f), color = color)
                 }
+                val edge = backtrackingMotionEdge(stepIndex, motion.value, presentation.frames.size)
+                val checking = edge?.takeIf { queenCheckMotion(presentation.frames[it.lower], presentation.frames[it.upper]) }
+                // TRY already contains the real conflict set. Reveal it during that edge, never guess a threat.
+                val shown = checking?.let { presentation.frames[it.upper] } ?: frame
+                val reach = checking?.progress ?: 1f
                 card(layout.boardRegion, QueenRegion, QueenBorder)
                 label("${presentation.size}x${presentation.size} CHESSBOARD STATE:", layout.boardHeading, QueenOrange, 10)
                 layout.columns.forEachIndexed { index, rect -> label(index.toString(), rect, QueenSecondary, 9, align = 1) }
                 layout.rows.forEachIndexed { index, rect -> label(index.toString(), rect, QueenSecondary, 9, align = 1) }
                 presentation.cells.forEach { cell ->
-                    val placed = cell in frame.placed
-                    val testing = cell == frame.testing
-                    val ghost = cell == frame.removed
-                    val conflict = testing && frame.step.action == NQueensAction.CONFLICT_PRUNE
+                    val placed = cell in shown.placed
+                    val testing = cell == shown.testing
+                    val ghost = cell == shown.removed
+                    val conflict = testing && shown.step.action == NQueensAction.CONFLICT_PRUNE
                     val fill = when {
                         placed -> Color(0xFF123820); conflict -> Color(0xFF381215); testing -> Color(0xFF2A1C12)
                         (cell.row + cell.column) % 2 == 1 -> Color(0xFF1A1A26); else -> Color(0xFF242436)
@@ -88,28 +104,29 @@ internal fun NQueensSceneRenderer(presentation: NQueensPresentation, frame: NQue
                     val border = when { placed -> QueenGreen; conflict || ghost -> QueenRed; testing -> QueenOrange; else -> QueenBorder }
                     card(layout.cells.getValue(cell), fill, border, ghost)
                 }
-                frame.conflicts.forEach { conflict ->
+                shown.conflicts.forEach { conflict ->
+                    if (reach <= 0f) return@forEach
                     val from = layout.cells.getValue(conflict.from)
                     val to = layout.cells.getValue(conflict.to)
                     val color = if (conflict.kind == QueenConflictKind.COLUMN) QueenRed else QueenOrange
                     val segment = backtrackingConnection(backtrackingIconBounds(from.x, from.y, from.width, from.height),
                         backtrackingIconBounds(to.x, to.y, to.width, to.height))
                     drawLine(color, Offset(segment.startX.dp.toPx(), segment.startY.dp.toPx()),
-                        Offset(segment.endX.dp.toPx(), segment.endY.dp.toPx()), 2.dp.toPx(),
+                        Offset(backtrackingMix(segment.startX, segment.endX, reach).dp.toPx(), backtrackingMix(segment.startY, segment.endY, reach).dp.toPx()), 2.dp.toPx(),
                         pathEffect = if (conflict.kind == QueenConflictKind.DIAGONAL) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())) else null)
                 }
                 presentation.cells.forEach { cell ->
                     val symbol = when {
-                        cell in frame.placed -> BacktrackingIcon.QUEEN
-                        cell == frame.removed -> BacktrackingIcon.QUEEN
-                        cell == frame.testing && frame.step.action == NQueensAction.CONFLICT_PRUNE -> BacktrackingIcon.CROSS
-                        cell == frame.testing -> BacktrackingIcon.SEARCH
+                        cell in shown.placed -> BacktrackingIcon.QUEEN
+                        cell == shown.removed -> BacktrackingIcon.QUEEN
+                        cell == shown.testing && shown.step.action == NQueensAction.CONFLICT_PRUNE -> BacktrackingIcon.CROSS
+                        cell == shown.testing -> BacktrackingIcon.SEARCH
                         else -> null
                     }
                     if (symbol != null) {
                         val rect = layout.cells.getValue(cell)
                         drawBacktrackingIcon(symbol, backtrackingIconBounds(rect.x, rect.y, rect.width, rect.height),
-                            if (cell == frame.removed) QueenRed.copy(alpha = .65f) else Color.White)
+                            if (cell == shown.removed) QueenRed.copy(alpha = .65f) else Color.White)
                     }
                 }
                 card(layout.solutionRegion, QueenRegion, QueenBorder)
