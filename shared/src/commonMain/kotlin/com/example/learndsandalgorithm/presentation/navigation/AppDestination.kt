@@ -7,3 +7,7 @@ enum class AppDestination(
     LEARN(title = "Learn"),
     PRACTICE(title = "Practice")
 }
+
+/** Direct lesson search returns to Learn; existing Home-origin routes retain their behavior. */
+internal fun returnsHomeAfterLesson(current: AppDestination, topicId: String?): Boolean =
+    topicId == null && current != AppDestination.LEARN

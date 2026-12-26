@@ -77,6 +77,7 @@ import com.example.learndsandalgorithm.domain.repository.ContentRepository
 import com.example.learndsandalgorithm.presentation.home.HomeScreen
 import com.example.learndsandalgorithm.presentation.home.HomeViewModel
 import com.example.learndsandalgorithm.presentation.learn.LearnScreen
+import com.example.learndsandalgorithm.presentation.learn.LearnSearchIndex
 import com.example.learndsandalgorithm.presentation.learn.LessonDetailScreen
 import com.example.learndsandalgorithm.presentation.learn.LessonViewModel
 import com.example.learndsandalgorithm.presentation.learn.TopicLessonsScreen
@@ -354,6 +355,8 @@ fun AppNavigation(
     var myPassesOriginName by rememberSaveable { mutableStateOf(MyPassesOrigin.HOME.name) }
     var premiumOriginName by rememberSaveable { mutableStateOf(PremiumOrigin.SETTINGS.name) }
     var learnExpandedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var learnSearchQuery by rememberSaveable { mutableStateOf("") }
+    var learnSearchIndex by remember(contentRepository) { mutableStateOf<LearnSearchIndex?>(null) }
     var lessonBack by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quizBack by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quizOriginName by rememberSaveable { mutableStateOf(AppDestination.PRACTICE.name) }
@@ -672,7 +675,7 @@ fun AppNavigation(
                                 viewModel = lessonViewModel,
                                 defaultPlaybackSpeed = playbackPreferences.getDefaultSpeed(),
                                 navigationPending = pendingLessonId != null,
-                                onBack = { leaveLesson(); if (selectedTopicId == null) currentDestinationName = AppDestination.HOME.name },
+                                onBack = { leaveLesson(); if (returnsHomeAfterLesson(currentDestination, selectedTopicId)) currentDestinationName = AppDestination.HOME.name },
                                 onBackHandlerChanged = registerLessonBack,
                                 onCancelPendingNavigation = { if (pendingLessonId != null || celebrationLease != null) cancelLessonRequest() },
                                 onNavigateToLesson = { nextLessonId -> requestLesson(nextLessonId) },
@@ -689,7 +692,7 @@ fun AppNavigation(
                                             if (nextLessonId != null) requestLesson(nextLessonId)
                                             else if (lessonViewModel.dismissCompletion(event.lessonId)) {
                                                 leaveLesson()
-                                                if (selectedTopicId == null) currentDestinationName = AppDestination.HOME.name
+                                                if (returnsHomeAfterLesson(currentDestination, selectedTopicId)) currentDestinationName = AppDestination.HOME.name
                                             }
                                         } else {
                                             val lease = LearnRouteLease()
@@ -724,7 +727,7 @@ fun AppNavigation(
                                                             if (nextLessonId != null) requestLesson(nextLessonId)
                                                             else if (lessonViewModel.dismissCompletion(event.lessonId)) {
                                                                 leaveLesson()
-                                                                if (selectedTopicId == null) currentDestinationName = AppDestination.HOME.name
+                                                                if (returnsHomeAfterLesson(currentDestination, selectedTopicId)) currentDestinationName = AppDestination.HOME.name
                                                             }
                                                         }
                                                     }
@@ -871,6 +874,11 @@ fun AppNavigation(
                             lessonAccessService = lessonAccessService,
                             selectedTopicId = selectedTopicId,
                             expandedCategoryId = learnExpandedCategoryId,
+                            searchQuery = learnSearchQuery,
+                            onSearchQueryChange = { learnSearchQuery = it },
+                            searchIndex = learnSearchIndex,
+                            onSearchIndexReady = { learnSearchIndex = it },
+                            onSearchLessonClick = { lessonId -> requestLesson(lessonId) },
                             onCategoryExpandChange = { categoryId ->
                                 learnExpandedCategoryId = categoryId
                             },

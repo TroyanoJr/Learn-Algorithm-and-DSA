@@ -22,13 +22,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -49,10 +54,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.learndsandalgorithm.data.repository.LessonAccessService
+import com.example.learndsandalgorithm.data.repository.LessonAccessPresentation
+import com.example.learndsandalgorithm.presentation.access.LessonIndicator
+import com.example.learndsandalgorithm.presentation.access.lessonIndicator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.learndsandalgorithm.domain.model.FreeLessonCatalog
 import com.example.learndsandalgorithm.presentation.access.accessRefreshDelay
 import kotlinx.coroutines.CancellationException
@@ -200,20 +212,38 @@ private data class LearnOverviewData(
 )
 
 @Composable
-fun LearnScreen(
+internal fun LearnScreen(
     contentRepository: ContentRepository,
     progressRepository: ProgressRepository,
     lessonAccessService: LessonAccessService,
     selectedTopicId: String? = null,
     expandedCategoryId: String? = null,
     onCategoryExpandChange: (String?) -> Unit = {},
-    onTopicClick: (topicId: String, topicTitle: String) -> Unit = { _, _ -> }
+    onTopicClick: (topicId: String, topicTitle: String) -> Unit = { _, _ -> },
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    searchIndex: LearnSearchIndex?,
+    onSearchIndexReady: (LearnSearchIndex) -> Unit,
+    onSearchLessonClick: (String) -> Unit
 ) {
     var categories by remember { mutableStateOf<List<CourseCategory>>(emptyList()) }
     var overviewData by remember { mutableStateOf(LearnOverviewData(0, 0, 0, 0, 0)) }
     var isLoading by remember { mutableStateOf(true) }
     var showCommercialLabels by remember { mutableStateOf(false) }
     var catalog by remember { mutableStateOf<Pair<List<Topic>, List<Lesson>>?>(null) }
+    var searchAccess by remember { mutableStateOf<LessonAccessPresentation?>(null) }
+    var indexRetry by remember { mutableStateOf(0) }
+    val isSearching = searchQuery.isNotBlank()
+    LaunchedEffect(contentRepository, catalog, isSearching, searchIndex, indexRetry) {
+        val current = catalog ?: return@LaunchedEffect
+        if (isSearching && (searchIndex == null || (indexRetry > 0 && searchIndex.missingContentCount > 0))) {
+            val index = withContext(Dispatchers.Default) { buildLearnSearchIndex(contentRepository, current.first, current.second) }
+            indexRetry = 0
+            onSearchIndexReady(index)
+        }
+    }
+    val searchResults = remember(searchIndex, searchQuery) { searchIndex?.search(searchQuery).orEmpty() }
+    val focusManager = LocalFocusManager.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
     LaunchedEffect(lessonAccessService, lifecycleState, catalog) {
@@ -222,10 +252,11 @@ fun LearnScreen(
         while (true) {
             val nextDelay = try {
                 val access = lessonAccessService.presentation(currentCatalog.first, currentCatalog.second)
+                searchAccess = access
                 showCommercialLabels = access.enforcementEnabled && access.premiumVerificationAvailable && !access.premium
                 accessRefreshDelay(access, lessonAccessService.currentTimeMillis())
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { showCommercialLabels = false; 60_000L }
+            catch (e: Exception) { searchAccess = null; showCommercialLabels = false; 60_000L }
             delay(nextDelay)
         }
     }
@@ -335,44 +366,133 @@ fun LearnScreen(
         isLoading = false
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkBgColor)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = AppSpacing.large, vertical = AppSpacing.medium),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(DarkBgColor),
+        contentPadding = PaddingValues(horizontal = AppSpacing.large, vertical = AppSpacing.medium),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
     ) {
-        LearnHeader()
-
-        if (isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(100.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = OrangeAccent)
+        item("header") { LearnHeader() }
+        item("search") {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { onSearchQueryChange(it.take(160)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Search in Learn...") },
+                leadingIcon = { Icon(IconLearnSearch, contentDescription = null, tint = TextSecondary) },
+                trailingIcon = if (searchQuery.isNotEmpty()) ({
+                    TextButton(onClick = { onSearchQueryChange("") }) { Text("Clear", color = OrangeAccent) }
+                }) else null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                shape = RoundedCornerShape(AppCornerRadius.card),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary,
+                    focusedBorderColor = OrangeAccent, unfocusedBorderColor = CardBorderColor,
+                    focusedContainerColor = DarkCardBgColor, unfocusedContainerColor = DarkCardBgColor,
+                    focusedPlaceholderColor = TextSecondary, unfocusedPlaceholderColor = TextSecondary,
+                    cursorColor = OrangeAccent
+                )
+            )
+        }
+        if (isLoading || (isSearching && searchIndex == null)) {
+            item("loading") {
+                Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = OrangeAccent)
+                }
+            }
+        } else if (isSearching) {
+            item("resultCount") {
+                Text("${searchResults.size} results", color = TextSecondary, style = AppTypography.caption)
+            }
+            if ((searchIndex?.missingContentCount ?: 0) > 0) {
+                item("partialIndex") {
+                    Column {
+                        Text("Some lesson text could not be indexed. Titles are still searchable.", color = TextSecondary, style = AppTypography.caption)
+                        TextButton(onClick = { indexRetry++ }) { Text("Retry indexing", color = OrangeAccent) }
+                    }
+                }
+            }
+            if (searchResults.isEmpty()) item("empty") {
+                Text("No matching topics or lessons.", color = TextSecondary, style = AppTypography.bodyPrimary)
+            }
+            items(searchResults, key = { it.key }) { result ->
+                LearnSearchRow(result, searchAccess, lessonAccessService.enforcementEnabled) {
+                    focusManager.clearFocus()
+                    if (result.lesson != null) onSearchLessonClick(result.lesson.id)
+                    else {
+                        onCategoryExpandChange(if (result.topic.category == TopicCategory.DATA_STRUCTURES) "data_structures" else "algorithms")
+                        onTopicClick(result.topic.id, result.topic.title)
+                    }
+                }
             }
         } else {
-            CourseProgressOverview(overviewData)
-
-            Spacer(modifier = Modifier.height(AppSpacing.extraSmall))
-
-            categories.forEach { category ->
+            item("overview") { CourseProgressOverview(overviewData) }
+            item("gap") { Spacer(modifier = Modifier.height(AppSpacing.extraSmall)) }
+            items(categories, key = { it.id }) { category ->
                 val isExpanded = category.id == expandedCategoryId
                 CourseCategoryCard(
                     category = if (showCommercialLabels) category else category.copy(topics = category.topics.map { it.copy(freeLessonCount = null) }),
                     isExpanded = isExpanded,
-                    onToggleExpand = {
-                        onCategoryExpandChange(if (isExpanded) null else category.id)
-                    },
+                    onToggleExpand = { onCategoryExpandChange(if (isExpanded) null else category.id) },
                     onTopicClick = { topicId, topicTitle ->
                         onCategoryExpandChange(category.id)
                         onTopicClick(topicId, topicTitle)
                     }
                 )
             }
+        }
+    }
+}
+
+private val IconLearnSearch = buildVectorIcon("Search") {
+    moveTo(10f, 3f)
+    curveTo(6.13f, 3f, 3f, 6.13f, 3f, 10f)
+    curveTo(3f, 13.87f, 6.13f, 17f, 10f, 17f)
+    curveTo(11.62f, 17f, 13.11f, 16.45f, 14.3f, 15.53f)
+    lineTo(20f, 21.23f); lineTo(21.23f, 20f); lineTo(15.53f, 14.3f)
+    curveTo(16.45f, 13.11f, 17f, 11.62f, 17f, 10f)
+    curveTo(17f, 6.13f, 13.87f, 3f, 10f, 3f); close()
+    moveTo(10f, 5f); curveTo(12.76f, 5f, 15f, 7.24f, 15f, 10f)
+    curveTo(15f, 12.76f, 12.76f, 15f, 10f, 15f)
+    curveTo(7.24f, 15f, 5f, 12.76f, 5f, 10f)
+    curveTo(5f, 7.24f, 7.24f, 5f, 10f, 5f); close()
+}
+
+@Composable
+private fun LearnSearchRow(result: LearnSearchResult, access: LessonAccessPresentation?, enforcementEnabled: Boolean, onClick: () -> Unit) {
+    val lesson = result.lesson
+    val indicator = if (lesson == null) null else if (!enforcementEnabled) LessonIndicator.NORMAL
+        else lessonIndicator(access?.decisions?.get(lesson.id), access)
+    val label = when (indicator) {
+        LessonIndicator.LOCKED -> "Premium / Lesson Pass"
+        LessonIndicator.LESSON_PASS -> "Lesson Pass active"
+        LessonIndicator.UNAVAILABLE -> "Access information unavailable"
+        LessonIndicator.NORMAL -> if (access?.enforcementEnabled == true && !access.premium && lesson?.id in FreeLessonCatalog.lessonIds) "Free" else null
+        null -> if (!result.topicAvailable) "Coming soon" else null
+    }
+    Surface(
+        color = DarkCardBgColor,
+        shape = RoundedCornerShape(AppCornerRadius.card),
+        border = BorderStroke(1.dp, CardBorderColor)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum)
+                .clickable(enabled = lesson != null || result.topicAvailable, onClick = onClick)
+                .padding(AppCardPadding.standard),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TopicIcon(topicId = result.topic.id, containerSize = AppIconSize.boxSmall, iconSize = AppIconSize.small,
+                isLocked = lesson == null && !result.topicAvailable)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(result.title, color = TextPrimary, style = AppTypography.bodyPrimary.copy(fontWeight = FontWeight.Bold))
+                Text(if (lesson == null) "Topic · ${if (result.topic.category == TopicCategory.DATA_STRUCTURES) "Data Structures" else "Algorithms"}" else "Lesson · ${result.topic.title}", color = TextSecondary, style = AppTypography.caption)
+                if (label != null) Text(label, color = if (indicator == LessonIndicator.LOCKED) OrangeAccent else TextSecondary, style = AppTypography.caption)
+            }
+            Icon(if (indicator == LessonIndicator.LOCKED || !result.topicAvailable) IconLock else IconChevronRight,
+                contentDescription = if (indicator == LessonIndicator.LOCKED) "Restricted lesson" else null,
+                tint = OrangeAccent, modifier = Modifier.size(AppIconSize.small))
         }
     }
 }
