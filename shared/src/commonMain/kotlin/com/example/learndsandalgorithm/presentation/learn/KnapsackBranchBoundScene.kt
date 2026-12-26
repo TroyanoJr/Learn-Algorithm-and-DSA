@@ -75,10 +75,19 @@ internal object KnapsackBranchBoundSceneLayoutCalculator {
         return KnapsackBranchBoundSceneLayout(width, branch.bottom + 12f, Rect2D(16f, 16f, width - 32f, 60f), cards, branch, Rect2D(branch.left + 8f, branch.top + 56f, branch.width - 16f, 12f), Rect2D(branch.left + 8f, branch.top + 72f, branch.width - 16f, 14f), Rect2D(branch.left + 8f, branch.top + 88f, branch.width - 16f, 34f))
     }
 }
-@Composable internal fun KnapsackBranchBoundSceneRenderer(frame: KnapsackBranchBoundSceneFrame, modifier: Modifier = Modifier) {
-    val layout = remember(frame.step.items.size) { KnapsackBranchBoundSceneLayoutCalculator.calculate(frame.step.items.size) }; val measure = rememberTextMeasurer()
+@Composable internal fun KnapsackBranchBoundSceneRenderer(frame: KnapsackBranchBoundSceneFrame, steps: List<KnapsackBranchBoundStep>, scenes: List<KnapsackBranchBoundSceneFrame>, stepIndex: Int, resetGeneration: Int, modifier: Modifier = Modifier) {
+    val layout = remember(frame.step.items.size) { KnapsackBranchBoundSceneLayoutCalculator.calculate(frame.step.items.size) }; val measure = rememberTextMeasurer(cacheSize = 128)
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+        bbBoundMotion(steps[lo], steps[hi])
+    }
     VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, rememberVisualizerCanvasState(key = "knapsack-branch-bound")) {
         Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+            val edge = backtrackingMotionEdge(stepIndex, motion.value, scenes.size)
+                ?.takeIf { bbBoundMotion(steps[it.lower], steps[it.upper]) }
+            val progress = edge?.progress ?: 1f
+            val frame = edge?.let { scenes[if (progress <= 0f) it.lower else it.upper] } ?: frame
+            val constructing = edge != null && progress > 0f && progress < 1f
             fun card(r: Rect2D, c: Color) { drawRoundRect(Color(0xFF13131C),Offset(r.left.dp.toPx(),r.top.dp.toPx()),Size(r.width.dp.toPx(),r.height.dp.toPx()),CornerRadius(7.dp.toPx())); drawRoundRect(c,Offset(r.left.dp.toPx(),r.top.dp.toPx()),Size(r.width.dp.toPx(),r.height.dp.toPx()),CornerRadius(7.dp.toPx()),style=Stroke(1.dp.toPx())) }
             fun text(v: String, r: Rect2D, c: Color = Color.White, size: Int = 9) { val m=measure.measure(v,TextStyle(fontSize=size.sp,fontWeight=FontWeight.Bold),constraints=Constraints(maxWidth=(r.width-10).dp.roundToPx().coerceAtLeast(1))); drawText(textLayoutResult = m, topLeft = Offset((r.left+6).dp.toPx(),(r.top+6).dp.toPx()),color=c) }
             fun number(value: Double): String {
@@ -88,17 +97,24 @@ internal object KnapsackBranchBoundSceneLayoutCalculator {
             }
             card(layout.incumbent, Color(0xFF10B981)); text("INTEGER INCUMBENT · value ${frame.step.incumbentValue}", layout.incumbent, Color(0xFF10B981), 11); text("items ${frame.step.incumbentItems.joinToString().ifEmpty { "none" }} · weight ${frame.integerWeight} / ${frame.step.capacity}", layout.incumbent.copy(top=42f), Color.White, 9)
             text("ITEMS · DESCENDING VALUE / WEIGHT", Rect2D(16f,78f,300f,18f), Color(0xFF38BDF8), 9)
-            frame.items.forEachIndexed { index, presentation -> val item = presentation.item; val r=layout.items[index]; val c=when { presentation.rejectedAttempt -> Color(0xFFEF4444); presentation.incumbentMember -> Color(0xFF10B981); presentation.activeIntegerMember -> Color(0xFF38BDF8); presentation.fullRelaxation || presentation.partialRelaxation -> Color(0xFFFA6E13); else -> Color(0xFF526071) }; val labels = buildList { if (presentation.incumbentMember) add("INCUMBENT"); if (presentation.activeIntegerMember) add("ACTIVE"); if (presentation.fullRelaxation) add("RELAX FULL"); if (presentation.partialRelaxation) add("RELAX PARTIAL"); if (presentation.rejectedAttempt) add("ATTEMPT REJECTED") }.ifEmpty { listOf("PENDING") }.joinToString(" · "); card(r,c); text(item.name,r,Color.White,10); text("w ${item.weight} · v ${item.value} · r ${item.ratio}",r.copy(top=r.top+20),Color(0xFF9CA3AF),8); text(labels,r.copy(top=r.top+40),c,7) }
-            val node=frame.step.currentNode; val c=when(node?.state){KnapsackNodeState.PRUNED,KnapsackNodeState.INFEASIBLE->Color(0xFFEF4444);KnapsackNodeState.INCUMBENT->Color(0xFF10B981);else->Color(0xFFFA6E13)}; card(layout.branch,c); text("ACTIVE BRANCH · ${node?.id ?: if (frame.isTerminal) "search complete" else "initializing"}",layout.branch,c,9); text("level ${node?.level ?: "—"} · ${if (node?.state == KnapsackNodeState.INFEASIBLE) "attempted" else "integer"} w ${node?.currentWeight ?: "—"} · v ${node?.currentValue ?: "—"} · UB ${node?.upperBound ?: "—"}",layout.branch.copy(top=layout.branch.top+ 20f),Color.White,8); val selectedLabel = (if (node?.state == KnapsackNodeState.INFEASIBLE) node.itemsTaken.dropLast(1) else node?.itemsTaken.orEmpty()).joinToString().ifEmpty { "none" }; text("selected: $selectedLabel · remaining ${if (node?.state == KnapsackNodeState.INFEASIBLE) "N/A (rejected)" else (frame.step.capacity - (node?.currentWeight ?: 0L)).coerceAtLeast(0L).toString()}",layout.branch.copy(top=layout.branch.top+42f),Color(0xFF9CA3AF),8)
             val capacity = frame.step.capacity
+            val fixedWeight = frame.capacitySegments.sumOf { if (it.kind == KnapsackCapacitySegmentKind.FIXED_INTEGER) it.weight else 0.0 }
+            val relaxationWeight = frame.capacitySegments.sumOf { if (it.kind != KnapsackCapacitySegmentKind.FIXED_INTEGER) it.weight else 0.0 }
+            val visibleWeight = if (constructing) bbVisibleBoundWeight(fixedWeight, relaxationWeight, progress) else capacity.toDouble()
+            frame.items.forEachIndexed { index, presentation ->
+                val relaxationStarted = !constructing || bbRelaxationStarted(frame.capacitySegments, presentation.stableId, visibleWeight)
+                val fullRelaxation = relaxationStarted && presentation.fullRelaxation
+                val partialRelaxation = relaxationStarted && presentation.partialRelaxation
+                val item = presentation.item; val r=layout.items[index]; val c=when { presentation.rejectedAttempt -> Color(0xFFEF4444); presentation.incumbentMember -> Color(0xFF10B981); presentation.activeIntegerMember -> Color(0xFF38BDF8); fullRelaxation || partialRelaxation -> Color(0xFFFA6E13); else -> Color(0xFF526071) }; val labels = buildList { if (presentation.incumbentMember) add("INCUMBENT"); if (presentation.activeIntegerMember) add("ACTIVE"); if (fullRelaxation) add("RELAX FULL"); if (partialRelaxation) add("RELAX PARTIAL"); if (presentation.rejectedAttempt) add("ATTEMPT REJECTED") }.ifEmpty { listOf("PENDING") }.joinToString(" · "); card(r,c); text(item.name,r,Color.White,10); text("w ${item.weight} · v ${item.value} · r ${item.ratio}",r.copy(top=r.top+20),Color(0xFF9CA3AF),8); text(labels,r.copy(top=r.top+40),c,7) }
+            val node=frame.step.currentNode; val c=when(node?.state){KnapsackNodeState.PRUNED,KnapsackNodeState.INFEASIBLE->Color(0xFFEF4444);KnapsackNodeState.INCUMBENT->Color(0xFF10B981);else->Color(0xFFFA6E13)}; card(layout.branch,c); text("ACTIVE BRANCH · ${node?.id ?: if (frame.isTerminal) "search complete" else "initializing"}",layout.branch,c,9); text("level ${node?.level ?: "—"} · ${if (node?.state == KnapsackNodeState.INFEASIBLE) "attempted" else "integer"} w ${node?.currentWeight ?: "—"} · v ${node?.currentValue ?: "—"} · UB ${if (constructing) "—" else node?.upperBound ?: "—"}",layout.branch.copy(top=layout.branch.top+ 20f),Color.White,8); val selectedLabel = (if (node?.state == KnapsackNodeState.INFEASIBLE) node.itemsTaken.dropLast(1) else node?.itemsTaken.orEmpty()).joinToString().ifEmpty { "none" }; text("selected: $selectedLabel · remaining ${if (node?.state == KnapsackNodeState.INFEASIBLE) "N/A (rejected)" else (frame.step.capacity - (node?.currentWeight ?: 0L)).coerceAtLeast(0L).toString()}",layout.branch.copy(top=layout.branch.top+42f),Color(0xFF9CA3AF),8)
             val barLeft = layout.capacityBar.left.dp.toPx(); val barTop = layout.capacityBar.top.dp.toPx(); val barWidth = layout.capacityBar.width.dp.toPx(); val barHeight = layout.capacityBar.height.dp.toPx()
             drawRoundRect(Color(0xFF262634), Offset(barLeft, barTop), Size(barWidth, barHeight), CornerRadius(4.dp.toPx()))
             if (capacity > 0) {
                 var used = 0.0
-                frame.capacitySegments.forEach { segment -> val drawableWeight = segment.weight.coerceAtLeast(0.0).coerceAtMost((capacity - used).coerceAtLeast(0.0)); val widthPx = barWidth * (drawableWeight / capacity).toFloat(); if (widthPx > 0f) { val color = when (segment.kind) { KnapsackCapacitySegmentKind.FIXED_INTEGER -> Color(0xFF38BDF8); KnapsackCapacitySegmentKind.RELAXATION_FULL -> Color(0xFF10B981); KnapsackCapacitySegmentKind.RELAXATION_PARTIAL -> Color(0xFFFA6E13) }; drawRect(color, Offset(barLeft + barWidth * (used / capacity).toFloat(), barTop), Size(widthPx, barHeight)) }; used += drawableWeight }
+                frame.capacitySegments.forEach { segment -> val drawableWeight = segment.weight.coerceAtLeast(0.0).coerceAtMost((minOf(capacity.toDouble(), visibleWeight) - used).coerceAtLeast(0.0)); val widthPx = barWidth * (drawableWeight / capacity).toFloat(); if (widthPx > 0f) { val color = when (segment.kind) { KnapsackCapacitySegmentKind.FIXED_INTEGER -> Color(0xFF38BDF8); KnapsackCapacitySegmentKind.RELAXATION_FULL -> Color(0xFF10B981); KnapsackCapacitySegmentKind.RELAXATION_PARTIAL -> Color(0xFFFA6E13) }; drawRect(color, Offset(barLeft + barWidth * (used / capacity).toFloat(), barTop), Size(widthPx, barHeight)) }; used += drawableWeight }
             }
             val contributionLabel = node?.fractionalContributions.orEmpty().joinToString(" · ") { contribution -> "${contribution.itemName}: w ${number(contribution.weight)}, v ${number(contribution.value)}, ${(kotlin.math.round(contribution.fraction * 1000.0) / 10.0)}% item" }
-            text(if (contributionLabel.isEmpty()) "no fractional contribution" else contributionLabel, layout.contributions, Color(0xFF9CA3AF),7)
+            text(if (constructing) "Computing fractional upper bound…" else if (contributionLabel.isEmpty()) "no fractional contribution" else contributionLabel, layout.contributions, Color(0xFF9CA3AF),7)
             val terms = node?.fractionalContributions.orEmpty().map { number(it.value) }
             val formula = (listOfNotNull(node?.currentValue?.takeIf { it != 0L }?.toString()) + terms).joinToString(" + ").ifEmpty { "0" }
             text("capacity bar: blue fixed integer · green full relaxation · orange fractional", layout.formula, Color(0xFF9CA3AF),7)
@@ -107,7 +123,7 @@ internal object KnapsackBranchBoundSceneLayoutCalculator {
                 val comparison = node.comparisonThreshold?.let { threshold -> " · exact floor ${node.upperBoundFloor} ≤ $threshold" }.orEmpty()
                 "UB formula: $formula = ${number(upperBound)}$comparison"
             } ?: stateSpecific
-            text(formulaLabel,layout.formula.copy(top=layout.formula.top+14f),c,8)
+            text(if (constructing) "UB formula: computing…" else formulaLabel,layout.formula.copy(top=layout.formula.top+14f),c,8)
         }
     }
 }

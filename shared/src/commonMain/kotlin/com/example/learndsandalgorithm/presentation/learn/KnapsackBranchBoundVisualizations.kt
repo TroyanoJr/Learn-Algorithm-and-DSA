@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,6 +46,7 @@ internal fun KnapsackBranchBoundVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    var motionResetGeneration by remember { mutableIntStateOf(0) }
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -87,16 +89,17 @@ internal fun KnapsackBranchBoundVisualizationCard(
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); motionResetGeneration++ },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                motionResetGeneration++
                 isExpanded = false
             },
             visualContent = {
-                KnapsackBranchBoundSceneRenderer(scenes[stepIndex])
+                KnapsackBranchBoundSceneRenderer(scenes[stepIndex], steps, scenes, stepIndex, motionResetGeneration)
             },
             detailsContent = {
                 BranchBoundResponsiveDetails("KNAPSACK B&B DECISION", step.badgeText, "Fractional Relaxation Bound", step.explanation, stepIndex, steps.size, isCompleted, when (step.action) { KnapsackBbAction.UPDATE_INCUMBENT, KnapsackBbAction.FINISHED -> GreenAccent; KnapsackBbAction.PRUNE_NODE, KnapsackBbAction.REJECT_INFEASIBLE -> RedAccent; else -> OrangeAccent },

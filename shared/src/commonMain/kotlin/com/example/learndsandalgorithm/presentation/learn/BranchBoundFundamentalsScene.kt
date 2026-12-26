@@ -93,20 +93,38 @@ internal fun fundamentalsNodeStatusText(node: FundamentalsNodePresentation): Str
         "${node.lowerBound} $relation $threshold · ${node.state.name}"
     } ?: node.state.name
 
-@Composable internal fun BranchBoundFundamentalsSceneRenderer(frame: BranchBoundFundamentalsSceneFrame, modifier: Modifier = Modifier) {
-    val measure = rememberTextMeasurer()
+@Composable internal fun BranchBoundFundamentalsSceneRenderer(frame: BranchBoundFundamentalsSceneFrame, steps: List<BranchBoundFundamentalsStep>, scenes: List<BranchBoundFundamentalsSceneFrame>, stepIndex: Int, resetGeneration: Int, modifier: Modifier = Modifier) {
+    val measure = rememberTextMeasurer(cacheSize = 128)
     val density = LocalDensity.current
-        val measuredCardWidth = frame.nodes.maxOf { node ->
-        val label = if (node.feasibleCost != null) "${node.id} · cost ${node.feasibleCost}" else "${node.id} · LB ${node.lowerBound}"
-        val comparison = fundamentalsNodeStatusText(node)
-        maxOf(
-            measure.measure(label, TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold)).size.width.toFloat(),
-            measure.measure(comparison, TextStyle(fontSize = 7.sp)).size.width.toFloat()
-        ) / density.density + 14f
+    val measuredCardWidth = remember(scenes, density, measure) {
+        scenes.maxOf { scene ->
+            scene.nodes.maxOf { node ->
+                val label = when {
+                    node.feasibleCost != null -> "${node.id} · cost ${node.feasibleCost}"
+                    node.id.startsWith("Leaf") -> "${node.id} · pending"
+                    else -> "${node.id} · LB ${node.lowerBound}"
+                }
+                maxOf(
+                    measure.measure(label, TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold)).size.width.toFloat(),
+                    measure.measure(fundamentalsNodeStatusText(node), TextStyle(fontSize = 7.sp)).size.width.toFloat()
+                ) / density.density + 14f
+            }
+        }
     }
     val layout = remember(measuredCardWidth) { BranchBoundFundamentalsSceneLayoutCalculator.calculate(measuredCardWidth) }
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+        bbTreeMotion(steps[lo], steps[hi]) != null
+    }
     VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, rememberVisualizerCanvasState(key = "branch-bound-fundamentals")) {
         Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+            val edge = backtrackingMotionEdge(stepIndex, motion.value, scenes.size)
+                ?.takeIf { bbTreeMotion(steps[it.lower], steps[it.upper]) != null }
+            val progress = edge?.progress ?: 1f
+            val frame = edge?.let { scenes[if (progress < .94f) it.lower else it.upper] } ?: frame
+            val travel = if (edge != null) bbTreeMotion(steps[edge.lower], steps[edge.upper])
+                else if (stepIndex > 0) bbTreeMotion(steps[stepIndex - 1], steps[stepIndex]) else null
+            val travelColor = if (steps[edge?.upper ?: stepIndex].action == BbFundamentalsAction.FOUND_FEASIBLE) Color(0xFF10B981) else Color(0xFFFA6E13)
             fun boundaryPoint(source: Rect2D, target: Rect2D): Offset {
                 val sx = source.left + source.width / 2f; val sy = source.top + source.height / 2f
                 val tx = target.left + target.width / 2f; val ty = target.top + target.height / 2f
@@ -116,6 +134,16 @@ internal fun fundamentalsNodeStatusText(node: FundamentalsNodePresentation): Str
             }
             fun line(a: String, b: String) { val source = layout.nodes.getValue(a); val target = layout.nodes.getValue(b); drawLine(Color(0xFF526071), boundaryPoint(source, target), boundaryPoint(target, source), 1.dp.toPx()) }
             frame.connections.forEach { (parent, child) -> line(parent, child) }
+            if (travel != null && travel in frame.connections && progress > 0f) {
+                val source = layout.nodes.getValue(travel.first)
+                val destination = layout.nodes.getValue(travel.second)
+                // Direct parent-child connection; retain the exact static edge geometry.
+                val from = boundaryPoint(source, destination)
+                val to = boundaryPoint(destination, source)
+                val head = from + (to - from) * bbTreeReveal(progress)
+                drawLine(travelColor, from, head, 2.dp.toPx())
+                if (progress < .94f) drawCircle(travelColor, 2.5.dp.toPx(), head)
+            }
             drawRoundRect(Color(0xFF13131C), Offset(layout.incumbent.left.dp.toPx(), layout.incumbent.top.dp.toPx()), Size(layout.incumbent.width.dp.toPx(), layout.incumbent.height.dp.toPx()), CornerRadius(6.dp.toPx()))
             drawRoundRect(Color(0xFF10B981), Offset(layout.incumbent.left.dp.toPx(), layout.incumbent.top.dp.toPx()), Size(layout.incumbent.width.dp.toPx(), layout.incumbent.height.dp.toPx()), CornerRadius(6.dp.toPx()), style = Stroke(1.dp.toPx()))
             val incumbentLabel = if (frame.incumbentCost == null) "INCUMBENT · ∞ · no feasible solution" else "INCUMBENT · ${frame.incumbentId} · cost ${frame.incumbentCost}" + if (frame.isTerminal) " · OPTIMAL" else ""

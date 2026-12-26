@@ -61,10 +61,19 @@ internal object BestFirstSearchSceneLayoutCalculator {
         return BestFirstSearchSceneLayout(width, queue = queue, extracted = Rect2D(18f, 142f, 184f, 45f), pruned = Rect2D(218f, 142f, width - 236f, 45f))
     }
 }
-@Composable internal fun BestFirstSearchSceneRenderer(frame: BestFirstSearchSceneFrame, modifier: Modifier = Modifier) {
-    val layout = remember(frame.queueCapacity) { BestFirstSearchSceneLayoutCalculator.calculate(frame.queueCapacity) }; val measure = rememberTextMeasurer()
+@Composable internal fun BestFirstSearchSceneRenderer(frame: BestFirstSearchSceneFrame, steps: List<BestFirstSearchStep>, scenes: List<BestFirstSearchSceneFrame>, stepIndex: Int, resetGeneration: Int, modifier: Modifier = Modifier) {
+    val layout = remember(frame.queueCapacity) { BestFirstSearchSceneLayoutCalculator.calculate(frame.queueCapacity) }; val measure = rememberTextMeasurer(cacheSize = 128)
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+        bbQueueExtraction(steps[lo], steps[hi])
+    }
     VisualizerCanvasViewport(modifier.fillMaxSize(), VisualizerCanvasMode.HYBRID, rememberVisualizerCanvasState(key = "best-first-search")) {
         Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+            val edge = backtrackingMotionEdge(stepIndex, motion.value, scenes.size)
+                ?.takeIf { bbQueueExtraction(steps[it.lower], steps[it.upper]) }
+            val progress = edge?.progress ?: 1f
+            val frame = edge?.let { scenes[if (progress <= 0f) it.lower else it.upper] } ?: frame
+            val extracting = edge != null && progress > 0f && progress < 1f
             fun label(v: String, r: Rect2D, c: Color = Color.White, size: Int = 9) { val m = measure.measure(v, TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), constraints = Constraints(maxWidth = (r.width - 10f).dp.roundToPx().coerceAtLeast(1))); drawText(textLayoutResult = m, topLeft = Offset((r.left + 5).dp.toPx(), (r.top + 7).dp.toPx()), color = c) }
             fun card(r: Rect2D, c: Color) { drawRoundRect(Color(0xFF13131C), Offset(r.left.dp.toPx(),r.top.dp.toPx()), Size(r.width.dp.toPx(),r.height.dp.toPx()), CornerRadius(7.dp.toPx())); drawRoundRect(c, Offset(r.left.dp.toPx(),r.top.dp.toPx()),Size(r.width.dp.toPx(),r.height.dp.toPx()),CornerRadius(7.dp.toPx()),style=Stroke(1.dp.toPx())) }
             label("PQ · MIN-BOUND FIRST", Rect2D(18f, 16f, 198f, 20f), Color(0xFF38BDF8), 10); label("Logical order — not a heap-array diagram", Rect2D(18f, 38f, 380f, 16f), Color(0xFF9CA3AF), 8)
@@ -72,9 +81,36 @@ internal object BestFirstSearchSceneLayoutCalculator {
             val incumbentDetail = frame.incumbent?.let { "cost ${it.cost}" + if (frame.isTerminal) " · OPTIMAL" else "" } ?: "no feasible solution"
             label(incumbentLabel, Rect2D(226f, 9f, layout.width - 244f, 16f), Color(0xFF10B981), 9)
             label(incumbentDetail, Rect2D(226f, 23f, layout.width - 244f, 16f), Color(0xFF10B981), 8)
-            frame.queueNodes.forEachIndexed { index, node -> val r = layout.queue[index]; card(r, if (index == 0) Color(0xFFFA6E13) else Color(0xFF526071)); label(if (index == 0) "TOP (MIN)" else "priority ${index + 1}", r, if (index == 0) Color(0xFFFA6E13) else Color(0xFF9CA3AF), 7); label("${node.id} · LB ${node.bound}", r.copy(top = r.top + 17), Color.White, 9) }
-            if (frame.orderedQueueIds.isEmpty()) label(when (frame.queueState) { BestFirstQueueState.INITIAL_EMPTY -> "QUEUE EMPTY · waiting for candidates"; BestFirstQueueState.EMPTIED_BY_PRUNING -> "QUEUE CLEARED · ${frame.pruned.size} nodes safely pruned"; BestFirstQueueState.FINISHED_EMPTY -> "QUEUE EMPTY · search complete"; else -> "QUEUE EMPTY" }, Rect2D(18f, 82f, layout.width - 36f, 22f), Color(0xFF9CA3AF), 9)
-            frame.extracted?.let { n -> card(layout.extracted, if (frame.showActualCost) Color(0xFF10B981) else Color(0xFFFA6E13)); label("EXTRACTED ${n.id}", layout.extracted); label("lower bound ${n.bound}" + if (frame.showActualCost) " · cost ${n.cost}" else "", layout.extracted.copy(top = 160f), Color.White, 8) }
+            fun queueCard(node: PqNode, index: Int, r: Rect2D) {
+                val color = if (index == 0) Color(0xFFFA6E13) else Color(0xFF526071)
+                card(r, color)
+                val labelRect = r.copy(width = layout.queue.first().width)
+                label(if (index == 0) "TOP (MIN)" else "priority ${index + 1}", labelRect, if (index == 0) color else Color(0xFF9CA3AF), 7)
+                label("${node.id} · LB ${node.bound}", labelRect.copy(top = r.top + 17), Color.White, 9)
+            }
+            if (extracting && edge != null) {
+                val before = scenes[edge.lower]
+                val after = scenes[edge.upper]
+                val shift = bbQueueShift(progress)
+                after.queueNodes.forEachIndexed { index, node ->
+                    val r = bbQueueMixRect(layout.queue[index + 1], layout.queue[index], shift)
+                    queueCard(node, if (shift >= 1f) index else index + 1, r)
+                }
+                val first = before.queueNodes.first()
+                val origin = layout.queue.first()
+                // First drop into the dedicated extraction region, then widen and compact queue.
+                val r = bbExtractedRect(origin, layout.extracted, progress)
+                if (shift < .8f) queueCard(first, 0, r) else {
+                    card(r, Color(0xFFFA6E13))
+                    val labelRect = r.copy(width = 160f)
+                    label("EXTRACTED ${first.id}", labelRect)
+                    label("lower bound ${first.bound}", labelRect.copy(top = r.top + 18f), Color.White, 8)
+                }
+            } else {
+                frame.queueNodes.forEachIndexed { index, node -> queueCard(node, index, layout.queue[index]) }
+                if (frame.orderedQueueIds.isEmpty()) label(when (frame.queueState) { BestFirstQueueState.INITIAL_EMPTY -> "QUEUE EMPTY · waiting for candidates"; BestFirstQueueState.EMPTIED_BY_PRUNING -> "QUEUE CLEARED · ${frame.pruned.size} nodes safely pruned"; BestFirstQueueState.FINISHED_EMPTY -> "QUEUE EMPTY · search complete"; else -> "QUEUE EMPTY" }, Rect2D(18f, 82f, layout.width - 36f, 22f), Color(0xFF9CA3AF), 9)
+                frame.extracted?.let { n -> card(layout.extracted, if (frame.showActualCost) Color(0xFF10B981) else Color(0xFFFA6E13)); label("EXTRACTED ${n.id}", layout.extracted); label("lower bound ${n.bound}" + if (frame.showActualCost) " · cost ${n.cost}" else "", layout.extracted.copy(top = 160f), Color.White, 8) }
+            }
             if (frame.pruned.isNotEmpty()) {
                 card(layout.pruned, Color(0xFFEF4444))
                 val proof = "PRUNED · min ${frame.pruned.minOf { it.bound }} ≥ ${frame.pruned.first().threshold} · ${frame.pruned.size} nodes"
