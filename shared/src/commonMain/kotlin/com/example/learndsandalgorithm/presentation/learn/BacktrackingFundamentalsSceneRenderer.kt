@@ -32,9 +32,13 @@ private val FundamentalBlue = Color(0xFF38BDF8)
 private val FundamentalSecondary = Color(0xFF9CA3AF)
 
 @Composable
-internal fun BacktrackingFundamentalsSceneRenderer(presentation: FundamentalsTreePresentation, frame: FundamentalsTreeFrame) {
+internal fun BacktrackingFundamentalsSceneRenderer(presentation: FundamentalsTreePresentation, frame: FundamentalsTreeFrame, stepIndex: Int, resetGeneration: Int) {
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+        fundamentalsTravel(presentation.frames[lo], presentation.frames[hi]) != null
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val measurer = rememberTextMeasurer()
+        val measurer = rememberTextMeasurer(cacheSize = 128)
         val density = LocalDensity.current
         fun extent(text: String, size: Int, bold: Boolean = true): Pair<Float, Float> {
             val result = measurer.measure(AnnotatedString(text), TextStyle(fontSize = size.sp,
@@ -69,6 +73,11 @@ internal fun BacktrackingFundamentalsSceneRenderer(presentation: FundamentalsTre
         VisualizerCanvasViewport(modifier = Modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID,
             state = rememberVisualizerCanvasState(key = "backtracking-fundamentals", initialScaleMode = VisualizerCanvasInitialScale.AUTO_FIT)) {
             Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+                val edge = backtrackingMotionEdge(stepIndex, motion.value, presentation.frames.size)
+                    ?.takeIf { fundamentalsTravel(presentation.frames[it.lower], presentation.frames[it.upper]) != null }
+                val progress = edge?.progress ?: 1f
+                val frame = edge?.let { presentation.frames[if (progress < .94f) it.lower else it.upper] } ?: frame
+                val travel = edge?.let { fundamentalsTravel(presentation.frames[it.lower], presentation.frames[it.upper]) }
                 fun rect(bounds: BacktrackingFundamentalsRect, fill: Color, border: Color) {
                     val pos = Offset(bounds.x.dp.toPx(), bounds.y.dp.toPx())
                     val size = Size(bounds.width.dp.toPx(), bounds.height.dp.toPx())
@@ -118,6 +127,16 @@ internal fun BacktrackingFundamentalsSceneRenderer(presentation: FundamentalsTre
                         drawLine(color, tip, base + normal, 1.5.dp.toPx())
                         drawLine(color, tip, base - normal, 1.5.dp.toPx())
                     }
+                }
+                if (travel != null && progress > 0f && progress < .94f) {
+                    val source = layout.nodes.getValue(travel.from)
+                    val destination = layout.nodes.getValue(travel.to)
+                    val from = Offset(source.centerX.dp.toPx(), (if (travel.returning) source.y else source.bottom).dp.toPx())
+                    val to = Offset(destination.centerX.dp.toPx(), (if (travel.returning) destination.bottom else destination.y).dp.toPx())
+                    val head = from + (to - from) * (progress / .94f).coerceIn(0f, 1f)
+                    val color = if (travel.returning) FundamentalRed else FundamentalOrange
+                    drawLine(color, from, head, 2.5.dp.toPx())
+                    drawCircle(color, 2.5.dp.toPx(), head)
                 }
                 presentation.nodes.forEach { node ->
                     val bounds = layout.nodes.getValue(node.path)

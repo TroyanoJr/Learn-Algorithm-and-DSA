@@ -40,10 +40,14 @@ private val CounterActiveHeader = Color(0xFF13233A)
 @Composable
 internal fun GreedyCounterexamplesSceneRenderer(
     presentation: GreedyCounterexamplesScenePresentation,
-    frame: GreedyCounterexamplesSceneFrame
+    frame: GreedyCounterexamplesSceneFrame, stepIndex: Int, resetGeneration: Int
 ) {
+    val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+    val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+        counterMotionKind(presentation.frames[lo], presentation.frames[hi]) != null
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val textMeasurer = rememberTextMeasurer()
+        val textMeasurer = rememberTextMeasurer(cacheSize = 128)
         val density = LocalDensity.current
 
         fun extent(text: String, width: Float, size: Float, weight: FontWeight): CounterexampleTextExtent {
@@ -77,7 +81,7 @@ internal fun GreedyCounterexamplesSceneRenderer(
             )
         }
 
-        val coinTextExtent = remember(presentation, density) {
+        val coinTextExtent = remember(presentation, density, textMeasurer) {
             presentation.frames.flatMap { it.greedyCoins + it.optimalCoins }
                 .distinctBy { it.id to it.value }
                 .map { occurrence -> extent(occurrence.value.toString(), 10_000f, 12f, FontWeight.Bold) }
@@ -123,17 +127,18 @@ internal fun GreedyCounterexamplesSceneRenderer(
 
         // Establish natural widths in the original full-width cells before evaluating whether
         // count and remaining amount can safely share the compact footer.
-        val initialLayout = remember(presentation, frame, maxWidth, coinDiameter) {
-            GreedyCounterexamplesSceneLayout.calculate(presentation, frame, maxWidth.value, coinDiameter)
+        val initialLayout = remember(presentation, maxWidth, coinDiameter) {
+            GreedyCounterexamplesSceneLayout.calculate(presentation, presentation.frames.first(), maxWidth.value, coinDiameter)
         }
-        val firstMetrics = remember(presentation, initialLayout, density) { measureSceneText(initialLayout) }
-        val measuredLayout = remember(presentation, frame, maxWidth, maxHeight, coinDiameter, firstMetrics) {
-            GreedyCounterexamplesSceneLayout.calculate(presentation, frame, maxWidth.value, coinDiameter, firstMetrics, maxHeight.value)
+        val firstMetrics = remember(presentation, initialLayout, density, textMeasurer) { measureSceneText(initialLayout) }
+        val measuredLayout = remember(presentation, maxWidth, maxHeight, coinDiameter, firstMetrics) {
+            GreedyCounterexamplesSceneLayout.calculate(presentation, presentation.frames.first(), maxWidth.value, coinDiameter, firstMetrics, maxHeight.value)
         }
-        val textExtents = remember(presentation, measuredLayout, density) { measureSceneText(measuredLayout) }
-        val layout = remember(presentation, frame, maxWidth, maxHeight, coinDiameter, textExtents) {
-            GreedyCounterexamplesSceneLayout.calculate(presentation, frame, maxWidth.value, coinDiameter, textExtents, maxHeight.value)
+        val textExtents = remember(presentation, measuredLayout, density, textMeasurer) { measureSceneText(measuredLayout) }
+        val layouts = remember(presentation, maxWidth, maxHeight, coinDiameter, textExtents) {
+            presentation.frames.map { GreedyCounterexamplesSceneLayout.calculate(presentation, it, maxWidth.value, coinDiameter, textExtents, maxHeight.value) }
         }
+        val layout = layouts[stepIndex]
 
         VisualizerCanvasViewport(
             modifier = Modifier.fillMaxSize(),
@@ -144,6 +149,12 @@ internal fun GreedyCounterexamplesSceneRenderer(
             )
         ) {
             Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+                val edge = backtrackingMotionEdge(stepIndex, motion.value, presentation.frames.size)
+                    ?.takeIf { counterMotionKind(presentation.frames[it.lower], presentation.frames[it.upper]) != null }
+                val progress = edge?.progress ?: 1f
+                val kind = edge?.let { counterMotionKind(presentation.frames[it.lower], presentation.frames[it.upper]) }
+                val frame = edge?.let { presentation.frames[if (progress < .94f) it.lower else it.upper] } ?: frame
+                val layout = edge?.let { layouts[if (progress < .94f) it.lower else it.upper] } ?: layout
                 fun measure(
                     text: String,
                     bounds: CounterexampleRect,
@@ -182,14 +193,15 @@ internal fun GreedyCounterexamplesSceneRenderer(
                     drawRoundRect(outline, topLeft, size, CornerRadius(radius.dp.toPx()), style = Stroke(1.dp.toPx()))
                 }
 
-                fun coin(placement: CounterexampleCoinLayout, fill: Color, outline: Color) {
+                fun coin(placement: CounterexampleCoinLayout, fill: Color, outline: Color, alpha: Float = 1f, scale: Float = 1f) {
+                    if (alpha <= 0f) return
                     val circleDiameter = minOf(placement.circle.width, placement.circle.height).dp.toPx()
                     val center = Offset(
                         placement.circle.x.dp.toPx() + circleDiameter / 2f,
                         placement.circle.y.dp.toPx() + circleDiameter / 2f
                     )
-                    drawCircle(fill, circleDiameter / 2f, center)
-                    drawCircle(outline, circleDiameter / 2f, center, style = Stroke(1.dp.toPx()))
+                    drawCircle(fill.copy(alpha = alpha), circleDiameter / 2f * scale, center)
+                    drawCircle(outline.copy(alpha = alpha), circleDiameter / 2f * scale, center, style = Stroke(1.dp.toPx()))
                     val valueLayout = textMeasurer.measure(
                         AnnotatedString(placement.value.toString()),
                         TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
@@ -203,7 +215,7 @@ internal fun GreedyCounterexamplesSceneRenderer(
                     drawText(
                         valueLayout,
                         topLeft = Offset(center.x - valueLayout.size.width / 2f, center.y - valueLayout.size.height / 2f),
-                        color = CounterPrimary
+                        color = CounterPrimary.copy(alpha = alpha)
                     )
                 }
 
@@ -237,7 +249,18 @@ internal fun GreedyCounterexamplesSceneRenderer(
 
                 rounded(layout.greedyCard, CounterRegion, if (frame.failureDemonstrated) CounterRed else CounterBorder)
                 label("GREEDY (LARGEST-FIRST)", layout.greedyHeading, CounterRed, 10f, FontWeight.Bold)
-                if (frame.greedyCoins.isEmpty()) {
+                if (kind == CounterMotionKind.TAKE && edge != null && progress < .94f) {
+                    val prior = layouts[edge.lower].greedyCoins.associateBy { it.id }
+                    if (prior.isEmpty() && progress < .45f) label("No coins yet", layout.greedyEmptyMessage, CounterSecondary.copy(alpha = 1f - progress / .45f), 11f, FontWeight.Bold)
+                    layouts[edge.upper].greedyCoins.forEach { next ->
+                        val old = prior[next.id]
+                        val x = counterMotionX(old?.circle?.x ?: next.circle.x, next.circle.x, counterShiftProgress(progress))
+                        val moved = next.copy(circle = next.circle.copy(x = x))
+                        // New coin fades in only after surviving coins have reached their reserved positions.
+                        val alpha = if (old == null) counterNewAlpha(progress) else 1f
+                        coin(moved, CounterRejected, CounterRed, alpha, if (old == null) .85f + .15f * alpha else 1f)
+                    }
+                } else if (frame.greedyCoins.isEmpty()) {
                     label("No coins yet", layout.greedyEmptyMessage, CounterSecondary, 11f, FontWeight.Bold)
                 } else {
                     layout.greedyCoins.forEach { coin(it, CounterRejected, CounterRed) }
@@ -248,7 +271,14 @@ internal fun GreedyCounterexamplesSceneRenderer(
                 val optimalColor = if (frame.optimalRevealed && !frame.step.optimalExists) CounterSecondary else CounterGreen
                 rounded(layout.optimalCard, CounterRegion, if (frame.optimalRevealed && frame.step.optimalExists) CounterGreen else CounterBorder)
                 label(counterexampleOptimalHeadingText(), layout.optimalHeading, optimalColor, 10f, FontWeight.Bold)
-                if (frame.optimalRevealed) {
+                if (kind == CounterMotionKind.REVEAL && edge != null && progress < .94f) {
+                    if (progress < .2f) label("?", layout.optimalHiddenMark, CounterSecondary.copy(alpha = 1f - progress / .2f), 14f, FontWeight.Bold)
+                    layouts[edge.upper].optimalCoins.forEachIndexed { index, placement ->
+                        val alpha = counterRevealAlpha(index, layouts[edge.upper].optimalCoins.size, ((progress - .2f) / .74f).coerceIn(0f, 1f))
+                        coin(placement, CounterSelected, CounterGreen, alpha, .85f + .15f * alpha)
+                    }
+                    label(counterexampleOptimalCountText(frame), layout.optimalCount, CounterSecondary, 8f, FontWeight.Bold)
+                } else if (frame.optimalRevealed) {
                     layout.optimalCoins.forEach { coin(it, CounterSelected, CounterGreen) }
                     label(counterexampleOptimalCountText(frame), layout.optimalCount, optimalColor, 10f, FontWeight.Bold)
                 } else {

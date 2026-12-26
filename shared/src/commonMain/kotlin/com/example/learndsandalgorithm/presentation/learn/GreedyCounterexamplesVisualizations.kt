@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -23,6 +24,7 @@ internal fun GreedyCounterexamplesVisualizationCard(title: String = "Greedy Coun
     val steps = remember { GreedyCounterexamplesTrace.createTrace() }
     val playback = rememberVisualizerPlaybackState(stepCount = steps.size, initialStep = 0)
     val presentation = remember(steps) { DedicatedGreedyCounterexamplesSceneBuilder.build(steps) }
+    var motionResetGeneration by remember { mutableIntStateOf(0) }
     val stepIndex = playback.safeStepIndex
     val frame = presentation.frames[stepIndex]
     val step = frame.step
@@ -56,12 +58,12 @@ internal fun GreedyCounterexamplesVisualizationCard(title: String = "Greedy Coun
                 GreedySceneTone.ACCENT -> Color(0xFF38BDF8)
                 else -> Color(0xFFFA6E13)
             },
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); motionResetGeneration++ },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
-            onClose = { playback.reset(); expanded = false },
-            visualContent = { GreedyCounterexamplesSceneRenderer(presentation, frame) },
+            onClose = { playback.reset(); motionResetGeneration++; expanded = false },
+            visualContent = { GreedyCounterexamplesSceneRenderer(presentation, frame, stepIndex, motionResetGeneration) },
             detailsContent = { R1GreedyCounterexampleDetails(steps, stepIndex) }
         )
     }
