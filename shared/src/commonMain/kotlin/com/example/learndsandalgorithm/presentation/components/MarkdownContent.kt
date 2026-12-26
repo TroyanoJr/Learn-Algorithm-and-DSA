@@ -1,6 +1,7 @@
 package com.example.learndsandalgorithm.presentation.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -29,6 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -83,6 +90,19 @@ sealed interface MarkdownBlock {
     ) : MarkdownBlock
 }
 
+internal fun MarkdownBlock.hasPitfallMarker(): Boolean = when (this) {
+    is MarkdownBlock.Heading -> text.trim().let { heading ->
+        heading.equals("Common Pitfalls", ignoreCase = true) ||
+            heading.equals("Key Trade-offs & Common Pitfalls", ignoreCase = true) ||
+            heading.equals("Critical Pitfall", ignoreCase = true)
+    }
+    is MarkdownBlock.Paragraph -> text.trimStart().let { paragraph ->
+        paragraph.startsWith("**Critical Pitfall:**", ignoreCase = true) ||
+            paragraph.startsWith("Critical Pitfall:", ignoreCase = true)
+    }
+    else -> false
+}
+
 @Composable
 fun MarkdownContent(
     content: String,
@@ -103,22 +123,26 @@ fun MarkdownContent(
                             2 -> Triple(20.sp, FontWeight.Bold, TextPrimary)
                             else -> Triple(17.sp, FontWeight.SemiBold, TextPrimary)
                         }
-                        Text(
-                            text = parseInlineMarkdown(block.text),
-                            fontSize = fontSize,
-                            fontWeight = fontWeight,
-                            color = color,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
+                        MarkdownPitfallDecoration(block.hasPitfallMarker(), heading = true) {
+                            Text(
+                                text = parseInlineMarkdown(block.text),
+                                fontSize = fontSize,
+                                fontWeight = fontWeight,
+                                color = color,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
                     }
 
                     is MarkdownBlock.Paragraph -> {
-                        Text(
-                            text = parseInlineMarkdown(block.text),
-                            fontSize = 15.sp,
-                            color = TextSecondary,
-                            lineHeight = 22.sp
-                        )
+                        MarkdownPitfallDecoration(block.hasPitfallMarker()) {
+                            Text(
+                                text = parseInlineMarkdown(block.text),
+                                fontSize = 15.sp,
+                                color = TextSecondary,
+                                lineHeight = 22.sp
+                            )
+                        }
                     }
 
                     is MarkdownBlock.UnorderedListItem -> {
@@ -192,6 +216,57 @@ fun MarkdownContent(
                 }
             }
         }
+    }
+}
+
+// Decorative only: the existing heading or bold label already names the warning.
+// Ordinary blocks retain exactly the same layout; no additional row is emitted.
+@Composable
+private fun MarkdownPitfallDecoration(
+    marked: Boolean,
+    heading: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    if (!marked) {
+        content()
+        return
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Canvas(
+            modifier = Modifier
+                .padding(top = if (heading) 5.dp else 2.dp)
+                .size(if (heading) 20.dp else 18.dp)
+        ) {
+            val side = size.minDimension
+            val triangle = Path().apply {
+                moveTo(side * 0.5f, side * 0.10f)
+                lineTo(side * 0.92f, side * 0.87f)
+                lineTo(side * 0.08f, side * 0.87f)
+                close()
+            }
+            drawPath(
+                path = triangle,
+                color = AccentColor,
+                style = Stroke(width = side * 0.09f, join = StrokeJoin.Round)
+            )
+            drawLine(
+                color = AccentColor,
+                start = Offset(side * 0.5f, side * 0.37f),
+                end = Offset(side * 0.5f, side * 0.56f),
+                strokeWidth = side * 0.09f,
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = AccentColor,
+                radius = side * 0.045f,
+                center = Offset(side * 0.5f, side * 0.70f)
+            )
+        }
+        Box(modifier = Modifier.weight(1f)) { content() }
     }
 }
 
