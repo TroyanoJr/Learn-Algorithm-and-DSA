@@ -12,8 +12,8 @@ internal data class UniquePathsLayout(val width: Float, val height: Float, val h
         val from = cells[source.row][source.column]
         val to = cells[destination.row][destination.column]
         val vertical = source.row != destination.row
-        return PathArrowGeometry(from.right - 3f, if (vertical) from.bottom - 3f else from.y + 3f,
-            if (vertical) to.right - 3f else to.x + 3f, to.y + 3f)
+        return if (vertical) PathArrowGeometry(from.centerX, from.bottom - 3f, to.centerX, to.y + 3f)
+        else PathArrowGeometry(from.right - 3f, from.centerY, to.x + 3f, to.centerY)
     }
 }
 internal data class PathArrowGeometry(val startX: Float, val startY: Float, val endX: Float, val endY: Float)

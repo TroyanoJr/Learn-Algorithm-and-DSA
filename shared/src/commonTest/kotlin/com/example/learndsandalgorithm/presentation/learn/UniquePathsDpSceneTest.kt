@@ -64,4 +64,21 @@ class UniquePathsDpSceneTest {
         assertFailsWith<IllegalArgumentException> { UniquePathsDpTrace.createTrace(3, -1) }
         assertTrue(scene.frames.last().step.explanation.contains("grid space: O(R * C)"))
     }
+    @Test
+    fun orthogonalDependenciesUseCenteredFacingEdgesAtDifferentTextSizes() {
+        val scene = UniquePathsDpSceneBuilder.build(UniquePathsDpTrace.createTrace(3, 4))
+        for (height in listOf(14f, 21f, 28f)) for (width in listOf(18f, 27f, 36f)) {
+            val layout = UniquePathsDpSceneLayout.calculate(scene, 360f, 200f, height, width)
+            scene.frames.filter { it.dependencies.isNotEmpty() }.forEach { frame ->
+                val dest = PathCellId(frame.step.currentR!!, frame.step.currentC!!)
+                val b = layout.cells[dest.row][dest.column]
+                frame.dependencies.forEach { source ->
+                    val a = layout.cells[source.row][source.column]
+                    val expected = if (source.row != dest.row) PathArrowGeometry(a.centerX, a.bottom - 3f, b.centerX, b.y + 3f)
+                    else PathArrowGeometry(a.right - 3f, a.centerY, b.x + 3f, b.centerY)
+                    assertEquals(expected, layout.dependencyArrow(source, dest))
+                }
+            }
+        }
+    }
 }

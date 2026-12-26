@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -33,6 +32,7 @@ private val OrangeAccent = Color(0xFFFA6E13)
 private val BlueAccent = Color(0xFF38BDF8)
 private val GreenAccent = Color(0xFF10B981)
 private val TextSecondary = Color(0xFF9CA3AF)
+private const val GraphTopologySummary = "G=(V,E) · |V|=5 · |E|=5 · V={A, B, C, D, E} · E={AB, AC, BD, CD, DE}"
 
 @Composable
 internal fun GraphFundamentalsVisualizationCard(
@@ -83,9 +83,8 @@ internal fun GraphFundamentalsVisualizationCard(
             graphR2B5BStructuredDetails(steps, stepIndex, scenes,
                 badge = { it.badgeText }, explanation = { it.explanation }, badgeSize = 15,
                 sceneFits = rememberGraphCandidateSceneFit(scenes, GraphSceneLayout.MIN_CLEARANCE_DP),
-                extraWidth = { item ->
-                    maxOf(row(naturalText("CURRENT CONCEPT", 9), text("Graph Topology G=(V,E)", 10), gap = 8f),
-                        inset(text("GRAPH TOPOLOGY: V = {A, B, C, D, E}; E = {AB, AC, BD, CD, DE}; Vertices = 5, Edges = 5", 11), 3f))
+                extraWidth = {
+                    maxOf(naturalText("CURRENT CONCEPT", 9), inset(text(GraphTopologySummary, 11), 3f))
                 }) { i, _ ->
                 GraphFundamentalsDetailsAndStepsContent(steps[i], i, steps.size, 1f)
             }
@@ -168,10 +167,7 @@ private fun GraphFundamentalsDetailsAndStepsContent(
 ) {
     GraphR2B5BDetailsColumn(2.dp * scale) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("CURRENT CONCEPT", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text("Graph Topology G=(V,E)", color = GreenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
+                Text("CURRENT CONCEPT", color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Text(
                     step.badgeText,
                     color = when (step.topic) {
@@ -193,9 +189,7 @@ private fun GraphFundamentalsDetailsAndStepsContent(
                 compact = true
             )
 
-            GraphFundamentalsInfo(
-                "GRAPH TOPOLOGY: V = {A, B, C, D, E}; E = {AB, AC, BD, CD, DE}; Vertices = 5, Edges = 5"
-            )
+            GraphFundamentalsInfo(GraphTopologySummary)
     }
 }
 

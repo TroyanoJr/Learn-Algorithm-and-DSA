@@ -36,8 +36,8 @@ class GraphR2B5BModalUiTest {
         val scenarios = when (number) {
             1 -> graphFundamentalsOptions.map { (topic, label) -> Scenario(label,
                 GraphFundamentalsTrace.stepsForTopic(topic).map { Frame(it.badgeText, it.explanation, listOf(
-                    "CURRENT CONCEPT", "Graph Topology G=(V,E)",
-                    "GRAPH TOPOLOGY: V = {A, B, C, D, E}; E = {AB, AC, BD, CD, DE}; Vertices = 5, Edges = 5")) }) }
+                    "CURRENT CONCEPT",
+                    "G=(V,E) · |V|=5 · |E|=5 · V={A, B, C, D, E} · E={AB, AC, BD, CD, DE}")) }) }
             2 -> graphRepresentationOptions.map { (view, label) -> Scenario(label,
                 GraphRepresentationsTrace.stepsForView(view).map { Frame(it.badgeText, it.explanation, listOf("CURRENT REPRESENTATION", "Graph G = (V, E)")) }) }
             3 -> listOf(Scenario(null, GraphBfsTrace.stepsForBfs().map { step ->
@@ -241,7 +241,7 @@ class GraphR2B5BModalUiTest {
                             }
                             if (text == frame.badge) assertTrue(node.positionInRoot.y + node.size.height <= stepCard.positionInRoot.y + 1f,
                                 "$context operation moved below Steps")
-                            val headerCount = when (number) { 5 -> 3; 6 -> 1; else -> 2 }
+                            val headerCount = when (number) { 1, 6 -> 1; 5 -> 3; else -> 2 }
                             if (text in frame.data.drop(headerCount)) assertTrue(node.positionInRoot.y >= stepCard.positionInRoot.y + stepCard.size.height - 1f,
                                 "$context auxiliary moved above Steps: $text")
                         }
@@ -251,13 +251,31 @@ class GraphR2B5BModalUiTest {
                     val range = scrollNodes.single().config[SemanticsProperties.VerticalScrollAxisRange]
                     assertTrue(range.value() <= 1f && range.maxValue() > 0f, "$context stale or unnecessary scroll")
                 }
-                if (scrollNodes.isNotEmpty() && !exercisedScroll) {
+                val directedLastStep = number == 1 && scenario.label == "2. Directed vs Undirected" && index == 1
+                if (scrollNodes.isNotEmpty() && (!exercisedScroll || directedLastStep)) {
                     runOnIdle { assertTrue(scrollNodes.single().config[SemanticsActions.ScrollBy].action?.invoke(0f, 100000f) == true, "$context scroll action failed") }
                     runOnIdle {
                         val axis = scrollNodes.single().config[SemanticsProperties.VerticalScrollAxisRange]
                         assertTrue(axis.maxValue() > 0f && axis.value() >= axis.maxValue() - 1f, "$context cannot reach explanation end")
                     }
                     exercisedScroll = true
+                }
+                if (directedLastStep) {
+                    val explanationNode = onAllNodes(hasText(frame.explanation) and hasAnyAncestor(hasTestTag("r2b5b-details")), useUnmergedTree = true)
+                        .fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }.single()
+                    runOnIdle {
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        assertTrue(explanationNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true, "$context missing final explanation layout")
+                        val result = layouts.single()
+                        val coordinates = explanationNode.layoutInfo.coordinates
+                        val raw = panel.layoutInfo.coordinates.localBoundingBoxOf(coordinates, clipBounds = false)
+                        val visible = panel.layoutInfo.coordinates.localBoundingBoxOf(coordinates, clipBounds = true)
+                        val last = result.lineCount - 1
+                        assertTrue(last >= 0 && result.getLineEnd(last) >= frame.explanation.length, "$context missing final text")
+                        assertTrue(visible.top <= raw.top + result.getLineTop(last) + 1f &&
+                            visible.bottom >= raw.top + result.getLineBottom(last) - 1f,
+                            "$context final explanation line not fully visible after scrolling")
+                    }
                 }
             }
             if (scenario.frames.size > 1) onNodeWithContentDescription("Previous step").performClick()

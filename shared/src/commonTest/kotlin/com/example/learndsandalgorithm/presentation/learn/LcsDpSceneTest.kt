@@ -68,4 +68,24 @@ class LcsDpSceneTest {
             }
         }
     }
+    @Test
+    fun orthogonalArrowsCenterBothDirectionsAndDiagonalsKeepCornerAnchors() {
+        val scene = LcsDpSceneBuilder.build(LcsDpTrace.createTrace())
+        for (height in listOf(14f, 21f, 28f)) for (width in listOf(18f, 27f, 36f)) {
+            val layout = LcsDpSceneLayout.calculate(scene, 360f, 200f, height, width)
+            val origin = LcsCellId(2, 1)
+            val a = layout.cells[origin.row][origin.column]
+            for (dr in -1..1) for (dc in -1..1) {
+                if (dr == 0 && dc == 0) continue
+                val target = LcsCellId(origin.row + dr, origin.column + dc)
+                val b = layout.cells[target.row][target.column]
+                val expected = LcsArrowGeometry(
+                    if (dc > 0) a.right - 3f else if (dc < 0) a.x + 3f else a.centerX,
+                    if (dr > 0) a.bottom - 3f else if (dr < 0) a.y + 3f else a.centerY,
+                    if (dc > 0) b.x + 3f else if (dc < 0) b.right - 3f else b.centerX,
+                    if (dr > 0) b.y + 3f else if (dr < 0) b.bottom - 3f else b.centerY)
+                assertEquals(expected, layout.arrow(origin, target))
+            }
+        }
+    }
 }

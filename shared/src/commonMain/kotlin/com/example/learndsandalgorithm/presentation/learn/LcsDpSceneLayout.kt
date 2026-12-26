@@ -14,10 +14,11 @@ internal data class LcsLayout(val width: Float, val height: Float, val heading: 
         val b = cells[to.row][to.column]
         val down = b.y > a.y; val up = b.y < a.y
         val right = b.x > a.x; val left = b.x < a.x
-        val sx = if (right) a.right - 3f else if (left) a.x + 3f else a.right - 3f
-        val ex = if (right) b.x + 3f else if (left) b.right - 3f else b.right - 3f
-        val sy = if (down) a.bottom - 3f else if (up) a.y + 3f else a.y + 3f
-        val ey = if (down) b.y + 3f else if (up) b.bottom - 3f else b.y + 3f
+        // Center the facing edges for orthogonal moves; keep diagonal corner anchors.
+        val sx = if (right) a.right - 3f else if (left) a.x + 3f else a.centerX
+        val ex = if (right) b.x + 3f else if (left) b.right - 3f else b.centerX
+        val sy = if (down) a.bottom - 3f else if (up) a.y + 3f else a.centerY
+        val ey = if (down) b.y + 3f else if (up) b.bottom - 3f else b.centerY
         return LcsArrowGeometry(sx, sy, ex, ey)
     }
 }
