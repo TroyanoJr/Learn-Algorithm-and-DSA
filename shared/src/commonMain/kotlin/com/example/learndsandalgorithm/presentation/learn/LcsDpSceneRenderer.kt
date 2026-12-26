@@ -36,9 +36,9 @@ private fun lcsFormula(frame: LcsSceneFrame): String {
 }
 
 @Composable
-internal fun LcsDpSceneRenderer(scene: LcsPresentation, frame: LcsSceneFrame) {
+internal fun LcsDpSceneRenderer(scene: LcsPresentation, frame: LcsSceneFrame, stepIndex: Int, resetGeneration: Int) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val measurer = rememberTextMeasurer(); val density = LocalDensity.current
+        val measurer = rememberTextMeasurer(cacheSize = 128); val density = LocalDensity.current
         fun measure(s: String, size: Int = 10): Pair<Float, Float> {
             val result = measurer.measure(AnnotatedString(s), TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), softWrap = false)
             return with(density) { ceil(result.size.width.toDp().value) to ceil(result.size.height.toDp().value) }
@@ -52,9 +52,18 @@ internal fun LcsDpSceneRenderer(scene: LcsPresentation, frame: LcsSceneFrame) {
                 maxOf(dimensions.maxOf { it.second }, cells.maxOfOrNull { it.second } ?: 0f),
                 maxOf(cells.maxOfOrNull { it.first } ?: 10f, headers.maxOrNull() ?: 0f), headers.maxOrNull() ?: 10f)
         }
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+            lcsReconstructionMotion(scene.frames[lo], scene.frames[hi])
+        }
         VisualizerCanvasViewport(modifier = Modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID,
             state = rememberVisualizerCanvasState(key = "dp-lcs", initialScaleMode = VisualizerCanvasInitialScale.AUTO_FIT)) {
             Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+                val candidateEdge = backtrackingMotionEdge(stepIndex, motion.value, scene.frames.size)
+                    ?.takeIf { lcsReconstructionMotion(scene.frames[it.lower], scene.frames[it.upper]) }
+                val frame = candidateEdge?.let { scene.frames[if (it.progress <= 0f) it.lower else it.upper] } ?: frame
+                val motionEdge = candidateEdge?.takeIf { it.progress > 0f && it.progress < 1f }
+                val progress = motionEdge?.progress ?: 1f
                 fun text(value: String, rect: LcsRect, color: Color, center: Boolean = false, size: Int = 10) {
                     val result = measurer.measure(AnnotatedString(value), TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), softWrap = false)
                     drawText(result, topLeft = Offset(rect.x.dp.toPx() + if (center) (rect.width.dp.toPx() - result.size.width) / 2f else 0f,
@@ -114,19 +123,27 @@ internal fun LcsDpSceneRenderer(scene: LcsPresentation, frame: LcsSceneFrame) {
                 }
                 if (s.action == LcsAction.RECONSTRUCT && s.currentI != null && s.currentJ != null && s.nextI != null && s.nextJ != null) {
                     val from = LcsCellId(s.currentI, s.currentJ); val to = LcsCellId(s.nextI, s.nextJ)
-                    val (start, end) = edge(from, to)
+                    val (start, destinationEnd) = edge(from, to)
+                    val fraction = gridDpDependencyReveal(progress)
+                    val end = start + (destinationEnd - start) * fraction
                     val movementColor = if (s.acceptedCharacter != null) LcsGreen else LcsOrange
                     drawLine(movementColor, start, end, 2.dp.toPx())
+                    if (motionEdge != null && fraction > 0f && fraction < 1f) drawCircle(movementColor, 2.dp.toPx(), end)
                     val dx = end.x - start.x; val dy = end.y - start.y
                     val length = kotlin.math.sqrt(dx * dx + dy * dy)
                     if (length > 0f) {
-                        val ux = dx / length; val uy = dy / length; val h = 4.dp.toPx()
+                        val ux = dx / length; val uy = dy / length; val h = if (fraction >= 1f) 4.dp.toPx() else minOf(4.dp.toPx(), length * .6f)
                         drawLine(movementColor, end, Offset(end.x - h * ux - h * uy / 2f, end.y - h * uy + h * ux / 2f), 1.dp.toPx())
                         drawLine(movementColor, end, Offset(end.x - h * ux + h * uy / 2f, end.y - h * uy - h * ux / 2f), 1.dp.toPx())
                     }
                 }
                 text(lcsFormula(frame), layout.summary[0], Color.White)
-                text("Subsequence: '${s.lcsString}' · reconstructed ${s.lcsString.length} / ${s.dpMatrix.last().last()}", layout.summary[1], LcsGreen)
+                val prior = motionEdge?.let { scene.frames[it.lower].step.lcsString }
+                val reveal = gridDpResultReveal(progress)
+                if (prior != null && prior != s.lcsString && reveal < 1f) {
+                    if (reveal < .5f) text("Subsequence: '$prior' · reconstructed ${prior.length} / ${s.dpMatrix.last().last()}", layout.summary[1], LcsGreen.copy(alpha = 1f - 2f * reveal))
+                    else text("Subsequence: '${s.lcsString}' · reconstructed ${s.lcsString.length} / ${s.dpMatrix.last().last()}", layout.summary[1], LcsGreen.copy(alpha = 2f * reveal - 1f))
+                } else text("Subsequence: '${s.lcsString}' · reconstructed ${s.lcsString.length} / ${s.dpMatrix.last().last()}", layout.summary[1], LcsGreen)
             }
         }
     }

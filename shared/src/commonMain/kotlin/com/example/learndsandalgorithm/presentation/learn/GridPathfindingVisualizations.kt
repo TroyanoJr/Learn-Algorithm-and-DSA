@@ -3,6 +3,7 @@ package com.example.learndsandalgorithm.presentation.learn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ internal fun GridPathfindingVisualizationCard(
         stepCount = steps.size,
         initialStep = 0
     )
+    var motionResetGeneration by remember { mutableIntStateOf(0) }
     val stepIndex = playback.safeStepIndex
     val isPlaying = playback.isPlaying
     val isCompleted = playback.isCompleted
@@ -64,17 +66,18 @@ internal fun GridPathfindingVisualizationCard(
             layoutMode = VisualizerLayoutMode.FULL_WIDTH,
             detailsScrollable = false,
             statusColor = statusColor,
-            onReset = { playback.reset() },
+            onReset = { playback.reset(); motionResetGeneration++ },
             onPrevious = { playback.previous() },
             onTogglePlayback = { playback.togglePlayback() },
             onNext = { playback.next() },
             onClose = {
                 playback.reset()
+                motionResetGeneration++
                 isExpanded = false
             },
             visualContent = {
                 val presentation = remember(steps) { GridPathfindingSceneBuilder.build(steps) }
-                GridPathfindingSceneRenderer(presentation, presentation.frames[stepIndex])
+                GridPathfindingSceneRenderer(presentation, presentation.frames[stepIndex], stepIndex, motionResetGeneration)
             },
             detailsContent = {
                 BacktrackingDetailsPanel("GRID PATH DECISION", step.badgeText, statusColor,

@@ -33,9 +33,9 @@ private fun pathFormula(s: UniquePathsDpStep): String = when (s.action) {
     UniquePathsDpAction.FINISHED -> "Total unique paths: ${s.dpGrid.last().last()}"
 }
 @Composable
-internal fun UniquePathsDpSceneRenderer(scene: UniquePathsPresentation, frame: UniquePathsFrame) {
+internal fun UniquePathsDpSceneRenderer(scene: UniquePathsPresentation, frame: UniquePathsFrame, stepIndex: Int, resetGeneration: Int) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val measurer = rememberTextMeasurer(); val density = LocalDensity.current
+        val measurer = rememberTextMeasurer(cacheSize = 128); val density = LocalDensity.current
         fun measure(s: String, size: Int = 10): Pair<Float, Float> {
             val result = measurer.measure(AnnotatedString(s), TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), softWrap = false)
             return with(density) { ceil(result.size.width.toDp().value) to ceil(result.size.height.toDp().value) }
@@ -48,9 +48,18 @@ internal fun UniquePathsDpSceneRenderer(scene: UniquePathsPresentation, frame: U
                 maxOf(texts.maxOf { it.second }, cells.maxOfOrNull { it.second } ?: 0f),
                 maxOf(cells.maxOfOrNull { it.first } ?: 10f, headers.maxOrNull() ?: 0f), headers.maxOrNull() ?: 10f)
         }
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+            uniquePathsMotion(scene.frames[lo], scene.frames[hi])
+        }
         VisualizerCanvasViewport(modifier = Modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID,
             state = rememberVisualizerCanvasState(key = "dp-unique-paths", initialScaleMode = VisualizerCanvasInitialScale.AUTO_FIT)) {
             Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+                val candidateEdge = backtrackingMotionEdge(stepIndex, motion.value, scene.frames.size)
+                    ?.takeIf { uniquePathsMotion(scene.frames[it.lower], scene.frames[it.upper]) }
+                val frame = candidateEdge?.let { scene.frames[if (it.progress <= 0f) it.lower else it.upper] } ?: frame
+                val edge = candidateEdge?.takeIf { it.progress > 0f && it.progress < 1f }
+                val progress = edge?.progress ?: 1f
                 fun text(value: String, rect: PathRect, color: Color, center: Boolean = false, size: Int = 10) {
                     val result = measurer.measure(AnnotatedString(value), TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), softWrap = false)
                     drawText(result, topLeft = Offset(rect.x.dp.toPx() + if (center) (rect.width.dp.toPx() - result.size.width) / 2f else 0f,
@@ -80,19 +89,27 @@ internal fun UniquePathsDpSceneRenderer(scene: UniquePathsPresentation, frame: U
                     val pos = Offset(rect.x.dp.toPx(), rect.y.dp.toPx()); val size = Size(rect.width.dp.toPx(), rect.height.dp.toPx())
                     drawRoundRect(if (active) Color(0xFF123820) else Color(0xFF181824), pos, size, CornerRadius(4.dp.toPx()))
                     drawRoundRect(color, pos, size, CornerRadius(4.dp.toPx()), style = Stroke(1.dp.toPx()))
-                    text(s.dpGrid[r][c].toString(), rect, if (id in frame.computed) Color.White else PathGray, true, 12)
+                    if (active && edge != null) {
+                        val before = scene.frames[edge.lower].step.dpGrid[r][c]
+                        val reveal = gridDpResultReveal(progress)
+                        if (reveal < .5f) text(before.toString(), rect, PathGray.copy(alpha = 1f - 2f * reveal), true, 12)
+                        else text(s.dpGrid[r][c].toString(), rect, Color.White.copy(alpha = 2f * reveal - 1f), true, 12)
+                    } else text(s.dpGrid[r][c].toString(), rect, if (id in frame.computed) Color.White else PathGray, true, 12)
                 } }
                 if (s.action == UniquePathsDpAction.COMPUTE_CELL && s.currentR != null && s.currentC != null) {
                     val destination = PathCellId(s.currentR, s.currentC)
                     frame.dependencies.forEach { id ->
                         val arrow = layout.dependencyArrow(id, destination)
                         val start = Offset(arrow.startX.dp.toPx(), arrow.startY.dp.toPx())
-                        val end = Offset(arrow.endX.dp.toPx(), arrow.endY.dp.toPx())
+                        val destinationEnd = Offset(arrow.endX.dp.toPx(), arrow.endY.dp.toPx())
+                        val fraction = gridDpDependencyReveal(progress)
+                        val end = start + (destinationEnd - start) * fraction
                         drawLine(PathBlue, start, end, 1.dp.toPx())
+                        if (edge != null && fraction > 0f && fraction < 1f) drawCircle(PathBlue, 2.dp.toPx(), end)
                         val dx = end.x - start.x; val dy = end.y - start.y
                         val length = kotlin.math.sqrt(dx * dx + dy * dy)
                         if (length > 0f) {
-                            val ux = dx / length; val uy = dy / length; val h = 4.dp.toPx()
+                            val ux = dx / length; val uy = dy / length; val h = if (fraction >= 1f) 4.dp.toPx() else minOf(4.dp.toPx(), length * .6f)
                             drawLine(PathBlue, end, Offset(end.x - h * ux - h * uy / 2f, end.y - h * uy + h * ux / 2f), 1.dp.toPx())
                             drawLine(PathBlue, end, Offset(end.x - h * ux + h * uy / 2f, end.y - h * uy - h * ux / 2f), 1.dp.toPx())
                         }

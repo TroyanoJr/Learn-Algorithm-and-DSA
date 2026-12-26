@@ -47,9 +47,9 @@ private fun gridOperationLabel(frame: GridSceneFrame): String = when {
 }
 
 @Composable
-internal fun GridPathfindingSceneRenderer(presentation: GridPathPresentation, frame: GridSceneFrame) {
+internal fun GridPathfindingSceneRenderer(presentation: GridPathPresentation, frame: GridSceneFrame, stepIndex: Int, resetGeneration: Int) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val measurer = rememberTextMeasurer()
+        val measurer = rememberTextMeasurer(cacheSize = 128)
         val density = LocalDensity.current
         fun style(size: Int, bold: Boolean, lineHeight: Boolean = false) = TextStyle(fontSize = size.sp,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, lineHeight = if (lineHeight) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified)
@@ -81,9 +81,19 @@ internal fun GridPathfindingSceneRenderer(presentation: GridPathPresentation, fr
         }
         GridPathfindingSceneLayout.choose(presentation, maxWidth.value, maxHeight.value, choices)
         }
+        val speed = LocalVisualizerSpeed.current?.multiplier ?: 1f
+        val motion = rememberBacktrackingMotion(stepIndex, speed, resetGeneration) { lo, hi ->
+            gridPathMotion(presentation.frames[lo], presentation.frames[hi]) != null
+        }
         VisualizerCanvasViewport(modifier = Modifier.fillMaxSize(), mode = VisualizerCanvasMode.HYBRID,
             state = rememberVisualizerCanvasState(key = "backtracking-grid", initialScaleMode = VisualizerCanvasInitialScale.AUTO_FIT)) {
             Canvas(Modifier.size(layout.width.dp, layout.height.dp)) {
+                val candidateEdge = backtrackingMotionEdge(stepIndex, motion.value, presentation.frames.size)
+                    ?.takeIf { gridPathMotion(presentation.frames[it.lower], presentation.frames[it.upper]) != null }
+                val frame = candidateEdge?.let { presentation.frames[if (it.progress <= 0f) it.lower else it.upper] } ?: frame
+                val edge = candidateEdge?.takeIf { it.progress > 0f && it.progress < 1f }
+                val progress = edge?.progress ?: 1f
+                val movement = edge?.let { gridPathMotion(presentation.frames[it.lower], presentation.frames[it.upper]) }
                 fun card(rect: GridSceneRect, fill: Color, border: Color, dashed: Boolean = false) {
                     val pos = Offset(rect.x.dp.toPx(), rect.y.dp.toPx()); val size = Size(rect.width.dp.toPx(), rect.height.dp.toPx())
                     drawRoundRect(fill, pos, size, CornerRadius(6.dp.toPx()))
@@ -97,13 +107,14 @@ internal fun GridPathfindingSceneRenderer(presentation: GridPathPresentation, fr
                     val x = rect.x.dp.toPx() + if (centered) (rect.width.dp.toPx() - result.size.width) / 2f else 0f
                     drawText(result, topLeft = Offset(x, rect.y.dp.toPx() + if (wrap) 0f else (rect.height.dp.toPx() - result.size.height) / 2f), color = color)
                 }
-                fun arrow(a: GridSceneRect, b: GridSceneRect, color: Color) {
+                fun arrow(a: GridSceneRect, b: GridSceneRect, color: Color, fraction: Float = 1f) {
+                    if (fraction <= 0f) return
                     val segment = backtrackingConnection(backtrackingIconBounds(a.x, a.y, a.width, a.height),
                         backtrackingIconBounds(b.x, b.y, b.width, b.height))
                     val from = Offset(segment.startX.dp.toPx(), segment.startY.dp.toPx()); val to = Offset(segment.endX.dp.toPx(), segment.endY.dp.toPx())
                     val delta = to - from; val length = sqrt(delta.x * delta.x + delta.y * delta.y).coerceAtLeast(1f)
                     val unit = delta / length
-                    val tip = to; val base = tip - unit * 5.dp.toPx(); val normal = Offset(-unit.y, unit.x) * 3.dp.toPx()
+                    val tip = from + delta * fraction; val base = tip - unit * (if (fraction >= 1f) 5.dp.toPx() else minOf(5.dp.toPx(), length * fraction * .55f)); val normal = Offset(-unit.y, unit.x) * (if (fraction >= 1f) 3.dp.toPx() else minOf(3.dp.toPx(), length * fraction * .35f))
                     drawLine(color, from, tip, 2.dp.toPx()); drawLine(color, tip, base + normal, 2.dp.toPx()); drawLine(color, tip, base - normal, 2.dp.toPx())
                 }
                 card(layout.boardRegion, GridRegion, GridBorder)
@@ -117,14 +128,17 @@ internal fun GridPathfindingSceneRenderer(presentation: GridPathPresentation, fr
                     val border = when { rejected || p == frame.removedCell -> GridRed; current && !target -> GridOrange; inPath || target -> GridGreen; else -> GridBorder }
                     card(layout.cells.getValue(p), fill, border, p == frame.removedCell)
                 }
-                frame.connections.forEach { arrow(layout.cells.getValue(it.from), layout.cells.getValue(it.to), GridGreen) }
+                frame.connections.forEach {
+                    val fraction = if (movement?.forward == true && it.from == movement.from && it.to == movement.to) progress else 1f
+                    arrow(layout.cells.getValue(it.from), layout.cells.getValue(it.to), GridGreen, fraction)
+                }
                 if (frame.rejectionOrigin != null && frame.rejectedCell != null) {
                     val from = layout.cells[frame.rejectionOrigin]; val to = layout.cells[frame.rejectedCell] ?: layout.outside[frame.rejectedCell]
                     if (from != null && to != null) arrow(from, to, GridRed)
                 }
                 if (frame.removedCell != null && frame.restoredCell != null) {
                     val from = layout.cells[frame.removedCell]; val to = layout.cells[frame.restoredCell]
-                    if (from != null && to != null) arrow(from, to, GridRed)
+                    if (from != null && to != null) arrow(from, to, GridRed, if (movement?.forward == false) progress else 1f)
                 }
                 frame.rejectedCell?.let { rejected -> layout.outside[rejected]?.let {
                     card(it, GridRegion, GridRed, true)
@@ -142,12 +156,24 @@ internal fun GridPathfindingSceneRenderer(presentation: GridPathPresentation, fr
                         else -> BacktrackingIcon.FREE
                     }
                     val rect = layout.cells.getValue(p)
-                    drawBacktrackingIcon(symbol, backtrackingIconBounds(rect.x, rect.y, rect.width, rect.height),
-                        if (p == frame.removedCell) GridRed.copy(alpha = .65f) else Color.White)
+                    val movingEndpoint = movement != null && (p == movement.from || p == movement.to)
+                    val stationarySymbol = if (movingEndpoint && symbol == BacktrackingIcon.POSITION) {
+                        if (p in frame.path && p != movement?.to) BacktrackingIcon.PATH else BacktrackingIcon.FREE
+                    } else symbol
+                    if (!movingEndpoint || stationarySymbol == BacktrackingIcon.TARGET || stationarySymbol == BacktrackingIcon.PATH && progress > .35f) {
+                        drawBacktrackingIcon(stationarySymbol, backtrackingIconBounds(rect.x, rect.y, rect.width, rect.height),
+                            if (p == frame.removedCell) GridRed.copy(alpha = .65f) else Color.White)
+                    }
                     if (p == frame.rejectedCell && p in frame.path) {
                         val badge = rect.width * .30f
                         drawBacktrackingIcon(BacktrackingIcon.CROSS, backtrackingIconBounds(rect.right - badge, rect.y, badge, badge), GridRed)
                     }
+                }
+                movement?.let { move ->
+                    val a = layout.cells.getValue(move.from); val b = layout.cells.getValue(move.to)
+                    val rect = GridSceneRect(backtrackingMix(a.x, b.x, progress), backtrackingMix(a.y, b.y, progress), a.width, a.height)
+                    val fade = if (move.to == frame.step.targetCell) ((1f - progress) / .2f).coerceIn(0f, 1f) else 1f
+                    drawBacktrackingIcon(BacktrackingIcon.POSITION, backtrackingIconBounds(rect.x, rect.y, rect.width, rect.height), Color.White.copy(alpha = fade))
                 }
                 card(layout.explanationRegion, GridRegion, GridBorder)
                 label("COMPLEXITY & BOUNDS EXPLANATION:", layout.explanationHeading, GridBlue, 9)
