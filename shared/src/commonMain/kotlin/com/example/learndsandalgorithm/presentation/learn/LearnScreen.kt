@@ -224,7 +224,8 @@ internal fun LearnScreen(
     onSearchQueryChange: (String) -> Unit,
     searchIndex: LearnSearchIndex?,
     onSearchIndexReady: (LearnSearchIndex) -> Unit,
-    onSearchLessonClick: (String) -> Unit
+    onSearchLessonClick: (String) -> Unit,
+    onOpenQuickReference: () -> Unit
 ) {
     var categories by remember { mutableStateOf<List<CourseCategory>>(emptyList()) }
     var overviewData by remember { mutableStateOf(LearnOverviewData(0, 0, 0, 0, 0)) }
@@ -428,6 +429,22 @@ internal fun LearnScreen(
             }
         } else {
             item("overview") { CourseProgressOverview(overviewData) }
+            item("quickReference") {
+                Surface(color = DarkCardBgColor, shape = RoundedCornerShape(AppCornerRadius.card),
+                    border = BorderStroke(1.dp, CardBorderColor)) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum)
+                        .clickable { focusManager.clearFocus(); onOpenQuickReference() }.padding(AppCardPadding.standard),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(IconQuickReference, contentDescription = null, tint = OrangeAccent,
+                            modifier = Modifier.size(AppIconSize.medium))
+                        Column(Modifier.weight(1f)) {
+                            Text("Quick Reference", color = TextPrimary, style = AppTypography.cardTitle)
+                            Text("Complexities & key concepts", color = TextSecondary, style = AppTypography.caption)
+                        }
+                        Icon(IconChevronRight, contentDescription = null, tint = OrangeAccent, modifier = Modifier.size(AppIconSize.small))
+                    }
+                }
+            }
             item("gap") { Spacer(modifier = Modifier.height(AppSpacing.extraSmall)) }
             items(categories, key = { it.id }) { category ->
                 val isExpanded = category.id == expandedCategoryId
@@ -443,6 +460,13 @@ internal fun LearnScreen(
             }
         }
     }
+}
+
+private val IconQuickReference = buildVectorIcon("QuickReference") {
+    moveTo(4f, 3f); lineTo(11f, 3f); lineTo(12f, 5f); lineTo(13f, 3f); lineTo(20f, 3f)
+    verticalLineTo(20f); lineTo(13f, 20f); lineTo(12f, 22f); lineTo(11f, 20f); lineTo(4f, 20f); close()
+    moveTo(6f, 5f); verticalLineTo(18f); horizontalLineTo(10f); lineTo(11f, 19f); verticalLineTo(7f); lineTo(10f, 5f); close()
+    moveTo(14f, 5f); lineTo(13f, 7f); verticalLineTo(19f); lineTo(14f, 18f); horizontalLineTo(18f); verticalLineTo(5f); close()
 }
 
 private val IconLearnSearch = buildVectorIcon("Search") {

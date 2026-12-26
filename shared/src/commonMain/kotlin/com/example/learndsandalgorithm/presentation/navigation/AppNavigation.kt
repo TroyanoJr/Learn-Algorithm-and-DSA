@@ -38,6 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.example.learndsandalgorithm.presentation.learn.QuickReferenceScreen
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -284,7 +286,8 @@ internal fun closePremiumRoute(route: SettingsRouteSnapshot): SettingsRouteSnaps
 
 internal data class LessonNavigationContext(
     val destination: String, val topicId: String?, val lessonId: String?,
-    val quizActive: Boolean, val settingsOpen: Boolean, val premiumOpen: Boolean, val myPassesOpen: Boolean = false
+    val quizActive: Boolean, val settingsOpen: Boolean, val premiumOpen: Boolean, val myPassesOpen: Boolean = false,
+    val quickReferenceOpen: Boolean = false, val quickReferenceTopic: String? = null
 )
 
 internal fun shouldStartLessonRequest(pendingLessonId: String?, requestedId: String): Boolean =
@@ -355,6 +358,9 @@ fun AppNavigation(
     var myPassesOriginName by rememberSaveable { mutableStateOf(MyPassesOrigin.HOME.name) }
     var premiumOriginName by rememberSaveable { mutableStateOf(PremiumOrigin.SETTINGS.name) }
     var learnExpandedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var quickReferenceOpen by rememberSaveable { mutableStateOf(false) }
+    var quickReferenceTopic by rememberSaveable { mutableStateOf<String?>(null) }
+    val quickReferenceStates = rememberSaveableStateHolder()
     var learnSearchQuery by rememberSaveable { mutableStateOf("") }
     var learnSearchIndex by remember(contentRepository) { mutableStateOf<LearnSearchIndex?>(null) }
     var lessonBack by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -402,7 +408,7 @@ fun AppNavigation(
     }
 
     fun navigationContext() = LessonNavigationContext(currentDestinationName, selectedTopicId, selectedLessonId,
-        isTopicQuizActive, isSettingsOpen, isPremiumOpen, isMyPassesOpen)
+        isTopicQuizActive, isSettingsOpen, isPremiumOpen, isMyPassesOpen, quickReferenceOpen, quickReferenceTopic)
 
     fun cancelLessonRequest() {
         celebrationEpoch = Any()
@@ -563,6 +569,12 @@ fun AppNavigation(
         }
     }
 
+    LaunchedEffect(currentDestination, isTopicQuizActive, selectedTopicId) {
+        if (currentDestination != AppDestination.LEARN || isTopicQuizActive || selectedTopicId != null) {
+            quickReferenceOpen = false
+            quickReferenceTopic = null
+        }
+    }
     val currentNavigationContext = navigationContext()
     val visibleAccessNotice = noticeInContext(accessNotice, currentNavigationContext)
     LaunchedEffect(currentNavigationContext) {
@@ -578,11 +590,15 @@ fun AppNavigation(
             selectedLessonId != null -> lessonBack?.invoke() ?: run { leaveLesson() }
             selectedTopicId != null -> { cancelLessonRequest(); selectedTopicId = null; selectedTopicTitle = ""; currentDestinationName = AppDestination.LEARN.name }
             isTopicQuizActive -> quizBack?.invoke() ?: run { isTopicQuizActive = false; currentDestinationName = quizOrigin.name }
+            quickReferenceOpen && currentDestination == AppDestination.LEARN -> {
+                cancelLessonRequest()
+                if (quickReferenceTopic != null) quickReferenceTopic = null else quickReferenceOpen = false
+            }
             currentDestination != AppDestination.HOME -> currentDestinationName = AppDestination.HOME.name
         }
     }
 
-    val showBottomBar = shouldShowBottomNavigation(isSettingsOpen, selectedLessonId, selectedTopicId, isTopicQuizActive, isPremiumOpen, isMyPassesOpen)
+    val showBottomBar = !(quickReferenceOpen && currentDestination == AppDestination.LEARN) && shouldShowBottomNavigation(isSettingsOpen, selectedLessonId, selectedTopicId, isTopicQuizActive, isPremiumOpen, isMyPassesOpen)
 
     Scaffold(
         bottomBar = {
@@ -842,6 +858,17 @@ fun AppNavigation(
                         }
                     )
                 }
+                quickReferenceOpen && currentDestination == AppDestination.LEARN -> {
+                    quickReferenceStates.SaveableStateProvider(quickReferenceTopic?.let { "reference:$it" } ?: "reference:topics") {
+                        QuickReferenceScreen(contentRepository, lessonAccessService, quickReferenceTopic,
+                            onTopic = { id -> cancelLessonRequest(); quickReferenceTopic = id },
+                            onBack = {
+                                cancelLessonRequest()
+                                if (quickReferenceTopic != null) quickReferenceTopic = null else quickReferenceOpen = false
+                            },
+                            onLesson = { id -> requestLesson(id) }, pendingLesson = pendingLessonId != null)
+                    }
+                }
                 else -> {
                     when (currentDestination) {
                         AppDestination.HOME -> HomeScreen(
@@ -879,6 +906,7 @@ fun AppNavigation(
                             searchIndex = learnSearchIndex,
                             onSearchIndexReady = { learnSearchIndex = it },
                             onSearchLessonClick = { lessonId -> requestLesson(lessonId) },
+                            onOpenQuickReference = { cancelLessonRequest(); quickReferenceTopic = null; quickReferenceOpen = true },
                             onCategoryExpandChange = { categoryId ->
                                 learnExpandedCategoryId = categoryId
                             },
