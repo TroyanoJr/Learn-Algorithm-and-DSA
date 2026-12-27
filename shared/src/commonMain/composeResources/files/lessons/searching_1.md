@@ -23,6 +23,9 @@ function findTarget(arr, target):
         end if
     end for
     return -1 // Target not found
+
+// Input: [3, 6, 9], target 6 (or 5).
+// Returns index 1 (or -1 when missing).
 ```
 ```cpp
 #include <vector>
@@ -35,6 +38,9 @@ int findTarget(const std::vector<int>& arr, int target) {
     }
     return -1; // Target not found
 }
+
+// Input: [3, 6, 9], target 6 (or 5).
+// Returns index 1 (or -1 when missing).
 ```
 ```java
 public class SearchConcept {
@@ -47,6 +53,9 @@ public class SearchConcept {
         return -1; // Target not found
     }
 }
+
+// Input: [3, 6, 9], target 6 (or 5).
+// Returns index 1 (or -1 when missing).
 ```
 ```python
 def find_target(arr, target):
@@ -54,6 +63,9 @@ def find_target(arr, target):
         if arr[i] == target:
             return i # Target found at index i
     return -1 # Target not found
+
+# Input: [3, 6, 9], target 6 (or 5).
+# Returns index 1 (or -1 when missing).
 ```
 
 **Input and return value:** array `[3, 6, 9]`, target 6 → index `1`; target 5 → `-1`. Call the function with the array and target to reproduce both cases.

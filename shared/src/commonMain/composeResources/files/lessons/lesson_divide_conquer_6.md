@@ -87,7 +87,7 @@ evaluate_partition(10)
 - **Quick Sort** runs in O(N log N) average time and sorts **in-place**. Its call stack is typically O(log N) with reasonably balanced partitions, but can reach O(N) for consistently unbalanced partitions; time can degrade to O(N²).
 - Not all divide-and-conquer algorithms have identical complexity; partition balance dictates Quick Sort's efficiency.
 
-**Practical application:** When choosing a sorting implementation, consider memory limits, stability for equal keys, and worst-case guarantees rather than assuming one algorithm is always faster.
+**Practical application:** When sorting customer records, a stable sort preserves the original order of customers with equal keys. If memory is limited or a worst-case runtime guarantee is required, those constraints also matter when choosing a sorting algorithm.
 
 **Example input and result:** For size 10, the illustrative balanced split is `(5, 5)` and the unbalanced split is `(1, 9)`.
 

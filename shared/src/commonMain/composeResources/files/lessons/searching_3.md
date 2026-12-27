@@ -44,6 +44,9 @@ function binarySearch(arr, target):
     end while
 
     return -1 // Target not found
+
+// Input: sorted [1, 3, 5, 7, 9, 11, 13], target 11.
+// Returns index 5; target 4 returns -1.
 ```
 ```cpp
 int binarySearch(const int arr[], int size, int target) {
@@ -65,6 +68,9 @@ int binarySearch(const int arr[], int size, int target) {
 
     return -1; // Target not found
 }
+
+// Input: sorted [1, 3, 5, 7, 9, 11, 13], target 11.
+// Returns index 5; target 4 returns -1.
 ```
 ```java
 static int binarySearch(int[] arr, int target) {
@@ -86,6 +92,9 @@ static int binarySearch(int[] arr, int target) {
 
     return -1; // Target not found
 }
+
+// Input: sorted [1, 3, 5, 7, 9, 11, 13], target 11.
+// Returns index 5; target 4 returns -1.
 ```
 ```python
 def binary_search(arr, target):
@@ -103,6 +112,9 @@ def binary_search(arr, target):
             right = mid - 1 # Search left half
 
     return -1 # Target not found
+
+# Input: sorted [1, 3, 5, 7, 9, 11, 13], target 11.
+# Returns index 5; target 4 returns -1.
 ```
 
 **Input and return value:** sorted `[1, 3, 5, 7, 9, 11, 13]`, target 11 → index `5`; target 4 → `-1`. The C++ function also receives the length, 7.

@@ -13,7 +13,7 @@
 
 To add the integers from 1 through 4, initialize `total` to 0 and `i` to 1. Each pass adds `i`, then increments it. The condition `i <= 4` is checked again after every update:
 
-| Pass | `i` before body | `total` after body | `i` after update |
+| Pass | `i` before | `total` after | `i` next |
 |---:|---:|---:|---:|
 | 1 | 1 | 1 | 2 |
 | 2 | 2 | 3 | 3 |
@@ -32,6 +32,9 @@ total = 0
 for i from 1 through 4:
     total = total + i
 print(total)
+
+// Input: integers 1 through 4.
+// Output: 10.
 ```
 ```cpp
 // Visit values 1 through 4 and accumulate their sum.
@@ -41,6 +44,9 @@ int main() {
     for (int i = 1; i <= 4; ++i) total += i;
     std::cout << total << '\n';
 }
+
+// Input: integers 1 through 4.
+// Output: 10.
 ```
 ```java
 // Visit values 1 through 4 and accumulate their sum.
@@ -51,6 +57,9 @@ class IterationExample {
         System.out.println(total);
     }
 }
+
+// Input: integers 1 through 4.
+// Output: 10.
 ```
 ```python
 # Visit values 1 through 4 and accumulate their sum.
@@ -58,6 +67,9 @@ total = 0
 for i in range(1, 5):
     total += i
 print(total)
+
+# Input: integers 1 through 4.
+# Output: 10.
 ```
 
 The pseudocode uses an inclusive upper bound. Python's `range(1, 5)` stops before 5, so it visits the same values: 1, 2, 3, and 4.

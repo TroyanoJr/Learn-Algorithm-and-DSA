@@ -35,6 +35,9 @@ dequeue():
 frontValue():
     if size == 0: error "empty queue"
     return data[front]
+
+// Capacity 3: enqueue 4, 5, 6; dequeue 4; enqueue 7.
+// Result: queue [5, 6, 7], front = 5.
 ```
 ```cpp
 // Compute the insertion slot modulo capacity; size distinguishes full from empty.
@@ -60,6 +63,9 @@ public:
         return data[head];
     }
 };
+
+// Capacity 3: enqueue 4, 5, 6; dequeue 4; enqueue 7.
+// Result: queue [5, 6, 7], front = 5.
 ```
 ```java
 // Compute the insertion slot modulo capacity; size distinguishes full from empty.
@@ -82,6 +88,9 @@ class CircularQueue {
         return data[head];
     }
 }
+
+// Capacity 3: enqueue 4, 5, 6; dequeue 4; enqueue 7.
+// Result: queue [5, 6, 7], front = 5.
 ```
 ```python
 # Compute the insertion slot modulo capacity; size distinguishes full from empty.
@@ -99,6 +108,9 @@ class CircularQueue:
     def front(self):
         if self.size == 0: raise IndexError("empty queue")
         return self.data[self.head]
+
+# Capacity 3: enqueue 4, 5, 6; dequeue 4; enqueue 7.
+# Result: queue [5, 6, 7], front = 5.
 ```
 
 Modulo reuses freed slots. The `size` field distinguishes empty from full when head and rear coincide.
@@ -122,6 +134,9 @@ dequeue():
     front = front.next
     if front == null: rear = null
     return value
+
+// Enqueue 4, 5; dequeue twice.
+// Returns 4, then 5; both ends become empty.
 ```
 ```cpp
 // Maintain both ends; clear the tail when the last node is removed.
@@ -142,6 +157,9 @@ public:
         delete old; return x;
     }
 };
+
+// Enqueue 4, 5; dequeue twice.
+// Returns 4, then 5; both ends become empty.
 ```
 ```java
 // Maintain both ends; clear the tail when the last node is removed.
@@ -160,6 +178,9 @@ class LinkedQueue {
         return x;
     }
 }
+
+// Enqueue 4, 5; dequeue twice.
+// Returns 4, then 5; both ends become empty.
 ```
 ```python
 # Maintain both ends; clear the tail when the last node is removed.
@@ -177,6 +198,9 @@ class LinkedQueue:
         x = self.head.value; self.head = self.head.next
         if self.head is None: self.tail = None
         return x
+
+# Enqueue 4, 5; dequeue twice.
+# Returns 4, then 5; both ends become empty.
 ```
 
 ## Choosing
@@ -185,7 +209,7 @@ A circular array offers compact storage and known capacity but needs a full-queu
 
 **Call examples:** create a circular queue of capacity 3, enqueue 4, 5, 6, dequeue (returns 4), then enqueue 7. The logical queue is `[5, 6, 7]`, with front 5; slot 0 was reused. For the linked queue, enqueue 4 and 5, then dequeue twice to get 4 and 5; both end references become null. Enqueue 6 afterward and dequeue it to confirm empty-state recovery.
 
-**Practical application:** A fixed circular buffer is suitable for bounded streams; a linked queue can handle a varying number of pending requests, subject to available memory.
+**Practical application:** An audio recorder can reuse the slots of a fixed-size circular buffer as old samples are consumed. A linked queue can instead grow with the number of pending requests, limited by available memory.
 
 ## Summary
 

@@ -128,6 +128,137 @@ if found:
     print(f"Found: {found.val}")
 ```
 
+### Code Example: BST Deletion
+
+Return the possibly changed subtree root to the caller, including when deleting the root. A missing key leaves the tree unchanged. With two children, replace the key with the minimum in the right subtree, then remove that successor. Strict keys remain unique.
+
+```pseudocode
+function remove(node, key)
+    if node == null: return null
+    if key < node.val: node.left = remove(node.left, key)
+    else if key > node.val: node.right = remove(node.right, key)
+    else if node.left == null: return node.right
+    else if node.right == null: return node.left
+    else
+        successor = node.right
+        while successor.left != null: successor = successor.left
+        node.val = successor.val
+        node.right = remove(node.right, successor.val)
+    return node
+```
+
+```cpp
+#include <iostream>
+struct Node {
+    int val;
+    Node *left = nullptr, *right = nullptr;
+    explicit Node(int v) : val(v) {}
+};
+Node* remove(Node* node, int key) {
+    if (!node) return nullptr;
+    if (key < node->val) node->left = remove(node->left, key);
+    else if (key > node->val) node->right = remove(node->right, key);
+    else if (!node->left || !node->right) {
+        Node* child = node->left ? node->left : node->right;
+        delete node;
+        return child;
+    } else {
+        Node* successor = node->right;
+        while (successor->left) successor = successor->left;
+        node->val = successor->val;
+        node->right = remove(node->right, successor->val);
+    }
+    return node;
+}
+void print(Node* node) {
+    if (!node) return;
+    print(node->left); std::cout << node->val << ' '; print(node->right);
+}
+void clear(Node* node) {
+    if (!node) return;
+    clear(node->left); clear(node->right); delete node;
+}
+int main() {
+    Node* root = new Node(10);
+    root->left = new Node(5); root->right = new Node(15);
+    root->right->left = new Node(12);
+    root = remove(root, 10); root = remove(root, 99);
+    print(root); clear(root);
+}
+```
+
+```java
+class DeleteExample {
+    static class Node {
+        int val; Node left, right;
+        Node(int val) { this.val = val; }
+    }
+    static Node remove(Node node, int key) {
+        if (node == null) return null;
+        if (key < node.val) node.left = remove(node.left, key);
+        else if (key > node.val) node.right = remove(node.right, key);
+        else if (node.left == null) return node.right;
+        else if (node.right == null) return node.left;
+        else {
+            Node successor = node.right;
+            while (successor.left != null) successor = successor.left;
+            node.val = successor.val;
+            node.right = remove(node.right, successor.val);
+        }
+        return node;
+    }
+    static void print(Node node) {
+        if (node == null) return;
+        print(node.left); System.out.print(node.val + " "); print(node.right);
+    }
+    public static void main(String[] args) {
+        Node root = new Node(10);
+        root.left = new Node(5); root.right = new Node(15);
+        root.right.left = new Node(12);
+        root = remove(root, 10); root = remove(root, 99);
+        print(root);
+    }
+}
+```
+
+```python
+class Node:
+    def __init__(self, val):
+        self.val = val
+        self.left = self.right = None
+
+def remove(node, key):
+    if node is None:
+        return None
+    if key < node.val:
+        node.left = remove(node.left, key)
+    elif key > node.val:
+        node.right = remove(node.right, key)
+    elif node.left is None:
+        return node.right
+    elif node.right is None:
+        return node.left
+    else:
+        successor = node.right
+        while successor.left is not None:
+            successor = successor.left
+        node.val = successor.val
+        node.right = remove(node.right, successor.val)
+    return node
+
+def inorder(node):
+    return inorder(node.left) + [node.val] + inorder(node.right) if node else []
+
+root = Node(10)
+root.left, root.right = Node(5), Node(15)
+root.right.left = Node(12)
+root = remove(root, 10)
+root = remove(root, 99)
+print(inorder(root))
+```
+
+For the shown tree, deleting root `10` uses successor `12`; deleting absent `99` changes nothing. The C++ and Java programs print `5 12 15`; Python prints `[5, 12, 15]`. Deleting `5` afterward removes a leaf. In a separate tree with root `15` and only left child `12`, deleting `15` returns `12` as the new root. The recursive deletion uses O(h + 1) time and call-stack space. C++ explicitly frees removed nodes and clears the remaining tree; Java and Python reclaim unreachable nodes automatically.
+
 ## Remember
 
 - BST operations take **O(log N) worst-case time** when the tree maintains logarithmic height.

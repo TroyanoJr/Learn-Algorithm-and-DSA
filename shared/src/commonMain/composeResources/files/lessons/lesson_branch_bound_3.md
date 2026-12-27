@@ -33,6 +33,9 @@ pq.add(Node(id=1, bound=12))
 pq.add(Node(id=2, bound=8))
 next = selectNextNode(pq)
 print(next.id, next.bound) // 2, 8
+
+// Input: nodes 1 and 2, bounds 12 and 8.
+// Result: select node 2, bound 8; node 1 remains.
 ```
 ```cpp
 #include <iostream>
@@ -57,6 +60,9 @@ int main() {
     pq.pop();
     std::cout << "Next node ID: " << nextNode.id << " with bound: " << nextNode.bound << '\n';
 }
+
+// Input: nodes 1 and 2, bounds 12 and 8.
+// Result: select node 2, bound 8; node 1 remains.
 ```
 ```java
 // Select the live node with the smallest bound; this is not yet a feasible solution.
@@ -78,6 +84,9 @@ class BestFirstSearchExample {
         System.out.println("Next node ID: " + nextNode.id + " with bound: " + nextNode.bound);
     }
 }
+
+// Input: nodes 1 and 2, bounds 12 and 8.
+// Result: select node 2, bound 8; node 1 remains.
 ```
 ```python
 import heapq
@@ -88,6 +97,9 @@ heapq.heappush(pq, (8, 2))
 
 best_bound, best_node = heapq.heappop(pq)
 print(f"Next node ID: {best_node} with bound: {best_bound}")
+
+# Input: nodes 1 and 2, bounds 12 and 8.
+# Result: select node 2, bound 8; node 1 remains.
 ```
 
 ## Remember
@@ -98,7 +110,7 @@ print(f"Next node ID: {best_node} with bound: {best_bound}")
 
 **Input and output:** two live nodes have `(id, bound)` pairs `(1, 12)` and `(2, 8)`. Selection returns node 2 with bound 8; node 1 remains in the queue. No feasible optimum is asserted by this selection alone.
 
-**Practical application:** A scheduling optimizer can examine promising partial assignments first using a priority queue, while keeping all necessary live nodes until safely pruned.
+**Practical application:** A scheduling tool may explore a partial assignment with estimated minimum cost 40 dollars before one with a 65 dollars bound. A priority queue picks the smaller bound first; it does not prove that the first completed schedule is optimal.
 
 ## Summary
 

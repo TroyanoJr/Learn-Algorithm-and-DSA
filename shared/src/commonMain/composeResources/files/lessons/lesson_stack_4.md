@@ -29,6 +29,9 @@ isBalanced(text):
             if (open, c) is not one of [('(', ')'), ('[', ']'), ('{', '}')]:
                 return false
     return openings is empty
+
+// Input: "([])" or "([)]".
+// Returns true for "([])" and false for "([)]".
 ```
 
 ```cpp
@@ -50,6 +53,9 @@ bool isBalanced(const std::string& text) {
     }
     return openings.empty();
 }
+
+// Input: "([])" or "([)]".
+// Returns true for "([])" and false for "([)]".
 ```
 ```java
 // Match each closing delimiter against the most recent unmatched opening.
@@ -69,6 +75,9 @@ static boolean isBalanced(String text) {
     }
     return openings.isEmpty();
 }
+
+// Input: "([])" or "([)]".
+// Returns true for "([])" and false for "([)]".
 ```
 ```python
 # Match each closing delimiter against the most recent unmatched opening.
@@ -84,6 +93,9 @@ def is_balanced(text):
             if (opening, char) not in (("(", ")"), ("[", "]"), ("{", "}")):
                 return False
     return not openings
+
+# Input: "([])" or "([)]".
+# Returns true for "([])" and false for "([)]".
 ```
 
 For example, each returns `True` for `([{}])` and `False` for `([)]`.

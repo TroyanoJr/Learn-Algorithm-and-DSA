@@ -33,6 +33,9 @@ function coinChange(coins, amount)
 end function
 
 print(coinChange([1, 2, 5], 11))
+
+// Input: coins [1, 2, 5], amount 11.
+// Result: 3 coins (5 + 5 + 1).
 ```
 ```cpp
 // Use positive denominations and already-computed smaller amounts; allow reuse.
@@ -59,6 +62,9 @@ int main() {
     std::vector<int> coins = {1, 2, 5};
     std::cout << coinChange(coins, 11) << '\n';
 }
+
+// Input: coins [1, 2, 5], amount 11.
+// Result: 3 coins (5 + 5 + 1).
 ```
 ```java
 // Use positive denominations and already-computed smaller amounts; allow reuse.
@@ -86,6 +92,9 @@ class CoinChangeExample {
         System.out.println(coinChange(coins, 11));
     }
 }
+
+// Input: coins [1, 2, 5], amount 11.
+// Result: 3 coins (5 + 5 + 1).
 ```
 ```python
 # Use positive denominations and already-computed smaller amounts; allow reuse.
@@ -102,6 +111,9 @@ def coin_change(coins, amount):
     return dp[amount] if dp[amount] != INF else -1
 
 print(coin_change([1, 2, 5], 11))
+
+# Input: coins [1, 2, 5], amount 11.
+# Result: 3 coins (5 + 5 + 1).
 ```
 
 ## Complexity Analysis

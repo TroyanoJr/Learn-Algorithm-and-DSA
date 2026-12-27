@@ -52,6 +52,9 @@ function deleteAt(arr, size, targetIndex):
         arr[j] = arr[j + 1]
     end for
     return size - 1
+
+// Input: [10, 20, 30, 40]; insert 25 at index 2, then delete index 1.
+// Result: [10, 25, 30, 40], size 4 (mutated input).
 ```
 ```cpp
 // Explicit element shifting in C++
@@ -69,6 +72,9 @@ void deleteAt(int arr[], int& size, int targetIndex) {
     }
     size--;
 }
+
+// Input: [10, 20, 30, 40]; insert 25 at index 2, then delete index 1.
+// Result: [10, 25, 30, 40], size 4 (mutated input).
 ```
 ```java
 // Explicit element shifting in Java
@@ -88,6 +94,9 @@ public class ArrayShiftExample {
         return size - 1;
     }
 }
+
+// Input: [10, 20, 30, 40]; insert 25 at index 2, then delete index 1.
+// Result: [10, 25, 30, 40], size 4 (mutated input).
 ```
 ```python
 # Explicit shifting with a Python list. Python lists are dynamic; append manages
@@ -104,6 +113,9 @@ def delete_at(arr, size, target_index):
         arr[j] = arr[j + 1] # Shift left
     arr.pop() # Remove unused last slot
     return size - 1
+
+# Input: [10, 20, 30, 40]; insert 25 at index 2, then delete index 1.
+# Result: [10, 25, 30, 40], size 4 (mutated input).
 ```
 
 **Call example:** start with `[10, 20, 30, 40]`, logical size 4 and space for one more item. Insert 25 at index 2 to obtain `[10, 20, 25, 30, 40]`, size 5. Then delete index 1 to obtain `[10, 25, 30, 40]`, size 4. In C++ pass size by reference; in Java and Python use the returned size. The examples mutate the array/list, rather than returning a new collection.

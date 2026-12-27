@@ -115,7 +115,7 @@ print(solve_n_queens(0, n, [False]*n, [False]*(2*n), [False]*(2*n)))
 - Diagonals are tracked using `row - col + N` (main) and `row + col` (anti-diagonal).
 - For `N = 4`, there are exactly **2 valid solutions**.
 
-**Practical application:** N-Queens is a teaching model for constraint satisfaction: choices interact, as in small scheduling or placement problems.
+**Practical application:** Imagine assigning exam rooms so conflicting exams never overlap. N-Queens uses a simpler board to teach the same idea: check whether a placement conflicts with earlier choices before exploring the next one.
 
 **Example input and result:** For a 4 × 4 board, the solver prints `2`, the number of valid placements.
 

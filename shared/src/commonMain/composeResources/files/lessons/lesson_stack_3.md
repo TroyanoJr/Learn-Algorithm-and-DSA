@@ -23,6 +23,9 @@ pop(a):
 peek(a):
     if a.length == 0: error "empty stack"
     return a[a.length - 1]
+
+// Input: push 8; peek; pop.
+// Peek = 8; pop = 8; stack is empty.
 ```
 
 ```cpp
@@ -34,6 +37,9 @@ int main() {
     int top = values.back(); // peek (only when not empty)
     values.pop_back();       // pop (only when not empty)
 }
+
+// Input: push 8; peek; pop.
+// Peek = 8; pop = 8; stack is empty.
 ```
 
 ```java
@@ -48,6 +54,9 @@ class ArrayBackedStackExample {
         Integer removed = stack.poll(); // null if empty
     }
 }
+
+// Input: push 8; peek; pop.
+// Peek = 8; pop = 8; stack is empty.
 ```
 
 ```python
@@ -55,6 +64,9 @@ stack = []
 stack.append(8)       # push
 top = stack[-1]       # peek only after checking stack
 removed = stack.pop() # pop only when non-empty
+
+# Input: push 8; peek; pop.
+# Peek = 8; pop = 8; stack is empty.
 ```
 
 ## Linked-list-backed stack
@@ -76,6 +88,9 @@ pop():
     value = top.value
     top = top.next
     return value
+
+// Input: push 5, then 9; pop twice.
+// Returns 9, then 5; stack is empty.
 ```
 
 ```cpp
@@ -99,6 +114,9 @@ int pop() {
     delete oldTop;
     return value;
 }
+
+// Input: push 5, then 9; pop twice.
+// Returns 9, then 5; stack is empty.
 ```
 ```java
 // Make the new head the top; pop advances to its successor.
@@ -118,6 +136,9 @@ class LinkedStack {
         return value;
     }
 }
+
+// Input: push 5, then 9; pop twice.
+// Returns 9, then 5; stack is empty.
 ```
 ```python
 # Make the new head the top; pop advances to its successor.
@@ -137,6 +158,9 @@ class LinkedStack:
         value = self.top.value
         self.top = self.top.next
         return value
+
+# Input: push 5, then 9; pop twice.
+# Returns 9, then 5; stack is empty.
 ```
 
 ## Choosing

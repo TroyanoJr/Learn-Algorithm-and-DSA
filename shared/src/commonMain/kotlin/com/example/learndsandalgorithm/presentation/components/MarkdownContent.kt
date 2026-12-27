@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -384,6 +388,172 @@ private fun RenderMultiLanguageCodeBlock(
 
 @Composable
 private fun RenderTableBlock(
+    headers: List<String>,
+    rows: List<List<String>>,
+    alignments: List<TableColumnAlignment>,
+    modifier: Modifier = Modifier
+) {
+    if (headers.isEmpty()) return
+    if (usesLegacyMarkdownTableLayout(headers)) {
+        RenderLegacyTableBlock(headers, rows, alignments, modifier)
+        return
+    }
+    val numCols = headers.size
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // Measure the rendered spans, including the larger monospace inline code.
+    val inheritedStyle = LocalTextStyle.current
+    val headerStyle = inheritedStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    val bodyStyle = inheritedStyle.copy(fontSize = 12.sp, lineHeight = 17.sp)
+    val metrics = remember(headers, rows, textMeasurer, density, headerStyle, bodyStyle) {
+        fun width(text: AnnotatedString, style: TextStyle): Float = with(density) {
+            textMeasurer.measure(text, style = style, softWrap = false, maxLines = 1).size.width.toDp().value
+        }
+        headers.indices.map { col ->
+            val values = listOf(headers[col] to headerStyle) + rows.map { it.getOrElse(col) { "" } to bodyStyle }
+            var minimum = 36f
+            var preferred = 36f
+            values.forEach { (raw, style) ->
+                val text = parseInlineMarkdown(raw)
+                preferred = maxOf(preferred, width(text, style) + 2f)
+                Regex("\\S+").findAll(text.text).forEach { token ->
+                    minimum = maxOf(minimum, width(text.subSequence(token.range.first, token.range.last + 1), style) + 2f)
+                }
+            }
+            TableColumnMetric(minimum, maxOf(minimum, preferred.coerceAtMost(220f)))
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // Header and body share the same column allocation and padding.
+        val gap = 6.dp
+        val available = (maxWidth.value - 28f - gap.value * (numCols - 1)).coerceAtLeast(0f)
+        val plan = allocateMarkdownTableColumns(metrics, available)
+        val fitsInViewport = !plan.requiresScroll
+        val scrollState = rememberScrollState()
+
+        Surface(
+            color = CodeBgColor,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, CodeBorderColor),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (!fitsInViewport) {
+                            Modifier.horizontalScroll(scrollState)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(8.dp)
+            ) {
+                Column(
+                    modifier = if (fitsInViewport) Modifier.fillMaxWidth() else Modifier,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Header Row
+                    Row(
+                        modifier = Modifier
+                            .then(if (fitsInViewport) Modifier.fillMaxWidth() else Modifier)
+                            .background(Color(0xFF1E1E28), RoundedCornerShape(8.dp))
+                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        headers.forEachIndexed { colIndex, header ->
+                            val align = alignments.getOrElse(colIndex) { TableColumnAlignment.LEFT }
+                            val textAlign = when (align) {
+                                TableColumnAlignment.LEFT -> TextAlign.Start
+                                TableColumnAlignment.CENTER -> TextAlign.Center
+                                TableColumnAlignment.RIGHT -> TextAlign.End
+                            }
+                            val boxAlignment = when (align) {
+                                TableColumnAlignment.LEFT -> Alignment.CenterStart
+                                TableColumnAlignment.CENTER -> Alignment.Center
+                                TableColumnAlignment.RIGHT -> Alignment.CenterEnd
+                            }
+
+                            val cellModifier = if (fitsInViewport) {
+                                Modifier.weight(plan.widths[colIndex])
+                            } else {
+                                Modifier.width(plan.widths[colIndex].dp)
+                            }
+
+                            Box(
+                                modifier = cellModifier,
+                                contentAlignment = boxAlignment
+                            ) {
+                                Text(
+                                    text = parseInlineMarkdown(header),
+                                    color = AccentColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = textAlign
+                                )
+                            }
+                        }
+                    }
+
+                    // Divider
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    // Data Rows
+                    rows.forEachIndexed { rowIndex, row ->
+                        val rowBg = if (rowIndex % 2 == 1) Color(0xFF13131C) else Color.Transparent
+                        Row(
+                            modifier = Modifier
+                                .then(if (fitsInViewport) Modifier.fillMaxWidth() else Modifier)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(rowBg)
+                                .padding(vertical = 6.dp, horizontal = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            row.forEachIndexed { colIndex, cellText ->
+                                val align = alignments.getOrElse(colIndex) { TableColumnAlignment.LEFT }
+                                val textAlign = when (align) {
+                                    TableColumnAlignment.LEFT -> TextAlign.Start
+                                    TableColumnAlignment.CENTER -> TextAlign.Center
+                                    TableColumnAlignment.RIGHT -> TextAlign.End
+                                }
+                                val boxAlignment = when (align) {
+                                    TableColumnAlignment.LEFT -> Alignment.CenterStart
+                                    TableColumnAlignment.CENTER -> Alignment.Center
+                                    TableColumnAlignment.RIGHT -> Alignment.CenterEnd
+                                }
+
+                                val cellModifier = if (fitsInViewport) {
+                                    Modifier.weight(plan.widths[colIndex])
+                                } else {
+                                    Modifier.width(plan.widths[colIndex].dp)
+                                }
+
+                                Box(
+                                    modifier = cellModifier,
+                                    contentAlignment = boxAlignment
+                                ) {
+                                    Text(
+                                        text = parseInlineMarkdown(cellText),
+                                        color = TextPrimary,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp,
+                                        textAlign = textAlign
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenderLegacyTableBlock(
     headers: List<String>,
     rows: List<List<String>>,
     alignments: List<TableColumnAlignment>,

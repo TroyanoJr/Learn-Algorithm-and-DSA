@@ -28,6 +28,9 @@ procedure buildMinHeap(array)
         siftDownMin(array, i)
     end for
 end procedure
+
+// Input: [9, 4, 7, 1, 0, 3].
+// Result after building the min-heap: [0, 1, 3, 9, 4, 7].
 ```
 
 ```cpp
@@ -45,6 +48,9 @@ void buildMinHeap(std::vector<int>& a) {
     for (int i = static_cast<int>(a.size()) / 2 - 1; i >= 0; --i)
         siftDownMin(a, i, static_cast<int>(a.size()));
 }
+
+// Input: [9, 4, 7, 1, 0, 3].
+// Result after building the min-heap: [0, 1, 3, 9, 4, 7].
 ```
 ```java
 // Build from the last non-leaf toward the root, restoring each subtree.
@@ -60,6 +66,9 @@ static void siftDownMin(int[] a, int i, int n) {
 static void buildMinHeap(int[] a) {
     for (int i = a.length / 2 - 1; i >= 0; i--) siftDownMin(a, i, a.length);
 }
+
+// Input: [9, 4, 7, 1, 0, 3].
+// Result after building the min-heap: [0, 1, 3, 9, 4, 7].
 ```
 ```python
 # Build from the last non-leaf toward the root, restoring each subtree.
@@ -76,6 +85,9 @@ def sift_down_min(a, i, n):
 def build_min_heap(a):
     for i in range(len(a) // 2 - 1, -1, -1):
         sift_down_min(a, i, len(a))
+
+# Input: [9, 4, 7, 1, 0, 3].
+# Result after building the min-heap: [0, 1, 3, 9, 4, 7].
 ```
 
 The C++ example needs `<vector>` and `<utility>`. All three implementations mutate the input array in place and use the same child-selection rule as the trace.

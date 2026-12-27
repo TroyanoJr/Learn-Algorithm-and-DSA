@@ -72,10 +72,18 @@
     "contentPath": "files/lessons/searching_3.md"
   },
   {
+    "id": "searching_5",
+    "topicId": "linear_search",
+    "title": "Binary Search Boundaries",
+    "order": 4,
+    "xp": 30,
+    "contentPath": "files/lessons/searching_5.md"
+  },
+  {
     "id": "searching_4",
     "topicId": "linear_search",
     "title": "Linear vs. Binary Search",
-    "order": 4,
+    "order": 5,
     "xp": 25,
     "contentPath": "files/lessons/searching_4.md"
   },
@@ -150,6 +158,14 @@
     "order": 2,
     "xp": 20,
     "contentPath": "files/lessons/lesson_introduction_algo_2.md"
+  },
+  {
+    "id": "lesson_introduction_algo_3",
+    "topicId": "introduction_algo",
+    "title": "Time and Space Complexity",
+    "order": 3,
+    "xp": 20,
+    "contentPath": "files/lessons/lesson_introduction_algo_3.md"
   },
   {
     "id": "lesson_linked_list_1",
@@ -376,6 +392,14 @@
     "contentPath": "files/lessons/lesson_trees_4.md"
   },
   {
+    "id": "lesson_trees_5",
+    "topicId": "trees",
+    "title": "Balanced Search Trees and AVL Rotations",
+    "order": 5,
+    "xp": 30,
+    "contentPath": "files/lessons/lesson_trees_5.md"
+  },
+  {
     "id": "lesson_divide_conquer_1",
     "topicId": "divide_conquer",
     "title": "Divide & Conquer Fundamentals",
@@ -590,6 +614,14 @@
     "order": 8,
     "xp": 30,
     "contentPath": "files/lessons/lesson_graphs_8.md"
+  },
+  {
+    "id": "lesson_graphs_9",
+    "topicId": "graphs",
+    "title": "Minimum Spanning Trees: Prim's Algorithm",
+    "order": 9,
+    "xp": 30,
+    "contentPath": "files/lessons/lesson_graphs_9.md"
   },
   {
     "id": "lesson_backtracking_1",

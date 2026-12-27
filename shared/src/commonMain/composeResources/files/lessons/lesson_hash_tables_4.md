@@ -11,7 +11,7 @@ Hash tables are among the most versatile data structures in software engineering
 
 ## Data Structure Comparisons
 
-| Property / Operation | Hash Table | Unsorted Array | Unsorted Linked List | Balanced BST (Tree) |
+| Operation | Hash table | Unsorted array | Unsorted linked list | Balanced BST |
 |---|---|---|---|---|
 | **Lookup by Key** | `O(1)` average | `O(N)` | `O(N)` | `O(log N)` |
 | **Insertion** | expected `O(1)` amortized | `O(1)` amortized at dynamic-array end / `O(N)` middle | `O(1)` at head | `O(log N)` |

@@ -27,6 +27,9 @@ function shouldPrune(nodeLowerBound, incumbentCost)
 end function
 
 print(shouldPrune(15, 10))
+
+// Input: lower bound 15, best feasible cost 10.
+// Result: true (prune).
 ```
 ```cpp
 #include <iostream>
@@ -41,6 +44,9 @@ bool shouldPrune(int nodeLowerBound, int incumbentCost) {
 int main() {
     std::cout << std::boolalpha << shouldPrune(15, 10) << '\n';
 }
+
+// Input: lower bound 15, best feasible cost 10.
+// Result: true (prune).
 ```
 ```java
 class PruningCheck {
@@ -55,6 +61,9 @@ class PruningCheck {
         System.out.println(shouldPrune(15, 10));
     }
 }
+
+// Input: lower bound 15, best feasible cost 10.
+// Result: true (prune).
 ```
 ```python
 def should_prune(node_lower_bound, incumbent_cost):
@@ -63,6 +72,9 @@ def should_prune(node_lower_bound, incumbent_cost):
     return False  # Explore
 
 print(should_prune(15, 10))
+
+# Input: lower bound 15, best feasible cost 10.
+# Result: true (prune).
 ```
 
 ## Remember
@@ -71,7 +83,7 @@ print(should_prune(15, 10))
 - Minimization uses **lower bounds**; maximization uses **upper bounds**.
 - Subtrees with optimistic bounds that fail to beat the incumbent are pruned immediately.
 
-**Practical application:** In minimization scheduling, a valid lower bound on the cost of every completion can rule out a partial schedule once a better feasible schedule is known.
+**Practical application:** Suppose a factory already has a schedule costing 80 dollars. If every possible completion of a partial schedule costs at least 95 dollars, prune it. The estimate must be a genuine lower bound, not just a guess.
 
 **Example input and result:** For lower bound 15 and incumbent cost 10, the minimization pruning predicate returns true.
 

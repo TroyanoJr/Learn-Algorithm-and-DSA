@@ -38,6 +38,9 @@ end function
 // n = 47
 memo = array of size 48 filled with -1
 print(fibMemo(47, memo))
+
+// Input: n = 47; F(0) = 0, F(1) = 1.
+// Result: 2971215073.
 ```
 ```cpp
 #include <iostream>
@@ -59,6 +62,9 @@ int main() {
     std::vector<long long> memo(n + 1, -1);
     std::cout << fibMemo(n, memo) << '\n';
 }
+
+// Input: n = 47; F(0) = 0, F(1) = 1.
+// Result: 2971215073.
 ```
 ```java
 import java.util.Arrays;
@@ -82,6 +88,9 @@ class FibonacciMemoization {
         System.out.println(fibMemo(n, memo));
     }
 }
+
+// Input: n = 47; F(0) = 0, F(1) = 1.
+// Result: 2971215073.
 ```
 ```python
 def fib_memo(n, memo=None):
@@ -95,6 +104,9 @@ def fib_memo(n, memo=None):
     return memo[n]
 
 print(fib_memo(47))
+
+# Input: n = 47; F(0) = 0, F(1) = 1.
+# Result: 2971215073.
 ```
 
 ## Remember
@@ -103,7 +115,7 @@ print(fib_memo(47))
 - **Memoization (Top-Down)** caches recursive function calls to eliminate redundant operations.
 - Memoizing Fibonacci reduces execution time from exponential `O(2ⁿ)` to linear `O(N)`.
 
-**Practical application:** A planner with repeated identical subproblems can cache their computed costs, provided the state includes all information that affects the result.
+**Practical application:** A route planner on an acyclic network can cache the best cost from an already solved junction to the destination. If several routes reach that same junction, reuse the answer instead of calculating it again. The cache key must include any constraints that affect the remaining route.
 
 **Example input and result:** The example computes F(47) with F(0) = 0 and F(1) = 1, returning `2971215073`.
 

@@ -34,6 +34,9 @@ ALGORITHM findMax(a, b)
         RETURN b
     END IF
 END ALGORITHM
+
+// Example input: 3, 8.
+// Returns 8.
 ```
 ```cpp
 // Compare the two inputs; either value is correct when they are equal.
@@ -44,6 +47,9 @@ int findMax(int a, int b) {
         return b;
     }
 }
+
+// Example input: 3, 8.
+// Returns 8.
 ```
 ```java
 // Compare the two inputs; either value is correct when they are equal.
@@ -54,6 +60,9 @@ public static int findMax(int a, int b) {
         return b;
     }
 }
+
+// Example input: 3, 8.
+// Returns 8.
 ```
 ```python
 # Compare the two inputs; either value is correct when they are equal.
@@ -62,6 +71,9 @@ def find_max(a, b):
         return a
     else:
         return b
+
+# Example input: 3, 8.
+# Returns 8.
 ```
 
 **Input and return value:** call the maximum function with 3 and 8; it returns `8`. With 5 and 5, it returns `5`. The function itself does not print.

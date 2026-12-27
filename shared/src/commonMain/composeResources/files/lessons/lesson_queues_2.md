@@ -27,6 +27,9 @@ dequeue(queue):
 front(queue):
     if isEmpty(queue): report empty
     return front item
+
+// Input: enqueue 7, then 4.
+// Peek = 7; dequeue = 7; new front = 4.
 ```
 ```cpp
 // Read the front first, then remove that same value.
@@ -37,6 +40,9 @@ values.push(7); values.push(4);
 if (values.empty()) throw std::underflow_error("empty queue");
 int observed = values.front();
 int removed = values.front(); values.pop();
+
+// Input: enqueue 7, then 4.
+// Peek = 7; dequeue = 7; new front = 4.
 ```
 ```java
 import java.util.ArrayDeque;
@@ -45,6 +51,9 @@ Queue<Integer> values = new ArrayDeque<>();
 values.add(7); values.add(4);
 Integer observed = values.peek();
 Integer removed = values.poll(); // null if empty
+
+// Input: enqueue 7, then 4.
+// Peek = 7; dequeue = 7; new front = 4.
 ```
 ```python
 # Read the front first, then remove that same value.
@@ -54,6 +63,9 @@ if not values:
     raise IndexError("empty queue")
 observed = values[0]
 removed = values.popleft()
+
+# Input: enqueue 7, then 4.
+# Peek = 7; dequeue = 7; new front = 4.
 ```
 
 ## Complexity

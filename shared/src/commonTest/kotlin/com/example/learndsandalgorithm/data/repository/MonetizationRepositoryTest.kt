@@ -342,26 +342,26 @@ class MonetizationRepositoryTest {
         val topics = repo.getTopics()
         val all = topics.flatMap { repo.getLessonsByTopic(it.id) }
         assertEquals(19, topics.size)
-        assertEquals(90, all.size)
-        assertEquals(90, all.map { it.id }.toSet().size)
+        assertEquals(94, all.size)
+        assertEquals(94, all.map { it.id }.toSet().size)
         val approved = """
             lesson_introduction_ds_1 lesson_introduction_ds_2 lesson_arrays_1 lesson_arrays_2 lesson_arrays_3
             lesson_linked_list_1 lesson_linked_list_2 lesson_stack_1 lesson_stack_2 lesson_queues_1 lesson_queues_2
             lesson_hash_tables_1 lesson_hash_tables_2 lesson_trees_1 lesson_trees_2 lesson_heap_1
-            lesson_graphs_1 lesson_graphs_2 lesson_graphs_3 lesson_introduction_algo_1 lesson_introduction_algo_2
+            lesson_graphs_1 lesson_graphs_2 lesson_graphs_3 lesson_introduction_algo_1 lesson_introduction_algo_2 lesson_introduction_algo_3
             searching_1 searching_2 searching_3 sorting_1 sorting_4 lesson_brute_force_1
             lesson_iteration_recursion_1 lesson_iteration_recursion_3 lesson_divide_conquer_1 lesson_divide_conquer_3
             lesson_greedy_1 lesson_backtracking_1 lesson_dynamic_programming_1 lesson_dynamic_programming_2 lesson_branch_bound_1
         """.trim().split(Regex("\\s+")).toSet()
-        assertEquals(36, approved.size)
+        assertEquals(37, approved.size)
         assertEquals(approved, FreeLessonCatalog.lessonIds)
-        assertEquals(36, FreeLessonCatalog.lessonIds.size)
+        assertEquals(37, FreeLessonCatalog.lessonIds.size)
         assertTrue(all.map { it.id }.toSet().containsAll(FreeLessonCatalog.lessonIds))
-        assertEquals(54, all.count { it.id !in FreeLessonCatalog.lessonIds })
+        assertEquals(57, all.count { it.id !in FreeLessonCatalog.lessonIds })
         assertTrue(topics.all { topic -> all.any { it.topicId == topic.id && it.id in FreeLessonCatalog.lessonIds } })
         val questionCount = topics.sumOf { repo.getQuestionsByTopic(it.id).size } +
             all.sumOf { repo.getQuestionsByLessonId(it.id).size }
-        assertEquals(434, questionCount)
+        assertEquals(446, questionCount)
     }
 
     @Test fun accessScopesPrecedenceAndExpiration(): Unit = runBlocking {

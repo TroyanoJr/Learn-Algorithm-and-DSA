@@ -4,13 +4,13 @@ For a weighted graph with **non-negative** edge weights, Dijkstra's algorithm fi
 
 Consider directed weighted edges `A→B (4)`, `A→C (1)`, `C→B (2)`, `B→D (1)`, `C→D (5)`. Start at A:
 
-| Chosen vertex | Relaxations | Tentative distances `(A,B,C,D)` |
+| Vertex | Relaxations | Distances (A, B, C, D) |
 |---|---|---|
-| Start | A is 0 | `(0,∞,∞,∞)` |
-| A | B becomes 4; C becomes 1 | `(0,4,1,∞)` |
-| C | B improves to 3; D becomes 6 | `(0,3,1,6)` |
-| B | D improves to 4 | `(0,3,1,4)` |
-| D | No outgoing improvements | `(0,3,1,4)` |
+| Start | A is 0 | `(0, ∞, ∞, ∞)` |
+| A | B becomes 4; C becomes 1 | `(0, 4, 1, ∞)` |
+| C | B improves to 3; D becomes 6 | `(0, 3, 1, 6)` |
+| B | D improves to 4 | `(0, 3, 1, 4)` |
+| D | No outgoing improvements | `(0, 3, 1, 4)` |
 
 The order of processed vertices is A, C, B, D. The shortest route to D is `A-C-B-D`, total weight `1+2+1=4`.
 

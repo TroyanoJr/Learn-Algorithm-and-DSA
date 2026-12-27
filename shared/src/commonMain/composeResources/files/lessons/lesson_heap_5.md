@@ -29,7 +29,7 @@ Building the heap takes `O(n)`. There are `n - 1` extractions, each with at most
 
 A **heap** is the parent-child-ordered tree structure that supports efficient priority operations. **Heap Sort** is a sorting algorithm that uses a heap arrangement to order an entire array. Using a heap as a priority queue does not by itself mean the program is performing Heap Sort.
 
-**Practical application:** Heap Sort is a useful in-memory comparison sort when a worst-case O(n log n) guarantee and constant auxiliary space matter more than stability.
+**Practical application:** A memory-constrained device sorts a list of numeric readings. Heap Sort gives a worst-case O(n log n) time guarantee and uses constant extra space in an iterative in-place implementation. It is not stable, so it is unsuitable when equal-key records must retain their order.
 
 ## Summary
 

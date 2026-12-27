@@ -98,7 +98,7 @@ print()
 - The decision space forms an implicit **state-space tree**.
 - Reaching a dead end triggers a return (backtrack) to try alternative choices at earlier decision levels.
 
-**Practical application:** A constraint solver can try choices for a small configuration, undoing choices when no valid completion is possible.
+**Practical application:** In Sudoku, try a number in an empty cell. If that choice breaks a rule or leads to a dead end, erase it and try another number.
 
 **Example input and result:** For length 2, the output enumerates `00`, `01`, `10`, `11`.
 

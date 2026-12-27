@@ -36,6 +36,9 @@ function longestCommonSubsequence(text1, text2)
 end function
 
 print(longestCommonSubsequence("abcde", "ace"))
+
+// Input: "abcde" and "ace".
+// Result: LCS length 3.
 ```
 ```cpp
 // Match equal final characters; otherwise keep the better of the two shorter prefixes.
@@ -64,6 +67,9 @@ int longestCommonSubsequence(std::string text1, std::string text2) {
 int main() {
     std::cout << longestCommonSubsequence("abcde", "ace") << '\n';
 }
+
+// Input: "abcde" and "ace".
+// Result: LCS length 3.
 ```
 ```java
 // Match equal final characters; otherwise keep the better of the two shorter prefixes.
@@ -89,6 +95,9 @@ class LCSIterative {
         System.out.println(longestCommonSubsequence("abcde", "ace"));
     }
 }
+
+// Input: "abcde" and "ace".
+// Result: LCS length 3.
 ```
 ```python
 # Match equal final characters; otherwise keep the better of the two shorter prefixes.
@@ -104,6 +113,9 @@ def longest_common_subsequence(text1, text2):
     return dp[m][n]
 
 print(longest_common_subsequence("abcde", "ace"))
+
+# Input: "abcde" and "ace".
+# Result: LCS length 3.
 ```
 
 ## Complexity Analysis
@@ -111,7 +123,7 @@ print(longest_common_subsequence("abcde", "ace"))
 - **Time Complexity**: `O((M + 1) * (N + 1))`, including table initialization, where `M` and `N` are the lengths of the two strings.
 - **Space Complexity**: `O((M + 1) * (N + 1))` for the 2D DP grid (length alone can use `O(min(M, N) + 1)` with rolling rows). The C++ example also copies the input strings.
 
-**Practical application:** LCS can help compare document revisions by finding ordered shared elements; practical diff tools may use different or optimized algorithms.
+**Practical application:** When comparing two versions of a document, find words or lines that occur in the same relative order in both. The shared subsequence helps identify unchanged content; production diff tools may use different or optimized algorithms.
 
 ## Summary
 

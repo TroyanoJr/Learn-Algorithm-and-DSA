@@ -134,7 +134,7 @@ print(search_branch_bound(root, 10))  # 8
 - **Branching** divides nodes, while **Bounding** computes optimistic cost limits.
 - Subtrees whose bounds fail to beat the **incumbent** cost are pruned.
 
-**Practical application:** A small assignment optimizer can keep the best feasible cost found and prune partial assignments whose valid lower bound cannot improve it.
+**Practical application:** When looking for the cheapest delivery route, skip an unfinished route if it already costs more than the cheapest complete route found. Any additional travel can only add to the cost.
 
 ## Summary
 

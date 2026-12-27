@@ -35,6 +35,9 @@ procedure extractMin(heap)
     end while
     return result
 end procedure
+
+// Input: heap [1, 5, 2, 9, 7, 8, 3].
+// Returns 1; remaining heap: [2, 5, 3, 9, 7, 8].
 ```
 
 ```cpp
@@ -52,6 +55,9 @@ int extractMin(std::vector<int>& heap) {
     }
     return result;
 }
+
+// Input: heap [1, 5, 2, 9, 7, 8, 3].
+// Returns 1; remaining heap: [2, 5, 3, 9, 7, 8].
 ```
 ```java
 // Replace the root and repeatedly choose the smaller child to restore min-heap order.
@@ -68,6 +74,9 @@ static int extractMin(List<Integer> heap) {
     }
     return result;
 }
+
+// Input: heap [1, 5, 2, 9, 7, 8, 3].
+// Returns 1; remaining heap: [2, 5, 3, 9, 7, 8].
 ```
 ```python
 # Replace the root and repeatedly choose the smaller child to restore min-heap order.
@@ -85,6 +94,9 @@ def extract_min(heap):
         heap[i], heap[child] = heap[child], heap[i]
         i = child
     return result
+
+# Input: heap [1, 5, 2, 9, 7, 8, 3].
+# Returns 1; remaining heap: [2, 5, 3, 9, 7, 8].
 ```
 
 These function examples assume a non-empty valid heap; production code should handle the empty case before indexing. For a singleton, the sole value is returned and the resulting heap is empty. Equal values need no swap. The C++ version needs `<vector>` and `<utility>`; Java needs `java.util.*` and a random-access list such as `ArrayList`.

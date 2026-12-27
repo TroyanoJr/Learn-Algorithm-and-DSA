@@ -28,6 +28,9 @@ procedure insertMinHeap(heap, value)
         i = parent
     end while
 end procedure
+
+// Input: heap [2, 5, 3, 9, 7, 8], insert 1.
+// Result: heap [1, 5, 2, 9, 7, 8, 3].
 ```
 
 ```cpp
@@ -42,6 +45,9 @@ void insertMinHeap(std::vector<int>& heap, int value) {
         i = parent;
     }
 }
+
+// Input: heap [2, 5, 3, 9, 7, 8], insert 1.
+// Result: heap [1, 5, 2, 9, 7, 8, 3].
 ```
 ```java
 // Append first, then swap only along the new element's ancestor path.
@@ -55,6 +61,9 @@ static void insertMinHeap(List<Integer> heap, int value) {
         i = parent;
     }
 }
+
+// Input: heap [2, 5, 3, 9, 7, 8], insert 1.
+// Result: heap [1, 5, 2, 9, 7, 8, 3].
 ```
 ```python
 # Append first, then swap only along the new element's ancestor path.
@@ -67,6 +76,9 @@ def insert_min_heap(heap, value):
             break
         heap[parent], heap[i] = heap[i], heap[parent]
         i = parent
+
+# Input: heap [2, 5, 3, 9, 7, 8], insert 1.
+# Result: heap [1, 5, 2, 9, 7, 8, 3].
 ```
 
 The C++ version needs `<vector>` and `<utility>`; the Java version needs `java.util.*` and a mutable random-access `List<Integer>`, such as `ArrayList`. All versions assume the input already satisfies min-heap order. Empty input produces a one-item heap; equal values do not need to swap.

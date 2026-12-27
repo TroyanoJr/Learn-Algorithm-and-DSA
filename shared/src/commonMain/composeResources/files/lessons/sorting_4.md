@@ -32,6 +32,9 @@ function insertionSort(arr):
         // Insert key into created open slot
         arr[j + 1] = key
     end for
+
+// Input: [2, 5, 4].
+// Result: [2, 4, 5] in the same array.
 ```
 ```cpp
 #include <vector>
@@ -50,6 +53,9 @@ void insertionSort(std::vector<int>& arr) {
         arr[j + 1] = key;
     }
 }
+
+// Input: [2, 5, 4].
+// Result: [2, 4, 5] in the same array.
 ```
 ```java
 public class InsertionSort {
@@ -68,6 +74,9 @@ public class InsertionSort {
         }
     }
 }
+
+// Input: [2, 5, 4].
+// Result: [2, 4, 5] in the same array.
 ```
 ```python
 def insertion_sort(arr):
@@ -81,6 +90,9 @@ def insertion_sort(arr):
             j -= 1
         # Insert key into created open slot
         arr[j + 1] = key
+
+# Input: [2, 5, 4].
+# Result: [2, 4, 5] in the same array.
 ```
 
 **Call example:** sort `[2, 5, 4]`. After the key 4 is inserted, the same array contains `[2, 4, 5]`. No new sorted array is returned.

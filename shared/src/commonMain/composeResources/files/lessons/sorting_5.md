@@ -16,6 +16,10 @@ Starting with `[5, 3, 4, 1]`, Insertion Sort first inserts `3` before `5`, givin
 
 These algorithms are useful for learning, small inputs, and (especially for Insertion Sort) nearly sorted inputs. Their quadratic worst-case work makes them poor general choices for large datasets.
 
+## Continue learning
+
+For larger inputs, see **Merge Sort Fundamentals** and **Merge Sort Implementation and Complexity** in Divide and Conquer, **Quick Sort Fundamentals and Partitioning** in the same topic, and **Priority Queues and Heap Sort** in Heap. Iteration Fundamentals and Recursion Fundamentals are useful preparation for following the loops and recursive calls. Time and Space Complexity in Introduction to Algorithms provides the growth-rate vocabulary for comparing these approaches. These are suggestions, not prerequisites enforced by the app.
+
 ## Summary
 
 Choice of elementary sorting algorithm depends on data size and initial ordering: Insertion Sort excels on nearly sorted data, Selection Sort minimizes swaps, and Bubble Sort provides a simple comparison baseline.

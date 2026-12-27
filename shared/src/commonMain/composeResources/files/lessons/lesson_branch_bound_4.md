@@ -36,6 +36,9 @@ end function
 items = [{weight: 2, value: 40}, {weight: 5, value: 100}, {weight: 3, value: 50}]
 print(fractionalUpperBound(10.0, 0.0, 0.0, items, 0)) // 190
 print(fractionalUpperBound(3.0, 0.0, 0.0, items, 0)) // 60
+
+// Input: capacity 10 or 3; items as defined in the example.
+// Upper bounds: 190 and 60, respectively (not feasible integer solutions in general).
 ```
 ```cpp
 // Add whole items while they fit, then a fraction of the next item to bound the integer optimum.
@@ -71,6 +74,9 @@ int main() {
     std::cout << "Upper bound: " << computeUpperBound(10.0, 0.0, 0.0, items, 0) << '\n';
     std::cout << "Upper bound (capacity 3): " << computeUpperBound(3.0, 0.0, 0.0, items, 0) << '\n';
 }
+
+// Input: capacity 10 or 3; items as defined in the example.
+// Upper bounds: 190 and 60, respectively (not feasible integer solutions in general).
 ```
 ```java
 // Add whole items while they fit, then a fraction of the next item to bound the integer optimum.
@@ -104,6 +110,9 @@ class KnapsackBranchBound {
         System.out.println("Upper bound (capacity 3): " + computeUpperBound(3.0, 0.0, 0.0, items, 0));
     }
 }
+
+// Input: capacity 10 or 3; items as defined in the example.
+// Upper bounds: 190 and 60, respectively (not feasible integer solutions in general).
 ```
 ```python
 # Add whole items while they fit, then a fraction of the next item to bound the integer optimum.
@@ -124,6 +133,9 @@ items = [{"weight": 2.0, "value": 40.0}, {"weight": 3.0, "value": 50.0}, {"weigh
 items.sort(key=lambda item: item["value"] / item["weight"], reverse=True)
 print("Upper bound:", compute_upper_bound(10.0, 0.0, 0.0, items, 0))
 print("Upper bound (capacity 3):", compute_upper_bound(3.0, 0.0, 0.0, items, 0))
+
+# Input: capacity 10 or 3; items as defined in the example.
+# Upper bounds: 190 and 60, respectively (not feasible integer solutions in general).
 ```
 
 **Input and output:** With capacity 10, all three items fit and the upper bound is 190. With capacity 3, the relaxation takes weight 2 worth 40 and one fifth of the weight-5 item worth 100, giving an upper bound of `60`. The feasible 0/1 optimum for capacity 3 is only 50 (the weight-3 item). The fractional bound must not be reported as an integer solution.
@@ -134,7 +146,7 @@ print("Upper bound (capacity 3):", compute_upper_bound(3.0, 0.0, 0.0, items, 0))
 - **Worst case**: the search has `O(2ᴺ)` nodes and `O(N × 2ᴺ)` total time with linear bound calculations.
 - **Memory**: DFS recursion depth is `O(N)`, while recorded snapshots, copied selections, or a best-first frontier can require substantially more (up to `O(2ᴺ)` frontier nodes).
 
-**Practical application:** Select indivisible projects under a resource budget. The fractional relaxation bounds possible integer value; it is not itself a feasible project selection.
+**Practical application:** A company must choose whole projects under a fixed budget. Estimate an optimistic upper value by temporarily allowing fractions of projects. If even that estimate cannot beat the best whole-project choice, skip that branch.
 
 ## Summary
 

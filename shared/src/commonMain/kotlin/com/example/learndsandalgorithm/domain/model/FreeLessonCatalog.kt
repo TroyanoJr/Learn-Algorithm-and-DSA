@@ -24,6 +24,7 @@ object FreeLessonCatalog {
         "lesson_graphs_3",
         "lesson_introduction_algo_1",
         "lesson_introduction_algo_2",
+        "lesson_introduction_algo_3",
         "searching_1",
         "searching_2",
         "searching_3",

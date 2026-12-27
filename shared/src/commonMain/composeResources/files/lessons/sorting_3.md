@@ -33,6 +33,9 @@ function selectionSort(arr):
         arr[minIdx] = arr[i]
         arr[i] = temp
     end for
+
+// Input: [4, 2, 3].
+// Result: [2, 3, 4] in the same array.
 ```
 ```cpp
 #include <vector>
@@ -53,6 +56,9 @@ void selectionSort(std::vector<int>& arr) {
         arr[i] = temp;
     }
 }
+
+// Input: [4, 2, 3].
+// Result: [2, 3, 4] in the same array.
 ```
 ```java
 public class SelectionSort {
@@ -73,6 +79,9 @@ public class SelectionSort {
         }
     }
 }
+
+// Input: [4, 2, 3].
+// Result: [2, 3, 4] in the same array.
 ```
 ```python
 def selection_sort(arr):
@@ -85,6 +94,9 @@ def selection_sort(arr):
                 min_idx = j
         # Swap found minimum element into place
         arr[i], arr[min_idx] = arr[min_idx], arr[i]
+
+# Input: [4, 2, 3].
+# Result: [2, 3, 4] in the same array.
 ```
 
 **Call example:** sort `[4, 2, 3]`. The first pass produces `[2, 4, 3]`; the final array is `[2, 3, 4]`. The functions mutate their input.

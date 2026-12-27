@@ -15,7 +15,7 @@ With `n` elements, indexed access uses the index to locate the element directly,
 
 Appending to a dynamic array is typically amortized `O(1)`: most appends use an already available slot, while an occasional append grows storage and copies up to `n` elements (`O(n)` for that append). Across many appends, those occasional expensive grows are spread over the sequence. Traversal and access use the array's existing storage; they do not require `O(n)` extra memory. Auxiliary space means extra working memory beyond the input, and is typically `O(1)` for these operations when done in place.
 
-**Practical application:** For a large, frequently updated list, compare the cost of locating an element with the cost of moving elements before choosing an array.
+**Practical application:** A contact list stored in an array can quickly read a contact by index. Inserting a contact in the middle may move many entries. Choose the structure based on whether reading by position or updating the list happens more often.
 
 ## Summary
 

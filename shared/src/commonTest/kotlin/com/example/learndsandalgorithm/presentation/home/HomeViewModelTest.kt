@@ -37,14 +37,14 @@ class HomeViewModelTest {
             val initial = withTimeout(10_000) { model.uiState.first { !it.isLoading } }
             assertEquals(source.getTopics().map { it.id }.toSet(), counts.keys)
             assertTrue(counts.values.all { it == 1 })
-            assertEquals(90, initial.dsTotalLessons + initial.algoTotalLessons)
+            assertEquals(94, initial.dsTotalLessons + initial.algoTotalLessons)
             counts.clear()
             excludeFirstArrayLesson = true
             model.loadHomeData(refresh = true)
             val updated = withTimeout(10_000) { model.uiState.first { it.accessRefreshRevision > initial.accessRefreshRevision } }
             assertEquals(source.getTopics().map { it.id }.toSet(), counts.keys)
             assertTrue(counts.values.all { it == 1 })
-            assertEquals(89, updated.dsTotalLessons + updated.algoTotalLessons)
+            assertEquals(93, updated.dsTotalLessons + updated.algoTotalLessons)
             assertEquals(initial.dsTotalLessons - 1, updated.dsTotalLessons)
         } finally { model.dispose() }
     }
@@ -129,7 +129,7 @@ class HomeViewModelTest {
             assertEquals(1, state.userStats.completedLessons)
             assertEquals(100, state.userStats.totalXp)
             assertEquals(0, state.userStats.streakDays)
-            assertEquals(90, state.dsTotalLessons + state.algoTotalLessons)
+            assertEquals(94, state.dsTotalLessons + state.algoTotalLessons)
             assertEquals(1, state.dsCompletedLessons + state.algoCompletedLessons)
             assertEquals(1, state.progress.overallProgress)
             assertEquals(19, state.topics.size)

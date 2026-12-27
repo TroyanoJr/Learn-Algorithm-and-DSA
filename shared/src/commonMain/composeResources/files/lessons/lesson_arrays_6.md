@@ -12,7 +12,7 @@ A multidimensional array uses two or more indices to identify an element. A two-
 
 Consider this `2 × 3` matrix:
 
-| Row | Column 0 | Column 1 | Column 2 |
+| Row | Col. 0 | Col. 1 | Col. 2 |
 | --- | --- | --- | --- |
 | 0 | 10 | 20 | 30 |
 | 1 | 40 | 50 | 60 |
@@ -85,7 +85,7 @@ Output: `10 20 30 40 50 60`
 
 To traverse by columns instead, make the column loop outermost and the row loop innermost. The output becomes `10 40 20 50 30 60`; the program has not rearranged the stored matrix.
 
-**Practical application:** Image processing uses two-dimensional pixel coordinates. Traversing adjacent memory locations can improve locality; the storage layout determines which direction is contiguous.
+**Practical application:** A photo is a grid of pixels. In row-major storage, processing a whole row visits neighboring memory locations, which can improve cache locality. Column-major storage instead favors columns.
 
 ## Summary
 

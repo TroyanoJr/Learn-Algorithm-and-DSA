@@ -390,12 +390,17 @@ class LessonAccessServiceTest {
         assertTrue(enforced.lessonAccessService.enforcementEnabled)
         val decisions = f.access.decisions()
         assertEquals(1, f.reads - before)
-        assertEquals(90, decisions.size)
-        assertEquals(36, decisions.values.count { it.access == LessonAccess.FREE && it.allowed })
-        assertEquals(54, decisions.values.count { it.access == LessonAccess.LOCKED && !it.allowed })
+        assertEquals(94, decisions.size)
+        assertEquals(37, decisions.values.count { it.access == LessonAccess.FREE && it.allowed })
+        assertEquals(57, decisions.values.count { it.access == LessonAccess.LOCKED && !it.allowed })
+        assertEquals(LessonAccess.FREE, decisions.getValue("lesson_introduction_algo_3").access)
+        listOf("lesson_trees_5", "lesson_graphs_9", "searching_5").forEach { id ->
+            assertEquals(LessonAccess.LOCKED, decisions.getValue(id).access)
+            assertFalse(decisions.getValue(id).allowed)
+        }
         assertNull(f.access.authorize("unknown"))
         val unrestricted = LessonAccessService(f.content, f.monetization, false)
-        assertEquals(90, unrestricted.decisions().values.count { it.allowed })
+        assertEquals(94, unrestricted.decisions().values.count { it.allowed })
         decisions.keys.forEach { assertNotNull(unrestricted.authorize(it)) }
         assertNull(unrestricted.authorize("unknown"))
         val malformedContent = object : ContentRepository by f.content {
@@ -411,12 +416,12 @@ class LessonAccessServiceTest {
         assertEquals(92, enforcedQuiz.generalQuestions(topics).values.sumOf { it.size })
         assertEquals(164, unrestrictedQuiz.generalQuestions(topics).values.sumOf { it.size })
         f.premiumUnavailable = true
-        assertEquals(36, f.access.decisions().values.count { it.allowed })
+        assertEquals(37, f.access.decisions().values.count { it.allowed })
         assertEquals(92, enforcedQuiz.generalQuestions(topics).values.sumOf { it.size })
         f.premiumUnavailable = false
         f.premium = true
-        assertEquals(90, f.access.decisions().values.count { it.allowed })
-        assertEquals(54, f.access.decisions().values.count { it.access == LessonAccess.PREMIUM })
+        assertEquals(94, f.access.decisions().values.count { it.allowed })
+        assertEquals(57, f.access.decisions().values.count { it.access == LessonAccess.PREMIUM })
         assertEquals(164, enforcedQuiz.generalQuestions(topics).values.sumOf { it.size })
     }
 
@@ -666,6 +671,6 @@ class LessonAccessServiceTest {
         val next = selectContinueLearning(topics, lessons, historical, decisions)!!
         assertTrue(next.requiresUnlock)
         assertNotEquals("lesson_arrays_4", next.lessonId)
-        assertEquals(90, lessons.size)
+        assertEquals(94, lessons.size)
     }
 }

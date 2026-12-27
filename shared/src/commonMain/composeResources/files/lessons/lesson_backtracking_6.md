@@ -14,7 +14,7 @@ Backtracking can explore decision spaces that are exponential or factorial in si
 
 ## Paradigm Comparisons
 
-| Algorithm Strategy | Core Paradigm | Decision Exploration | Key Characteristics |
+| Strategy | Approach | Exploration | Key idea |
 |---|---|---|---|
 | **Brute Force** | Direct candidate evaluation | Can check candidates until an answer is found, or all candidates when needed | A plain exhaustive version does not prune partial branches |
 | **Backtracking** | Depth-First Pruning | Abandons invalid paths as soon as constraints fail | Prunes invalid partial solutions |
@@ -85,7 +85,7 @@ print(search_pruned(arr, 0, 2))
 - **Pruning** discards invalid branches early, dramatically accelerating search times in practice.
 - Auxiliary call-stack space is `O(N)`, matching the height of the state-space tree.
 
-**Practical application:** A configuration solver can discard a partial assignment that violates a nonrecoverable constraint, instead of completing every candidate first.
+**Practical application:** When building a PC from a small set of parts, stop exploring a combination as soon as a selected component is incompatible with another and later choices cannot fix it. This avoids testing every full configuration.
 
 ## Summary
 

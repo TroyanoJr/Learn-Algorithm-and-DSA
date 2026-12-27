@@ -104,7 +104,7 @@ else:
 - Higher load can increase collision and probe costs; a particular threshold such as 0.75 is an implementation choice.
 - Geometric resizing can preserve expected amortized O(1) insertion when rebuilding and hash distribution satisfy the assumptions above.
 
-**Practical application:** As a cache grows, resizing can keep expected probe or chain lengths short, although the resize itself temporarily costs more.
+**Practical application:** A cache that receives many new product records may need more buckets. Resizing and redistributing existing keys helps keep lookup efficient on average, although the resize itself takes extra work.
 
 **Example input and result:** Capacity 4 with 3 entries becomes 4 entries after insertion. Load factor 1.0 exceeds 0.75, so the example prints `Resized to 8`. This illustrates the resize decision, not a full rehash implementation.
 

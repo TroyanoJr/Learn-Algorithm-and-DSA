@@ -38,6 +38,9 @@ function bubbleSort(arr):
             break
         end if
     end for
+
+// Input: [3, 1, 2].
+// Result: [1, 2, 3] in the same array.
 ```
 ```cpp
 #include <vector>
@@ -60,6 +63,9 @@ void bubbleSort(std::vector<int>& arr) {
         if (!swapped) break;
     }
 }
+
+// Input: [3, 1, 2].
+// Result: [1, 2, 3] in the same array.
 ```
 ```java
 public class BubbleSort {
@@ -82,6 +88,9 @@ public class BubbleSort {
         }
     }
 }
+
+// Input: [3, 1, 2].
+// Result: [1, 2, 3] in the same array.
 ```
 ```python
 def bubble_sort(arr):
@@ -97,6 +106,9 @@ def bubble_sort(arr):
         # Early exit if no swaps occurred
         if not swapped:
             break
+
+# Input: [3, 1, 2].
+# Result: [1, 2, 3] in the same array.
 ```
 
 **Call example:** sort `[3, 1, 2]` to obtain `[1, 2, 3]`. The functions mutate their input; inspect or print the same array after the call rather than expecting a new array.

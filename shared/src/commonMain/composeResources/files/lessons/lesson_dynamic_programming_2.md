@@ -39,6 +39,9 @@ function climbStairs(n)
 end function
 
 print(climbStairs(46))
+
+// Input: 46 stairs, steps of 1 or 2.
+// Result: 2971215073 ways.
 ```
 ```cpp
 #include <iostream>
@@ -62,6 +65,9 @@ long long climbStairs(int n) {
 int main() {
     std::cout << climbStairs(46) << '\n';
 }
+
+// Input: 46 stairs, steps of 1 or 2.
+// Result: 2971215073 ways.
 ```
 ```java
 class StairClimbingTabulation {
@@ -85,6 +91,9 @@ class StairClimbingTabulation {
         System.out.println(climbStairs(46));
     }
 }
+
+// Input: 46 stairs, steps of 1 or 2.
+// Result: 2971215073 ways.
 ```
 ```python
 # Keep only the previous two values required by the next recurrence.
@@ -102,6 +111,9 @@ def climb_stairs(n):
     return prev1
 
 print(climb_stairs(46))
+
+# Input: 46 stairs, steps of 1 or 2.
+# Result: 2971215073 ways.
 ```
 
 ## Remember
@@ -110,7 +122,7 @@ print(climb_stairs(46))
 - It avoids recursion and function call stack overhead.
 - When state `dp[i]` depends only on a few prior values, space can be optimized to `O(1)`.
 
-**Practical application:** A sequential scoring or counting process whose recurrence uses only a fixed-size recent history can reuse a few stored values instead of a whole table.
+**Practical application:** A monitoring app calculates a score for each new sensor reading from the previous two scores. If its recurrence needs only those two scores, it can discard older ones instead of storing a growing history. The stairs example uses the same memory-saving pattern.
 
 **Example input and result:** With 46 stairs and moves of one or two steps, the example returns `2971215073` ways.
 

@@ -12,7 +12,7 @@ Queues model work that should be handled in arrival order. A printer can process
 
 For capacity 4, enqueue A, B, C, dequeue twice, then enqueue D and E:
 
-| Operation | Logical queue (front → rear) | Front index | Next rear index |
+| Operation | Queue (front → rear) | Front | Next rear |
 |---|---|---:|---:|
 | start | `[]` | 0 | 0 |
 | enqueue A, B, C | `[A, B, C]` | 0 | 3 |

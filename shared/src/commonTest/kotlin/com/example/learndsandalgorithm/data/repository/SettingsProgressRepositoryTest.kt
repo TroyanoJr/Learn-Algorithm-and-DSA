@@ -15,6 +15,20 @@ import kotlin.test.assertFailsWith
 import com.example.learndsandalgorithm.presentation.navigation.resetProgressIfConfirmed
 
 class SettingsProgressRepositoryTest {
+    @Test fun reorderedSearchLessonRetainsCompletionAndXp() = runBlocking {
+        val settings = MapSettings()
+        val stored = SettingsProgressRepository(settings)
+        stored.markLessonCompleted("searching_4", 25)
+        val content = productionTestContentRepository()
+        assertEquals(5, content.getLessonById("searching_4")?.order)
+        assertEquals(4, content.getLessonById("searching_5")?.order)
+        val reopened = SettingsProgressRepository(settings)
+        assertTrue("searching_4" in reopened.getCompletedLessonIds())
+        assertFalse("searching_5" in reopened.getCompletedLessonIds())
+        assertEquals(25, reopened.getTotalXp())
+        assertEquals(CompletionResult.AlreadyCompleted, reopened.markLessonCompleted("searching_4", 25))
+        assertEquals(25, reopened.getTotalXp())
+    }
     @Test fun progressLockIsReentrantAndReleasedAfterFailure() {
         val lock = ProgressLock()
         assertEquals(42, lock.withLock { lock.withLock { 42 } })

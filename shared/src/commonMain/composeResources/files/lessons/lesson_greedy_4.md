@@ -102,7 +102,7 @@ The ratio rule is optimal for the fractional problem because every taken weight 
 
 For `n` items, sorting by ratio takes `O(n log n)` time and the scan takes `O(n)`, for total `O(n log n)`. The item collection uses `O(n)` storage; auxiliary sorting space depends on the sorting implementation. The capacity must be non-negative, and item weights must be positive so each value/weight ratio is defined.
 
-**Practical application:** Allocate a divisible resource, such as a limited amount of raw material, among independent uses with fixed value per unit; do not apply the rule to indivisible purchases.
+**Practical application:** A supplier can split a shipment of grain among buyers who offer different prices per kilogram. Allocate the limited grain to the highest price per kilogram first when each buyer has a fixed maximum demand. This rule does not apply to indivisible items.
 
 ## Summary
 

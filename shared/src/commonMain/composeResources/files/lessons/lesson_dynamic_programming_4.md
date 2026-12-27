@@ -33,6 +33,9 @@ function uniquePaths(rows, cols)
 end function
 
 print(uniquePaths(20, 20))
+
+// Input: 20 x 20 grid, right/down only.
+// Result: 35345263800 paths.
 ```
 ```cpp
 // The current cell combines paths from above and from the updated left cell.
@@ -53,6 +56,9 @@ long long uniquePaths(int rows, int cols) {
 int main() {
     std::cout << uniquePaths(20, 20) << '\n';
 }
+
+// Input: 20 x 20 grid, right/down only.
+// Result: 35345263800 paths.
 ```
 ```java
 // The current cell combines paths from above and from the updated left cell.
@@ -75,6 +81,9 @@ class UniquePathsExample {
         System.out.println(uniquePaths(20, 20));
     }
 }
+
+// Input: 20 x 20 grid, right/down only.
+// Result: 35345263800 paths.
 ```
 ```python
 # The current cell combines paths from above and from the updated left cell.
@@ -86,6 +95,9 @@ def unique_paths(rows, cols):
     return dp[cols - 1]
 
 print(unique_paths(20, 20))
+
+# Input: 20 x 20 grid, right/down only.
+# Result: 35345263800 paths.
 ```
 
 ## Complexity Analysis
@@ -93,7 +105,7 @@ print(unique_paths(20, 20))
 - **Time Complexity**: `O(R * C)`, visiting every cell once.
 - **Space Complexity**: Optimized to `O(C)` auxiliary space using a 1D running row.
 
-**Practical application:** Counting constrained right/down routes on a rectangular grid is useful as a simple model for layout or routing choices; obstacles would require modified states and transitions.
+**Practical application:** A warehouse robot is restricted to moves right or down on a grid. Count how many routes reach each cell using the counts above and to its left. This model assumes no obstacles; blocked cells would contribute zero routes.
 
 **Example input and result:** For a 20 × 20 unobstructed grid, the right/down path count is `35345263800`.
 

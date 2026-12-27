@@ -35,6 +35,9 @@ function knapsack(weights, values, capacity)
 end function
 
 print(knapsack([2, 3], [3, 4], 5))
+
+// Input: weights [2, 3], values [3, 4], capacity 5.
+// Result: maximum value 7.
 ```
 ```cpp
 // Visit capacities in descending order so each item is used at most once.
@@ -60,6 +63,9 @@ int main() {
     std::vector<int> values = {3, 4};
     std::cout << knapsack(weights, values, 5) << '\n';
 }
+
+// Input: weights [2, 3], values [3, 4], capacity 5.
+// Result: maximum value 7.
 ```
 ```java
 // Visit capacities in descending order so each item is used at most once.
@@ -83,6 +89,9 @@ class KnapsackExample {
         System.out.println(knapsack(weights, values, 5));
     }
 }
+
+// Input: weights [2, 3], values [3, 4], capacity 5.
+// Result: maximum value 7.
 ```
 ```python
 # Visit capacities in descending order so each item is used at most once.
@@ -94,6 +103,9 @@ def knapsack(weights, values, capacity):
     return dp[capacity]
 
 print(knapsack([2, 3], [3, 4], 5))
+
+# Input: weights [2, 3], values [3, 4], capacity 5.
+# Result: maximum value 7.
 ```
 
 ## Complexity Analysis
@@ -101,7 +113,7 @@ print(knapsack([2, 3], [3, 4], 5))
 - **Time Complexity**: `O(W + N * (W + 1))`, including initialization and item iteration; usually written `O(N * W)` for positive N and W. This is pseudopolynomial in the numerical capacity, not necessarily polynomial in its encoded bit length.
 - **Space Complexity**: `O(W + 1)` auxiliary space using a 1D backward-iterating table.
 
-**Practical application:** Choose indivisible projects under a small integer budget to maximize value; the capacity-indexed DP is practical only when the capacity is manageable.
+**Practical application:** A small business has a fixed budget and several indivisible purchases, each with a cost and a benefit. Choose the combination with the highest total benefit without exceeding the budget. A capacity-indexed table is useful when the integer budget is small enough.
 
 ## Summary
 

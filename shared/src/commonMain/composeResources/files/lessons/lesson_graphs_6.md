@@ -4,7 +4,7 @@ In an unweighted graph, a shortest path means the path with the **fewest edges**
 
 Use the undirected graph with edges `{AB, AC, BD, CD, DE}` and start at A. Examine neighbors alphabetically.
 
-| Discovered vertex | Distance from A | Predecessor |
+| Vertex | Distance from A | Predecessor |
 |---|---:|---|
 | A | 0 | — |
 | B | 1 | A |

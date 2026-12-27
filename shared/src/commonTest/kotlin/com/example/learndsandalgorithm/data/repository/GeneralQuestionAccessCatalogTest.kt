@@ -21,11 +21,11 @@ class GeneralQuestionAccessCatalogTest {
         val map = GeneralQuestionAccessCatalog.requirements
         val ids = lessons.map { it.id }.toSet()
         assertEquals(19, topics.size)
-        assertEquals(90, lessons.size)
+        assertEquals(94, lessons.size)
         assertEquals(164, general.size)
         assertEquals(164, general.map { it.id }.toSet().size)
-        assertEquals(270, specific.size)
-        assertEquals(270, specific.map { it.id }.toSet().size)
+        assertEquals(282, specific.size)
+        assertEquals(282, specific.map { it.id }.toSet().size)
         assertEquals(164, map.size)
         assertEquals(general.map { it.id }.toSet(), map.keys)
         assertTrue(map.keys.intersect(specific.map { it.id }.toSet()).isEmpty())
@@ -33,14 +33,14 @@ class GeneralQuestionAccessCatalogTest {
             lesson_introduction_ds_1 lesson_introduction_ds_2 lesson_arrays_1 lesson_arrays_2 lesson_arrays_3
             lesson_linked_list_1 lesson_linked_list_2 lesson_stack_1 lesson_stack_2 lesson_queues_1 lesson_queues_2
             lesson_hash_tables_1 lesson_hash_tables_2 lesson_trees_1 lesson_trees_2 lesson_heap_1
-            lesson_graphs_1 lesson_graphs_2 lesson_graphs_3 lesson_introduction_algo_1 lesson_introduction_algo_2
+            lesson_graphs_1 lesson_graphs_2 lesson_graphs_3 lesson_introduction_algo_1 lesson_introduction_algo_2 lesson_introduction_algo_3
             searching_1 searching_2 searching_3 sorting_1 sorting_4 lesson_brute_force_1
             lesson_iteration_recursion_1 lesson_iteration_recursion_3 lesson_divide_conquer_1 lesson_divide_conquer_3
             lesson_greedy_1 lesson_backtracking_1 lesson_dynamic_programming_1 lesson_dynamic_programming_2 lesson_branch_bound_1
         """.trim().split(Regex("\\s+")).toSet()
-        assertEquals(36, approvedFree.size)
+        assertEquals(37, approvedFree.size)
         assertEquals(approvedFree, FreeLessonCatalog.lessonIds)
-        assertEquals(54, lessons.count { it.id !in approvedFree })
+        assertEquals(57, lessons.count { it.id !in approvedFree })
         val countsByTopic = general.groupBy { it.topicId }.mapValues { (_, questions) ->
             val free = questions.count { allows(map.getValue(it.id), approvedFree) }
             free to (questions.size - free)
@@ -59,16 +59,20 @@ class GeneralQuestionAccessCatalogTest {
         val lockedSpecific = specific.size - freeSpecific
         assertEquals(92, freeGeneral)
         assertEquals(72, lockedGeneral)
-        assertEquals(108, freeSpecific)
-        assertEquals(162, lockedSpecific)
-        assertEquals(200, freeGeneral + freeSpecific)
-        assertEquals(234, lockedGeneral + lockedSpecific)
+        assertEquals(111, freeSpecific)
+        assertEquals(171, lockedSpecific)
+        assertEquals(203, freeGeneral + freeSpecific)
+        assertEquals(243, lockedGeneral + lockedSpecific)
         val storage = object : MonetizationStorage {
             override fun read(): String? = null
             override fun write(record: String) = error("Eligibility must not write storage")
         }
         val freeResolver = QuestionAccessResolver(content, MonetizationRepository(content, storage))
-        assertEquals(200, freeResolver.filterAccessible(general + specific).size)
+        assertEquals(203, freeResolver.filterAccessible(general + specific).size)
+        val newQuestions = specific.filter { it.lessonId in setOf("lesson_introduction_algo_3", "lesson_trees_5", "lesson_graphs_9", "searching_5") }
+        assertEquals(12, newQuestions.size)
+        assertEquals(setOf("lesson_introduction_algo_3"), freeResolver.filterAccessible(newQuestions).mapNotNull { it.lessonId }.toSet())
+        assertEquals(3, freeResolver.filterAccessible(newQuestions).size)
         val introGeneral = general.filter { it.topicId == "introduction_ds" || it.topicId == "introduction_algo" }
         assertEquals(16, introGeneral.size)
         assertEquals(introGeneral.map { it.id }.toSet(), freeResolver.filterAccessible(introGeneral).map { it.id }.toSet())
@@ -79,7 +83,7 @@ class GeneralQuestionAccessCatalogTest {
         assertEquals(addedFreeIds, freeResolver.filterAccessible(addedGeneral).map { it.id }.toSet())
         val premiumResolver = QuestionAccessResolver(content, MonetizationRepository(content, storage,
             premium = PremiumEntitlementProvider { true }))
-        assertEquals(434, premiumResolver.filterAccessible(general + specific).size)
+        assertEquals(446, premiumResolver.filterAccessible(general + specific).size)
         assertEquals(addedFreeIds + addedRestrictedIds, premiumResolver.filterAccessible(addedGeneral).map { it.id }.toSet())
         assertEquals(lockedGeneral, lockedByTopic)
         assertEquals(general.size, freeGeneral + lockedGeneral)

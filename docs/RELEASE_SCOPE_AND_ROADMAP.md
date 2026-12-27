@@ -1,0 +1,25 @@
+# Release scope and roadmap — owner decisions, 28 December 2026
+
+## Current release — complete before publication
+R0–R10 committed roadmap remains in force. R4-B4 educational acceptance previously reported; R4-B5 curricular acceptance and normal-font visual acceptance reported except the final BSB line-only adjustment. Owner now explicitly authorizes commit and continuation after FIX09. Final physical appearance of the empty array and enlarged-text layout has not been explicitly reported after the last installation; retain targeted manual check in R10. No claim of fresh full regression. FIX09: 763 normalized source hashes, Android installation PASS, ten prior non-geometry device methods PASS plus four current geometry methods PASS at each real font scale 1.0 and 1.5; 14 distinct methods cumulatively, 18 scale-specific executions cumulatively. Existing 1969 shared + 275 app unit results verified, not rerun. R4-B4/B5 close together because their accepted changes overlap and the actual HEAD was still 3ebc5244. No automatic push. iOS build remains unverified on Windows.
+
+- R5: P01 Recent Practice, P03 Topic Quiz Progress, P05 Recommended Practice (card navigates directly, no additional Start button or unnecessary message), P03-UI-01 grouped/refined topic cards preserving existing icons, curriculum order and access. Collapsibility is not required without explicit design acceptance. Reconcile REQ-004's 16 historical Free pool deficits using current actual catalog and access; no automatic change to entitlement or question content without a product decision. REQ-005 feedback/lifecycle validation separately. No detailed history or performance charts in current release.
+- R6: approved Settings entry on Home, Learn and Practice, same destination, preserve tab/back state; existing streak recovery requirements.
+- R7: measured performance/stability, Full Merge Sort pacing and remaining confirmed observations (including Heap Sort minor speed evaluation); do not reopen accepted components without evidence.
+- R8: security/privacy; R9: billing, ads, consent and real-device validation (BILL-07 test purchase already reported successful, not revenue); R10: grouped regression, physical checks, release preparation and acceptance.
+- L02-EDU-01: selectively enrich Quick Reference after implementation lots, retain complexity/conditions/scanability; reconcile four new curriculum entries. L04-UI-01 Learn topic presentation and L04-UI-03 Continue here are approved; L04-UI-02 individual topic progress bars remain pending owner approval. Preserve existing course/category progress bars.
+- UI-OVERLAY-DEFER-01: current-release correction, exhaustive inventory of app-owned menus, selectors, messages, dialogs and popups across screens and visualizer families, not just reported examples. Correct confirmed mismatches only. Show faithful current/proposed design before changes; keep existing behavior, accessibility and system/store-owned boundaries.
+
+### Additional publication proposals approved 28 December 2026
+These are small, evidence-led release-readiness tasks, not license for a large feature expansion. Inspect existing coverage first; no duplicate implementation.
+- PUB-01: first learning experience; discover free lesson, visualization controls and practice without a mandatory tutorial or redundant screen.
+- PUB-02: clear Premium benefits and accurate access/pricing; preserve monetization policy.
+- PUB-03: easy feedback/reporting for educational or visual errors; no unauthorized data collection.
+- PUB-04: store screenshots and promotional video showing actual app and representative visualizers.
+- PUB-05: accurate store metadata and ASO within DSA niche.
+- PUB-06: independent student usability testing; record real feedback and fix proven release blockers.
+
+## Future releases — approved direction, not authorized for current-release implementation
+Next: FUT-01 Algorithm Prediction (active next-step reasoning), FUT-02 Custom Input (validated family-by-family inputs), FUT-03 Algorithm Comparison (same input, correct metrics and trade-offs, extend existing comparisons rather than duplicate). Later: Spaced Review, Advanced Assessment, Exam Mode, Practice Analytics, Interactive Glossary and Saved Lessons. Keep recommendations and review flows complementary; do not infer approval for detailed error history or performance evolution charts. Long term: review existing coverage before adding Union-Find, Trie, Fenwick/Segment Tree, Bellman-Ford, Floyd-Warshall, SCC, KMP/Rabin-Karp, bitmask algorithms and network flow; full localization (Spanish first, further languages guided by demand), tablet adaptation. Exact design and implementation lots must be defined before work.
+
+Identity: specialist DSA education, visualization, experimentation, prediction, practice and mastery. No general-purpose IDE, generic AI chatbot, social network, web development courses, interview-only product or separate redundant Learning Roadmap. Current release must not be delayed by future features.

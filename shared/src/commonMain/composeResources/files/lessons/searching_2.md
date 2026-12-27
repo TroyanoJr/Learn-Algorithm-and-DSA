@@ -23,6 +23,9 @@ function linearSearch(arr, target):
         end if
     end for
     return -1 // Target not in array
+
+// Input: [8, 3, 6, 1], target 6 (or 9).
+// Returns index 2 (or -1 when missing).
 ```
 ```cpp
 #include <vector>
@@ -35,6 +38,9 @@ int linearSearch(const std::vector<int>& arr, int target) {
     }
     return -1; // Target not in array
 }
+
+// Input: [8, 3, 6, 1], target 6 (or 9).
+// Returns index 2 (or -1 when missing).
 ```
 ```java
 public class LinearSearch {
@@ -47,6 +53,9 @@ public class LinearSearch {
         return -1; // Target not in array
     }
 }
+
+// Input: [8, 3, 6, 1], target 6 (or 9).
+// Returns index 2 (or -1 when missing).
 ```
 ```python
 def linear_search(arr, target):
@@ -54,6 +63,9 @@ def linear_search(arr, target):
         if arr[i] == target:
             return i # Target found
     return -1 # Target not in array
+
+# Input: [8, 3, 6, 1], target 6 (or 9).
+# Returns index 2 (or -1 when missing).
 ```
 
 **Input and return value:** `[8, 3, 6, 1]`, target 6 → index `2`; target 9 → `-1`. The first successful case inspects three values and the missing case inspects four.

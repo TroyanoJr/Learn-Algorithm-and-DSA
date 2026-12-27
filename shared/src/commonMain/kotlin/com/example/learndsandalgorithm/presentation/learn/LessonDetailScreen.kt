@@ -1200,6 +1200,7 @@ private fun hasVisualizerForLesson(lessonId: String): Boolean {
 @Composable
 internal fun RenderVisualizerCardForLesson(lessonId: String, title: String) {
     when (lessonId) {
+        "lesson_introduction_algo_3" -> GrowthComparisonVisualizationCard(title = title)
         "lesson_stack_1" -> StackVisualizationCard(StackDemonstration.FUNDAMENTALS, title = title)
         "lesson_stack_2" -> StackVisualizationCard(StackDemonstration.OPERATIONS, title = title)
         "lesson_stack_3" -> StackVisualizationCard(StackDemonstration.IMPLEMENTATIONS, title = title)
@@ -1221,6 +1222,7 @@ internal fun RenderVisualizerCardForLesson(lessonId: String, title: String) {
         "lesson_linked_list_7" -> CircularLinkedListVisualizationCard()
         "searching_2" -> LinearSearchVisualizationCard()
         "searching_3" -> BinarySearchVisualizationCard()
+        "searching_5" -> BoundarySearchVisualizationCard(title = title)
         "sorting_2" -> BubbleSortVisualizationCard()
         "sorting_3" -> SelectionSortVisualizationCard()
         "sorting_4" -> InsertionSortVisualizationCard()
@@ -1238,6 +1240,7 @@ internal fun RenderVisualizerCardForLesson(lessonId: String, title: String) {
         "lesson_trees_2" -> BinaryTreeBstVisualizationCard(title = title)
         "lesson_trees_3" -> TreeTraversalsVisualizationCard(title = title)
         "lesson_trees_4" -> BstOperationsVisualizationCard(title = title)
+        "lesson_trees_5" -> AvlRotationVisualizationCard(title = title)
         "lesson_heap_1" -> HeapPropertiesVisualizationCard(title = title)
         "lesson_heap_2" -> HeapInsertSiftUpVisualizationCard(title = title)
         "lesson_heap_3" -> HeapExtractSiftDownVisualizationCard(title = title)
@@ -1251,6 +1254,7 @@ internal fun RenderVisualizerCardForLesson(lessonId: String, title: String) {
         "lesson_graphs_6" -> GraphUnweightedShortestPathVisualizationCard(title = title)
         "lesson_graphs_7" -> DijkstraVisualizationCard(title = title)
         "lesson_graphs_8" -> TopologicalSortVisualizationCard(title = title)
+        "lesson_graphs_9" -> PrimVisualizationCard(title = title)
         "lesson_brute_force_1" -> BruteForceFundamentalsVisualizationCard(title = title)
         "lesson_brute_force_2" -> BruteForcePairProblemsVisualizationCard(title = title)
         "lesson_brute_force_3" -> NaiveStringMatchingVisualizationCard(title = title)
