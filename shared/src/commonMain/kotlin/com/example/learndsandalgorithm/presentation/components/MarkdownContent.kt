@@ -110,14 +110,15 @@ internal fun MarkdownBlock.hasPitfallMarker(): Boolean = when (this) {
 @Composable
 fun MarkdownContent(
     content: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactQuiz: Boolean = false
 ) {
     val blocks = remember(content) { parseMarkdownBlocks(content) }
 
     SelectionContainer {
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(if (compactQuiz) 6.dp else 10.dp)
         ) {
             blocks.forEach { block ->
                 when (block) {
@@ -144,7 +145,7 @@ fun MarkdownContent(
                                 text = parseInlineMarkdown(block.text),
                                 fontSize = 15.sp,
                                 color = TextSecondary,
-                                lineHeight = 22.sp
+                                lineHeight = if (compactQuiz) 20.sp else 22.sp
                             )
                         }
                     }
@@ -165,7 +166,7 @@ fun MarkdownContent(
                                 text = parseInlineMarkdown(block.text),
                                 fontSize = 15.sp,
                                 color = TextSecondary,
-                                lineHeight = 22.sp
+                                lineHeight = if (compactQuiz) 20.sp else 22.sp
                             )
                         }
                     }
@@ -186,7 +187,7 @@ fun MarkdownContent(
                                 text = parseInlineMarkdown(block.text),
                                 fontSize = 15.sp,
                                 color = TextSecondary,
-                                lineHeight = 22.sp
+                                lineHeight = if (compactQuiz) 20.sp else 22.sp
                             )
                         }
                     }
@@ -194,13 +195,15 @@ fun MarkdownContent(
                     is MarkdownBlock.CodeBlock -> {
                         RenderCodeBlock(
                             language = block.language,
-                            code = block.code
+                            code = block.code,
+                            compactQuiz = compactQuiz
                         )
                     }
 
                     is MarkdownBlock.MultiLanguageCodeBlock -> {
                         RenderMultiLanguageCodeBlock(
-                            variants = block.variants
+                            variants = block.variants,
+                            compactQuiz = compactQuiz
                         )
                     }
 
@@ -278,7 +281,8 @@ private fun MarkdownPitfallDecoration(
 private fun RenderCodeBlock(
     language: String,
     code: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactQuiz: Boolean = false
 ) {
     val normLang = normalizeLanguageId(language)
     val displayLabel = getDisplayLabel(normLang, language)
@@ -292,7 +296,7 @@ private fun RenderCodeBlock(
             .clip(RoundedCornerShape(12.dp))
             .background(CodeBgColor)
             .border(1.dp, CodeBorderColor, RoundedCornerShape(12.dp))
-            .padding(10.dp)
+            .padding(if (compactQuiz) 8.dp else 10.dp)
     ) {
         Column {
             if (language.isNotBlank()) {
@@ -303,14 +307,14 @@ private fun RenderCodeBlock(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(if (compactQuiz) 4.dp else 8.dp))
             }
             Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 Text(
                     text = highlightedCode,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
-                    lineHeight = 20.sp
+                    lineHeight = if (compactQuiz) 18.sp else 20.sp
                 )
             }
         }
@@ -320,7 +324,8 @@ private fun RenderCodeBlock(
 @Composable
 private fun RenderMultiLanguageCodeBlock(
     variants: List<CodeVariant>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactQuiz: Boolean = false
 ) {
     val preferredOrder = listOf("pseudocode", "cpp", "java", "python")
     val defaultLang = preferredOrder.firstOrNull { pref ->
@@ -341,14 +346,14 @@ private fun RenderMultiLanguageCodeBlock(
             .clip(RoundedCornerShape(12.dp))
             .background(CodeBgColor)
             .border(1.dp, CodeBorderColor, RoundedCornerShape(12.dp))
-            .padding(10.dp)
+            .padding(if (compactQuiz) 8.dp else 10.dp)
     ) {
         Column {
             // Tab Row Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .padding(bottom = if (compactQuiz) 4.dp else 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -379,7 +384,7 @@ private fun RenderMultiLanguageCodeBlock(
                     text = highlightedCode,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
-                    lineHeight = 20.sp
+                    lineHeight = if (compactQuiz) 18.sp else 20.sp
                 )
             }
         }

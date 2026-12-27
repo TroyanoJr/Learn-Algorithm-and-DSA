@@ -93,7 +93,7 @@ class PracticeSummaryUiTest {
         onNodeWithTag("topic-quiz-branch_bound").performClick()
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Correct answer").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Correct answer").performScrollTo().performClick()
-        onNodeWithText("Finish Quiz ➔").performScrollTo().performClick()
+        onNodeWithText("Finish Quiz ➔").assertIsDisplayed().performClick()
         onNodeWithText("PRACTICE · QUIZ RESULT").assertExists()
         runOnIdle {
             val snapshot = f.store.snapshot()
@@ -119,7 +119,7 @@ class PracticeSummaryUiTest {
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Correct answer").fetchSemanticsNodes().isNotEmpty() }
         repeat(8) { i ->
             onNodeWithText("Correct answer").performScrollTo().performClick()
-            onNodeWithText(if (i == 7) "Finish Quiz ➔" else "Next Question ➔").performScrollTo().performClick()
+            onNodeWithText(if (i == 7) "Finish Quiz ➔" else "Next Question ➔").assertIsDisplayed().performClick()
         }
         onNodeWithText("PRACTICE · QUIZ RESULT").assertExists()
         runOnIdle {

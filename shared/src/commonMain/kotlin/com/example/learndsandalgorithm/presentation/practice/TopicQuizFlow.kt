@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.SolidColor
@@ -62,6 +64,7 @@ import com.example.learndsandalgorithm.domain.model.QuestionType
 import com.example.learndsandalgorithm.domain.model.TopicCategory
 import com.example.learndsandalgorithm.domain.repository.ContentRepository
 import com.example.learndsandalgorithm.presentation.components.MarkdownContent
+import com.example.learndsandalgorithm.presentation.components.quizViewportPolicy
 import com.example.learndsandalgorithm.presentation.components.TopicIcon
 import com.example.learndsandalgorithm.presentation.theme.AppCardPadding
 import com.example.learndsandalgorithm.presentation.theme.AppCornerRadius
@@ -1133,7 +1136,7 @@ private fun TopicQuizSelectionScreen(
 }
 
 @Composable
-private fun QuizQuestionScreen(
+internal fun QuizQuestionScreen(
     topicTitle: String,
     questionIndex: Int,
     totalQuestions: Int,
@@ -1148,237 +1151,252 @@ private fun QuizQuestionScreen(
     val optionLabels = listOf("A", "B", "C", "D")
     val questionScrollState = key(question.id, questionIndex, isReviewMode) { rememberScrollState() }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkBgColor)
-            .verticalScroll(questionScrollState)
-            .padding(horizontal = AppSpacing.large, vertical = AppSpacing.medium),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.small)
-    ) {
-        // Header Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(AppTouchTarget.minimum)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(DarkCardBgColor)
-                        .clickable { onBack() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(imageVector = IconChevronLeft, contentDescription = "Back", tint = TextPrimary, modifier = Modifier.size(16.dp))
-                }
-
-                Column {
-                    Text(
-                        text = when {
-                            isReviewMode -> "REVIEW ANSWERS"
-                            quickQuiz -> "QUICK QUIZ"
-                            else -> "TOPIC QUIZ"
-                        },
-                        style = AppTypography.sectionHeader,
-                        color = OrangeAccent
-                    )
-                    Text(
-                        text = topicTitle,
-                        style = AppTypography.sectionTitle,
-                        color = TextPrimary
-                    )
-                }
-            }
-
-            Text(
-                text = "${questionIndex + 1} / $totalQuestions",
-                style = AppTypography.bodyPrimary.copy(fontWeight = FontWeight.Bold),
-                color = OrangeAccent
-            )
-        }
-
-        // Progress Bar
-        val progressFloat = (questionIndex + 1).toFloat() / totalQuestions.toFloat()
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(Color(0xFF262634))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progressFloat)
-                    .height(4.dp)
-                    .background(OrangeAccent, RoundedCornerShape(2.dp))
-            )
-        }
-
-        Spacer(modifier = Modifier.height(AppSpacing.extraSmall))
-
-        // Question Statement
-        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)) {
-            Text(
-                text = "QUESTION ${questionIndex + 1} · ${question.type.name.replace('_', ' ')}",
-                style = AppTypography.sectionHeader,
-                color = OrangeAccent
-            )
-            if (question.type == QuestionType.CODE_OUTPUT || question.statement.contains('`') || question.statement.contains('\n')) {
-                MarkdownContent(content = question.statement)
-            } else {
-                Text(text = question.statement, style = AppTypography.sectionTitle, color = TextPrimary)
-            }
-        }
-
-        // Answer Option Cards
-        question.options.forEachIndexed { index, optionText ->
-            val isSelected = selectedOptionIndex == index
-            val isCorrectIndex = index == question.correctOptionIndex
-            val isAnswered = selectedOptionIndex != null
-
-            val (borderColor, bgColor, letterBgColor, letterTextColor, iconVector, iconColor) = when {
-                !isAnswered -> {
-                    Tuple6(
-                        CardBorderColor,
-                        DarkCardBgColor,
-                        Color(0xFF22222E),
-                        TextSecondary,
-                        null,
-                        Color.Unspecified
-                    )
-                }
-                isCorrectIndex -> {
-                    Tuple6(
-                        GreenAccent,
-                        Color(0xFF092317),
-                        GreenAccent,
-                        Color(0xFF111115),
-                        IconCheck,
-                        GreenAccent
-                    )
-                }
-                isSelected -> {
-                    Tuple6(
-                        RedAccent,
-                        Color(0xFF210C0D),
-                        RedAccent,
-                        TextPrimary,
-                        IconClose,
-                        RedAccent
-                    )
-                }
-                else -> {
-                    Tuple6(
-                        CardBorderColor,
-                        DarkCardBgColor,
-                        Color(0xFF22222E),
-                        Color(0xFF4B5563),
-                        null,
-                        Color.Unspecified
-                    )
-                }
-            }
-
-            Surface(
-                color = bgColor,
-                shape = RoundedCornerShape(AppCornerRadius.card),
-                border = BorderStroke(1.dp, borderColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = AppTouchTarget.minimum)
-                    .clickable(enabled = !isAnswered && !isReviewMode) { onSelectOption(index) }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(AppCardPadding.standard),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)
+    BoxWithConstraints(Modifier.fillMaxSize().background(DarkBgColor)) {
+        val policy = quizViewportPolicy(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale,
+            question.statement, question.options, question.explanation, question.type == QuestionType.CODE_OUTPUT)
+        val gap = if (policy.compact) AppSpacing.extraSmall else AppSpacing.small
+        val header: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                // Header Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(if (policy.compact) AppSpacing.small else AppSpacing.medium),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
-                            modifier = Modifier.weight(1f)
+                        Box(
+                            modifier = Modifier
+                                .size(AppTouchTarget.minimum)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DarkCardBgColor)
+                                .clickable { onBack() },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(letterBgColor),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = optionLabels.getOrElse(index) { "?" },
-                                    color = letterTextColor,
-                                    style = AppTypography.badge
-                                )
-                            }
+                            Icon(imageVector = IconChevronLeft, contentDescription = "Back", tint = TextPrimary, modifier = Modifier.size(16.dp))
+                        }
 
+                        Column {
                             Text(
-                                text = optionText,
-                                style = AppTypography.bodyPrimary.copy(fontWeight = FontWeight.Medium),
+                                text = when {
+                                    isReviewMode -> "REVIEW ANSWERS"
+                                    quickQuiz -> "QUICK QUIZ"
+                                    else -> "TOPIC QUIZ"
+                                },
+                                style = AppTypography.sectionHeader,
+                                color = OrangeAccent
+                            )
+                            Text(
+                                text = topicTitle,
+                                style = AppTypography.sectionTitle,
                                 color = TextPrimary
                             )
                         }
+                    }
 
-                        if (iconVector != null) {
-                            Icon(
-                                imageVector = iconVector,
-                                contentDescription = null,
-                                tint = iconColor,
-                                modifier = Modifier.size(18.dp)
+                    Text(
+                        text = "${questionIndex + 1} / $totalQuestions",
+                        style = AppTypography.bodyPrimary.copy(fontWeight = FontWeight.Bold),
+                        color = OrangeAccent
+                    )
+                }
+
+                // Progress Bar
+                val progressFloat = (questionIndex + 1).toFloat() / totalQuestions.toFloat()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFF262634))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFloat)
+                            .height(4.dp)
+                            .background(OrangeAccent, RoundedCornerShape(2.dp))
+                    )
+                }
+
+                if (!policy.compact) Spacer(modifier = Modifier.height(AppSpacing.extraSmall))
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxSize().padding(
+                horizontal = if (policy.compact) AppSpacing.medium else AppSpacing.large,
+                vertical = if (policy.compact) AppSpacing.small else AppSpacing.medium),
+            verticalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            if (!policy.scrollHeader) header()
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("quiz-scroll-body").verticalScroll(questionScrollState),
+                verticalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                if (policy.scrollHeader) header()
+                // Question Statement
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)) {
+                    Text(
+                        text = "QUESTION ${questionIndex + 1} · ${question.type.name.replace('_', ' ')}",
+                        style = AppTypography.sectionHeader,
+                        color = OrangeAccent
+                    )
+                    if (question.type == QuestionType.CODE_OUTPUT || question.statement.contains('`') || question.statement.contains('\n')) {
+                        MarkdownContent(content = question.statement, compactQuiz = policy.compact)
+                    } else {
+                        Text(text = question.statement, style = AppTypography.sectionTitle, color = TextPrimary)
+                    }
+                }
+
+                // Answer Option Cards
+                question.options.forEachIndexed { index, optionText ->
+                    val isSelected = selectedOptionIndex == index
+                    val isCorrectIndex = index == question.correctOptionIndex
+                    val isAnswered = selectedOptionIndex != null
+
+                    val (borderColor, bgColor, letterBgColor, letterTextColor, iconVector, iconColor) = when {
+                        !isAnswered -> {
+                            Tuple6(
+                                CardBorderColor,
+                                DarkCardBgColor,
+                                Color(0xFF22222E),
+                                TextSecondary,
+                                null,
+                                Color.Unspecified
+                            )
+                        }
+                        isCorrectIndex -> {
+                            Tuple6(
+                                GreenAccent,
+                                Color(0xFF092317),
+                                GreenAccent,
+                                Color(0xFF111115),
+                                IconCheck,
+                                GreenAccent
+                            )
+                        }
+                        isSelected -> {
+                            Tuple6(
+                                RedAccent,
+                                Color(0xFF210C0D),
+                                RedAccent,
+                                TextPrimary,
+                                IconClose,
+                                RedAccent
+                            )
+                        }
+                        else -> {
+                            Tuple6(
+                                CardBorderColor,
+                                DarkCardBgColor,
+                                Color(0xFF22222E),
+                                Color(0xFF4B5563),
+                                null,
+                                Color.Unspecified
                             )
                         }
                     }
 
-                    if (isSelected) {
-                        Text(
-                            text = question.explanation,
-                            style = AppTypography.caption,
-                            color = TextPrimary.copy(alpha = 0.9f),
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
+                    Surface(
+                        color = bgColor,
+                        shape = RoundedCornerShape(AppCornerRadius.card),
+                        border = BorderStroke(1.dp, borderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = AppTouchTarget.minimum)
+                            .clickable(enabled = !isAnswered && !isReviewMode) { onSelectOption(index) }
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(if (policy.compact) AppCardPadding.compact else AppCardPadding.standard),
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(letterBgColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = optionLabels.getOrElse(index) { "?" },
+                                            color = letterTextColor,
+                                            style = AppTypography.badge
+                                        )
+                                    }
+
+                                    Text(
+                                        text = optionText,
+                                        style = AppTypography.bodyPrimary.copy(fontWeight = FontWeight.Medium),
+                                        color = TextPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                if (iconVector != null) {
+                                    Icon(
+                                        imageVector = iconVector,
+                                        contentDescription = null,
+                                        tint = iconColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            if (isSelected) {
+                                Text(
+                                    text = question.explanation,
+                                    style = AppTypography.caption,
+                                    color = TextPrimary.copy(alpha = 0.9f),
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-
-        // Navigation Action Button
-        if (selectedOptionIndex != null || isReviewMode) {
-            Surface(
-                color = OrangeAccent,
-                shape = RoundedCornerShape(AppCornerRadius.card),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = AppTouchTarget.buttonHeight)
-                    .clickable { onNextQuestion() }
-            ) {
-                Box(
+            // Navigation Action Button
+            if (selectedOptionIndex != null || isReviewMode) {
+                Surface(
+                    color = OrangeAccent,
+                    shape = RoundedCornerShape(AppCornerRadius.card),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = AppSpacing.medium),
-                    contentAlignment = Alignment.Center
+                        .testTag("quiz-fixed-action")
+                        .heightIn(min = AppTouchTarget.buttonHeight)
+                        .clickable { onNextQuestion() }
                 ) {
-                    val nextButtonText = when {
-                        isReviewMode && questionIndex + 1 == totalQuestions -> "Back to Results ➔"
-                        questionIndex + 1 < totalQuestions -> "Next Question ➔"
-                        else -> "Finish Quiz ➔"
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = if (policy.compact) AppSpacing.small else AppSpacing.medium),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val nextButtonText = when {
+                            isReviewMode && questionIndex + 1 == totalQuestions -> "Back to Results ➔"
+                            questionIndex + 1 < totalQuestions -> "Next Question ➔"
+                            else -> "Finish Quiz ➔"
+                        }
+                        Text(
+                            text = nextButtonText,
+                            color = Color(0xFF111115),
+                            style = AppTypography.cardTitle,
+                            textAlign = TextAlign.Center
+                        )
                     }
-                    Text(
-                        text = nextButtonText,
-                        color = Color(0xFF111115),
-                        style = AppTypography.cardTitle
-                    )
                 }
             }
         }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,6 +60,8 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.learndsandalgorithm.domain.model.QuestionType
 import com.example.learndsandalgorithm.presentation.components.MarkdownContent
+import com.example.learndsandalgorithm.presentation.components.quizViewportPolicy
 import com.example.learndsandalgorithm.presentation.theme.AppCardPadding
 import com.example.learndsandalgorithm.presentation.theme.AppCornerRadius
 import com.example.learndsandalgorithm.presentation.theme.AppIconSize
@@ -565,74 +569,86 @@ fun LessonDetailScreen(
                         }
                         val question = state.questions[questionIndex]
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(DarkBgColor)
-                                .padding(horizontal = AppSpacing.large, vertical = AppSpacing.medium),
-                            verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text("LESSON QUIZ", style = AppTypography.sectionHeader, color = OrangeAccent)
-                                    Text("Question ${questionIndex + 1} of ${state.questions.size}", style = AppTypography.cardTitle, color = TextPrimary)
-                                }
-                                Box(Modifier.size(AppIconSize.boxSmall).clip(CircleShape).background(Color(0xFF22222E)).clickable { showQuestionsModal = false }, contentAlignment = Alignment.Center) {
-                                    Text("✕", color = TextPrimary)
-                                }
-                            }
-                            androidx.compose.material3.LinearProgressIndicator(
-                                progress = { (questionIndex + 1).toFloat() / state.questions.size },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = OrangeAccent,
-                                trackColor = Color(0xFF292932)
-                            )
-                            Box(
-                                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(quizQuestionScrollState)
-                            ) {
-                                CheckYourUnderstandingSection(
-                                    statement = question.statement,
-                                    options = question.options,
-                                    correctIndex = question.correctOptionIndex,
-                                    explanation = question.explanation,
-                                    selectedOption = state.displayedSelectedOptions[question.id],
-                                    onSelectOption = {
-                                        val before = viewModel.uiState.value as? LessonUiState.Success
-                                        viewModel.selectQuestionAnswer(question.id, it)
-                                        val updated = viewModel.uiState.value as? LessonUiState.Success
-                                        if (shouldCelebrateLessonQuiz(before, updated, lessonId, celebratedQuiz)) {
-                                            celebratedQuiz = true
-                                            showConfetti = true
+                        BoxWithConstraints(Modifier.fillMaxSize().background(DarkBgColor)) {
+                            val policy = quizViewportPolicy(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale,
+                                question.statement, question.options, question.explanation, question.type == QuestionType.CODE_OUTPUT)
+                            val gap = if (policy.compact) AppSpacing.extraSmall else AppSpacing.medium
+                            val header: @Composable () -> Unit = {
+                                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("LESSON QUIZ", style = AppTypography.sectionHeader, color = OrangeAccent)
+                                            Text("Question ${questionIndex + 1} of ${state.questions.size}", style = AppTypography.cardTitle, color = TextPrimary)
                                         }
-                                    },
-                                    questionType = question.type,
-                                    questionNumber = questionIndex + 1,
-                                    questionCount = state.questions.size,
-                                    showProgress = false,
-                                    onPreviousQuestion = null,
-                                    onNextQuestion = null
-                                )
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Surface(
-                                    color = if (questionIndex > 0) Color(0xFF22222E) else Color(0xFF14141A),
-                                    shape = RoundedCornerShape(AppCornerRadius.compact),
-                                    modifier = Modifier.heightIn(min = AppTouchTarget.buttonHeight).clickable(enabled = questionIndex > 0) { lessonQuestionIndex = (questionIndex - 1).coerceAtLeast(0) }
-                                ) {
-                                    Text("‹ Previous", color = TextPrimary, modifier = Modifier.padding(horizontal = AppSpacing.large, vertical = AppSpacing.small))
-                                }
-                                Surface(
-                                    color = OrangeAccent,
-                                    shape = RoundedCornerShape(AppCornerRadius.compact),
-                                    modifier = Modifier.heightIn(min = AppTouchTarget.buttonHeight).clickable {
-                                        if (questionIndex < state.questions.lastIndex) lessonQuestionIndex = questionIndex + 1 else showQuestionsModal = false
+                                        Box(Modifier.size(AppIconSize.boxSmall).clip(CircleShape).background(Color(0xFF22222E)).clickable { showQuestionsModal = false }, contentAlignment = Alignment.Center) {
+                                            Text("✕", color = TextPrimary)
+                                        }
                                     }
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { (questionIndex + 1).toFloat() / state.questions.size },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = OrangeAccent,
+                                        trackColor = Color(0xFF292932)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(
+                                    horizontal = if (policy.compact) AppSpacing.medium else AppSpacing.large,
+                                    vertical = if (policy.compact) AppSpacing.small else AppSpacing.medium),
+                                verticalArrangement = Arrangement.spacedBy(gap)
+                            ) {
+                                if (!policy.scrollHeader) header()
+                                Column(
+                                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("lesson-quiz-scroll-body").verticalScroll(quizQuestionScrollState),
+                                    verticalArrangement = Arrangement.spacedBy(gap)
                                 ) {
-                                    Text(if (questionIndex < state.questions.lastIndex) "Next Question ›" else "Finish Review ➔", color = Color(0xFF111115), modifier = Modifier.padding(horizontal = AppSpacing.large, vertical = AppSpacing.small))
+                                    if (policy.scrollHeader) header()
+                                    CheckYourUnderstandingSection(
+                                        statement = question.statement,
+                                        options = question.options,
+                                        correctIndex = question.correctOptionIndex,
+                                        explanation = question.explanation,
+                                        selectedOption = state.displayedSelectedOptions[question.id],
+                                        onSelectOption = {
+                                            val before = viewModel.uiState.value as? LessonUiState.Success
+                                            viewModel.selectQuestionAnswer(question.id, it)
+                                            val updated = viewModel.uiState.value as? LessonUiState.Success
+                                            if (shouldCelebrateLessonQuiz(before, updated, lessonId, celebratedQuiz)) {
+                                                celebratedQuiz = true
+                                                showConfetti = true
+                                            }
+                                        },
+                                        questionType = question.type,
+                                        questionNumber = questionIndex + 1,
+                                        questionCount = state.questions.size,
+                                        showProgress = false,
+                                        onPreviousQuestion = null,
+                                        onNextQuestion = null,
+                                        compactQuiz = policy.compact
+                                    )
+                                }
+                                Row(Modifier.fillMaxWidth().testTag("lesson-quiz-fixed-actions"), horizontalArrangement = if (policy.compact) Arrangement.spacedBy(AppSpacing.small) else Arrangement.SpaceBetween) {
+                                    Surface(
+                                        color = if (questionIndex > 0) Color(0xFF22222E) else Color(0xFF14141A),
+                                        shape = RoundedCornerShape(AppCornerRadius.compact),
+                                        modifier = Modifier.then(if (policy.compact) Modifier.weight(1f) else Modifier).heightIn(min = AppTouchTarget.buttonHeight).clickable(enabled = questionIndex > 0) { lessonQuestionIndex = (questionIndex - 1).coerceAtLeast(0) }
+                                    ) {
+                                        Text("‹ Previous", color = TextPrimary, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = if (policy.compact) AppSpacing.small else AppSpacing.large, vertical = AppSpacing.small))
+                                    }
+                                    Surface(
+                                        color = OrangeAccent,
+                                        shape = RoundedCornerShape(AppCornerRadius.compact),
+                                        modifier = Modifier.then(if (policy.compact) Modifier.weight(1f) else Modifier).heightIn(min = AppTouchTarget.buttonHeight).clickable {
+                                            if (questionIndex < state.questions.lastIndex) lessonQuestionIndex = questionIndex + 1 else showQuestionsModal = false
+                                        }
+                                    ) {
+                                        Text(if (questionIndex < state.questions.lastIndex) "Next Question ›" else "Finish Review ➔", color = Color(0xFF111115), textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = if (policy.compact) AppSpacing.small else AppSpacing.large, vertical = AppSpacing.small))
+                                    }
                                 }
                             }
                         }
@@ -691,7 +707,8 @@ private fun CheckYourUnderstandingSection(
     questionCount: Int = 1,
     showProgress: Boolean = false,
     onPreviousQuestion: (() -> Unit)? = null,
-    onNextQuestion: (() -> Unit)? = null
+    onNextQuestion: (() -> Unit)? = null,
+    compactQuiz: Boolean = false
 ) {
     Surface(
         color = DarkCardBgColor,
@@ -702,8 +719,8 @@ private fun CheckYourUnderstandingSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(AppCardPadding.standard),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.small)
+                .padding(if (compactQuiz) AppCardPadding.compact else AppCardPadding.standard),
+            verticalArrangement = Arrangement.spacedBy(if (compactQuiz) AppSpacing.extraSmall else AppSpacing.small)
         ) {
             Text(
                 text = "CHECK YOUR UNDERSTANDING",
@@ -741,7 +758,7 @@ private fun CheckYourUnderstandingSection(
             }
 
             if (questionType == QuestionType.CODE_OUTPUT) {
-                MarkdownContent(content = statement)
+                MarkdownContent(content = statement, compactQuiz = compactQuiz)
             } else {
                 Text(
                     text = statement,
@@ -776,7 +793,7 @@ private fun CheckYourUnderstandingSection(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = AppSpacing.medium, vertical = AppSpacing.small),
+                                .padding(horizontal = if (compactQuiz) AppSpacing.small else AppSpacing.medium, vertical = if (compactQuiz) AppSpacing.extraSmall else AppSpacing.small),
                             verticalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)
                         ) {
                             Row(
