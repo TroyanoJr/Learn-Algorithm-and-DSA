@@ -9,6 +9,7 @@ sealed interface CompletionResult {
 }
 
 interface ProgressRepository {
+    val practiceHistory: com.example.learndsandalgorithm.presentation.practice.PracticeHistoryStore? get() = null
     fun getProgress(): Progress
     fun updateLessonProgress(lessonId: String, isCompleted: Boolean)
     fun getCompletedLessonIds(): Set<String>

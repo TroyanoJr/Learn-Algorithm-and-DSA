@@ -119,7 +119,7 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
             runCatching { preferences.setDefaultSpeed(value) }.onSuccess { speed = value; speedDialog = false }.onFailure { error = "Could not save playback speed." }
         } } }
     }, confirmButton = { TextButton(onClick = { speedDialog = false }) { Text("Close") } })
-    if (resetDialog) AlertDialog(onDismissRequest = { resetDialog = false }, title = { Text("Reset Progress?") }, text = { Text("Completed lessons, saved lesson answers, earned XP, and study streak will be permanently reset. Purchases, passes, reward progress, and preferences will be preserved.") },
+    if (resetDialog) AlertDialog(onDismissRequest = { resetDialog = false }, title = { Text("Reset Progress?") }, text = { Text("Completed lessons, saved lesson answers, practice results, earned XP, and study streak will be permanently reset. Purchases, passes, reward progress, and preferences will be preserved.") },
         confirmButton = { TextButton(onClick = { resetDialog = false; runCatching { resetProgressIfConfirmed(true, progressRepository) }.onSuccess { onReset() }.onFailure { onReset(); error = "Could not reset progress. Some data may remain." } }) { Text("Reset Progress") } },
         dismissButton = { TextButton(onClick = { resetDialog = false }) { Text("Cancel") } })
     if (statsDialog) AlertDialog(onDismissRequest = { statsDialog = false }, title = { Text("Learning Statistics") }, text = {

@@ -15,11 +15,15 @@ class SettingsProgressRepository(
     private val settings: Settings = Settings(),
     private val studyClock: StudyClock = SystemStudyClock
 ) : ProgressRepository {
+    override val practiceHistory = com.example.learndsandalgorithm.presentation.practice.PracticeHistoryStore(settings)
 
     override fun resetProgress() {
         progressWriteLock.withLock {
             // Never replace unreadable or corrupt progress with an empty record.
             readProgress()
+            // Invalidate all old practice tickets before clearing other progress.
+            // A partial reset is reported by the existing caller; never resurrect a cleared history.
+            practiceHistory.reset()
             // Keep an authoritative empty record so interrupted legacy-key deletion cannot resurrect progress.
             writeVerified(StoredProgress(1, emptySet(), 0))
             settings.remove(KEY_STREAK)

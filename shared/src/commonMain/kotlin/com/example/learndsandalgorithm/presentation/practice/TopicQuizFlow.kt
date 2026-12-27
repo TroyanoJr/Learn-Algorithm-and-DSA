@@ -1,6 +1,9 @@
 package com.example.learndsandalgorithm.presentation.practice
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
@@ -345,7 +352,10 @@ fun TopicQuizFlow(
     onResultsBackToPractice: (String?, () -> Unit) -> Unit = { _, navigate -> navigate() },
     onResultsInvalidated: () -> Unit = {},
     onResultsGenericBack: (() -> Unit) -> Unit = { navigate -> navigate() },
-    isResultsNavigationPending: () -> Boolean = { false }
+    isResultsNavigationPending: () -> Boolean = { false },
+    recommendedTopicId: String? = null,
+    practiceHistory: PracticeHistoryStore? = null,
+    accessRefresh: Long = 0
 ) {
     var topics by remember { mutableStateOf<List<QuizTopicState>>(emptyList()) }
     var isLoading by rememberSaveable { mutableStateOf(true) }
@@ -357,6 +367,10 @@ fun TopicQuizFlow(
     var invalidRestoredProgress by rememberSaveable { mutableStateOf(false) }
 
     var selectedTopicId by rememberSaveable { mutableStateOf("arrays") }
+    var recommendationConsumed by rememberSaveable { mutableStateOf(false) }
+    var historySnapshot by remember(practiceHistory) { mutableStateOf<PracticeHistorySnapshot?>(null) }
+    var historyUnavailable by remember(practiceHistory) { mutableStateOf(false) }
+    var lastSelectionAccessRefresh by remember { mutableStateOf(accessRefresh) }
     var activeTopic by remember { mutableStateOf<QuizTopicState?>(null) }
 
     var activeAttemptQuestions by remember { mutableStateOf<List<QuizQuestionState>>(emptyList()) }
@@ -366,6 +380,12 @@ fun TopicQuizFlow(
     // UI identity only: a future durable producer must bind and attest this exact value before
     // policy delivery. It is never regenerated during restoration or failed accounting.
     var savedAttemptId by rememberSaveable { mutableStateOf<String?>(null) }
+    // These are history-only metadata, not advertising authorization or a substitute for it.
+    var savedHistoryGeneration by rememberSaveable { mutableStateOf<Long?>(null) }
+    var savedHistoryCompletedMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var historySaveFailed by rememberSaveable { mutableStateOf(false) }
+    // Deliberately not saveable: only the current live fresh start may retry an uncommitted begin.
+    var liveFreshHistoryTicket by remember { mutableStateOf<PracticeHistoryTicket?>(null) }
 
     var flowStateName by rememberSaveable { mutableStateOf(QuizFlowState.TOPIC_SELECTION.name) }
     var flowState = runCatching { QuizFlowState.valueOf(flowStateName) }.getOrDefault(QuizFlowState.TOPIC_SELECTION)
@@ -387,10 +407,58 @@ fun TopicQuizFlow(
         catch (_: Exception) { /* Advertising observation never blocks the quiz. */ }
     }
 
+    fun historyTicket(): PracticeHistoryTicket? {
+        val id = savedAttemptId ?: return null
+        val generation = savedHistoryGeneration ?: return null
+        val count = savedAttemptQuestions.size
+        if (count <= 0) return null
+        return PracticeHistoryTicket(generation, id, if (quickQuiz) null else selectedTopicId, count)
+    }
+
+    fun beginFreshHistory() {
+        val store = practiceHistory ?: return
+        if (savedAttemptId == null) return
+        try {
+            // Save the generation before the write, so an uncertain successful write can be
+            // reconciled by the same ticket. Never issue a new ticket during restoration.
+            savedHistoryGeneration = store.nextGeneration()
+            val ticket = requireNotNull(historyTicket())
+            liveFreshHistoryTicket = ticket
+            historySaveFailed = !store.beginFresh(ticket)
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { historySaveFailed = true }
+    }
+
+    fun persistCompletedHistory() {
+        val store = practiceHistory ?: return
+        val ticket = historyTicket()
+        val stamp = savedHistoryCompletedMillis
+        if (ticket == null || stamp == null || stamp <= 0) { historySaveFailed = true; return }
+        val questions = activeAttemptQuestions
+        if (questions.isEmpty() || ticket.total != questions.size || questions.map { it.id }.toSet().size != questions.size ||
+            activeAttemptSelectedAnswers.keys != questions.map { it.id }.toSet() ||
+            questions.any { q -> activeAttemptSelectedAnswers[q.id]?.let { it in q.options.indices } != true }) {
+            historySaveFailed = true; return
+        }
+        try {
+            val result = PracticeResult(ticket.attemptId, ticket.topicId,
+                quizCorrectCount(questions, activeAttemptSelectedAnswers), ticket.total, stamp)
+            val confirmed = store.complete(ticket, result) ||
+                (liveFreshHistoryTicket == ticket && store.beginFresh(ticket) && store.complete(ticket, result))
+            historySaveFailed = !confirmed
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { historySaveFailed = true }
+    }
+
     fun resetAttempt() {
         if (flowStateName == QuizFlowState.QUESTION.name) savedAttemptId?.let { id ->
             val owner = if (visibleAttempt == id) screenOwner else AuthorizedQuizAttempt.lastOwner(id)
             if (owner != null) notifyAttempt { it.abandoned(id, owner) }
+        }
+        historyTicket()?.let { ticket ->
+            try { practiceHistory?.abandon(ticket) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* New generation or reset still prevents stale history completion. */ }
         }
         AuthorizedQuizAttempt.clear()
         activeTopic = null
@@ -399,6 +467,10 @@ fun TopicQuizFlow(
         savedAttemptQuestions = emptyList()
         savedAttemptAnswers = emptyList()
         savedAttemptId = null
+        savedHistoryGeneration = null
+        savedHistoryCompletedMillis = null
+        liveFreshHistoryTicket = null
+        historySaveFailed = false
         currentQuestionIndex = 0
         selectedOptionIndex = null
         correctCount = 0
@@ -471,6 +543,7 @@ fun TopicQuizFlow(
 
     fun requestStart(topicId: String) {
         if (isLoading) return
+        recommendationConsumed = true
         requestedTopic = topicId
         isLoading = true
         reloadGeneration++
@@ -484,6 +557,17 @@ fun TopicQuizFlow(
         }
     }
 
+    // Entitlement changes refresh only the topic-selection screen. Existing quiz start,
+    // retry, and restore preflights remain the sole authority for question access.
+    LaunchedEffect(accessRefresh, flowStateName, isLoading, loadError) {
+        if (lastSelectionAccessRefresh != accessRefresh && flowStateName == QuizFlowState.TOPIC_SELECTION.name &&
+            !isLoading && loadError == null && requestedTopic == null) {
+            lastSelectionAccessRefresh = accessRefresh
+            isLoading = true
+            reloadGeneration++
+        }
+    }
+
     LaunchedEffect(initialTopicId, reloadGeneration) {
         isLoading = true
         loadError = null
@@ -491,15 +575,18 @@ fun TopicQuizFlow(
             val allTopics = contentRepository.getTopics()
             val pools = quizAvailability.generalQuestions(allTopics)
             currentCoroutineContext().ensureActive()
-            val loadedTopics = allTopics.mapNotNull { topic ->
+            val loadedTopics = allTopics.map { topic ->
                 val questions = pools[topic.id].orEmpty()
-                if (questions.isEmpty()) null else QuizTopicState(
+                QuizTopicState(
                     topic.id, topic.title,
                     if (topic.category == TopicCategory.DATA_STRUCTURES) "Data Structures" else "Algorithms",
                     questions.size, prepareQuizQuestions(questions)
                 )
             }
             topics = loadedTopics
+            historySnapshot = try { (practiceHistory?.snapshot() ?: PracticeHistorySnapshot()).also { historyUnavailable = false } }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { historyUnavailable = true; null }
             val restoring = requestedTopic == null && savedAttemptQuestions.isNotEmpty()
             if (retryRequested) {
                 val previousId = savedAttemptId
@@ -524,6 +611,7 @@ fun TopicQuizFlow(
                 AuthorizedQuizAttempt.record(retryId, quickQuiz, originalSnapshots, quizAvailability.enforcementEnabled)
                 savedAttemptId?.let { id -> notifyAttempt { it.started(id, restored.map { question -> question.id }) } }
                 attemptStartedAt = QuizMonotonicClock.nowMillis()
+                beginFreshHistory()
                 flowStateName = QuizFlowState.QUESTION.name
                 requestedTopic = null
                 retryRequested = false
@@ -573,6 +661,10 @@ fun TopicQuizFlow(
                         notifyAttempt { it.restored(id, restoredQuestions.map { question -> question.id }, screenOwner, previousOwner) }
                     }
                 }
+                // Only a genuinely recorded completion can be retried on restore. Old saved
+                // sessions with no history ticket/timestamp are never backfilled.
+                if (flowStateName in listOf(QuizFlowState.QUIZ_RESULT.name, QuizFlowState.QUIZ_REVIEW.name) &&
+                    savedHistoryCompletedMillis != null) persistCompletedHistory()
                 autoStart = false
             } else {
                 val startId = requestedTopic ?: if (autoStart) {
@@ -601,6 +693,7 @@ fun TopicQuizFlow(
                     savedAttemptId?.let { id -> notifyAttempt { it.started(id, selected.questions.map { question -> question.id }) } }
                     AuthorizedQuizAttempt.record(selected.id, quickQuiz, savedAttemptQuestions, quizAvailability.enforcementEnabled)
                     attemptStartedAt = QuizMonotonicClock.nowMillis()
+                    beginFreshHistory()
                     flowStateName = QuizFlowState.QUESTION.name
                     requestedTopic = null
                     autoStart = false
@@ -691,6 +784,9 @@ fun TopicQuizFlow(
                 TopicQuizSelectionScreen(
                     topics = topics,
                     selectedTopicId = selectedTopicId,
+                    highlightedTopicId = recommendedTopicId?.takeIf { id -> !recommendationConsumed && topics.any { it.id == id && it.questionCount > 0 } },
+                    bestResults = historySnapshot?.best.orEmpty(),
+                    historyUnavailable = historyUnavailable,
                     onSelectTopic = { onResultsInvalidated(); selectedTopicId = it },
                     onStartQuizForTopic = { topic -> onResultsInvalidated(); requestStart(topic.id) },
                     onBack = {
@@ -744,6 +840,12 @@ fun TopicQuizFlow(
                                 flowStateName = QuizFlowState.QUIZ_RESULT.name
                                 try { onStudyCompleted() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
                                 savedAttemptId?.let { id -> notifyAttempt { it.completed(id, screenOwner) } }
+                                if (practiceHistory != null) {
+                                    savedHistoryCompletedMillis = try {
+                                        com.example.learndsandalgorithm.data.repository.SystemStudyClock.nowMillis().takeIf { it > 0 }
+                                    } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                                    persistCompletedHistory()
+                                }
                             }
                         }
                     },
@@ -769,6 +871,9 @@ fun TopicQuizFlow(
                     totalQuestions = total,
                     percentage = percentage,
                     duration = formatQuizDuration(completedDuration ?: 0L),
+                    historySaveFailed = historySaveFailed,
+                    canRetryHistory = historyTicket() != null && savedHistoryCompletedMillis != null,
+                    onRetryHistory = { if (resultsStillCurrent() && !isResultsNavigationPending()) persistCompletedHistory() },
                     onTryAgain = {
                         if (!isResultsNavigationPending() && resultsStillCurrent()) {
                             onResultsInvalidated()
@@ -843,10 +948,14 @@ fun TopicQuizFlow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TopicQuizSelectionScreen(
     topics: List<QuizTopicState>,
     selectedTopicId: String,
+    highlightedTopicId: String?,
+    bestResults: Map<String, PracticeResult>,
+    historyUnavailable: Boolean,
     onSelectTopic: (String) -> Unit,
     onStartQuizForTopic: (QuizTopicState) -> Unit,
     onBack: () -> Unit
@@ -924,76 +1033,98 @@ private fun TopicQuizSelectionScreen(
             }
         }
 
-        // Topic List Cards
-        topics.forEach { topic ->
-            val isSelected = topic.id == selectedTopicId
-            Surface(
-                color = DarkCardBgColor,
-                shape = RoundedCornerShape(AppCornerRadius.card),
-                border = BorderStroke(
-                    width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) OrangeAccent else CardBorderColor
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = AppTouchTarget.minimum)
-                    .clickable {
-                        onSelectTopic(topic.id)
-                        onStartQuizForTopic(topic)
-                    }
-            ) {
-                Row(
+        // Preserve curriculum order within each non-collapsible category.
+        listOf("Data Structures", "Algorithms").forEach { category ->
+            val categoryTopics = topics.filter { it.category == category }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(category.uppercase(), style = AppTypography.sectionHeader,
+                    color = if (category == "Data Structures") Color(0xFF38BDF8) else OrangeAccent, modifier = Modifier.weight(1f))
+                Text("${categoryTopics.size} topics", style = AppTypography.caption, color = TextSecondary)
+            }
+            categoryTopics.forEach { topic ->
+                val highlighted = topic.id == highlightedTopicId
+                val isSelected = topic.id == (highlightedTopicId ?: selectedTopicId)
+                val requester = remember(topic.id) { BringIntoViewRequester() }
+                var placed by remember(topic.id) { mutableStateOf(false) }
+                LaunchedEffect(highlighted, placed) { if (highlighted && placed) requester.bringIntoView() }
+                Surface(
+                    color = DarkCardBgColor,
+                    shape = RoundedCornerShape(AppCornerRadius.card),
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) OrangeAccent else CardBorderColor
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(AppCardPadding.compact),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        TopicIcon(
-                            topicId = topic.id,
-                            containerSize = AppIconSize.boxSmall,
-                            iconSize = 18.dp
-                        )
-
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = topic.title,
-                                style = AppTypography.cardTitle,
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = topic.category,
-                                style = AppTypography.caption,
-                                color = TextSecondary
-                            )
-                            Text(
-                                text = "${topic.questionCount} questions",
-                                style = AppTypography.badge,
-                                color = TextPrimary
-                            )
+                        .heightIn(min = AppTouchTarget.minimum)
+                        .testTag("topic-quiz-${topic.id}")
+                        .semantics { selected = isSelected }
+                        .bringIntoViewRequester(requester)
+                        .onGloballyPositioned { if (!placed) placed = true }
+                        .clickable(enabled = topic.questionCount > 0) {
+                            onSelectTopic(topic.id)
+                            onStartQuizForTopic(topic)
                         }
-                    }
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(AppCardPadding.compact), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                TopicIcon(
+                                    topicId = topic.id,
+                                    containerSize = AppIconSize.boxSmall,
+                                    iconSize = 18.dp
+                                )
 
-                    // Chevron action button
-                    Box(
-                        modifier = Modifier
-                            .padding(start = AppSpacing.small)
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF262634)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = IconChevronRight,
-                            contentDescription = "Start topic quiz",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = topic.title,
+                                        style = AppTypography.cardTitle,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = if (topic.questionCount == 0) "Unavailable · 0 accessible questions" else "${topic.questionCount} accessible questions",
+                                        style = AppTypography.badge,
+                                        color = TextPrimary
+                                    )
+                                }
+                            }
+
+                            // Chevron action button
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = AppSpacing.small)
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF262634)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = IconChevronRight,
+                                    contentDescription = "Start topic quiz",
+                                    tint = TextPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(CardBorderColor))
+                        val best = bestResults[topic.id]
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.extraSmall)) {
+                            Text(when { historyUnavailable -> "Result unavailable"; best == null -> "Not attempted"; else -> "Best result" },
+                                style = AppTypography.caption, color = TextSecondary, modifier = Modifier.weight(1f))
+                            if (best != null && !historyUnavailable) {
+                                Text("${best.correct}/${best.total} · ${formatPracticePercent(best.correct, best.total)}", style = AppTypography.badge,
+                                    color = if (best.correct.toLong() * 100 >= best.total.toLong() * 70) GreenAccent else OrangeAccent)
+                            }
+                        }
                     }
                 }
             }
@@ -1262,6 +1393,9 @@ private fun QuizResultScreen(
     totalQuestions: Int,
     percentage: Int,
     duration: String,
+    historySaveFailed: Boolean,
+    canRetryHistory: Boolean,
+    onRetryHistory: () -> Unit,
     onTryAgain: () -> Unit,
     onReviewAnswers: () -> Unit,
     onBackToTopicSelection: () -> Unit,
@@ -1337,6 +1471,11 @@ private fun QuizResultScreen(
                     color = TextSecondary,
                     textAlign = TextAlign.Center
                 )
+            }
+
+            if (historySaveFailed) {
+                Text("Practice result could not be saved.", style = AppTypography.bodySecondary, color = OrangeAccent)
+                if (canRetryHistory) TextButton(onClick = onRetryHistory) { Text("Retry saving result", color = OrangeAccent) }
             }
 
             // Stats Grid Card

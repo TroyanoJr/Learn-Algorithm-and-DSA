@@ -86,6 +86,7 @@ import com.example.learndsandalgorithm.presentation.learn.TopicLessonsScreen
 import com.example.learndsandalgorithm.presentation.practice.QuizAvailability
 import com.example.learndsandalgorithm.presentation.practice.PracticeScreen
 import com.example.learndsandalgorithm.presentation.practice.TopicQuizFlow
+import com.example.learndsandalgorithm.presentation.practice.rememberPracticeAccessRefresh
 import com.example.learndsandalgorithm.data.repository.PlaybackPreferencesRepository
 import com.example.learndsandalgorithm.presentation.theme.AppCardPadding
 import com.example.learndsandalgorithm.presentation.theme.AppCornerRadius
@@ -350,6 +351,7 @@ fun AppNavigation(
     var selectedTopicTitle by rememberSaveable { mutableStateOf("") }
     var selectedLessonId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedQuizTopicId by rememberSaveable { mutableStateOf<String?>(null) }
+    var recommendedQuizTopicId by rememberSaveable { mutableStateOf<String?>(null) }
     var isTopicQuizActive by rememberSaveable { mutableStateOf(false) }
     var isQuickQuiz by rememberSaveable { mutableStateOf(false) }
     var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -367,6 +369,8 @@ fun AppNavigation(
     var quizBack by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quizOriginName by rememberSaveable { mutableStateOf(AppDestination.PRACTICE.name) }
     val quizOrigin = appDestinationFromSavedName(quizOriginName, AppDestination.PRACTICE)
+    val practiceAccessRefresh = rememberPracticeAccessRefresh(monetizationRepository, entitlementObservation,
+        quizAvailability.enforcementEnabled && (isTopicQuizActive || (currentDestination == AppDestination.PRACTICE && !isSettingsOpen && !isPremiumOpen && !isMyPassesOpen)))
     val scope = rememberCoroutineScope()
     val lessonAuthorizer = remember(lessonAccessService) { LessonRouteAuthorizer(lessonAccessService) }
     var lessonSession by remember(lessonAccessService) {
@@ -783,6 +787,9 @@ fun AppNavigation(
                         quizAvailability = quizAvailability,
                         initialTopicId = selectedQuizTopicId,
                         quickQuiz = isQuickQuiz,
+                        recommendedTopicId = recommendedQuizTopicId,
+                        practiceHistory = progressRepository.practiceHistory,
+                        accessRefresh = practiceAccessRefresh,
                         practiceAttemptEvents = practiceAttemptEvents,
                         practiceAttemptIdentitySource = practiceAttemptIdentitySource,
                         onStudyCompleted = { progressRepository.recordStudyDay() },
@@ -854,6 +861,7 @@ fun AppNavigation(
                         onBackToPractice = {
                             isTopicQuizActive = false
                             selectedQuizTopicId = null
+                            recommendedQuizTopicId = null
                             currentDestinationName = quizOrigin.name
                         }
                     )
@@ -891,6 +899,7 @@ fun AppNavigation(
                                 leaveLesson()
                                 isQuickQuiz = false
                                 quizOriginName = AppDestination.HOME.name
+                                recommendedQuizTopicId = null
                                 selectedQuizTopicId = topicId
                                 isTopicQuizActive = true
                             }
@@ -919,8 +928,11 @@ fun AppNavigation(
                         AppDestination.PRACTICE -> PracticeScreen(
                             contentRepository = contentRepository,
                             quizAvailability = quizAvailability,
-                            onOpenTopicQuiz = { isQuickQuiz = false; selectedQuizTopicId = null; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true },
-                            onOpenQuickQuiz = { isQuickQuiz = true; selectedQuizTopicId = null; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true }
+                            practiceHistory = progressRepository.practiceHistory,
+                            accessRefresh = practiceAccessRefresh,
+                            onOpenTopicQuiz = { isQuickQuiz = false; selectedQuizTopicId = null; recommendedQuizTopicId = null; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true },
+                            onOpenQuickQuiz = { isQuickQuiz = true; selectedQuizTopicId = null; recommendedQuizTopicId = null; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true },
+                            onOpenRecommendedQuiz = { topicId -> isQuickQuiz = false; selectedQuizTopicId = null; recommendedQuizTopicId = topicId; quizOriginName = AppDestination.PRACTICE.name; isTopicQuizActive = true }
                         )
                     }
                 }

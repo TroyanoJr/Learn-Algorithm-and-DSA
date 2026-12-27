@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
@@ -197,7 +198,8 @@ private val IconChevronRight = buildVectorIcon("ChevronRight") {
 internal sealed interface PracticeAvailabilityState {
     data object Loading : PracticeAvailabilityState
     data object Failed : PracticeAvailabilityState
-    data class Ready(val topicQuestionCount: Int, val quickAvailable: Boolean) : PracticeAvailabilityState
+    data class Ready(val topicQuestionCount: Int, val quickAvailable: Boolean,
+        val topicTitles: Map<String, String> = emptyMap(), val counts: Map<String, Int> = emptyMap()) : PracticeAvailabilityState
 }
 
 internal fun practiceUnavailableLabel(implemented: Boolean): String =
@@ -229,11 +231,17 @@ fun PracticeScreen(
     contentRepository: ContentRepository,
     quizAvailability: QuizAvailability,
     onOpenTopicQuiz: () -> Unit = {},
-    onOpenQuickQuiz: () -> Unit = {}
+    onOpenQuickQuiz: () -> Unit = {},
+    practiceHistory: PracticeHistoryStore? = null,
+    accessRefresh: Long = 0,
+    onOpenRecommendedQuiz: (String) -> Unit = { onOpenTopicQuiz() }
 ) {
     var selectedModeId by remember { mutableStateOf("topic_quiz") }
     var activeDialogModeId by remember { mutableStateOf<String?>(null) }
     var pendingStartModeId by remember { mutableStateOf<String?>(null) }
+    var pendingRecommendationId by remember { mutableStateOf<String?>(null) }
+    var history by remember(practiceHistory) { mutableStateOf<PracticeHistorySnapshot?>(null) }
+    var historyUnavailable by remember(practiceHistory) { mutableStateOf(false) }
     var availability by remember(contentRepository, quizAvailability) {
         mutableStateOf<PracticeAvailabilityState>(PracticeAvailabilityState.Loading)
     }
@@ -242,14 +250,25 @@ fun PracticeScreen(
         availability = PracticeAvailabilityState.Loading
         refreshGeneration++
     }
-    LaunchedEffect(contentRepository, quizAvailability, refreshGeneration) {
+    LaunchedEffect(contentRepository, quizAvailability, refreshGeneration, accessRefresh) {
         availability = PracticeAvailabilityState.Loading
         try {
             val topics = contentRepository.getTopics()
             val topicPools = quizAvailability.generalQuestions(topics)
             val questionCount = topicPools.values.sumOf { it.size }
             val quickAvailable = quizAvailability.quickQuestions(topics).size >= 8
-            availability = PracticeAvailabilityState.Ready(questionCount, quickAvailable)
+            val titles = topics.associate { it.id to it.title }
+            val counts = topics.associate { it.id to topicPools[it.id].orEmpty().size }
+            history = try { (practiceHistory?.snapshot() ?: PracticeHistorySnapshot()).also { historyUnavailable = false } }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { historyUnavailable = true; null }
+            availability = PracticeAvailabilityState.Ready(questionCount, quickAvailable, titles, counts)
+            val recommended = pendingRecommendationId
+            pendingRecommendationId = null
+            if (recommended != null && questionCount > 0) {
+                activeDialogModeId = null
+                if ((counts[recommended] ?: 0) > 0) onOpenRecommendedQuiz(recommended) else onOpenTopicQuiz()
+            }
             val startMode = pendingStartModeId
             pendingStartModeId = null
             val canStart = when (startMode) {
@@ -264,6 +283,7 @@ fun PracticeScreen(
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             pendingStartModeId = null
+            pendingRecommendationId = null
             availability = PracticeAvailabilityState.Failed
         }
     }
@@ -291,6 +311,7 @@ fun PracticeScreen(
     val topicQuestionCount = ready.topicQuestionCount
     val topicAvailable = topicQuestionCount > 0
     val quickAvailable = ready.quickAvailable
+    val recommendedId = recommendPracticeTopic(ready.counts.filterValues { it > 0 }.keys.toList(), history?.best?.values?.toList().orEmpty())
     fun openMode(modeId: String) {
         selectedModeId = modeId
         activeDialogModeId = modeId
@@ -393,7 +414,11 @@ fun PracticeScreen(
             verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
         ) {
             PracticeHeader()
-            RecommendedCard(available = topicAvailable, questionCount = topicQuestionCount, onOpenTopicQuiz = onOpenTopicQuiz)
+            RecommendedCard(available = recommendedId != null, questionCount = recommendedId?.let { ready.counts[it] } ?: 0,
+                topicTitle = recommendedId?.let { ready.topicTitles[it] }, onOpenTopicQuiz = {
+                    recommendedId?.let { pendingRecommendationId = it; refreshAvailability() }
+                })
+            RecentPracticeSection(history?.recent.orEmpty(), ready.topicTitles, historyUnavailable)
             PracticeModesSection(
                 modes = practiceModes,
                 selectedModeId = selectedModeId,
@@ -463,7 +488,7 @@ private fun PracticeHeader() {
 }
 
 @Composable
-private fun RecommendedCard(available: Boolean, questionCount: Int, onOpenTopicQuiz: () -> Unit) {
+private fun RecommendedCard(available: Boolean, questionCount: Int, topicTitle: String?, onOpenTopicQuiz: () -> Unit) {
     Surface(
         color = DarkCardBgColor,
         shape = RoundedCornerShape(AppCornerRadius.card),
@@ -471,6 +496,7 @@ private fun RecommendedCard(available: Boolean, questionCount: Int, onOpenTopicQ
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = AppTouchTarget.minimum)
+            .testTag("practice-recommendation")
             .clickable(enabled = available) { onOpenTopicQuiz() }
     ) {
         Row(
@@ -510,12 +536,12 @@ private fun RecommendedCard(available: Boolean, questionCount: Int, onOpenTopicQ
                         color = OrangeAccent
                     )
                     Text(
-                        text = "Topic Quiz",
+                        text = topicTitle?.let { "$it · Topic Quiz" } ?: "Topic Quiz",
                         style = AppTypography.cardTitle,
                         color = TextPrimary
                     )
                     Text(
-                        text = if (available) "$questionCount accessible questions across topics" else "No quizzes currently available",
+                        text = if (available) "$questionCount accessible questions" else "No quizzes currently available",
                         style = AppTypography.caption,
                         color = TextSecondary
                     )
@@ -538,6 +564,49 @@ private fun RecommendedCard(available: Boolean, questionCount: Int, onOpenTopicQ
                     tint = Color(0xFF111115),
                     modifier = Modifier.size(18.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentPracticeSection(recent: List<PracticeResult>, titles: Map<String, String>, unavailable: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+        Text("YOUR ACTIVITY", style = AppTypography.sectionHeader, color = OrangeAccent)
+        Text("Recent Practice", style = AppTypography.sectionTitle, color = TextPrimary)
+        Surface(color = DarkCardBgColor, shape = RoundedCornerShape(AppCornerRadius.card),
+            border = BorderStroke(1.dp, CardBorderColor), modifier = Modifier.fillMaxWidth().testTag("recent-practice")) {
+            Column(Modifier.padding(AppCardPadding.standard), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                if (unavailable || recent.isEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                        Box(Modifier.size(AppIconSize.boxSmall).background(Color(0xFF262634), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                            Icon(IconBrain, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(if (unavailable) "Practice history unavailable" else "No practice yet", style = AppTypography.cardTitle, color = TextPrimary)
+                            Text(if (unavailable) "Your saved results could not be read." else "Your completed quizzes will appear here.",
+                                style = AppTypography.caption, color = TextSecondary)
+                        }
+                    }
+                } else recent.take(2).forEachIndexed { index, result ->
+                    if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(CardBorderColor))
+                    val quick = result.topicId == null
+                    val date = formatPracticeDate(result.completedAtMillis, com.example.learndsandalgorithm.data.repository.SystemStudyClock)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                        Box(Modifier.size(AppIconSize.boxSmall).background(if (quick) Color(0xFF2A1A10) else Color(0xFF1E162A), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                            Icon(if (quick) IconBolt else IconBrain, contentDescription = null, tint = if (quick) OrangeAccent else PurpleAccent, modifier = Modifier.size(18.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(if (quick) "Quick Quiz" else result.topicId?.let { titles[it] } ?: "Topic Quiz", style = AppTypography.cardTitle, color = TextPrimary)
+                            Text(if (quick) "$date · Completed" else "$date · Topic Quiz", style = AppTypography.caption, color = TextSecondary)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${result.correct}/${result.total}", style = AppTypography.cardTitle,
+                                color = if (result.correct.toLong() * 100 >= result.total.toLong() * 70) GreenAccent else OrangeAccent)
+                            Text(formatPracticePercent(result.correct, result.total), style = AppTypography.caption, color = TextSecondary)
+                        }
+                    }
+                }
             }
         }
     }
