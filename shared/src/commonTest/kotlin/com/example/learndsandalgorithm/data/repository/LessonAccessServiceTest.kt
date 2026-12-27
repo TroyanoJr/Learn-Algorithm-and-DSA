@@ -413,16 +413,16 @@ class LessonAccessServiceTest {
         val resolver = QuestionAccessResolver(f.content, f.monetization)
         val enforcedQuiz = QuizAvailability(f.content, resolver, true)
         val unrestrictedQuiz = QuizAvailability(f.content, resolver, false)
-        assertEquals(92, enforcedQuiz.generalQuestions(topics).values.sumOf { it.size })
-        assertEquals(164, unrestrictedQuiz.generalQuestions(topics).values.sumOf { it.size })
+        assertEquals(152, enforcedQuiz.generalQuestions(topics).values.sumOf { it.size })
+        assertEquals(224, unrestrictedQuiz.generalQuestions(topics).values.sumOf { it.size })
         f.premiumUnavailable = true
         assertEquals(37, f.access.decisions().values.count { it.allowed })
-        assertEquals(92, enforcedQuiz.generalQuestions(topics).values.sumOf { it.size })
+        assertEquals(152, enforcedQuiz.generalQuestions(topics).values.sumOf { it.size })
         f.premiumUnavailable = false
         f.premium = true
         assertEquals(94, f.access.decisions().values.count { it.allowed })
         assertEquals(57, f.access.decisions().values.count { it.access == LessonAccess.PREMIUM })
-        assertEquals(164, enforcedQuiz.generalQuestions(topics).values.sumOf { it.size })
+        assertEquals(224, enforcedQuiz.generalQuestions(topics).values.sumOf { it.size })
     }
 
     @Test fun commercialRefreshCanReuseLoadedCatalog(): Unit = runBlocking {

@@ -361,7 +361,7 @@ class MonetizationRepositoryTest {
         assertTrue(topics.all { topic -> all.any { it.topicId == topic.id && it.id in FreeLessonCatalog.lessonIds } })
         val questionCount = topics.sumOf { repo.getQuestionsByTopic(it.id).size } +
             all.sumOf { repo.getQuestionsByLessonId(it.id).size }
-        assertEquals(446, questionCount)
+        assertEquals(506, questionCount)
     }
 
     @Test fun accessScopesPrecedenceAndExpiration(): Unit = runBlocking {

@@ -22,11 +22,11 @@ class GeneralQuestionAccessCatalogTest {
         val ids = lessons.map { it.id }.toSet()
         assertEquals(19, topics.size)
         assertEquals(94, lessons.size)
-        assertEquals(164, general.size)
-        assertEquals(164, general.map { it.id }.toSet().size)
+        assertEquals(224, general.size)
+        assertEquals(224, general.map { it.id }.toSet().size)
         assertEquals(282, specific.size)
         assertEquals(282, specific.map { it.id }.toSet().size)
-        assertEquals(164, map.size)
+        assertEquals(224, map.size)
         assertEquals(general.map { it.id }.toSet(), map.keys)
         assertTrue(map.keys.intersect(specific.map { it.id }.toSet()).isEmpty())
         val approvedFree = """
@@ -48,27 +48,27 @@ class GeneralQuestionAccessCatalogTest {
         assertEquals(topics.map { it.id }.toSet(), countsByTopic.keys)
         assertEquals(8 to 0, countsByTopic["introduction_ds"])
         assertEquals(8 to 0, countsByTopic["introduction_algo"])
-        assertEquals(4 to 4, countsByTopic["linked_list"])
-        assertEquals(4 to 8, countsByTopic["greedy"])
-        assertEquals(5 to 7, countsByTopic["graphs"])
-        assertEquals(5 to 7, countsByTopic["brute_force"])
+        assertEquals(8 to 4, countsByTopic["linked_list"])
+        assertEquals(8 to 8, countsByTopic["greedy"])
+        assertEquals(8 to 7, countsByTopic["graphs"])
+        assertEquals(8 to 7, countsByTopic["brute_force"])
         val freeGeneral = countsByTopic.values.sumOf { it.first }
         val lockedByTopic = countsByTopic.values.sumOf { it.second }
         val freeSpecific = specific.count { question -> question.lessonId?.let { it in approvedFree } == true }
         val lockedGeneral = general.size - freeGeneral
         val lockedSpecific = specific.size - freeSpecific
-        assertEquals(92, freeGeneral)
+        assertEquals(152, freeGeneral)
         assertEquals(72, lockedGeneral)
         assertEquals(111, freeSpecific)
         assertEquals(171, lockedSpecific)
-        assertEquals(203, freeGeneral + freeSpecific)
+        assertEquals(263, freeGeneral + freeSpecific)
         assertEquals(243, lockedGeneral + lockedSpecific)
         val storage = object : MonetizationStorage {
             override fun read(): String? = null
             override fun write(record: String) = error("Eligibility must not write storage")
         }
         val freeResolver = QuestionAccessResolver(content, MonetizationRepository(content, storage))
-        assertEquals(203, freeResolver.filterAccessible(general + specific).size)
+        assertEquals(263, freeResolver.filterAccessible(general + specific).size)
         val newQuestions = specific.filter { it.lessonId in setOf("lesson_introduction_algo_3", "lesson_trees_5", "lesson_graphs_9", "searching_5") }
         assertEquals(12, newQuestions.size)
         assertEquals(setOf("lesson_introduction_algo_3"), freeResolver.filterAccessible(newQuestions).mapNotNull { it.lessonId }.toSet())
@@ -83,7 +83,7 @@ class GeneralQuestionAccessCatalogTest {
         assertEquals(addedFreeIds, freeResolver.filterAccessible(addedGeneral).map { it.id }.toSet())
         val premiumResolver = QuestionAccessResolver(content, MonetizationRepository(content, storage,
             premium = PremiumEntitlementProvider { true }))
-        assertEquals(446, premiumResolver.filterAccessible(general + specific).size)
+        assertEquals(506, premiumResolver.filterAccessible(general + specific).size)
         assertEquals(addedFreeIds + addedRestrictedIds, premiumResolver.filterAccessible(addedGeneral).map { it.id }.toSet())
         assertEquals(lockedGeneral, lockedByTopic)
         assertEquals(general.size, freeGeneral + lockedGeneral)
@@ -94,6 +94,66 @@ class GeneralQuestionAccessCatalogTest {
             paths.forEach { group -> assertTrue(group.isNotEmpty()); assertTrue(ids.containsAll(group)) }
             assertTrue(allows(paths, ids))
         }
+    }
+
+    @Test fun r5b2EveryTopicHasEightValidPermanentFreeGeneralQuestions() = runBlocking {
+        val content = productionTestContentRepository()
+        val topics = content.getTopics()
+        val lessons = topics.flatMap { content.getLessonsByTopic(it.id) }.associateBy { it.id }
+        val storage = object : MonetizationStorage {
+            override fun read(): String? = null
+            override fun write(record: String) = error("Catalog access must not write storage")
+        }
+        val free = com.example.learndsandalgorithm.presentation.practice.QuizAvailability(content,
+            QuestionAccessResolver(content, MonetizationRepository(content, storage)), true)
+        val premium = com.example.learndsandalgorithm.presentation.practice.QuizAvailability(content,
+            QuestionAccessResolver(content, MonetizationRepository(content, storage,
+                premium = PremiumEntitlementProvider { true })), true)
+        val freePools = free.generalQuestions(topics)
+        val premiumPools = premium.generalQuestions(topics)
+        val expectedPremium = mapOf(
+            "introduction_ds" to 8,
+            "introduction_algo" to 8,
+            "arrays" to 11,
+            "linear_search" to 8,
+            "linked_list" to 12,
+            "sorting" to 13,
+            "stack" to 11,
+            "brute_force" to 15,
+            "queues" to 12,
+            "iteration_recursion" to 11,
+            "hash_tables" to 11,
+            "divide_conquer" to 12,
+            "trees" to 12,
+            "greedy" to 16,
+            "heap" to 13,
+            "backtracking" to 12,
+            "graphs" to 15,
+            "dynamic_programming" to 12,
+            "branch_bound" to 12,
+        )
+        assertEquals(topics.map { it.id }.toSet(), freePools.keys)
+        assertEquals(topics.map { it.id }.toSet(), premiumPools.keys)
+        assertEquals(topics.associate { it.id to 8 }, freePools.mapValues { it.value.size })
+        assertEquals(expectedPremium, premiumPools.mapValues { it.value.size })
+        val all = premiumPools.values.flatten()
+        val freeQuestions = freePools.values.flatten()
+        val newQuestions = all.filter { it.id.startsWith("q_r5b2_") }
+        assertEquals(60, newQuestions.size)
+        assertEquals(60, newQuestions.map { it.id }.toSet().size)
+        assertEquals(60, newQuestions.map { it.statement.trim() }.toSet().size)
+        assertTrue(freeQuestions.map { it.id }.toSet().containsAll(newQuestions.map { it.id }))
+        assertTrue(newQuestions.all { it.lessonId == null && it.options.size == 4 && it.options.toSet().size == 4 })
+        assertEquals((0..3).associateWith { 15 }, newQuestions.groupingBy { it.correctOptionIndex }.eachCount())
+        newQuestions.forEach { question ->
+            val paths = GeneralQuestionAccessCatalog.requirements.getValue(question.id)
+            assertEquals(1, paths.size, question.id)
+            val lessonId = paths.single().single()
+            assertTrue(lessonId in FreeLessonCatalog.lessonIds, question.id)
+            assertEquals(question.topicId, lessons.getValue(lessonId).topicId, question.id)
+        }
+        assertEquals(263, free.quickQuestions(topics).size)
+        assertEquals(506, premium.quickQuestions(topics).size)
     }
 
     @Test fun alternativesAndJointRequirementsUseOrAndSemantics() {

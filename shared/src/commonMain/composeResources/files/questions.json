@@ -6287,5 +6287,848 @@
     "correctOptionIndex": 1,
     "explanation": "The three 2s give 3 distinct index pairs. The single 1 pairs with each of the two 3s, adding 2. All 6 choose 2 = 15 pairs are examined because the task counts every match.",
     "difficulty": "HARD"
+  },
+  {
+    "id": "q_r5b2_arrays_01",
+    "topicId": "arrays",
+    "statement": "A zero-based array of 4-byte integers starts at byte address 1000. What is the address of A[3]?",
+    "options": [
+      "1012",
+      "1003",
+      "1016",
+      "1008"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "The offset is 3 × 4 = 12 bytes, so the address is 1000 + 12 = 1012.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_arrays_02",
+    "topicId": "arrays",
+    "statement": "A dynamic array has size 4 and capacity 4. It doubles its capacity on growth. After appending one element, what are its size and capacity?",
+    "options": [
+      "Size 8, capacity 8",
+      "Size 5, capacity 8",
+      "Size 5, capacity 5",
+      "Size 4, capacity 8"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "Growth allocates eight slots and copies four existing elements. Appending one more element increases the logical size to five.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_arrays_03",
+    "topicId": "arrays",
+    "statement": "What sum does this loop produce?\n\n```pseudocode\na = [3, 7, 2, 8]\nsum = 0\nfor i from 0 to length(a) - 1 do\n    sum = sum + a[i]\nend for\nprint(sum)\n```",
+    "options": [
+      "12",
+      "17",
+      "20",
+      "10"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "The loop visits all four elements exactly once: 3 + 7 + 2 + 8 = 20.",
+    "difficulty": "MEDIUM",
+    "type": "CODE_OUTPUT"
+  },
+  {
+    "id": "q_r5b2_linked_list_01",
+    "topicId": "linked_list",
+    "statement": "Two singly linked-list nodes are allocated at unrelated memory addresses. What determines which node comes after the first?",
+    "options": [
+      "The higher memory address",
+      "The smaller stored value",
+      "The order in which the allocator reserved memory",
+      "The first node’s next reference"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "Logical order is defined by next references, not by physical placement or the stored data.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_linked_list_02",
+    "topicId": "linked_list",
+    "statement": "In the list 6 → 2 → 9 → null, a search starts at head and tests each node until it finds 9. How many node values are compared?",
+    "options": [
+      "3",
+      "2",
+      "1",
+      "4"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "The search compares 6, then 2, then 9. The null reference is not another data node.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_linked_list_03",
+    "topicId": "linked_list",
+    "statement": "Starting at head in a null-terminated list with exactly three nodes, a position lookup follows next three times. What does it reach?",
+    "options": [
+      "The third node",
+      "null",
+      "The first node again",
+      "A newly allocated node"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "Head is already at index 0. Two links reach index 2; the third follows the final node’s null link, so index 3 is out of range.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_linked_list_04",
+    "topicId": "linked_list",
+    "statement": "A singly linked list contains n nodes. An iterative traversal reads each node once without storing the visited values. What are its time and auxiliary space costs?",
+    "options": [
+      "O(1) time, O(n) space",
+      "O(n) time, O(n) space",
+      "O(n) time, O(1) space",
+      "O(log n) time, O(1) space"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "The current reference moves through n nodes. Only a fixed number of local references or counters are needed, regardless of list length.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_stack_01",
+    "topicId": "stack",
+    "statement": "A stack receives A, B, C, D in that order. Two items are popped, E is pushed, and one more item is popped. Which items were removed, in order?",
+    "options": [
+      "A, B, E",
+      "D, C, B",
+      "C, D, E",
+      "D, C, E"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "LIFO removes D then C. After E is pushed, it becomes the new top and is removed next.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_stack_02",
+    "topicId": "stack",
+    "statement": "A stack has three elements. The program performs peek twice without any other operation. What is the stack size afterward?",
+    "options": [
+      "3",
+      "1",
+      "2",
+      "5"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "Peek reads the top without removing or adding an element. Both calls leave the size unchanged.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_stack_03",
+    "topicId": "stack",
+    "statement": "A stack starts empty. Can the following pop order occur if all four items A, B, C, D are pushed in that order before any pop: D, B, C, A?",
+    "options": [
+      "Yes, any order is possible",
+      "No, C must be removed before B",
+      "No, A must be removed first",
+      "Yes, if peek is called before each pop"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "After removing D, C is on top and B is below it. A stack cannot remove B first without first removing C.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_queues_01",
+    "topicId": "queues",
+    "statement": "A queue starts with [A, B, C] from front to rear. Dequeue once, enqueue D, then dequeue twice. Which item remains?",
+    "options": [
+      "A",
+      "B",
+      "D",
+      "C"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "The first removal is A. D joins behind B and C; the next two removals are B and C, leaving D.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_queues_02",
+    "topicId": "queues",
+    "statement": "A queue has front 12 and rear 40, with 25 between them. The program reads the front, then enqueues 50. Which value will the next dequeue return?",
+    "options": [
+      "25",
+      "40",
+      "50",
+      "12"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "Reading the front does not remove it. Enqueue adds 50 at the rear, so 12 remains first to be removed.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_queues_03",
+    "topicId": "queues",
+    "statement": "A service receives jobs J1, J2, J3 and uses a FIFO queue. J1 is removed for processing. If J4 arrives now, where is J4 placed?",
+    "options": [
+      "After J3 at the rear",
+      "Before J2 at the front",
+      "Between J2 and J3",
+      "In the slot currently being processed by J1"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "The queue contains waiting jobs J2 and J3. A new job joins behind all existing waiting jobs, regardless of which job is being processed.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_queues_04",
+    "topicId": "queues",
+    "statement": "An initially empty queue receives 5 enqueues and 3 successful dequeues. How many further successful dequeues are possible if no new items arrive?",
+    "options": [
+      "3",
+      "2",
+      "5",
+      "8"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "Five insertions minus three removals leaves two elements. A third further removal would encounter an empty queue.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_hash_tables_01",
+    "topicId": "hash_tables",
+    "statement": "A hash table has capacity 7 and uses bucket(k) = k mod 7 for positive integer keys. Which pair collides?",
+    "options": [
+      "10 and 15",
+      "7 and 8",
+      "10 and 17",
+      "13 and 15"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "10 mod 7 = 3 and 17 mod 7 = 3. Distinct keys can select the same bucket.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_hash_tables_02",
+    "topicId": "hash_tables",
+    "statement": "In separate chaining, bucket 2 contains (A, 10), (B, 20), (C, 30) in that order. Looking up C in that bucket requires how many key comparisons?",
+    "options": [
+      "1",
+      "2",
+      "4",
+      "3"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "The lookup checks A, B, then C. Hashing identifies the bucket, but a collision requires comparing the keys inside it.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_hash_tables_03",
+    "topicId": "hash_tables",
+    "statement": "A linear-probing table has capacity 5. A new key hashes to index 4; slots 4 and 0 are occupied by different keys, and slot 1 is empty. Where is the key inserted?",
+    "options": [
+      "Index 1",
+      "Index 4",
+      "Index 0",
+      "Index 2"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "Probing starts at 4 and wraps to 0, then reaches 1. The first empty slot terminates this insertion.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_trees_01",
+    "topicId": "trees",
+    "statement": "A root R has children A and B. A has one child C, and C has one child D. With height measured in edges, what is the height of the tree?",
+    "options": [
+      "2",
+      "3",
+      "4",
+      "1"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "The longest root-to-leaf path is R → A → C → D, which has three edges.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_trees_02",
+    "topicId": "trees",
+    "statement": "A tree contains a root R with children A and B. A has children C and D; B has no children. Which vertices are leaves?",
+    "options": [
+      "A, B",
+      "R, C, D",
+      "B, C, D",
+      "C, D only"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "A leaf has no children. B, C and D have none; R and A have children.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_trees_03",
+    "topicId": "trees",
+    "statement": "A BST with distinct keys has root 20 and left child 10. Which candidate key cannot appear anywhere in the left subtree of 20?",
+    "options": [
+      "15",
+      "5",
+      "19",
+      "25"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "All keys in the left subtree must be smaller than 20, not merely smaller than or larger than their immediate parent.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_trees_04",
+    "topicId": "trees",
+    "statement": "An initially empty BST inserts distinct keys 8, 3, 10, 6 in that order. Where is 6 placed?",
+    "options": [
+      "Right child of 3",
+      "Left child of 3",
+      "Left child of 10",
+      "Right child of 10"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "6 is smaller than 8, so follow the left branch; it is larger than 3, so it becomes the right child of 3.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_heap_01",
+    "topicId": "heap",
+    "statement": "Which array is a valid zero-based min-heap?",
+    "options": [
+      "[1, 7, 2, 4, 8]",
+      "[1, 5, 2, 9, 6]",
+      "[2, 3, 1, 8, 9]",
+      "[1, 4, 5, 3, 6]"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "In the first array every parent is at most its children: 1 ≤ 5,2 and 5 ≤ 9,6. The other arrays violate at least one parent-child relation.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_heap_02",
+    "topicId": "heap",
+    "statement": "A zero-based heap occupies indices 0 through 10. Starting at index 10 and repeatedly following the parent formula, which indices are visited before reaching the root (including the root)?",
+    "options": [
+      "5, 2, 0",
+      "9, 8, 0",
+      "4, 1, 0",
+      "4, 2, 0"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "Apply floor((i - 1) / 2) at each non-root index: 10 → 4 → 1 → 0.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_heap_03",
+    "topicId": "heap",
+    "statement": "A binary heap occupies indices 0 through 7. Which children of the node at index 3 actually exist?",
+    "options": [
+      "Indices 7 and 8",
+      "Only index 8",
+      "Neither child",
+      "Only index 7"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "The child formulas give 7 and 8. Only 7 is within the occupied range, so only the left child exists.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_heap_04",
+    "topicId": "heap",
+    "statement": "A max-heap contains five distinct keys. Which statement about its minimum key is guaranteed?",
+    "options": [
+      "It must be at a leaf, but the leaf position is not fixed",
+      "It must be at the root",
+      "It must be at the last array index",
+      "It must be a child of the root"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "An internal node has at least one child with a smaller key. Therefore the minimum must be a leaf, but the heap property does not order different leaves.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_heap_05",
+    "topicId": "heap",
+    "statement": "A nonempty binary min-heap is backed by an array with enough spare capacity for one more item. Which cost comparison is correct for n existing items?",
+    "options": [
+      "Both operations must scan all n elements",
+      "Reading the minimum is O(1); restoring heap order after insertion is O(log n) worst case",
+      "Reading the minimum is O(log n); inserting is always O(1)",
+      "Reading the minimum requires sorting the array first"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "The minimum is the root, available by direct index. An appended element may sift upward along a path of logarithmic height; spare capacity excludes resizing work.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_graphs_01",
+    "topicId": "graphs",
+    "statement": "A directed graph has edges A → B, C → B and B → D. What are the in-degree and out-degree of B?",
+    "options": [
+      "In-degree 1, out-degree 2",
+      "In-degree 3, out-degree 0",
+      "In-degree 2, out-degree 1",
+      "In-degree 0, out-degree 3"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "Two edges enter B from A and C, and one leaves B toward D.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_graphs_02",
+    "topicId": "graphs",
+    "statement": "An undirected simple graph has 6 vertices and 4 edges. How many neighbor entries appear in its adjacency lists, excluding the vertex headers?",
+    "options": [
+      "4",
+      "6",
+      "36",
+      "8"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "Each undirected edge contributes one neighbor entry at each endpoint. Four edges therefore contribute eight entries.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_graphs_03",
+    "topicId": "graphs",
+    "statement": "BFS starts at A in a graph with edges AB, AC, BD and CD. Both B and C discover D as a neighbor. If D is marked visited when first enqueued by B, how many times is D enqueued?",
+    "options": [
+      "Once",
+      "Twice",
+      "Three times",
+      "Never"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "When C is processed, D is already marked visited, even if D has not yet been removed from the queue. Enqueue-time marking prevents a duplicate.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_sorting_01",
+    "topicId": "sorting",
+    "statement": "Records (score, name) arrive as (4,A), (2,B), (4,C), (2,D). Which output is a stable ascending sort by score?",
+    "options": [
+      "(2,D), (2,B), (4,A), (4,C)",
+      "(2,B), (2,D), (4,A), (4,C)",
+      "(2,B), (2,D), (4,C), (4,A)",
+      "(4,A), (4,C), (2,B), (2,D)"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "Ascending sorting puts score 2 before score 4. Stability keeps B before D and A before C within equal-score groups.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_sorting_02",
+    "topicId": "sorting",
+    "statement": "Insertion Sort has a sorted prefix [2, 5, 8] and the next key is 4. What is the array after inserting 4 into that prefix?",
+    "options": [
+      "[4, 2, 5, 8]",
+      "[2, 5, 4, 8]",
+      "[2, 4, 5, 8]",
+      "[2, 5, 8, 4]"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "8 and 5 shift right to make space. The shift stops at 2, so 4 is placed immediately after 2.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_sorting_03",
+    "topicId": "sorting",
+    "statement": "Ascending Insertion Sort processes [4, 3, 2, 1]. How many right shifts of existing elements occur in total?",
+    "options": [
+      "3",
+      "4",
+      "12",
+      "6"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "Inserting 3 shifts one item, inserting 2 shifts two, and inserting 1 shifts three. The total is 1 + 2 + 3 = 6.",
+    "difficulty": "HARD"
+  },
+  {
+    "id": "q_r5b2_sorting_04",
+    "topicId": "sorting",
+    "statement": "An Insertion Sort implementation shifts while arr[j].key >= key.key rather than strictly greater. For input [4A, 4B] (equal keys, distinct records), what happens?",
+    "options": [
+      "It can produce [4B, 4A], breaking stability",
+      "It must keep [4A, 4B] because the keys match",
+      "It deletes one of the equal-key records",
+      "It changes the key values to make them distinct"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "The >= condition shifts 4A when inserting 4B, placing 4B before the earlier record. Strict > avoids moving equal keys ahead of one another.",
+    "difficulty": "HARD"
+  },
+  {
+    "id": "q_r5b2_sorting_05",
+    "topicId": "sorting",
+    "statement": "Insertion Sort is inserting 3 into the sorted prefix [2, 6] of array [2, 6, 3]. Why must it save the key 3 before shifting 6 right?",
+    "options": [
+      "The shift changes the value 3 into an invalid index",
+      "The shift overwrites the original array slot containing 3",
+      "The key is needed to allocate a second sorted array",
+      "Saving the key prevents all right shifts"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "The assignment arr[2] = arr[1] overwrites the original key slot with 6. Holding 3 separately allows it to be written into the gap at index 1.",
+    "difficulty": "HARD"
+  },
+  {
+    "id": "q_r5b2_brute_force_01",
+    "topicId": "brute_force",
+    "statement": "An exhaustive search checks each integer from 2 through 7 for a square equal to 49. It stops at the first match. How many candidate tests are needed?",
+    "options": [
+      "5",
+      "7",
+      "6",
+      "1"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "The range includes 2, 3, 4, 5, 6 and 7. Only the last candidate matches, so six checks are necessary.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_brute_force_02",
+    "topicId": "brute_force",
+    "statement": "A program must find the lowest-cost valid configuration among five candidates. The first valid configuration has cost 12. There is no bound on remaining costs. What should the program do next?",
+    "options": [
+      "Return 12 immediately",
+      "Skip every candidate after the first valid one",
+      "Only check the candidate immediately after it",
+      "Continue checking the remaining candidates"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "Finding one feasible candidate does not prove that it is optimal. Without a justified bound, the remaining candidates may contain a lower cost.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_brute_force_03",
+    "topicId": "brute_force",
+    "statement": "A test harness can choose one of 3 colors and one of 4 sizes independently. To exhaustively test every allowed configuration once, how many tests are needed?",
+    "options": [
+      "12",
+      "7",
+      "4",
+      "3"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "Each of the three colors can be paired with each of the four sizes, giving 3 × 4 = 12 configurations.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_iteration_recursion_01",
+    "topicId": "iteration_recursion",
+    "statement": "What value is printed?\n\n```pseudocode\nx = 1\nfor i from 1 through 4 do\n    x = x * 2\nend for\nprint(x)\n```",
+    "options": [
+      "8",
+      "16",
+      "4",
+      "32"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "The four loop iterations double x from 1 to 2, 4, 8, and finally 16.",
+    "difficulty": "MEDIUM",
+    "type": "CODE_OUTPUT"
+  },
+  {
+    "id": "q_r5b2_iteration_recursion_02",
+    "topicId": "iteration_recursion",
+    "statement": "A recursive function calls f(n - 1) whenever n > 0 and returns immediately at n = 0. Starting with f(3), how many calls are active just as f(0) is entered, including f(0)?",
+    "options": [
+      "3",
+      "2",
+      "4",
+      "1"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "The active chain is f(3), f(2), f(1), f(0). Each caller waits for the next call to return.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_iteration_recursion_03",
+    "topicId": "iteration_recursion",
+    "statement": "What is returned by productDown(4)?\n\n```pseudocode\nfunction productDown(n)\n    if n == 0 then return 1\n    return n * productDown(n - 1)\nend function\n```",
+    "options": [
+      "10",
+      "0",
+      "12",
+      "24"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "The base case returns the multiplicative identity 1. The pending products are 1 × 1, 2 × 1, 3 × 2 and 4 × 6, giving 24.",
+    "difficulty": "MEDIUM",
+    "type": "CODE_OUTPUT"
+  },
+  {
+    "id": "q_r5b2_divide_conquer_01",
+    "topicId": "divide_conquer",
+    "statement": "A divide-and-conquer maximum finder obtains 11 from the left half and 8 from the right half. What should the combine step return?",
+    "options": [
+      "11",
+      "8",
+      "19",
+      "The average, 9.5"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "The maximum of the whole range is the larger of the maxima of its two halves.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_divide_conquer_02",
+    "topicId": "divide_conquer",
+    "statement": "A divide-and-conquer maximum finder reaches a subarray containing exactly one value, 7. What should it return?",
+    "options": [
+      "0",
+      "7",
+      "An empty array",
+      "Split the range again indefinitely"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "A single element is a base case. Its maximum is that element, so no additional splitting is needed.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_divide_conquer_03",
+    "topicId": "divide_conquer",
+    "statement": "Two sorted halves are [2, 8] and [3, 5]. What are the first three values emitted by the merge step?",
+    "options": [
+      "2, 8, 3",
+      "3, 5, 2",
+      "2, 3, 5",
+      "2, 3, 8"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "Compare the front elements of the two remaining halves each time. Take 2, then 3, then 5 before copying the remaining 8.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_divide_conquer_04",
+    "topicId": "divide_conquer",
+    "statement": "A stable merge compares the front records 6L from the left half and 6R from the right half, with equal key 6. Which is emitted first?",
+    "options": [
+      "6R",
+      "Both are discarded",
+      "Whichever record is stored at the higher address",
+      "6L"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "Taking the left record on a tie preserves the relative order of equal-key records from the original sequence.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_greedy_01",
+    "topicId": "greedy",
+    "statement": "Four independent equal-reward tasks are presented in order of costs [6, 2, 3, 4], with budget 9. A program accepts each affordable task in that order. Why should it sort the costs before applying cheapest-first?",
+    "options": [
+      "The unsorted scan selects 6 and 2, but the sorted scan selects 2, 3 and 4",
+      "Both scans necessarily select the same number of tasks",
+      "Sorting changes each task’s cost",
+      "The unsorted scan selects all four tasks"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "The unsorted scan consumes eight units on two tasks. Sorting enables the three cheapest tasks to fit exactly within nine units.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_greedy_02",
+    "topicId": "greedy",
+    "statement": "A largest-coin-first rule uses denominations 1, 4 and 5 to make amount 8. Which comparison demonstrates that this rule is not always optimal for minimum coin count?",
+    "options": [
+      "Greedy uses 4+4, but 5+1+1+1 uses fewer coins",
+      "Greedy uses 5+1+1+1, but 4+4 uses fewer coins",
+      "Both methods must use four coins",
+      "Greedy cannot form amount 8"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "The largest coin is 5, leaving 3 ones, for four coins. Two coins of value 4 form 8, so the local rule is not optimal.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_greedy_03",
+    "topicId": "greedy",
+    "statement": "The objective changes from maximizing the number of independent tasks to maximizing total reward. Task A costs 2 and rewards 1; task B costs 3 and rewards 10. Budget is 3. What does this show about choosing cheapest first?",
+    "options": [
+      "The rule still maximizes reward because A is cheaper",
+      "Both tasks can be selected together",
+      "The rule can be wrong for the new objective: it selects A instead of B",
+      "The objective has no effect on a greedy rule’s correctness"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "With budget 3, A leaves only one unit, while choosing B alone earns 10. The rule justified for equal-reward task count is not automatically correct for different rewards.",
+    "difficulty": "HARD"
+  },
+  {
+    "id": "q_r5b2_greedy_04",
+    "topicId": "greedy",
+    "statement": "Independent tasks cost 2, 3, 7 and 9 units. After choosing 2 and 3 under a budget of 8, why can cheapest-first stop?",
+    "options": [
+      "All tasks have now been selected",
+      "The remaining budget is zero",
+      "The next task costs less than the remaining budget",
+      "The cheapest remaining task costs 7, more than the remaining budget 3"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "The remaining budget is 8 - 2 - 3 = 3. Every unselected task costs at least 7, so no further task fits.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_backtracking_01",
+    "topicId": "backtracking",
+    "statement": "A binary-string generator is building strings of length 3. Its current partial string is 01. Which two immediate choices extend this branch?",
+    "options": [
+      "010 and 011",
+      "001 and 101",
+      "01 and 11",
+      "0100 and 0101"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "Each decision appends a single 0 or 1 to the current prefix. Both children now have the required length of three.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_backtracking_02",
+    "topicId": "backtracking",
+    "statement": "A constraint forbids two adjacent 1s in a binary string of length 3. A backtracking search currently has prefix 1. Which complete strings can this branch produce without violating the constraint?",
+    "options": [
+      "100 and 110",
+      "100 and 101",
+      "101 and 111",
+      "Only 100"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "The next bit cannot be 1, so the prefix must become 10. Either final bit is allowed, giving exactly 100 and 101; all 11-prefix extensions are invalid.",
+    "difficulty": "HARD"
+  },
+  {
+    "id": "q_r5b2_backtracking_03",
+    "topicId": "backtracking",
+    "statement": "A search uses a mutable list of choices. It appends X and explores all extensions of that choice. Before exploring sibling choice Y, what should it do?",
+    "options": [
+      "Append Y without removing X",
+      "Clear all choices including the parent’s prefix",
+      "Remove X, then append Y",
+      "Mark every sibling as a valid solution"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "Undo restores the parent state. Keeping X or removing the parent prefix would explore the wrong branch.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_backtracking_04",
+    "topicId": "backtracking",
+    "statement": "A generator enumerates every binary string of length 3, choosing 0 before 1, with no pruning. How many complete strings does it produce?",
+    "options": [
+      "6",
+      "4",
+      "3",
+      "8"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "There are two choices at each of three positions: 2 × 2 × 2 = 8 distinct complete strings.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_dynamic_programming_01",
+    "topicId": "dynamic_programming",
+    "statement": "A memoized Fibonacci routine has already computed and stored F(6). A later recursive call requests F(6) again. What should happen?",
+    "options": [
+      "Return the cached result without expanding its children",
+      "Compute F(5) and F(4) again first",
+      "Delete the cache entry before returning it",
+      "Return F(5) because it is a smaller state"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "Memoization reuses the result for the identical state, preventing redundant recursive expansion.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_dynamic_programming_02",
+    "topicId": "dynamic_programming",
+    "statement": "Two calls ask for the best remaining route from the same junction, but one call has 2 units of fuel and the other has 5. Fuel affects possible routes. What should a valid memoization key distinguish?",
+    "options": [
+      "Only the junction",
+      "Both the junction and the remaining fuel",
+      "Only the order of previous calls",
+      "Only the total number of junctions"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "A cached answer must correspond to the same subproblem. Different remaining fuel may allow different routes, so it is part of the state.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_dynamic_programming_03",
+    "topicId": "dynamic_programming",
+    "statement": "For bottom-up stair counting with one- or two-step moves, ways(0)=1 and ways(1)=1. Which sequence gives ways(2), ways(3), ways(4), ways(5)?",
+    "options": [
+      "1, 2, 3, 5",
+      "2, 4, 8, 16",
+      "2, 3, 5, 8",
+      "2, 3, 4, 5"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "Each value is the sum of the preceding two: 2, 3, 5, then 8.",
+    "difficulty": "EASY"
+  },
+  {
+    "id": "q_r5b2_dynamic_programming_04",
+    "topicId": "dynamic_programming",
+    "statement": "A tabulation computes dp[i] = dp[i-1] + dp[i-2] for i >= 2. Why would computing dp[5] before dp[3] and dp[4] be incorrect if those entries are not yet initialized?",
+    "options": [
+      "Tabulation requires every state to be evaluated recursively",
+      "The final answer is independent of earlier states",
+      "The table must be filled in decreasing order for every recurrence",
+      "The recurrence needs the already computed dependency values"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "Bottom-up evaluation must respect dependencies. Here dp[5] needs valid results for dp[4] and dp[3] before it can be calculated.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_branch_bound_01",
+    "topicId": "branch_bound",
+    "statement": "A minimization search has a feasible incumbent cost of 20. A partial branch has valid lower bound 17. Does the bound alone justify pruning it?",
+    "options": [
+      "No, it may still contain a solution cheaper than 20",
+      "Yes, every branch with a smaller bound is worse",
+      "Yes, 17 is already the final cost",
+      "No, pruning is never possible in Branch and Bound"
+    ],
+    "correctOptionIndex": 0,
+    "explanation": "A lower bound of 17 permits a completion with cost below 20; it does not prove such a completion exists. The branch cannot be pruned on this evidence alone.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_branch_bound_02",
+    "topicId": "branch_bound",
+    "statement": "A maximization search has feasible incumbent value 40. Two branches have valid upper bounds 38 and 45. Which branch can be pruned when seeking only one optimum or its value?",
+    "options": [
+      "The branch with upper bound 45",
+      "The branch with upper bound 38",
+      "Both branches",
+      "Neither branch"
+    ],
+    "correctOptionIndex": 1,
+    "explanation": "A branch capped at 38 cannot improve the feasible value 40. A branch capped at 45 could still contain a better solution.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_branch_bound_03",
+    "topicId": "branch_bound",
+    "statement": "A minimization search starts with a known feasible cost 30 and discovers a feasible leaf of cost 24. Another branch has lower bound 26. What happens after updating the incumbent?",
+    "options": [
+      "The incumbent stays 30 and the branch must be explored",
+      "The incumbent becomes 26 because it is a bound",
+      "The incumbent becomes 24 and the branch with bound 26 can be pruned",
+      "The incumbent becomes 24 but every remaining branch must be explored"
+    ],
+    "correctOptionIndex": 2,
+    "explanation": "The new feasible leaf improves the incumbent to 24. A valid lower bound of 26 rules out a strictly better solution in that branch.",
+    "difficulty": "MEDIUM"
+  },
+  {
+    "id": "q_r5b2_branch_bound_04",
+    "topicId": "branch_bound",
+    "statement": "A minimization algorithm uses estimated lower bounds to prune. One estimate is greater than the true minimum achievable in its subtree. What is the risk?",
+    "options": [
+      "Only the memory usage can increase; correctness is unaffected",
+      "The estimate guarantees the subtree is infeasible",
+      "The incumbent is automatically improved by the estimate",
+      "The algorithm may discard a subtree containing a better solution"
+    ],
+    "correctOptionIndex": 3,
+    "explanation": "A minimization lower bound must not overestimate the best attainable cost. An invalid overestimate may trigger pruning of a branch that actually improves the incumbent.",
+    "difficulty": "HARD"
   }
 ]
