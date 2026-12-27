@@ -117,20 +117,35 @@ private val IconMedal = buildVectorIcon("Medal") {
     close()
 }
 
-private val IconCode = buildVectorIcon("Code") {
-    moveTo(9.4f, 16.6f)
-    lineTo(4.8f, 12f)
-    lineTo(9.4f, 7.4f)
-    lineTo(8f, 6f)
-    lineTo(2f, 12f)
-    lineTo(8f, 18f)
+private val IconPrediction = buildVectorIcon("AlgorithmPrediction") {
+    // Branching next-step glyph: one incoming state and two possible successors.
+    moveTo(2f, 9f)
+    horizontalLineTo(8f)
+    verticalLineTo(15f)
+    horizontalLineTo(2f)
     close()
-    moveTo(14.6f, 16.6f)
-    lineTo(19.2f, 12f)
-    lineTo(14.6f, 7.4f)
-    lineTo(16f, 6f)
-    lineTo(22f, 12f)
-    lineTo(16f, 18f)
+    moveTo(16f, 2f)
+    horizontalLineTo(22f)
+    verticalLineTo(8f)
+    horizontalLineTo(16f)
+    close()
+    moveTo(16f, 16f)
+    horizontalLineTo(22f)
+    verticalLineTo(22f)
+    horizontalLineTo(16f)
+    close()
+    moveTo(7f, 11f)
+    horizontalLineTo(11f)
+    verticalLineTo(4f)
+    horizontalLineTo(17f)
+    verticalLineTo(6f)
+    horizontalLineTo(13f)
+    verticalLineTo(18f)
+    horizontalLineTo(17f)
+    verticalLineTo(20f)
+    horizontalLineTo(11f)
+    verticalLineTo(13f)
+    horizontalLineTo(7f)
     close()
 }
 
@@ -314,8 +329,14 @@ fun PracticeScreen(
     val recommendedId = recommendPracticeTopic(ready.counts.filterValues { it > 0 }.keys.toList(), history?.best?.values?.toList().orEmpty())
     fun openMode(modeId: String) {
         selectedModeId = modeId
-        activeDialogModeId = modeId
-        if (modeId == "topic_quiz" || modeId == "quick_quiz") refreshAvailability()
+        if (modeId == "topic_quiz" || modeId == "quick_quiz") {
+            if (pendingStartModeId != null || pendingRecommendationId != null) return
+            activeDialogModeId = null
+            pendingStartModeId = modeId
+            refreshAvailability()
+        } else {
+            activeDialogModeId = modeId
+        }
     }
 
     val practiceModes = remember(topicAvailable, quickAvailable, topicQuestionCount) {
@@ -379,23 +400,23 @@ fun PracticeScreen(
                 buttonText = "Coming Soon"
             ),
             PracticeMode(
-                id = "challenges",
+                id = "algorithm_prediction",
                 isImplemented = false,
-                title = "Challenges",
-                description = "Solve real coding problems",
+                title = "Algorithm Prediction",
+                description = "Predict the next algorithm step",
                 metaText = "Coming Soon",
                 isAvailable = false,
-                icon = IconCode,
+                icon = IconPrediction,
                 iconBgColor = Color(0xFF0E281E),
                 iconBorderColor = GreenAccent,
                 iconTextColor = GreenAccent,
-                featuredHeader = "CHALLENGES",
+                featuredHeader = "ALGORITHM PREDICTION",
                 featuredBadge = "Coming Soon",
-                featuredTitle = "Solve a problem from scratch",
-                stat1Main = "1 problem",
-                stat1Sub = "questions",
-                stat2Main = "20 min",
-                stat2Sub = "estimated",
+                featuredTitle = "Predict the next algorithm step",
+                stat1Main = "Next step",
+                stat1Sub = "prediction",
+                stat2Main = "Interactive",
+                stat2Sub = "format",
                 buttonText = "Coming Soon"
             )
         )
@@ -428,17 +449,11 @@ fun PracticeScreen(
         }
     }
 
-    val activeDialogMode = practiceModes.firstOrNull { it.id == activeDialogModeId }
+    val activeDialogMode = practiceModes.firstOrNull { it.id == activeDialogModeId && !it.isImplemented }
     if (activeDialogMode != null) {
         PracticeModeInfoDialog(
             mode = activeDialogMode,
-            onDismiss = { activeDialogModeId = null },
-            onStart = {
-                if (activeDialogMode.isAvailable) {
-                    pendingStartModeId = activeDialogMode.id
-                    refreshAvailability()
-                }
-            }
+            onDismiss = { activeDialogModeId = null }
         )
     }
 }
@@ -693,6 +708,7 @@ private fun PracticeModeCard(
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
                 modifier = Modifier
                     .weight(1f)
+                    .testTag("practice-mode-${mode.id}")
                     .clickable { onClickMode() }
             ) {
                 // Icon Box
@@ -725,7 +741,7 @@ private fun PracticeModeCard(
                             color = if (mode.isAvailable) TextPrimary else TextSecondary,
                             style = AppTypography.cardTitle
                         )
-                        if (!mode.isAvailable) {
+                        if (!mode.isAvailable && mode.id != "algorithm_prediction") {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
@@ -759,6 +775,7 @@ private fun PracticeModeCard(
             Box(
                 modifier = Modifier
                     .padding(start = AppSpacing.small)
+                    .testTag("practice-mode-arrow-${mode.id}")
                     .clickable(enabled = mode.isAvailable) { onClickArrow() }
             ) {
                 if (mode.isAvailable) {
@@ -813,8 +830,7 @@ private fun StatTile(
 @Composable
 private fun PracticeModeInfoDialog(
     mode: PracticeMode,
-    onDismiss: () -> Unit,
-    onStart: () -> Unit
+    onDismiss: () -> Unit
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -941,7 +957,6 @@ private fun PracticeModeInfoDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = AppTouchTarget.buttonHeight)
-                            .clickable(enabled = mode.isAvailable) { onStart() }
                     ) {
                         Box(
                             modifier = Modifier

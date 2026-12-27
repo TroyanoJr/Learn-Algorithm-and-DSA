@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
@@ -34,12 +35,13 @@ class PracticeSummaryUiTest {
             "greedy" to "Greedy", "backtracking" to "Backtracking", "dynamic_programming" to "Dynamic Programming",
             "branch_bound" to "Branch and Bound"
         ).mapIndexed { i, (id, name) -> Topic(id, name, if (i < 9) TopicCategory.DATA_STRUCTURES else TopicCategory.ALGORITHMS, TopicLevel.FOUNDATION, i) }
+        var questionsAvailable = true
         val content = object : ContentRepository {
             override suspend fun getTopics() = topics
             override suspend fun getLessonsByTopic(topicId: String): List<Lesson> = emptyList()
             override suspend fun getLessonById(id: String): Lesson? = null
             override suspend fun getLessonContent(lesson: Lesson) = ""
-            override suspend fun getQuestionsByTopic(topicId: String) = topics.filter { it.id == topicId }.map {
+            override suspend fun getQuestionsByTopic(topicId: String) = topics.filter { questionsAvailable && it.id == topicId }.map {
                 Question("test-${it.id}", it.id, "A question about ${it.title}", listOf("Correct answer", "Wrong answer"), 0,
                     "A test explanation", QuestionDifficulty.EASY)
             }
@@ -140,5 +142,49 @@ class PracticeSummaryUiTest {
             assertEquals(1, f.completed.size)
             assertEquals(1, f.studyCalls)
         }
+    }
+    @Test fun availableModeCardsAndArrowsOpenDirectlyWithoutInformationDialog() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        var destination by mutableStateOf("")
+        val routes = mutableListOf<String>()
+        setContent { MaterialTheme {
+            if (destination.isEmpty()) PracticeScreen(f.content, f.availability,
+                onOpenTopicQuiz = { routes.add("topic"); destination = "topic" },
+                onOpenQuickQuiz = { routes.add("quick"); destination = "quick" })
+            else androidx.compose.material3.Text("Destination: $destination")
+        } }
+        for ((tag, route) in listOf(
+            "practice-mode-topic_quiz" to "topic", "practice-mode-arrow-topic_quiz" to "topic",
+            "practice-mode-quick_quiz" to "quick", "practice-mode-arrow-quick_quiz" to "quick"
+        )) {
+            waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Practice modes").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().performClick()
+            waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Destination: $route").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithText("Start Topic Quiz").assertDoesNotExist()
+            onNodeWithText("Start Quick Quiz").assertDoesNotExist()
+            runOnIdle { destination = "" }
+        }
+        runOnIdle { assertEquals(listOf("topic", "topic", "quick", "quick"), routes) }
+    }
+
+    @Test fun directStartRechecksAvailabilityAndPredictionRemainsComingSoon() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        var starts = 0
+        setContent { MaterialTheme { PracticeScreen(f.content, f.availability,
+            onOpenTopicQuiz = { starts++ }, onOpenQuickQuiz = { starts++ }) } }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Practice modes").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("practice-mode-algorithm_prediction", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        onNodeWithText("Algorithm Prediction").assertExists()
+        onNodeWithText("Challenges").assertDoesNotExist()
+        onNodeWithTag("practice-mode-arrow-algorithm_prediction", useUnmergedTree = true).assertIsNotEnabled()
+        // The displayed availability is still valid, but the canonical pool changes before the tap.
+        runOnIdle { f.questionsAvailable = false }
+        onNodeWithTag("practice-mode-topic_quiz", useUnmergedTree = true).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("0 available modes").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Start Topic Quiz").assertDoesNotExist()
+        onNodeWithTag("practice-mode-quick_quiz", useUnmergedTree = true).performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("Start Quick Quiz").assertDoesNotExist()
+        runOnIdle { assertEquals(0, starts) }
     }
 }
