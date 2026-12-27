@@ -6,15 +6,17 @@ The root of a **min-heap** is the minimum; the root of a **max-heap** is the max
 
 Begin with `[1, 5, 2, 9, 7, 8, 3]`:
 
-- Save root `1`. Move final value `3` to the root and remove its old slot: `[3, 5, 2, 9, 7, 8]`.
-- The root's children are 5 (index 1) and 2 (index 2). Choose the smaller child, 2, and swap: `[2, 5, 3, 9, 7, 8]`.
-- At index 2, the only child is 8 (index 5). Since `3 <= 8`, stop.
+- **Initial** — State: `[1, 5, 2, 9, 7, 8, 3]`; Save root 1 as the extracted value.
+- **Replace root** — State: `[3, 5, 2, 9, 7, 8]`; Move final value 3 to index 0 and remove its old slot.
+- **Swap with smaller child** — State: `[2, 5, 3, 9, 7, 8]`; Compare children 5 and 2; swap 3 with 2 at index 2.
+- **Stop** — State: `[2, 5, 3, 9, 7, 8]`; At index 2, the only child is 8. Since 3 <= 8, no swap is needed. Return 1.
 
 The extracted value is `1` and the remaining array is a valid min-heap. For a max-heap, choose the larger child and swap while the parent is smaller.
 
 ### Pseudocode
 
 ```pseudocode
+// Replace the root and repeatedly choose the smaller child to restore min-heap order.
 procedure extractMin(heap)
     if heap is empty: error
     result = heap[0]
@@ -36,6 +38,7 @@ end procedure
 ```
 
 ```cpp
+// Replace the root and repeatedly choose the smaller child to restore min-heap order.
 int extractMin(std::vector<int>& heap) {
     int result = heap[0];
     heap[0] = heap.back();
@@ -51,6 +54,7 @@ int extractMin(std::vector<int>& heap) {
 }
 ```
 ```java
+// Replace the root and repeatedly choose the smaller child to restore min-heap order.
 static int extractMin(List<Integer> heap) {
     int result = heap.get(0);
     heap.set(0, heap.get(heap.size() - 1));
@@ -66,6 +70,7 @@ static int extractMin(List<Integer> heap) {
 }
 ```
 ```python
+# Replace the root and repeatedly choose the smaller child to restore min-heap order.
 def extract_min(heap):
     result = heap[0]
     heap[0] = heap[-1]
@@ -85,6 +90,10 @@ def extract_min(heap):
 These function examples assume a non-empty valid heap; production code should handle the empty case before indexing. For a singleton, the sole value is returned and the resulting heap is empty. Equal values need no swap. The C++ version needs `<vector>` and `<utility>`; Java needs `java.util.*` and a random-access list such as `ArrayList`.
 
 Each step moves down at most one level, so extraction takes `O(log n)` worst-case time and `O(1)` auxiliary space for these iterative implementations, assuming constant-time indexed access and end removal without copying. A shrinking dynamic array can occasionally copy its storage. Peeking at the root without removing it takes `O(1)`. A max-heap uses the same procedure with comparisons reversed.
+
+**Input and result:** call extraction with `[1, 5, 2, 9, 7, 8, 3]`. It returns 1 and mutates the remaining heap to `[2, 5, 3, 9, 7, 8]`.
+
+**Practical application:** An event simulator repeatedly extracts the event with the earliest timestamp and restores the heap for the next event.
 
 ## Summary
 

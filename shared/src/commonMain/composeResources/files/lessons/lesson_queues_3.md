@@ -17,6 +17,7 @@ Track `front` (the next slot to remove) and `size`. The rear insertion slot is `
 **Illustrative trace:** For a queue with capacity five, start with 10 and 20, enqueue 8, 5, and 6, dequeue 10, then enqueue 9. The front remains 20 and the queue uses all five slots.
 
 ```pseudocode
+// Compute the insertion slot modulo capacity; size distinguishes full from empty.
 create(capacity):
     if capacity <= 0: error "capacity must be positive"
     data = new array[capacity]; front = 0; size = 0
@@ -36,6 +37,7 @@ frontValue():
     return data[front]
 ```
 ```cpp
+// Compute the insertion slot modulo capacity; size distinguishes full from empty.
 #include <stdexcept>
 #include <vector>
 class CircularQueue {
@@ -60,6 +62,7 @@ public:
 };
 ```
 ```java
+// Compute the insertion slot modulo capacity; size distinguishes full from empty.
 class CircularQueue {
     private final int[] data; private int head = 0, size = 0;
     CircularQueue(int capacity) {
@@ -81,6 +84,7 @@ class CircularQueue {
 }
 ```
 ```python
+# Compute the insertion slot modulo capacity; size distinguishes full from empty.
 class CircularQueue:
     def __init__(self, capacity):
         if capacity <= 0: raise ValueError("capacity must be positive")
@@ -106,6 +110,7 @@ A linked queue keeps `front` and `rear` pointers. Enqueue links after rear (or s
 ### Code Example
 
 ```pseudocode
+// Maintain both ends; clear the tail when the last node is removed.
 enqueue(x):
     node = Node(x)
     if rear == null: front = node
@@ -119,6 +124,7 @@ dequeue():
     return value
 ```
 ```cpp
+// Maintain both ends; clear the tail when the last node is removed.
 #include <stdexcept>
 struct Node { int value; Node* next = nullptr; };
 class LinkedQueue {
@@ -138,6 +144,7 @@ public:
 };
 ```
 ```java
+// Maintain both ends; clear the tail when the last node is removed.
 class Node { int value; Node next; Node(int x) { value = x; } }
 class LinkedQueue {
     private Node head, tail;
@@ -155,6 +162,7 @@ class LinkedQueue {
 }
 ```
 ```python
+# Maintain both ends; clear the tail when the last node is removed.
 class Node:
     def __init__(self, value): self.value, self.next = value, None
 class LinkedQueue:
@@ -174,6 +182,10 @@ class LinkedQueue:
 ## Choosing
 
 A circular array offers compact storage and known capacity but needs a full-queue policy. A linked queue grows as nodes are allocated and has link overhead. The fixed circular array uses O(capacity) allocated space, while the linked queue uses O(n) space for n nodes. Both provide O(1) operations at maintained ends.
+
+**Call examples:** create a circular queue of capacity 3, enqueue 4, 5, 6, dequeue (returns 4), then enqueue 7. The logical queue is `[5, 6, 7]`, with front 5; slot 0 was reused. For the linked queue, enqueue 4 and 5, then dequeue twice to get 4 and 5; both end references become null. Enqueue 6 afterward and dequeue it to confirm empty-state recovery.
+
+**Practical application:** A fixed circular buffer is suitable for bounded streams; a linked queue can handle a varying number of pending requests, subject to available memory.
 
 ## Summary
 

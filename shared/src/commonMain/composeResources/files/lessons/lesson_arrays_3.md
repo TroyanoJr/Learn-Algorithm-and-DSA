@@ -56,6 +56,10 @@ for i in range(len(numbers)):
     print(numbers[i])
 ```
 
+**Practical application:** To calculate the average of a sensor reading buffer, visit every reading once and accumulate the sum.
+
+**Example input and result:** The index loop visits `[10, 20, 30, 40]` in order and prints one value per line.
+
 ## Summary
 
 Traversing an array allows us to inspect or process all `N` elements in `O(N)` linear time and `O(1)` auxiliary space, advancing the index step by step in each loop iteration.

@@ -27,6 +27,7 @@ If no candidate matched, `solution` would remain `-1`. The bound matters: checki
 Each version checks the same bounded candidate range and prints `4`.
 
 ```pseudocode
+// Check each candidate until a valid answer is found or the range ends.
 solution = -1
 for candidate from 1 through 5:
     if candidate * candidate == 16:
@@ -35,6 +36,7 @@ for candidate from 1 through 5:
 print(solution)
 ```
 ```cpp
+// Check each candidate until a valid answer is found or the range ends.
 #include <iostream>
 
 int main() {
@@ -49,6 +51,7 @@ int main() {
 }
 ```
 ```java
+// Check each candidate until a valid answer is found or the range ends.
 class BruteForceFundamentals {
     public static void main(String[] args) {
         int solution = -1;
@@ -63,6 +66,7 @@ class BruteForceFundamentals {
 }
 ```
 ```python
+# Check each candidate until a valid answer is found or the range ends.
 solution = -1
 for candidate in range(1, 6):
     if candidate * candidate == 16:
@@ -74,6 +78,8 @@ print(solution)
 ## Complexity and Limitations
 
 If there are `k` candidates and each check takes constant time, checking every candidate takes `O(k)` time. This example uses `O(1)` extra space. If a problem has many candidates, or each candidate has many parts to check, exhaustive search can become slow. Correctness also depends on choosing a complete candidate set and checking each candidate correctly.
+
+**Practical application:** For a small configuration space, checking every allowed setting can provide a reliable baseline against which to test an optimized solver.
 
 ## Summary
 

@@ -30,6 +30,7 @@ In a **general tree**, a parent node can have an arbitrary number of children (0
 The following examples demonstrate creating a general tree node and appending child nodes to its collection. To preserve a tree, each non-root node must have exactly one parent, and adding a child must not create a cycle. These snippets assume those conditions rather than checking them.
 
 ```pseudocode
+// Attach children to the root to represent the hierarchy.
 structure TreeNode
     data
     children = []
@@ -53,6 +54,7 @@ addChild(root, childB)
 print(root.data, length(root.children))
 ```
 ```cpp
+// Attach children to the root to represent the hierarchy.
 #include <iostream>
 #include <vector>
 #include <string>
@@ -76,6 +78,7 @@ int main() {
 }
 ```
 ```java
+// Attach children to the root to represent the hierarchy.
 import java.util.ArrayList;
 import java.util.List;
 
@@ -102,6 +105,7 @@ class TreeExample {
 }
 ```
 ```python
+# Attach children to the root to represent the hierarchy.
 class TreeNode:
     def __init__(self, data):
         self.data = data
@@ -122,6 +126,10 @@ print(f"{root.data} {len(root.children)}")
 - A non-empty tree is a **hierarchical** non-linear data structure with one **root** node and zero or more subtrees; an empty tree has no root.
 - **Depth** counts edges from the root; **height** counts edges on the longest downward path to a leaf.
 - A leaf node has no children (`children` list is empty or links are null).
+
+**Practical application:** Directory hierarchies and organization charts can be represented as rooted trees with multiple children per node.
+
+**Example input and result:** The root has two children, Child A and Child B; the output is `Root 2`.
 
 ## Summary
 

@@ -56,6 +56,10 @@ def linear_search(arr, target):
     return -1 # Target not in array
 ```
 
+**Input and return value:** `[8, 3, 6, 1]`, target 6 → index `2`; target 9 → `-1`. The first successful case inspects three values and the missing case inspects four.
+
+**Practical application:** Finding the first matching transaction in a short unsorted history is a natural sequential search.
+
 ## Summary
 
 Linear search works on both sorted and unsorted collections, making at most `N` comparisons in `O(N)` linear time and `O(1)` auxiliary space.

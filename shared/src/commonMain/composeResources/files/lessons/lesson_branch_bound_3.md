@@ -28,7 +28,11 @@ function selectNextNode(pq)
     return bestNode
 end function
 
-print("Priority queue selector ready")
+pq = min-priority queue ordered by bound
+pq.add(Node(id=1, bound=12))
+pq.add(Node(id=2, bound=8))
+next = selectNextNode(pq)
+print(next.id, next.bound) // 2, 8
 ```
 ```cpp
 #include <iostream>
@@ -55,6 +59,7 @@ int main() {
 }
 ```
 ```java
+// Select the live node with the smallest bound; this is not yet a feasible solution.
 import java.util.PriorityQueue;
 import java.util.Comparator;
 
@@ -90,6 +95,10 @@ print(f"Next node ID: {best_node} with bound: {best_bound}")
 - **Best-First Search** uses a priority queue to select the most promising live node first and expands it only when appropriate.
 - Discovering good feasible solutions early helps establish tighter incumbents.
 - Queue order affects efficiency. Correctness requires valid bounds, feasible incumbents, and correct search and pruning logic.
+
+**Input and output:** two live nodes have `(id, bound)` pairs `(1, 12)` and `(2, 8)`. Selection returns node 2 with bound 8; node 1 remains in the queue. No feasible optimum is asserted by this selection alone.
+
+**Practical application:** A scheduling optimizer can examine promising partial assignments first using a priority queue, while keeping all necessary live nodes until safely pruned.
 
 ## Summary
 

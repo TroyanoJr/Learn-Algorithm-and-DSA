@@ -28,6 +28,7 @@ For a tree of height h in edges, search, insertion, and deletion take O(h + 1) t
 The following code searches for a key in a Binary Search Tree recursively.
 
 ```pseudocode
+// Use the BST ordering to choose just one subtree at each step.
 function search(node, target)
     if node == null or node.val == target then
         return node
@@ -40,6 +41,7 @@ function search(node, target)
 end function
 ```
 ```cpp
+// Use the BST ordering to choose just one subtree at each step.
 #include <iostream>
 
 struct BSTNode {
@@ -71,6 +73,7 @@ int main() {
 }
 ```
 ```java
+// Use the BST ordering to choose just one subtree at each step.
 class BSTNode {
     int val;
     BSTNode left;
@@ -102,6 +105,7 @@ class BSTSearch {
 }
 ```
 ```python
+# Use the BST ordering to choose just one subtree at each step.
 class BSTNode:
     def __init__(self, val):
         self.val = val
@@ -129,6 +133,10 @@ if found:
 - BST operations take **O(log N) worst-case time** when the tree maintains logarithmic height.
 - In a **skewed** BST (for example, distinct sorted keys inserted into an initially empty BST without rebalancing), height can be O(N), degrading worst-case operations to O(N) linear time.
 - Deletion has three cases: leaf, single child, and two children (using an in-order successor or predecessor).
+
+**Practical application:** An ordered event index can search or insert by timestamp; a self-balancing BST avoids the linear-height chain caused by already sorted insertions.
+
+**Example input and result:** For root 10 with children 5 and 15, searching for 5 prints `Found: 5`.
 
 ## Summary
 

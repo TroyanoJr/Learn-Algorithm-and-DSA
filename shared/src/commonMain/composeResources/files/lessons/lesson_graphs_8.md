@@ -8,19 +8,21 @@ Kahn's algorithm repeatedly removes a vertex whose **in-degree** is zero (it has
 
 Use edges `A→C`, `B→C`, `B→D`, `C→E`, `D→E`. Initial in-degrees are `A:0, B:0, C:2, D:1, E:2`. Start with queue `[A,B]` (alphabetical order for this trace):
 
-- Remove A; C's in-degree changes from 2 to 1. Queue: `[B]`.
-- Remove B; C changes to 0 and D changes to 0. Enqueue C then D. Queue: `[C,D]`.
-- Remove C; E changes from 2 to 1. Queue: `[D]`.
-- Remove D; E changes to 0. Queue: `[E]`.
-- Remove E. Output: `A, B, C, D, E`.
+- **Initial** — State: `Queue: [A, B]; output: []`; A and B have in-degree 0.
+- **Remove A** — State: `Queue: [B]; output: [A]`; C’s in-degree decreases from 2 to 1.
+- **Remove B** — State: `Queue: [C, D]; output: [A, B]`; C and D reach in-degree 0; enqueue C then D.
+- **Remove C** — State: `Queue: [D]; output: [A, B, C]`; E’s in-degree decreases from 2 to 1.
+- **Remove D** — State: `Queue: [E]; output: [A, B, C, D]`; E reaches in-degree 0; enqueue E.
+- **Remove E** — State: `Queue: []; output: [A, B, C, D, E]`; All five vertices were output; the topological ordering is complete.
 
-Other valid orderings can exist. If fewer than V vertices are output, some vertices remain in a directed cycle, so no topological ordering exists.
+Other valid orderings can exist. If fewer than V vertices are output, the remaining subgraph contains at least one directed cycle, so no topological ordering exists. Some blocked vertices need not themselves lie on a cycle.
 
 ### Code Example: Kahn's Topological Sort
 
 Each version computes in-degrees from the same directed edges, initially queues zero-in-degree vertices in alphabetical order, and produces `A, B, C, D, E`. Other valid topological orders may also exist.
 
 ```pseudocode
+// Enqueue zero-in-degree vertices; removing a vertex reduces its neighbors' in-degrees.
 compute each vertex's in-degree
 queue = all vertices with in-degree 0
 order = []
@@ -38,6 +40,7 @@ if length(order) < V: report directed cycle
 else: return order
 ```
 ```cpp
+// Enqueue zero-in-degree vertices; removing a vertex reduces its neighbors' in-degrees.
 #include <iostream>
 #include <queue>
 #include <vector>
@@ -63,6 +66,7 @@ int main() {
 }
 ```
 ```java
+// Enqueue zero-in-degree vertices; removing a vertex reduces its neighbors' in-degrees.
 import java.util.*;
 class TopologicalSortExample {
     public static void main(String[] args) {
@@ -112,6 +116,8 @@ else:
 ```
 
 With adjacency lists and a queue, every vertex and edge is processed once: `O(V + E)` time and `O(V)` auxiliary space.
+
+**Practical application:** Build systems and course-prerequisite planners can order tasks so prerequisites come before dependent tasks, if the dependency graph is acyclic.
 
 ## Summary
 

@@ -85,6 +85,8 @@ print(search_pruned(arr, 0, 2))
 - **Pruning** discards invalid branches early, dramatically accelerating search times in practice.
 - Auxiliary call-stack space is `O(N)`, matching the height of the state-space tree.
 
+**Practical application:** A configuration solver can discard a partial assignment that violates a nonrecoverable constraint, instead of completing every candidate first.
+
 ## Summary
 
 Backtracking systematically explores state-space trees. Effective pruning can eliminate dead ends early, but does not guarantee a polynomial worst-case or fast execution on every input.

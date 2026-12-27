@@ -71,6 +71,10 @@ print(should_prune(15, 10))
 - Minimization uses **lower bounds**; maximization uses **upper bounds**.
 - Subtrees with optimistic bounds that fail to beat the incumbent are pruned immediately.
 
+**Practical application:** In minimization scheduling, a valid lower bound on the cost of every completion can rule out a partial schedule once a better feasible schedule is known.
+
+**Example input and result:** For lower bound 15 and incumbent cost 10, the minimization pruning predicate returns true.
+
 ## Summary
 
 Bounds establish theoretical cost limits on partial states. Comparing node bounds against the incumbent enables aggressive tree pruning and faster optimization.

@@ -30,6 +30,7 @@ A table can use a hash function and an index-reduction step to locate a bucket:
 The following versions demonstrate calculating a bucket index from the short ASCII string `CAT` using a simple character-sum hash function and positive capacity. The sum is non-negative in this example; a production implementation must also handle negative hash values and numeric overflow.
 
 ```pseudocode
+// Sum character codes, then reduce modulo capacity to obtain a bucket index.
 function hashKey(key, capacity)
     sum = 0
     for each char in key do
@@ -43,6 +44,7 @@ index = hashKey("CAT", capacity)
 print(index)
 ```
 ```cpp
+// Sum character codes, then reduce modulo capacity to obtain a bucket index.
 #include <iostream>
 #include <string>
 
@@ -61,6 +63,7 @@ int main() {
 }
 ```
 ```java
+// Sum character codes, then reduce modulo capacity to obtain a bucket index.
 class HashFunctionExample {
     static int hashKey(String key, int capacity) {
         int sum = 0;
@@ -78,6 +81,7 @@ class HashFunctionExample {
 }
 ```
 ```python
+# Sum character codes, then reduce modulo capacity to obtain a bucket index.
 def hash_key(key, capacity):
     total = sum(ord(c) for c in key)
     return total % capacity
@@ -92,6 +96,8 @@ print(index)
 - A hash function computes a hash value; the table reduces that value to a bucket index.
 - For positive capacity, a non-negative modulo maps hash codes into valid bucket indices.
 - A stable hash and equality relation are required while a key is stored; resizing can change its bucket index.
+
+**Practical application:** A hash table can index product records by ID for fast expected lookup without keeping the IDs sorted.
 
 ## Summary
 

@@ -142,6 +142,7 @@ A browser history or undo/redo sequence can move backward and forward. A deque c
 The examples own their nodes and return a reference to each inserted node. `insertAfter` and `remove` require a node from this list (or `null`, which does nothing). Do not retain a removed node for later operations. The same demonstration exercises both ends, an interior node, both traversal directions, and the empty boundary.
 
 ```pseudocode
+// Update both directions of each affected link to preserve the list.
 CLASS Node
     data: INTEGER
     prev, next: Node pointer

@@ -8,7 +8,7 @@ A static array has a fixed capacity that is declared when created. Its size cann
 
 - **Fixed Capacity**: Cannot grow or shrink at runtime.
 - **Fast Lookup**: `O(1)` constant time access by index.
-- **Memory Overhead**: Low memory footprint with zero extra pointer overhead.
+- **Memory Overhead**: No per-element link pointers are required by the array itself; the representation may still have metadata or store references.
 
 ## Dynamic Arrays
 
@@ -25,8 +25,8 @@ Although copying elements takes `O(N)` linear time when resizing occurs, adding 
 
 Different programming languages provide static and dynamic array implementations under different names:
 
-- **C++**: Fixed-size static array (`int arr[5]`) vs. dynamic array (`std::vector<int>`).
-- **Java**: Fixed-size static array (`int[] arr = new int[5]`) vs. dynamic array (`ArrayList<Integer>`).
+- **C++**: Fixed-size array (`int arr[5]`; storage duration is a separate C++ concept) vs. dynamic array (`std::vector<int>`).
+- **Java**: Fixed-length array (`int[] arr = new int[5]`) vs. dynamic array (`ArrayList<Integer>`).
 - **Python**: Python's built-in `list` is commonly implemented as a dynamic array, including in CPython.
 
 ### Code Example
@@ -80,6 +80,10 @@ dynamic_arr = []
 dynamic_arr.append(10)
 dynamic_arr.append(20)
 ```
+
+**Input and result:** the four-element array remains `[10, 20, 30, 40]`. Starting with an empty dynamic array and appending 10 then 20 produces `[10, 20]`, with logical size 2. Internal capacity depends on the implementation.
+
+**Practical application:** A fixed set of twelve monthly totals can use a fixed-size array; an expanding list of transactions needs a resizable collection.
 
 ## Summary
 

@@ -24,6 +24,7 @@ Comparing divide-and-conquer sorting algorithms like **Merge Sort** and **Quick 
 The following code compares abstract two-way divide sizes for n >= 2. It is an illustration, not the exact recursive subarray sizes of the Lomuto quicksort above: once its pivot is excluded, those two subarrays total n - 1 rather than n.
 
 ```pseudocode
+// Compare abstract balanced and unbalanced split sizes, not a pivot partition.
 function evaluatePartition(n)
     goodLeft = n / 2
     goodRight = n - goodLeft
@@ -35,6 +36,7 @@ end function
 evaluatePartition(10)
 ```
 ```cpp
+// Compare abstract balanced and unbalanced split sizes, not a pivot partition.
 #include <iostream>
 
 void evaluatePartition(int n) {
@@ -51,6 +53,7 @@ int main() {
 }
 ```
 ```java
+// Compare abstract balanced and unbalanced split sizes, not a pivot partition.
 class PartitionComparison {
     static void evaluatePartition(int n) {
         int goodLeft = n / 2;
@@ -67,6 +70,7 @@ class PartitionComparison {
 }
 ```
 ```python
+# Compare abstract balanced and unbalanced split sizes, not a pivot partition.
 def evaluate_partition(n):
     good_left = n // 2
     good_right = n - good_left
@@ -82,6 +86,10 @@ evaluate_partition(10)
 - **Merge Sort** guarantees O(N log N) time and O(N) space and is **stable**.
 - **Quick Sort** runs in O(N log N) average time and sorts **in-place**. Its call stack is typically O(log N) with reasonably balanced partitions, but can reach O(N) for consistently unbalanced partitions; time can degrade to O(N²).
 - Not all divide-and-conquer algorithms have identical complexity; partition balance dictates Quick Sort's efficiency.
+
+**Practical application:** When choosing a sorting implementation, consider memory limits, stability for equal keys, and worst-case guarantees rather than assuming one algorithm is always faster.
+
+**Example input and result:** For size 10, the illustrative balanced split is `(5, 5)` and the unbalanced split is `(1, 9)`.
 
 ## Summary
 

@@ -17,6 +17,7 @@ A dequeue from an empty queue is **underflow**. A fixed-size buffer may also be 
 Each implementation enqueues 7 and 4, checks the front, and removes 7. Empty behavior varies by API and is handled before access.
 
 ```pseudocode
+// Read the front first, then remove that same value.
 enqueue(queue, value): add value at rear
 dequeue(queue):
     if isEmpty(queue): report underflow
@@ -28,6 +29,7 @@ front(queue):
     return front item
 ```
 ```cpp
+// Read the front first, then remove that same value.
 #include <queue>
 #include <stdexcept>
 std::queue<int> values;
@@ -45,6 +47,7 @@ Integer observed = values.peek();
 Integer removed = values.poll(); // null if empty
 ```
 ```python
+# Read the front first, then remove that same value.
 from collections import deque
 values = deque([7, 4])
 if not values:
@@ -58,6 +61,10 @@ removed = values.popleft()
 For a fixed circular array with free capacity or a linked queue with direct end references, enqueue and dequeue take **O(1)** time; front, isEmpty, and size are also O(1) when their state is maintained. A resizable array may occasionally copy O(n) items when it grows. In a circular array, indices wrap rather than shifting elements. In a linked queue, a rear pointer makes insertion O(1) and a front pointer makes removal O(1). Without these maintained positions, traversal or shifting can make an operation O(n).
 
 A linked queue stores n nodes using **O(n)** space. A fixed-capacity circular array allocates **O(capacity)** space even when fewer items are present.
+
+**Input and result:** enqueue 7 then 4. Inspecting the front gives 7 without removal; dequeue returns 7 and leaves 4 at the front. The stored variables demonstrate the operation without printing.
+
+**Practical application:** A customer-service queue can inspect the next ticket without removing it, then dequeue it when service starts.
 
 ## Summary
 

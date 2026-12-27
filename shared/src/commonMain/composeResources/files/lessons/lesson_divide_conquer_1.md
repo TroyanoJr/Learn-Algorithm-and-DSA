@@ -26,6 +26,7 @@ The following code finds the maximum value in an array by splitting the array in
 Assume the array is non-empty and `low` and `high` define a valid inclusive range. Each element is examined and combined, so for n elements this example takes O(n) time and O(log n) call-stack space, not O(log n) total time. The singleton base case terminates the recursion.
 
 ```pseudocode
+// Split the range and combine the maximum of each half.
 function findMax(arr, low, high)
     if low == high then
         return arr[low]
@@ -41,6 +42,7 @@ function findMax(arr, low, high)
 end function
 ```
 ```cpp
+// Split the range and combine the maximum of each half.
 #include <iostream>
 #include <vector>
 #include <algorithm>
@@ -61,6 +63,7 @@ int main() {
 }
 ```
 ```java
+// Split the range and combine the maximum of each half.
 class DivideAndConquerMax {
     static int findMax(int[] arr, int low, int high) {
         if (low == high) {
@@ -79,6 +82,7 @@ class DivideAndConquerMax {
 }
 ```
 ```python
+# Split the range and combine the maximum of each half.
 def find_max(arr, low, high):
     if low == high:
         return arr[low]
@@ -96,6 +100,10 @@ print(find_max(arr, 0, len(arr) - 1))
 - The three phases are **Divide**, **Conquer**, and **Combine**.
 - Base cases stop recursion when subproblems are small and directly solvable.
 - Combining subproblem solutions should be efficient to maintain optimal performance.
+
+**Practical application:** Independent blocks of a large data file can be processed separately and their maxima combined; parallel execution is possible when the blocks are independent.
+
+**Example input and result:** For `[4, 2, 9, 7, 5]`, the returned maximum is `9`.
 
 ## Summary
 

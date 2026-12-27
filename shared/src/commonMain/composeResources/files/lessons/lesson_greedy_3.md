@@ -36,6 +36,7 @@ The selected activities are A, D, G, and J. Their intervals do not overlap under
 Each version sorts by finish time and scans once. It prints the selected activity names `A D G J`. The language examples initialize `lastFinish` to -1 and therefore assume every start is at least -1; for arbitrary valid negative start times, use a first-activity flag or a lower bound outside the input domain. Empty input selects nothing. Ties in finish time can produce different optimal selections.
 
 ```pseudocode
+// Sort by finish time and select only activities compatible with the last choice.
 activities = [("A", 1, 4), ("B", 3, 5), ("C", 0, 6),
               ("D", 5, 7), ("E", 3, 9), ("F", 5, 9),
               ("G", 8, 11), ("H", 8, 12), ("I", 2, 14), ("J", 12, 16)]
@@ -49,6 +50,7 @@ for activity in activities:
 print names in selected
 ```
 ```cpp
+// Sort by finish time and select only activities compatible with the last choice.
 #include <algorithm>
 #include <iostream>
 #include <string>
@@ -73,6 +75,7 @@ int main() {
 }
 ```
 ```java
+// Sort by finish time and select only activities compatible with the last choice.
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -103,6 +106,7 @@ class ActivitySelection {
 }
 ```
 ```python
+# Sort by finish time and select only activities compatible with the last choice.
 activities = [("A", 1, 4), ("B", 3, 5), ("C", 0, 6), ("D", 5, 7),
               ("E", 3, 9), ("F", 5, 9), ("G", 8, 11), ("H", 8, 12),
               ("I", 2, 14), ("J", 12, 16)]
@@ -120,6 +124,8 @@ print(selected)
 ## Complexity and Assumptions
 
 Sorting takes `O(n log n)` time and the scan takes `O(n)`, so the total is `O(n log n)`. If activities arrive already sorted by finish time, selection takes `O(n)`. The algorithm maximizes the number of activities for one shared resource with fixed start and finish times. It does not maximize total duration or value; those are different objectives.
+
+**Practical application:** Schedule as many nonoverlapping meetings as possible in a single room when every meeting counts equally and has positive duration.
 
 ## Summary
 

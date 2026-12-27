@@ -71,7 +71,7 @@
   {
     "id": "q_arrays_6",
     "topicId": "arrays",
-    "statement": "Why does deleting an element from the middle of an array take O(n) time in the worst case?",
+    "statement": "Why does deleting an element from the middle of an array while preserving the remaining order take O(n) time in the worst case?",
     "options": [
       "All elements after the deleted position must shift left",
       "The array memory address is re-allocated",
@@ -446,7 +446,7 @@
     "id": "q_lesson_arrays_4",
     "topicId": "arrays",
     "lessonId": "lesson_arrays_4",
-    "statement": "Why does inserting an element in the middle of an array take O(n) time?",
+    "statement": "Why can inserting into the middle of an array while preserving order take O(n) time in the worst case?",
     "options": [
       "Elements after the insertion index must shift right",
       "The entire array must be sorted",
@@ -716,7 +716,7 @@
     "id": "q_lesson_linked_list_4",
     "topicId": "linked_list",
     "lessonId": "lesson_linked_list_4",
-    "statement": "Why does removing an interior node from a singly linked list require finding its predecessor node?",
+    "statement": "In the ordinary unlink operation for an interior singly linked-list node, why must its predecessor be available?",
     "options": [
       "The predecessor's next pointer must be updated to point past the removed node to the subsequent node",
       "The predecessor node stores the total size and capacity of the entire list",
@@ -724,7 +724,7 @@
       "Singly linked lists can only delete nodes starting from the tail node"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Because pointers flow only forward in a singly linked list, unlinking an interior node requires modifying the predecessor's next reference (prev.next = target.next) so it bypasses the deleted node.",
+    "explanation": "To unlink the actual target node while preserving the other nodes, set prev.next = target.next. A held predecessor reference is sufficient; otherwise finding it may require traversal.",
     "difficulty": "EASY"
   },
   {
@@ -2867,7 +2867,7 @@
     "topicId": "trees",
     "lessonId": "lesson_trees_2",
     "type": "MULTIPLE_CHOICE",
-    "statement": "Which property distinguishes a Binary Search Tree (BST) from a standard binary tree?",
+    "statement": "Under the strict distinct-key BST convention used in this lesson, which ordering property distinguishes a BST from a standard binary tree?",
     "options": [
       "Left subtree values are strictly less than the parent and right subtree values are strictly greater",
       "Every node must have exactly two children",
@@ -2875,7 +2875,7 @@
       "All leaves must be at the exact same depth"
     ],
     "correctOptionIndex": 0,
-    "explanation": "A BST enforces strict ordering where left descendants are smaller and right descendants are larger than their parent.",
+    "explanation": "Every node has smaller keys throughout its left subtree and larger keys throughout its right subtree. The lesson rejects duplicate keys; other designs may specify a consistent duplicate policy.",
     "difficulty": "EASY"
   },
   {
@@ -2991,13 +2991,13 @@
     "topicId": "trees",
     "lessonId": "lesson_trees_4",
     "type": "TRUE_FALSE",
-    "statement": "A balanced Binary Search Tree guarantees O(log N) time complexity for search, insertion, and deletion.",
+    "statement": "Standard self-balancing BSTs such as AVL trees guarantee O(log N) worst-case search, insertion, and deletion.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "A balanced BST maintains logarithmic height H = O(log N), ensuring O(log N) operations.",
+    "explanation": "Self-balancing BSTs maintain logarithmic height and restore balance within logarithmic update work. An initially balanced ordinary BST does not necessarily stay balanced.",
     "difficulty": "EASY"
   },
   {
@@ -3005,7 +3005,7 @@
     "topicId": "trees",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "What is the height of a tree consisting of a single root node with no children?",
+    "statement": "Using the lesson convention that height counts edges, what is the height of a tree with one root and no children?",
     "options": [
       "0",
       "1",
@@ -3069,13 +3069,13 @@
     "topicId": "trees",
     "lessonId": null,
     "type": "TRUE_FALSE",
-    "statement": "In a Binary Search Tree, all nodes in the right subtree of any node must have values greater than that node's value.",
+    "statement": "In the strict distinct-key BST convention used in the lesson, all keys in a node’s right subtree are greater than its key.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. The BST property requires left subtree values to be smaller and right subtree values to be greater than the parent.",
+    "explanation": "True under this convention. The strict BST property applies to all descendants, not only direct children; other BST designs may specify a duplicate policy.",
     "difficulty": "EASY"
   },
   {
@@ -3269,7 +3269,7 @@
     "topicId": "divide_conquer",
     "lessonId": "lesson_divide_conquer_4",
     "type": "MULTIPLE_CHOICE",
-    "statement": "What is the time complexity of Merge Sort in the best, average, and worst cases?",
+    "statement": "For the conventional Merge Sort shown, which merges at every recursion level, what is the best-, average-, and worst-case time complexity?",
     "options": [
       "O(N log N) in all cases",
       "O(N²) in all cases",
@@ -3277,7 +3277,7 @@
       "O(log N) in all cases"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Merge Sort always divides the array in half (log N levels) and performs O(N) merging work per level, guaranteeing O(N log N) time.",
+    "explanation": "The shown implementation performs linear merging work at each of logarithmically many recursion levels. An adaptive variant with additional early-exit logic can have a different best-case bound.",
     "difficulty": "EASY"
   },
   {
@@ -3471,13 +3471,13 @@
     "topicId": "divide_conquer",
     "lessonId": null,
     "type": "TRUE_FALSE",
-    "statement": "Quick Sort generally runs faster in practice than Merge Sort due to in-place partitioning and better cache locality.",
+    "statement": "Standard in-memory Quick Sort can outperform conventional array Merge Sort because in-place partitioning can reduce auxiliary-buffer overhead, but the result depends on the implementation and input.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. Quick Sort operates largely in-place with fewer memory allocations and excellent cache performance.",
+    "explanation": "True. Quick Sort can have favorable locality and low buffer overhead, but neither speed nor cache superiority is guaranteed. Pivot choice, input, and implementation matter.",
     "difficulty": "EASY"
   },
   {
@@ -4125,7 +4125,7 @@
     "topicId": "heap",
     "lessonId": "lesson_heap_3",
     "type": "TRUE_FALSE",
-    "statement": "Reading the root of a heap without removing it takes O(1) time.",
+    "statement": "Reading the root of a nonempty binary heap without removing it takes O(1) time.",
     "options": ["True", "False"],
     "correctOptionIndex": 0,
     "explanation": "The minimum of a min-heap or maximum of a max-heap is stored at index 0, so peeking is a direct access.",
@@ -4257,7 +4257,7 @@
     "topicId": "heap",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "What is the worst-case time for one root extraction from a binary heap of n items?",
+    "statement": "What is the worst-case heap-order restoration time for extracting the root from a binary heap of n items, assuming constant-time end removal without resizing?",
     "options": ["O(log n)", "O(1)", "O(n)", "O(n log n)"],
     "correctOptionIndex": 0,
     "explanation": "After replacing the root with the last element, sift down follows at most one path of heap height O(log n).",
@@ -4711,13 +4711,13 @@
     "topicId": "backtracking",
     "lessonId": "lesson_backtracking_1",
     "type": "TRUE_FALSE",
-    "statement": "Backtracking immediately stops exploring down a branch as soon as it violates problem constraints.",
+    "statement": "Sound constraint-based pruning stops exploring a partial branch when no valid completion is possible.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. Pruning invalid branches early avoids wasting time exploring dead ends.",
+    "explanation": "True. Reject a partial choice only when the pruning rule proves that every completion is invalid. A merely unfavorable intermediate state is not sufficient.",
     "difficulty": "EASY"
   },
   {
@@ -4941,13 +4941,13 @@
     "topicId": "backtracking",
     "lessonId": "lesson_backtracking_6",
     "type": "TRUE_FALSE",
-    "statement": "The auxiliary call-stack space of a backtracking algorithm is proportional to the maximum height of the state-space tree.",
+    "statement": "For recursive backtracking with constant-size call frames, the maximum call-stack space is O(H), where H is the maximum active search depth.",
     "options": [
       "True",
       "False"
     ],
     "correctOptionIndex": 0,
-    "explanation": "True. The maximum depth of active recursive calls equals the height of the state-space tree O(H).",
+    "explanation": "True. One frame per active level gives O(H) stack space under the stated assumption; copied states and recorded solutions may require additional memory.",
     "difficulty": "EASY"
   },
   {
@@ -5067,13 +5067,13 @@
     "type": "MULTIPLE_CHOICE",
     "statement": "How does Backtracking differ from Dynamic Programming?",
     "options": [
-      "Backtracking explores decision trees with pruning; Dynamic Programming memoizes overlapping subproblems",
+      "Backtracking explores decision trees and may prune; Dynamic Programming reuses overlapping subproblem results through memoization or tabulation",
       "Backtracking runs in O(1) time while Dynamic Programming is O(N!)",
       "Backtracking requires sorted input while Dynamic Programming does not",
       "Backtracking only works on unweighted graphs"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Backtracking prunes decision spaces; DP reuses solutions to overlapping subproblems.",
+    "explanation": "Backtracking explores choices and restores state when needed. DP reuses subproblem results, either through top-down caching or bottom-up tabulation.",
     "difficulty": "MEDIUM"
   },
   {
@@ -5205,7 +5205,7 @@
     "topicId": "dynamic_programming",
     "lessonId": "lesson_dynamic_programming_3",
     "type": "TRUE_FALSE",
-    "statement": "Coin Change is an unbounded knapsack variation where each coin denomination can be reused infinitely.",
+    "statement": "In the unbounded Coin Change variant taught in this lesson, each denomination can be reused as often as needed.",
     "options": [
       "True",
       "False"
@@ -5467,15 +5467,15 @@
     "topicId": "dynamic_programming",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "When is space optimization applicable to a dynamic programming table?",
+    "statement": "When can a DP table discard older rows or states to reduce working memory?",
     "options": [
-      "When current state transitions depend only on a constant number of preceding rows or values",
+      "When transitions only need recent states and the required output does not need the discarded history",
       "When the input array is sorted",
       "When recursion depth is zero",
       "When there are no base cases"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Space optimization works when state transitions require only recent prior rows/states, allowing old states to be discarded.",
+    "explanation": "Rolling storage is valid when all needed dependencies remain available. Full reconstruction may require storing more information, or a separate reconstruction strategy.",
     "difficulty": "MEDIUM"
   },
   {
@@ -5747,13 +5747,13 @@
     "type": "MULTIPLE_CHOICE",
     "statement": "Why is fractional knapsack relaxation effective as an upper bound for 0/1 Knapsack?",
     "options": [
-      "It provides an upper bound in O(N log N) time that no integer 0/1 solution can exceed",
+      "It gives an optimistic upper bound that no feasible integer solution can exceed; a scan takes O(N) after sorting",
       "It requires exponential time to calculate",
       "It guarantees that all items are taken as integers",
       "It eliminates the need for an incumbent"
     ],
     "correctOptionIndex": 0,
-    "explanation": "Fractional relaxation gives a valid optimistic upper bound for 0/1 knapsack under the lesson assumptions. Sorting N items by value-to-weight ratio takes O(N log N); scanning the remaining items for one bound takes O(N) once sorted. Sorting need not be repeated at each node.",
+    "explanation": "Under the lesson assumptions, allowing fractions relaxes the integer restriction. Sorting by ratio costs O(N log N) once; a bound scan costs O(N) over the remaining sorted suffix. Safe pruning needs a mathematically valid bound.",
     "difficulty": "MEDIUM"
   },
   {
@@ -5777,7 +5777,7 @@
     "topicId": "branch_bound",
     "lessonId": null,
     "type": "MULTIPLE_CHOICE",
-    "statement": "What is the main advantage of Best-First search over Depth-First search in Branch and Bound?",
+    "statement": "What is a potential advantage of Best-First search over Depth-First search in Branch and Bound?",
     "options": [
       "It tends to find high-quality feasible solutions earlier, enabling earlier pruning of subtrees",
       "It requires zero auxiliary memory",

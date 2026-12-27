@@ -18,6 +18,7 @@ For `[2, 7, 11, 15]` and target `9`, the first comparison is `2 + 7 = 9`, so the
 Each version returns the indices of the first matching pair; pseudocode and Python return `NONE`/`None` when absent, while C++ and Java use `(-1, -1)` as a sentinel. The C++ and Java examples assume sums fit in their integer type; production code should use suitable wider arithmetic or check overflow.
 
 ```pseudocode
+// Start the inner index after the outer index to avoid repeated pairs.
 function findPair(values, target):
     for i from 0 to length(values) - 1:
         for j from i + 1 to length(values) - 1:
@@ -28,6 +29,7 @@ function findPair(values, target):
 print(findPair([2, 7, 11, 15], 9))
 ```
 ```cpp
+// Start the inner index after the outer index to avoid repeated pairs.
 #include <iostream>
 #include <utility>
 #include <vector>
@@ -48,6 +50,7 @@ int main() {
 }
 ```
 ```java
+// Start the inner index after the outer index to avoid repeated pairs.
 class BruteForcePairs {
     static int[] findPair(int[] values, int target) {
         for (int i = 0; i < values.length; i++) {
@@ -65,6 +68,7 @@ class BruteForcePairs {
 }
 ```
 ```python
+# Start the inner index after the outer index to avoid repeated pairs.
 def find_pair(values, target):
     for i in range(len(values)):
         for j in range(i + 1, len(values)):
@@ -85,6 +89,8 @@ There are `n(n − 1) / 2` distinct pairs. In the worst case, the algorithm chec
 - Duplicate values at different indices are allowed; for example, `[4, 4]` can make target `8`.
 - Negative numbers and zero work with the same sum comparison.
 - This version returns one pair only. To return every matching pair, it must continue checking after a match.
+
+**Practical application:** A small set of expenses can be searched for two entries whose amounts add to a known reconciliation total.
 
 ## Summary
 

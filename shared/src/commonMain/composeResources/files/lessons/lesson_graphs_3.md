@@ -22,6 +22,7 @@ The visit order is `A, B, C, D, E`. If neighbor order changes, the order within 
 The following versions all run BFS from A on the same graph, examine neighbors alphabetically, and produce `A, B, C, D, E`. The C++ and Java versions store the vertices as indices A=0 through E=4, in the same alphabetical neighbor order as the Python lists.
 
 ```pseudocode
+// Mark a vertex when enqueuing it so it is not enqueued again.
 procedure BFS(graph, start)
     visited = {start}
     queue = [start]
@@ -38,6 +39,7 @@ procedure BFS(graph, start)
 end procedure
 ```
 ```cpp
+// Mark a vertex when enqueuing it so it is not enqueued again.
 #include <iostream>
 #include <queue>
 #include <vector>
@@ -58,6 +60,7 @@ int main() {
 }
 ```
 ```java
+// Mark a vertex when enqueuing it so it is not enqueued again.
 import java.util.*;
 class BfsExample {
     public static void main(String[] args) {
@@ -98,6 +101,8 @@ print(bfs(graph, "A"))  # ['A', 'B', 'C', 'D', 'E']
 ```
 
 With adjacency lists, each reachable vertex is enqueued once and each reachable edge is examined at most twice for an undirected graph, so time is `O(V + E)` and auxiliary space is `O(V)`. A single start visits only reachable vertices; to cover disconnected components, restart at each unvisited vertex. A matrix implementation scanning a row per visited vertex takes up to `O(V²)` time. The examples assume a valid start and adjacency entries for every vertex.
+
+**Practical application:** BFS can find the fewest unweighted links between two users or the fewest moves in a grid when every move costs the same.
 
 ## Summary
 

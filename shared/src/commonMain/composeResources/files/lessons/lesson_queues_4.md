@@ -29,6 +29,7 @@ The visualizer uses a second capacity-4 example: enqueue A, B, C, D; dequeue A a
 Each version adds two jobs and processes them in arrival order. The empty check prevents removal from an empty queue.
 
 ```pseudocode
+// Remove the oldest pending job before processing the next one.
 jobs = empty queue
 enqueue(jobs, "print report")
 enqueue(jobs, "print receipt")
@@ -37,6 +38,7 @@ while not isEmpty(jobs):
     print(job)
 ```
 ```cpp
+// Remove the oldest pending job before processing the next one.
 #include <iostream>
 #include <queue>
 #include <string>
@@ -47,6 +49,7 @@ int main() {
 }
 ```
 ```java
+// Remove the oldest pending job before processing the next one.
 import java.util.ArrayDeque;
 import java.util.Queue;
 class JobQueue {
@@ -58,6 +61,7 @@ class JobQueue {
 }
 ```
 ```python
+# Remove the oldest pending job before processing the next one.
 from collections import deque
 jobs = deque(["print report", "print receipt"])
 while jobs:

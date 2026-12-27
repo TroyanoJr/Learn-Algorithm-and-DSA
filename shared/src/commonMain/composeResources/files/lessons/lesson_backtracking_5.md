@@ -116,6 +116,8 @@ print(has_path(grid, 0, 0, 1, 1))
 - Temporary marking prevents infinite loop cycles between adjacent cells.
 - Restoring grid cells during backtracking allows other search branches to use those cells.
 
+**Example input and result:** For grid `[[1, 1], [0, 1]]`, start `(0, 0)` and target `(1, 1)`, a right-then-down path exists; the result is true.
+
 ## Summary
 
 2D grid backtracking explores paths directionally while temporarily marking cells to prevent cycles and restoring them upon backtracking. For general path enumeration the number of simple paths can be exponential and stack depth O(R*C); for existence alone, a graph DFS with a persistent visited set can run in O(R*C) time and space.

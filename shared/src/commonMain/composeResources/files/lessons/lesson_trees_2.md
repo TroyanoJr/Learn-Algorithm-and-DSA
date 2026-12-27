@@ -24,6 +24,7 @@ A **Binary Search Tree** is a binary tree that satisfies the strict **BST orderi
 The following versions demonstrate defining a BST node and inserting values recursively according to the BST property. Inserting into an empty tree creates its root; an equal value leaves the tree unchanged. For height h measured in edges, insertion takes O(h + 1) time and O(h + 1) recursion space; a skewed tree can require O(N) of each.
 
 ```pseudocode
+// Descend left for smaller keys and right for larger keys; ignore duplicates.
 structure BSTNode
     val
     left = null
@@ -51,6 +52,7 @@ root = insert(root, 7)
 print(root.val, root.left.val, root.right.val)
 ```
 ```cpp
+// Descend left for smaller keys and right for larger keys; ignore duplicates.
 #include <iostream>
 
 struct BSTNode {
@@ -82,6 +84,7 @@ int main() {
 }
 ```
 ```java
+// Descend left for smaller keys and right for larger keys; ignore duplicates.
 class BSTNode {
     int val;
     BSTNode left;
@@ -115,6 +118,7 @@ class BSTExample {
 }
 ```
 ```python
+# Descend left for smaller keys and right for larger keys; ignore duplicates.
 class BSTNode:
     def __init__(self, val):
         self.val = val
@@ -142,6 +146,10 @@ print(f"{root.val} {root.left.val} {root.right.val}")
 - A binary tree restricts every node to at most **two children** (`left` and `right`).
 - A **Binary Search Tree (BST)** enforces that left descendants are smaller and right descendants are larger than the parent node.
 - Not all binary trees are ordered; BST ordering enables efficient search and traversal.
+
+**Practical application:** A self-balancing ordered map can store products by price or ID and support ordered traversal; an ordinary BST can become skewed.
+
+**Example input and result:** Insert 5, 3 and 7 into the empty BST; the output lists root, left and right: `5 3 7`.
 
 ## Summary
 

@@ -62,6 +62,7 @@ insertFront("A"); insertRear("B")
 print(peekFront(), peekRear(), removeFront(), removeRear()) // A B A B
 ```
 ```cpp
+// Use both ends of the deque; inspect before removing an item.
 #include <deque>
 #include <iostream>
 int main() {
@@ -72,6 +73,7 @@ int main() {
 }
 ```
 ```java
+// Use both ends of the deque; inspect before removing an item.
 import java.util.ArrayDeque;
 class DequeExample {
     public static void main(String[] args) {
@@ -83,6 +85,7 @@ class DequeExample {
 }
 ```
 ```python
+# Use both ends of the deque; inspect before removing an item.
 from collections import deque
 d = deque()
 d.appendleft("A"); d.append("B")

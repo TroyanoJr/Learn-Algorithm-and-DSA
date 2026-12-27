@@ -19,11 +19,12 @@ Inserting at the head places a new node at the very beginning of the list, makin
 
 ### Trace on List `[12] → [7] → [19] → null`:
 Goal: Insert value `5` at the head.
-- **Initial:** `head → [12] → [7] → [19] → null`
-- **Step 1:** Create `newNode = Node(5)`.
-- **Step 2:** Set `newNode.next = head` (so `newNode` points to `[12]`).
-- **Step 3:** Update `head = newNode`.
-- **Result:** `head → [5] → [12] → [7] → [19] → null`
+
+- **Initial** — State: `head → [12] → [7] → [19] → null`; The head points to 12.
+- **Create node** — State: `head → [12] → [7] → [19] → null`; Allocate `newNode = Node(5)` with `next = null`; it is not linked yet.
+- **Connect successor** — State: `head → [12] → [7] → [19] → null`; Set `newNode.next = head`; the separate new node now points to 12.
+- **Update head** — State: `head → [5] → [12] → [7] → [19] → null`; Set `head = newNode`.
+- **Result** — State: `head → [5] → [12] → [7] → [19] → null`; The inserted value is first; all original nodes remain reachable.
 
 **Empty List Case:** If `head` is `null`, `newNode.next = null`, and `head = newNode`. The node becomes the sole element in the list.
 
@@ -33,11 +34,12 @@ If you already have a pointer to node `prevNode`, inserting immediately after it
 
 ### Trace on List `[12] → [7] → [19] → null`:
 Goal: Insert value `15` after node `[7]`.
-- **Initial:** `head → [12] → [7] → [19] → null` (where `prevNode` points to `[7]`).
-- **Step 1:** Create `newNode = Node(15)`.
-- **Step 2:** Set `newNode.next = prevNode.next` (so `newNode` points to `[19]`).
-- **Step 3:** Set `prevNode.next = newNode` (so `[7]` points to `[15]`).
-- **Result:** `head → [12] → [7] → [15] → [19] → null`
+
+- **Initial** — State: `head → [12] → [7] → [19] → null`; `prevNode` points to 7.
+- **Create node** — State: `head → [12] → [7] → [19] → null`; Allocate `newNode = Node(15)` with `next = null`.
+- **Connect successor** — State: `head → [12] → [7] → [19] → null`; Set `newNode.next = prevNode.next`; the new node points to 19 but is not yet reachable from head.
+- **Connect predecessor** — State: `head → [12] → [7] → [15] → [19] → null`; Set `prevNode.next = newNode`.
+- **Result** — State: `head → [12] → [7] → [15] → [19] → null`; The new node lies between 7 and 19; the rest of the list is preserved.
 
 ## 3. Inserting at the End (Tail) or by Position
 
@@ -47,10 +49,12 @@ To insert at the end or at a specific zero-based index when you do not hold a di
 
 ### Trace on List `[12] → [7] → [19] → null`:
 Goal: Insert value `25` at the tail.
-- Traverse from `head` until reaching node `[19]` whose `next` is `null`.
-- Create `newNode = Node(25)`.
-- Set `[19].next = newNode`.
-- Result: `head → [12] → [7] → [19] → [25] → null`
+
+- **Initial** — State: `head → [12] → [7] → [19] → null`; The last node has `next = null`.
+- **Find tail** — State: `head → [12] → [7] → [19] → null`; Traverse from head until reaching 19.
+- **Create node** — State: `head → [12] → [7] → [19] → null`; Allocate `newNode = Node(25)` with `next = null`.
+- **Append** — State: `head → [12] → [7] → [19] → [25] → null`; Set the old tail’s `next = newNode`.
+- **Result** — State: `head → [12] → [7] → [19] → [25] → null`; 25 is the new tail.
 
 ## Time and Auxiliary Space Complexity
 
@@ -253,6 +257,8 @@ head = insert_at_tail(head, 25)
 
 print_list(head) # Output: 5 12 7 15 19 25
 ```
+
+**Practical application:** When a scheduler already holds a reference to a task, inserting a follow-up immediately after it requires only local link changes.
 
 ## Summary
 

@@ -17,6 +17,7 @@ The matches start at indices `[0, 2]`. Each new alignment advances the start by 
 All four versions return every starting index where `ABA` occurs in `ABABA`.
 
 ```pseudocode
+// Try each legal alignment and stop comparing it at the first mismatch.
 function naiveMatch(text, pattern):
     matches = []
     for start from 0 to length(text) - length(pattern):
@@ -32,6 +33,7 @@ function naiveMatch(text, pattern):
 print(naiveMatch("ABABA", "ABA"))
 ```
 ```cpp
+// Try each legal alignment and stop comparing it at the first mismatch.
 #include <iostream>
 #include <string>
 #include <vector>
@@ -60,6 +62,7 @@ int main() {
 }
 ```
 ```java
+// Try each legal alignment and stop comparing it at the first mismatch.
 import java.util.ArrayList;
 import java.util.List;
 
@@ -87,6 +90,7 @@ class NaivePatternMatching {
 }
 ```
 ```python
+# Try each legal alignment and stop comparing it at the first mismatch.
 def naive_match(text, pattern):
     matches = []
     for start in range(len(text) - len(pattern) + 1):
@@ -107,6 +111,8 @@ The examples use the convention that an empty pattern matches at every boundary 
 ## Complexity
 
 For text length `n` and pattern length `m`, there are at most `n - m + 1` alignments when `m <= n`. For `1 <= m <= n`, each alignment may compare up to `m` characters, so worst-case time is `O((n - m + 1)m)`, commonly written `O(nm)`. If `m = 0`, this implementation visits `n + 1` boundaries and returns them in `O(n + 1)` time; if `m > n`, it visits no alignments. This worst case occurs when many alignments match for a long prefix before failing, or when the whole pattern matches repeatedly. The extra working space is `O(1)`, excluding the list of result indices, which uses `O(r)` space for `r` matches.
+
+**Practical application:** A simple text-search tool can scan short documents for an exact substring; long repetitive texts may benefit from more efficient matching algorithms.
 
 ## Summary
 

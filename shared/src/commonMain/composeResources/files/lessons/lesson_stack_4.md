@@ -17,6 +17,7 @@ To check parentheses, brackets, and braces, push each opening delimiter. For eve
 Each implementation follows the same rule: a closer must match the latest opener, an unmatched closer fails immediately, and leftover openers fail at the end. These snippets assume the input consists only of the three delimiter kinds.
 
 ```pseudocode
+// Match each closing delimiter against the most recent unmatched opening.
 isBalanced(text):
     openings = empty stack
     for each character c in text:
@@ -31,6 +32,7 @@ isBalanced(text):
 ```
 
 ```cpp
+// Match each closing delimiter against the most recent unmatched opening.
 #include <string>
 #include <vector>
 
@@ -50,6 +52,7 @@ bool isBalanced(const std::string& text) {
 }
 ```
 ```java
+// Match each closing delimiter against the most recent unmatched opening.
 import java.util.ArrayDeque;
 import java.util.Deque;
 
@@ -68,6 +71,7 @@ static boolean isBalanced(String text) {
 }
 ```
 ```python
+# Match each closing delimiter against the most recent unmatched opening.
 def is_balanced(text):
     openings = []
     for char in text:

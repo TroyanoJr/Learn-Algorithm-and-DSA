@@ -11,15 +11,18 @@ Leaves already satisfy the heap property because they have no children. In a zer
 
 Build a min-heap from `[9, 4, 7, 1, 0, 3]`. The last non-leaf is index 2.
 
-- Sift down index 2: value 7 has child 3 at index 5, so swap. Array: `[9, 4, 3, 1, 0, 7]`.
-- Move to index 1: value 4 has children 1 and 0. Choose smaller child 0 and swap. Array: `[9, 0, 3, 1, 4, 7]`. Index 4 has no children.
-- Move to index 0: value 9 has children 0 and 3. Choose 0 and swap: `[0, 9, 3, 1, 4, 7]`. At index 1, children are 1 and 4; choose 1 and swap: `[0, 1, 3, 9, 4, 7]`.
+- **Initial** — State: `[9, 4, 7, 1, 0, 3]`; Start from the last non-leaf, index 2.
+- **Sift down index 2** — State: `[9, 4, 3, 1, 0, 7]`; Swap 7 with its smaller child 3 at index 5.
+- **Sift down index 1** — State: `[9, 0, 3, 1, 4, 7]`; Choose smaller child 0 at index 4 and swap with 4; index 4 is a leaf.
+- **Sift down index 0** — State: `[0, 9, 3, 1, 4, 7]`; Choose smaller child 0 at index 1 and swap with 9.
+- **Continue at index 1** — State: `[0, 1, 3, 9, 4, 7]`; Choose smaller child 1 at index 3 and swap with 9. Index 3 is a leaf; the min-heap is complete.
 
 The result `[0, 1, 3, 9, 4, 7]` is a min-heap.
 
 ### Pseudocode
 
 ```pseudocode
+// Build from the last non-leaf toward the root, restoring each subtree.
 procedure buildMinHeap(array)
     for i = floor(length(array) / 2) - 1 down to 0
         siftDownMin(array, i)
@@ -28,6 +31,7 @@ end procedure
 ```
 
 ```cpp
+// Build from the last non-leaf toward the root, restoring each subtree.
 void siftDownMin(std::vector<int>& a, int i, int n) {
     while (2 * i + 1 < n) {
         int child = 2 * i + 1;
@@ -43,6 +47,7 @@ void buildMinHeap(std::vector<int>& a) {
 }
 ```
 ```java
+// Build from the last non-leaf toward the root, restoring each subtree.
 static void siftDownMin(int[] a, int i, int n) {
     while (2 * i + 1 < n) {
         int child = 2 * i + 1;
@@ -57,6 +62,7 @@ static void buildMinHeap(int[] a) {
 }
 ```
 ```python
+# Build from the last non-leaf toward the root, restoring each subtree.
 def sift_down_min(a, i, n):
     while 2 * i + 1 < n:
         child = 2 * i + 1
@@ -77,6 +83,10 @@ The C++ example needs `<vector>` and `<utility>`. All three implementations muta
 ### Why the Cost Is O(n)
 
 Although one sift-down can take `O(log n)`, most nodes are near the leaves and can move only a short distance. At most about `n/2` nodes have height at least one, at most about `n/4` have height at least two, and so on. Summing these height bounds gives a geometric series of `O(n)` total work, so bottom-up construction is `O(n)`, not `O(n log n)`. Empty and single-item arrays need no sift-down; the iterative implementations use `O(1)` auxiliary space. Building by repeated insertion does not have this advantage.
+
+**Input and result:** call bottom-up construction with `[9, 4, 7, 1, 0, 3]`. The same array becomes `[0, 1, 3, 9, 4, 7]`.
+
+**Practical application:** When a scheduler receives an initial batch of tasks, bottom-up heap construction initializes the priority queue in linear time.
 
 ## Summary
 

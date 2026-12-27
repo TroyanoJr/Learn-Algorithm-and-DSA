@@ -31,6 +31,7 @@ Here `N` is the number of entries and `k` is the number of reported keys. A hash
 The following code counts how many times each character appears in a string using a frequency map.
 
 ```pseudocode
+// Accumulate a count for each key, starting from zero when absent.
 text = "aab"
 counts = empty map
 
@@ -45,6 +46,7 @@ end for
 print(counts["a"])
 ```
 ```cpp
+// Accumulate a count for each key, starting from zero when absent.
 #include <iostream>
 #include <unordered_map>
 #include <string>
@@ -61,6 +63,7 @@ int main() {
 }
 ```
 ```java
+// Accumulate a count for each key, starting from zero when absent.
 import java.util.HashMap;
 import java.util.Map;
 
@@ -78,6 +81,7 @@ class FrequencyCounter {
 }
 ```
 ```python
+# Accumulate a count for each key, starting from zero when absent.
 text = "aab"
 counts = {}
 
@@ -92,6 +96,8 @@ print(counts['a'])
 - Under those assumptions, hash tables support expected `O(1)` work per key lookup or frequency update; counting `n` input items takes expected `O(n)` total work.
 - Hash tables do not keep keys sorted; use balanced trees for range queries or ordered iterations.
 - Keep each stored key's hash and equality behavior stable; immutable keys are a simple way to do that. Rehashing can still move an entry to a different bucket.
+
+**Example input and result:** For `aab`, the frequencies are a → 2 and b → 1; the example prints `2`.
 
 ## Summary
 

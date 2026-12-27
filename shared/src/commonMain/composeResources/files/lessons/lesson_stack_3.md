@@ -15,6 +15,7 @@ Store items in a dynamic array and treat its last occupied index as the top. Pus
 ### Code Example: Array-Backed Operations
 
 ```pseudocode
+// Use the last array element as the top to avoid shifting.
 push(a, x): a.append(x)
 pop(a):
     if a.length == 0: error "empty stack"
@@ -65,6 +66,7 @@ Keep a pointer to the head node as the top. Push creates a node whose `next` poi
 These implementations use the head node as the top: push links a node before the old head, and pop checks for emptiness before advancing the head and returning the value.
 
 ```pseudocode
+// Make the new head the top; pop advances to its successor.
 push(value):
     node = Node(value)
     node.next = top
@@ -77,6 +79,7 @@ pop():
 ```
 
 ```cpp
+// Make the new head the top; pop advances to its successor.
 #include <stdexcept>
 
 struct Node {
@@ -98,6 +101,7 @@ int pop() {
 }
 ```
 ```java
+// Make the new head the top; pop advances to its successor.
 class Node {
     int value;
     Node next;
@@ -116,6 +120,7 @@ class LinkedStack {
 }
 ```
 ```python
+# Make the new head the top; pop advances to its successor.
 class Node:
     def __init__(self, value, next_node=None):
         self.value = value
@@ -137,6 +142,8 @@ class LinkedStack:
 ## Choosing
 
 Use an array-backed stack when compact storage and locality matter and resizing (or a known capacity) is acceptable. Use a linked implementation when avoiding array resizing or accommodating variable growth is useful and node overhead is acceptable. Both use O(n) space; either is correct if it consistently enforces LIFO and defines empty/full behavior. In production, prefer a standard library stack/deque abstraction unless a specific representation is required.
+
+**Call examples:** in the array-backed version, pushing 8 makes the top 8; after pop the stack is empty. In the linked version, push 5 then 9; the first pop returns 9, the second returns 5, and the stack is empty. A further pop triggers the documented underflow behavior.
 
 ## Summary
 

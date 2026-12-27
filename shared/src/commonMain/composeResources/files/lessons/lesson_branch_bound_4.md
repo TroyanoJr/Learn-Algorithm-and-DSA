@@ -32,9 +32,13 @@ function fractionalUpperBound(capacity, currentWeight, currentValue, sortedItems
     return upperBound
 end function
 
-print("Knapsack upper bound calculation ready")
+// Already sorted by nonincreasing value/weight (ties may keep input order).
+items = [{weight: 2, value: 40}, {weight: 5, value: 100}, {weight: 3, value: 50}]
+print(fractionalUpperBound(10.0, 0.0, 0.0, items, 0)) // 190
+print(fractionalUpperBound(3.0, 0.0, 0.0, items, 0)) // 60
 ```
 ```cpp
+// Add whole items while they fit, then a fraction of the next item to bound the integer optimum.
 #include <iostream>
 #include <vector>
 #include <algorithm>
@@ -65,9 +69,11 @@ int main() {
     std::vector<Item> items = {{2.0, 40.0}, {3.0, 50.0}, {5.0, 100.0}};
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.value / a.weight > b.value / b.weight; });
     std::cout << "Upper bound: " << computeUpperBound(10.0, 0.0, 0.0, items, 0) << '\n';
+    std::cout << "Upper bound (capacity 3): " << computeUpperBound(3.0, 0.0, 0.0, items, 0) << '\n';
 }
 ```
 ```java
+// Add whole items while they fit, then a fraction of the next item to bound the integer optimum.
 class KnapsackBranchBound {
     static class Item {
         double weight, value;
@@ -95,10 +101,12 @@ class KnapsackBranchBound {
         Item[] items = {new Item(2.0, 40.0), new Item(3.0, 50.0), new Item(5.0, 100.0)};
         java.util.Arrays.sort(items, (a, b) -> Double.compare(b.value / b.weight, a.value / a.weight));
         System.out.println("Upper bound: " + computeUpperBound(10.0, 0.0, 0.0, items, 0));
+        System.out.println("Upper bound (capacity 3): " + computeUpperBound(3.0, 0.0, 0.0, items, 0));
     }
 }
 ```
 ```python
+# Add whole items while they fit, then a fraction of the next item to bound the integer optimum.
 def compute_upper_bound(capacity, current_weight, current_value, items, start_index):
     upper_bound = current_value
     remaining_capacity = capacity - current_weight
@@ -115,13 +123,18 @@ def compute_upper_bound(capacity, current_weight, current_value, items, start_in
 items = [{"weight": 2.0, "value": 40.0}, {"weight": 3.0, "value": 50.0}, {"weight": 5.0, "value": 100.0}]
 items.sort(key=lambda item: item["value"] / item["weight"], reverse=True)
 print("Upper bound:", compute_upper_bound(10.0, 0.0, 0.0, items, 0))
+print("Upper bound (capacity 3):", compute_upper_bound(3.0, 0.0, 0.0, items, 0))
 ```
+
+**Input and output:** With capacity 10, all three items fit and the upper bound is 190. With capacity 3, the relaxation takes weight 2 worth 40 and one fifth of the weight-5 item worth 100, giving an upper bound of `60`. The feasible 0/1 optimum for capacity 3 is only 50 (the weight-3 item). The fractional bound must not be reported as an integer solution.
 
 ## Complexity Analysis
 
 - **Initial sorting**: `O(N log N)` once; every fractional bound over the remaining sorted suffix is `O(N)`.
 - **Worst case**: the search has `O(2ᴺ)` nodes and `O(N × 2ᴺ)` total time with linear bound calculations.
 - **Memory**: DFS recursion depth is `O(N)`, while recorded snapshots, copied selections, or a best-first frontier can require substantially more (up to `O(2ᴺ)` frontier nodes).
+
+**Practical application:** Select indivisible projects under a resource budget. The fractional relaxation bounds possible integer value; it is not itself a feasible project selection.
 
 ## Summary
 

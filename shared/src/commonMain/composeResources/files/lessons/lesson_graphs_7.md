@@ -199,6 +199,8 @@ else:
 
 These bounds assume non-negative weights and a graph search from one source. Unreachable vertices keep infinite distance.
 
+**Practical application:** For a road network with nonnegative travel costs, Dijkstra can find a minimum-cost route in the modeled graph.
+
 ## Summary
 
 Dijkstra repeatedly finalizes the closest tentative vertex and relaxes its outgoing edges. The non-negative weight condition is essential, and the exact complexity depends on the data structures used to select the next vertex.

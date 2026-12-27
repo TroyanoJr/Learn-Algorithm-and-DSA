@@ -40,6 +40,7 @@ Nested loops visit all `R × C` cells in `O(R × C)` time. The matrix requires `
 The examples print the row-wise sequence and then change `60` to `65`.
 
 ```pseudocode
+// Visit each row, then each column; the indices identify one matrix cell.
 matrix = [[10, 20, 30], [40, 50, 60]]
 for row from 0 to 1 do
     for column from 0 to 2 do
@@ -49,6 +50,7 @@ end for
 matrix[1][2] = 65
 ```
 ```cpp
+// Visit each row, then each column; the indices identify one matrix cell.
 #include <iostream>
 int main() {
     int matrix[2][3] = {{10, 20, 30}, {40, 50, 60}};
@@ -59,6 +61,7 @@ int main() {
 }
 ```
 ```java
+// Visit each row, then each column; the indices identify one matrix cell.
 public class MatrixExample {
     public static void main(String[] args) {
         int[][] matrix = {{10, 20, 30}, {40, 50, 60}};
@@ -70,6 +73,7 @@ public class MatrixExample {
 }
 ```
 ```python
+# Visit each row, then each column; the indices identify one matrix cell.
 matrix = [[10, 20, 30], [40, 50, 60]]
 for row in range(2):
     for column in range(3):
@@ -80,6 +84,8 @@ matrix[1][2] = 65
 Output: `10 20 30 40 50 60`
 
 To traverse by columns instead, make the column loop outermost and the row loop innermost. The output becomes `10 40 20 50 30 60`; the program has not rearranged the stored matrix.
+
+**Practical application:** Image processing uses two-dimensional pixel coordinates. Traversing adjacent memory locations can improve locality; the storage layout determines which direction is contiguous.
 
 ## Summary
 

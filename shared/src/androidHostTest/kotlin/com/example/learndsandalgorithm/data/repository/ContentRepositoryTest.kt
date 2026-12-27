@@ -1017,7 +1017,7 @@ class ContentRepositoryTest {
         assertEquals("q_lesson_arrays_4", q4.id)
         assertEquals("arrays", q4.topicId)
         assertEquals("lesson_arrays_4", q4.lessonId)
-        assertEquals("Why does inserting an element in the middle of an array take O(n) time?", q4.statement)
+        assertEquals("Why can inserting into the middle of an array while preserving order take O(n) time in the worst case?", q4.statement)
         assertEquals(listOf("Elements after the insertion index must shift right", "The entire array must be sorted", "Memory addresses are randomized", "Array index lookup is O(n)"), q4.options)
         assertEquals(0, q4.correctOptionIndex)
         assertEquals("Inserting in the middle requires shifting all subsequent elements right by one position to create room.", q4.explanation)

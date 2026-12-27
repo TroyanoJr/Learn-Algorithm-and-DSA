@@ -14,6 +14,7 @@
 The following code implements binary search recursively using divide and conquer. For an initial non-empty range, require valid non-negative inclusive indices inside the ascending array; an empty range returns -1 before indexing. Equal keys can yield any matching index. The recursion uses O(log N) stack space in the worst case; an iterative implementation can use O(1) auxiliary space.
 
 ```pseudocode
+// The midpoint comparison determines which half can still contain the target.
 function binarySearch(arr, target, left, right)
     if left > right then
         return -1
@@ -29,6 +30,7 @@ function binarySearch(arr, target, left, right)
 end function
 ```
 ```cpp
+// The midpoint comparison determines which half can still contain the target.
 #include <iostream>
 #include <vector>
 
@@ -52,6 +54,7 @@ int main() {
 }
 ```
 ```java
+// The midpoint comparison determines which half can still contain the target.
 class RecursiveBinarySearch {
     static int binarySearch(int[] arr, int target, int left, int right) {
         if (left > right) {
@@ -74,6 +77,7 @@ class RecursiveBinarySearch {
 }
 ```
 ```python
+# The midpoint comparison determines which half can still contain the target.
 def binary_search(arr, target, left, right):
     if left > right:
         return -1
@@ -94,6 +98,10 @@ print(binary_search(arr, 12, 0, len(arr) - 1))
 - Binary search requires a **sorted** array.
 - At each step, it eliminates half the remaining elements, yielding **O(\log N)** search time.
 - Termination occurs when `left > right` (target absent) or when `arr[mid] == target`.
+
+**Practical application:** A sorted index of document IDs can be searched recursively, discarding the half that cannot contain the ID.
+
+**Example input and result:** For sorted `[2, 5, 8, 12, 16]` and target 12, the returned zero-based index is `3`.
 
 ## Summary
 

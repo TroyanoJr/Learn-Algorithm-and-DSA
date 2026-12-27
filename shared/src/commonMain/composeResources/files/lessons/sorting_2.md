@@ -99,6 +99,10 @@ def bubble_sort(arr):
             break
 ```
 
+**Call example:** sort `[3, 1, 2]` to obtain `[1, 2, 3]`. The functions mutate their input; inspect or print the same array after the call rather than expecting a new array.
+
+**Practical application:** Bubble Sort is mainly a teaching baseline or a simple option for tiny lists; it is usually unsuitable for large transaction histories.
+
 ## Summary
 
 Bubble Sort provides a simple comparison baseline with `O(N)` best-case performance on sorted data, but has a worst-case time complexity of `O(N²)`, though early exit can finish sooner on nearly sorted inputs.

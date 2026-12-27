@@ -36,7 +36,9 @@ function searchBranchBound(node, incumbentCost)
     return incumbentCost
 end function
 
-print("Branch and Bound initialized")
+// Leaf 1 costs 8, leaf 2 costs 12; incumbent 10 is already feasible.
+root = Node(children = [Leaf(cost=8, bound=8), Leaf(cost=12, bound=12)])
+print(searchBranchBound(root, 10)) // 8; the second leaf is pruned
 ```
 ```cpp
 #include <iostream>
@@ -65,7 +67,11 @@ int searchBranchBound(Node* node, int incumbentCost) {
 }
 
 int main() {
-    std::cout << "Branch and Bound initialized\n";
+    Node first{8, 8, {}};
+    Node second{12, 12, {}};
+    Node root{0, 0, {&first, &second}};
+    // A known feasible solution costs 10; the first leaf improves it to 8.
+    std::cout << searchBranchBound(&root, 10) << '\n'; // 8
 }
 ```
 ```java
@@ -95,7 +101,11 @@ class BranchBoundBase {
     }
 
     public static void main(String[] args) {
-        System.out.println("Branch and Bound initialized");
+        Node first = new Node(); first.cost = 8; first.bound = 8;
+        Node second = new Node(); second.cost = 12; second.bound = 12;
+        Node root = new Node(); root.children.add(first); root.children.add(second);
+        // A known feasible solution costs 10; the first leaf improves it to 8.
+        System.out.println(searchBranchBound(root, 10)); // 8
     }
 }
 ```
@@ -111,14 +121,20 @@ def search_branch_bound(node, incumbent_cost):
             incumbent_cost = search_branch_bound(child, incumbent_cost)
     return incumbent_cost
 
-print("Branch and Bound initialized")
+# Known feasible cost 10; the first leaf improves it to 8.
+root = {"children": [{"cost": 8, "bound": 8}, {"cost": 12, "bound": 12}]}
+print(search_branch_bound(root, 10))  # 8
 ```
+
+**Input and output:** Start with feasible cost 10 and two candidate leaves with costs and lower bounds 8 and 12. The first improves the incumbent to 8; the second is skipped because 12 cannot beat 8. All versions print `8`. The known feasible solution of cost 10 may belong to a previously explored part of the full search tree.
 
 ## Remember
 
 - Branch and Bound solves optimization problems by systematically searching state-space trees.
 - **Branching** divides nodes, while **Bounding** computes optimistic cost limits.
 - Subtrees whose bounds fail to beat the **incumbent** cost are pruned.
+
+**Practical application:** A small assignment optimizer can keep the best feasible cost found and prune partial assignments whose valid lower bound cannot improve it.
 
 ## Summary
 

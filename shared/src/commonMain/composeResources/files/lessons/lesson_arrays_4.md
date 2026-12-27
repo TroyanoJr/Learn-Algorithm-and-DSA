@@ -106,6 +106,10 @@ def delete_at(arr, size, target_index):
     return size - 1
 ```
 
+**Call example:** start with `[10, 20, 30, 40]`, logical size 4 and space for one more item. Insert 25 at index 2 to obtain `[10, 20, 25, 30, 40]`, size 5. Then delete index 1 to obtain `[10, 25, 30, 40]`, size 4. In C++ pass size by reference; in Java and Python use the returned size. The examples mutate the array/list, rather than returning a new collection.
+
+**Practical application:** An editor that stores a short ordered list of waypoints may insert or delete a waypoint in the middle; later entries shift to preserve route order.
+
 ## Summary
 
 In a contiguous array, inserting or deleting in the middle takes `O(N)` worst-case time because elements may need to shift. The exact work depends on the index and the data structure's implementation.

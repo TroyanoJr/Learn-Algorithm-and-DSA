@@ -26,6 +26,7 @@ To trace it, use `a = 8` and `b = 3`. The algorithm checks whether `8 > 3`. That
 Examples help find mistakes, but do not establish correctness for every valid input. A correctness argument states the required input conditions and explains why every possible case produces the required result and why the algorithm terminates. Here, if `a > b`, returning `a` is correct; otherwise `b >= a`, so returning `b` is correct, including when the inputs are equal. For a loop, an **invariant** is a statement that remains true before and after each iteration; together with a reason the loop ends, it can help explain why the final result is correct.
 
 ```pseudocode
+// Compare the two inputs; either value is correct when they are equal.
 ALGORITHM findMax(a, b)
     IF a > b THEN
         RETURN a
@@ -35,6 +36,7 @@ ALGORITHM findMax(a, b)
 END ALGORITHM
 ```
 ```cpp
+// Compare the two inputs; either value is correct when they are equal.
 int findMax(int a, int b) {
     if (a > b) {
         return a;
@@ -44,6 +46,7 @@ int findMax(int a, int b) {
 }
 ```
 ```java
+// Compare the two inputs; either value is correct when they are equal.
 public static int findMax(int a, int b) {
     if (a > b) {
         return a;
@@ -53,12 +56,15 @@ public static int findMax(int a, int b) {
 }
 ```
 ```python
+# Compare the two inputs; either value is correct when they are equal.
 def find_max(a, b):
     if a > b:
         return a
     else:
         return b
 ```
+
+**Input and return value:** call the maximum function with 3 and 8; it returns `8`. With 5 and 5, it returns `5`. The function itself does not print.
 
 ## Common Categories
 

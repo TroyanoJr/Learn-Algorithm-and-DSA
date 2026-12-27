@@ -9,6 +9,7 @@ Use the same undirected graph as the BFS lesson, start at A, and examine neighbo
 The following versions all run recursive DFS from A on the same graph, examine neighbors alphabetically, and produce `A, B, D, C, E`. The C++ and Java versions use integer labels A=0 through E=4, in the same alphabetical neighbor order as the Python lists.
 
 ```pseudocode
+// Mark before recursion so cycles do not cause repeated visits.
 procedure DFS(graph, v, visited)
     add v to visited
     visit(v)
@@ -20,6 +21,7 @@ procedure DFS(graph, v, visited)
 end procedure
 ```
 ```cpp
+// Mark before recursion so cycles do not cause repeated visits.
 #include <iostream>
 #include <vector>
 
@@ -37,6 +39,7 @@ int main() {
 }
 ```
 ```java
+// Mark before recursion so cycles do not cause repeated visits.
 class DfsExample {
     static void dfs(int[][] graph, int v, boolean[] visited) {
         visited[v] = true;
@@ -70,6 +73,8 @@ print(dfs(graph, "A"))  # ['A', 'B', 'D', 'C', 'E']
 ```
 
 With adjacency lists, DFS takes `O(V + E)` time and `O(V)` space for visited state and the recursion stack. A single start only reaches its reachable vertices; restart at unvisited vertices to cover a disconnected graph. Scanning adjacency-matrix rows takes up to `O(V²)` time. The examples assume a valid start and adjacency entries for every vertex. A very deep graph may exceed a language's recursion limit, so an explicit stack can be safer.
+
+**Practical application:** DFS can explore a maze or a dependency graph, marking visited nodes to avoid repeated traversal.
 
 ## Summary
 

@@ -36,6 +36,7 @@ end function
 // Prints 3, then 5, then 7
 ```
 ```cpp
+// Visit the left subtree, current node, then right subtree.
 #include <iostream>
 
 struct BSTNode {
@@ -61,6 +62,7 @@ int main() {
 }
 ```
 ```java
+// Visit the left subtree, current node, then right subtree.
 class BSTNode {
     int val;
     BSTNode left;
@@ -86,6 +88,7 @@ class InOrderTraversal {
 }
 ```
 ```python
+# Visit the left subtree, current node, then right subtree.
 class BSTNode:
     def __init__(self, val):
         self.val = val
@@ -112,6 +115,8 @@ For N nodes and height h measured in edges, these traversals take O(N) time. Rec
 - **In-order**: Left -> Root -> Right (visits BST nodes in sorted order).
 - **Post-order**: Left -> Right -> Root.
 - **Level-order**: Top to bottom, left to right (uses a Queue).
+
+**Example input and result:** For root 5 with left child 3 and right child 7, in-order traversal prints `3 5 7`.
 
 ## Summary
 

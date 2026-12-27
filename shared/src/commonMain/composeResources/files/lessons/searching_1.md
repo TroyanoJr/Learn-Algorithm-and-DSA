@@ -56,6 +56,10 @@ def find_target(arr, target):
     return -1 # Target not found
 ```
 
+**Input and return value:** array `[3, 6, 9]`, target 6 → index `1`; target 5 → `-1`. Call the function with the array and target to reproduce both cases.
+
+**Practical application:** A small unsorted inventory can be searched by product ID without building an index first.
+
 ## Summary
 
 Different search strategies require different numbers of steps depending on whether the data is sorted and how elements are inspected.

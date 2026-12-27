@@ -27,12 +27,14 @@ The return values combine as `1 + 0 = 1`, `2 + 1 = 3`, and `3 + 3 = 6`.
 Each implementation returns the sum from 1 to `n`; the base case returns zero for `n == 0`. Assume `n` is a non-negative integer and the sum fits the numeric type. Negative inputs do not reach this base case; fixed-width arithmetic can overflow and deep recursion can exhaust the stack.
 
 ```pseudocode
+// Stop at the base case; add the current value while recursive calls return.
 function sumTo(n):
     if n == 0: return 0
     return n + sumTo(n - 1)
 print(sumTo(3))
 ```
 ```cpp
+// Stop at the base case; add the current value while recursive calls return.
 #include <iostream>
 int sumTo(int n) {
     if (n == 0) return 0;
@@ -41,6 +43,7 @@ int sumTo(int n) {
 int main() { std::cout << sumTo(3) << '\n'; }
 ```
 ```java
+// Stop at the base case; add the current value while recursive calls return.
 class RecursionExample {
     static int sumTo(int n) {
         if (n == 0) return 0;
@@ -52,6 +55,7 @@ class RecursionExample {
 }
 ```
 ```python
+# Stop at the base case; add the current value while recursive calls return.
 def sum_to(n):
     if n == 0:
         return 0
@@ -61,6 +65,8 @@ print(sum_to(3))
 ```
 
 Each version prints `6`. For nonnegative n, this function takes O(n + 1) time and O(n + 1) call-stack space: n recursive calls plus the initial call remain active at the deepest point, including one call when n = 0.
+
+**Practical application:** Recursive traversal naturally expresses walking a directory tree, where each subdirectory is a smaller instance of the same problem.
 
 ## Summary
 

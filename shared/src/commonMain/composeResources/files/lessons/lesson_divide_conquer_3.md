@@ -1,6 +1,6 @@
 # Merge Sort Fundamentals
 
-**Merge Sort** is an efficient, comparison-based sorting algorithm built on the divide-and-conquer paradigm. Invented by John von Neumann in 1945, Merge Sort guarantees O(N \log N) performance in all cases (best, average, and worst).
+**Merge Sort** is an efficient, comparison-based sorting algorithm built on the divide-and-conquer paradigm. Invented by John von Neumann in 1945, Merge Sort guarantees `O(N log N)` time in the conventional implementation that merges at every level (best, average, and worst).
 
 ## Key Concepts of Merge Sort
 
@@ -48,6 +48,7 @@ function mergeArrays(leftArr, rightArr)
 end function
 ```
 ```cpp
+// Take the smaller front value; choose the left value on a tie.
 #include <iostream>
 #include <vector>
 
@@ -75,6 +76,7 @@ int main() {
 }
 ```
 ```java
+// Take the smaller front value; choose the left value on a tie.
 import java.util.ArrayList;
 import java.util.List;
 
@@ -103,6 +105,7 @@ class MergeStepExample {
 }
 ```
 ```python
+# Take the smaller front value; choose the left value on a tie.
 def merge_arrays(left_arr, right_arr):
     result = []
     i = j = 0
@@ -127,6 +130,10 @@ print(merge_arrays(left, right))
 - Merge Sort divides an array in half, sorts recursively, and combines via a linear-time **merge** step.
 - Base cases occur when sublists have length 0 or 1 (already sorted).
 - The merge step preserves all elements and guarantees sorted output.
+
+**Practical application:** Merging two already sorted transaction logs can preserve chronological order and keep equal-timestamp records in their original relative order.
+
+**Example input and result:** Merging `[1, 4, 7]` and `[2, 5, 8]` returns `[1, 2, 4, 5, 7, 8]`.
 
 ## Summary
 

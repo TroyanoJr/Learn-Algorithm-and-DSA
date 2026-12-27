@@ -143,6 +143,7 @@ Round-robin scheduling can cycle through runnable tasks; a cyclic playlist can c
 Each insertion returns the new node. `insertAfter` and `removeAfter` require a node belonging to this list (or `null`, which does nothing). `removeAfter(tail)` removes the head, including the only node of a one-node list. Do not reuse a removed node reference. The demonstrations use these same algorithms and show a duplicate value as well as empty and single-node boundaries.
 
 ```pseudocode
+// Maintain the ring: the final node links back to the head.
 CLASS Node
     data: INTEGER
     next: Node pointer

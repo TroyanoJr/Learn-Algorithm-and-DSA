@@ -105,6 +105,10 @@ def binary_search(arr, target):
     return -1 # Target not found
 ```
 
+**Input and return value:** sorted `[1, 3, 5, 7, 9, 11, 13]`, target 11 → index `5`; target 4 → `-1`. The C++ function also receives the length, 7.
+
+**Practical application:** A sorted array of catalog IDs supports fast lookup; maintain its sorted order when inserting new records.
+
 ## Summary
 
 By eliminating half the remaining elements with every comparison, Binary Search locates items in sorted data in logarithmic `O(log N)` time and `O(1)` space.

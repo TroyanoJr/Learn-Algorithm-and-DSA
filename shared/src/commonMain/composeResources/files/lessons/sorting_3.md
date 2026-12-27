@@ -87,6 +87,10 @@ def selection_sort(arr):
         arr[i], arr[min_idx] = arr[min_idx], arr[i]
 ```
 
+**Call example:** sort `[4, 2, 3]`. The first pass produces `[2, 4, 3]`; the final array is `[2, 3, 4]`. The functions mutate their input.
+
+**Practical application:** Selection Sort can be useful for tiny collections when comparisons are cheap but writes are relatively costly, because at most one exchange is made per pass.
+
 ## Summary
 
 Selection Sort uses `O(N)` swap operations at most but unconditionally performs `O(N²)` comparisons and is generally unstable.

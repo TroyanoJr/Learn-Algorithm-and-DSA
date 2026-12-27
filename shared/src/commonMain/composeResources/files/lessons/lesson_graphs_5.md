@@ -17,6 +17,7 @@ The outer loop is important: a single traversal finds only the component contain
 Each version uses the undirected graph `AB, BC, DE` with isolated vertex F and returns the same components: `{A,B,C}`, `{D,E}`, `{F}`. Vertices use alphabetical order.
 
 ```pseudocode
+// Restart DFS for every still-unvisited vertex to collect separate components.
 procedure collect(graph)
     visited = empty set
     components = empty list
@@ -41,6 +42,7 @@ procedure explore(v, graph, visited, component)
 end procedure
 ```
 ```cpp
+// Restart DFS for every still-unvisited vertex to collect separate components.
 #include <iostream>
 #include <vector>
 
@@ -64,6 +66,7 @@ int main() {
 }
 ```
 ```java
+// Restart DFS for every still-unvisited vertex to collect separate components.
 import java.util.*;
 class ComponentsExample {
     static void explore(int[][] graph, int v, boolean[] visited, List<Integer> part) {
@@ -119,6 +122,7 @@ In an undirected DFS, an edge to a visited vertex indicates a cycle only when th
 These versions test the triangle `AB, BC, CA` and return `true`. They assume a simple undirected graph (no parallel edges); the parent vertex is skipped while all other visited neighbors indicate a cycle.
 
 ```pseudocode
+// Ignore the parent edge; a different visited neighbor indicates a cycle.
 function hasUndirectedCycle(graph)
     visited = empty set
     for each vertex v in graph
@@ -142,6 +146,7 @@ function search(v, parent, graph, visited)
 end function
 ```
 ```cpp
+// Ignore the parent edge; a different visited neighbor indicates a cycle.
 #include <iostream>
 #include <vector>
 
@@ -166,6 +171,7 @@ int main() {
 }
 ```
 ```java
+// Ignore the parent edge; a different visited neighbor indicates a cycle.
 class UndirectedCycleExample {
     static boolean search(int[][] graph, int v, int parent, boolean[] visited) {
         visited[v] = true;
@@ -217,6 +223,7 @@ Do not reuse the undirected parent rule for directed graphs. In a directed DFS, 
 This separate DFS uses three states: unvisited, active on the current recursion path, and finished. The directed triangle `A→B→C→A` returns `true`.
 
 ```pseudocode
+// An edge to a vertex on the active recursion path closes a directed cycle.
 function hasDirectedCycle(graph)
     state[v] = unvisited for every vertex v
     for each vertex v in graph
@@ -303,6 +310,8 @@ print(has_directed_cycle(graph))  # True
 ```
 
 This adjacency-list traversal takes `O(V + E)` time and `O(V)` space. The active-state rule is specific to directed graphs.
+
+**Practical application:** Components identify disconnected parts of a network; directed cycle detection can reveal circular software dependencies.
 
 ## Summary
 

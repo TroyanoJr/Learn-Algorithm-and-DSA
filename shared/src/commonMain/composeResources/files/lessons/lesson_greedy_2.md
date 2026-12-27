@@ -31,6 +31,7 @@ for coin in denominations:
 print(coins)
 ```
 ```cpp
+// Take as many of the current denomination as the remaining amount permits.
 #include <iostream>
 #include <vector>
 

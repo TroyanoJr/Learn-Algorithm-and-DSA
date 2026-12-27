@@ -83,6 +83,10 @@ def insertion_sort(arr):
         arr[j + 1] = key
 ```
 
+**Call example:** sort `[2, 5, 4]`. After the key 4 is inserted, the same array contains `[2, 4, 5]`. No new sorted array is returned.
+
+**Practical application:** Insertion Sort is useful for short, nearly sorted runs, such as a small batch of timestamped records that arrives almost in order.
+
 ## Summary
 
 Insertion Sort is adaptive and stable: it takes `O(N)` time on sorted input and `O(N + I)` for `I` inversions, making it useful for small inputs or those with few inversions.

@@ -25,6 +25,8 @@ The array is sorted ascending. The boundaries `left` and `right` are inclusive, 
 
 That is 2 element comparisons: one with `44` and one with `72`. These counts describe this target in this array, not every search. Linear search works whether or not data is sorted; binary search needs sorted input. Binary search can greatly reduce inspections on large sorted data, but sorting data first has a cost, and linear search can be simpler or preferable for small or unsorted data.
 
+**Practical application:** For a one-off lookup in unsorted data, scanning may avoid sorting cost. A catalog searched repeatedly can benefit from a sorted index.
+
 ## Summary
 
 For this example, linear search inspects 9 elements and binary search inspects 2. The result illustrates the algorithms' different growth rates; it is not a universal comparison count.

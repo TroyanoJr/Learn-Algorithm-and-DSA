@@ -270,6 +270,8 @@ print(search_list(head, 99))     # Output: -1
 print(get_at_position(head, 2))  # Output: 19
 ```
 
+**Practical application:** A linked chain of pending tasks can be traversed to inspect them or find a task by ID; random index access still requires following links.
+
 ## Summary
 
 A singly linked list does not provide direct array-style index access. Position access and searching for a target require following links sequentially from `head`; each takes O(n) time in the worst case and O(1) auxiliary space.

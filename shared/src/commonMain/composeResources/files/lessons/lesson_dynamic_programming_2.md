@@ -87,6 +87,7 @@ class StairClimbingTabulation {
 }
 ```
 ```python
+# Keep only the previous two values required by the next recurrence.
 def climb_stairs(n):
     if n == 0:
         return 1
@@ -108,6 +109,10 @@ print(climb_stairs(46))
 - **Tabulation (Bottom-Up)** builds solutions iteratively from base cases up to target `N`.
 - It avoids recursion and function call stack overhead.
 - When state `dp[i]` depends only on a few prior values, space can be optimized to `O(1)`.
+
+**Practical application:** A sequential scoring or counting process whose recurrence uses only a fixed-size recent history can reuse a few stored values instead of a whole table.
+
+**Example input and result:** With 46 stairs and moves of one or two steps, the example returns `2971215073` ways.
 
 ## Summary
 

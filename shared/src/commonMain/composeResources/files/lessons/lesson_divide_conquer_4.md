@@ -17,6 +17,7 @@ Building upon the split-and-merge concept, a complete **Merge Sort** implementat
 The following code implements recursive Merge Sort. It handles empty and single-element input. Java list indexing is assumed O(1), as with the ArrayList inputs created in the example.
 
 ```pseudocode
+// Sort both halves recursively, then merge their results in key order.
 function mergeSort(arr)
     if length(arr) <= 1 then
         return arr
@@ -32,6 +33,7 @@ function mergeSort(arr)
 end function
 ```
 ```cpp
+// Sort both halves recursively, then merge their results in key order.
 #include <iostream>
 #include <vector>
 
@@ -63,6 +65,7 @@ int main() {
 }
 ```
 ```java
+// Sort both halves recursively, then merge their results in key order.
 import java.util.ArrayList;
 import java.util.List;
 
@@ -95,6 +98,7 @@ class MergeSortFull {
 }
 ```
 ```python
+# Sort both halves recursively, then merge their results in key order.
 def merge(left, right):
     result = []
     i = j = 0
@@ -126,6 +130,10 @@ print(merge_sort(arr))
 - Merge Sort runs in **O(N \log N)** time across all cases (best, average, worst).
 - It requires **O(N) auxiliary space** for temporary merging buffers.
 - Merge Sort is **stable**, preserving the relative order of equal elements.
+
+**Practical application:** External sorting can sort memory-sized runs and then merge them to process files larger than memory; this is a related application of merging, not the exact in-memory code shown.
+
+**Example input and result:** Sorting `[38, 27, 43, 3, 9, 82, 10]` produces `[3, 9, 10, 27, 38, 43, 82]`.
 
 ## Summary
 

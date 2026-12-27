@@ -27,12 +27,14 @@ At `i = 5`, the condition is false and the loop stops. A missing update could cr
 All four versions sum the integers from 1 through 4 and print 10.
 
 ```pseudocode
+// Visit values 1 through 4 and accumulate their sum.
 total = 0
 for i from 1 through 4:
     total = total + i
 print(total)
 ```
 ```cpp
+// Visit values 1 through 4 and accumulate their sum.
 #include <iostream>
 int main() {
     int total = 0;
@@ -41,6 +43,7 @@ int main() {
 }
 ```
 ```java
+// Visit values 1 through 4 and accumulate their sum.
 class IterationExample {
     public static void main(String[] args) {
         int total = 0;
@@ -50,6 +53,7 @@ class IterationExample {
 }
 ```
 ```python
+# Visit values 1 through 4 and accumulate their sum.
 total = 0
 for i in range(1, 5):
     total += i
@@ -57,6 +61,8 @@ print(total)
 ```
 
 The pseudocode uses an inclusive upper bound. Python's `range(1, 5)` stops before 5, so it visits the same values: 1, 2, 3, and 4.
+
+**Practical application:** A loop can total daily expenses or process each record in a transaction file.
 
 ## Summary
 

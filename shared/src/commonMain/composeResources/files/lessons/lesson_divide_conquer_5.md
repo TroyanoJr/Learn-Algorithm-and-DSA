@@ -21,6 +21,7 @@ Partitioning is the heart of Quick Sort. This lesson uses the Lomuto partition s
 The following code implements Quick Sort using Lomuto partitioning on a valid inclusive range. Empty and singleton ranges need no partition. With all equal keys this last-pivot scheme produces an unbalanced split, O(N²) time and O(N) recursive stack depth. The partition uses O(1) temporary space, but recursion is additional; this implementation is not stable.
 
 ```pseudocode
+// Partition around the pivot, then sort the two ranges excluding it.
 function quickSort(arr, low, high)
     if low < high then
         pi = partition(arr, low, high)
@@ -43,6 +44,7 @@ function partition(arr, low, high)
 end function
 ```
 ```cpp
+// Partition around the pivot, then sort the two ranges excluding it.
 #include <iostream>
 #include <vector>
 #include <algorithm>
@@ -76,6 +78,7 @@ int main() {
 }
 ```
 ```java
+// Partition around the pivot, then sort the two ranges excluding it.
 import java.util.Arrays;
 
 class QuickSortExample {
@@ -108,6 +111,7 @@ class QuickSortExample {
 }
 ```
 ```python
+# Partition around the pivot, then sort the two ranges excluding it.
 def partition(arr, low, high):
     pivot = arr[high]
     i = low - 1
@@ -134,6 +138,10 @@ print(arr)
 - Quick Sort selects a **pivot**, **partitions** elements around it, and recurses on sub-arrays.
 - Partitioning places the pivot in its exact final sorted position without needing a combine step.
 - Performance depends heavily on pivot balance and partition quality.
+
+**Practical application:** Partition-based sorting is common for in-memory arrays when stability is unnecessary. Libraries often add pivot and worst-case safeguards.
+
+**Example input and result:** Sorting `[10, 7, 8, 9, 1, 5]` changes the input array to `[1, 5, 7, 8, 9, 10]`.
 
 ## Summary
 

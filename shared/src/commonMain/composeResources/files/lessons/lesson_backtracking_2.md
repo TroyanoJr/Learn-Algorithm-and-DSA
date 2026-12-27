@@ -114,6 +114,10 @@ print()
 - Element swapping fixes one item at `start` and restores order via a second swap (**backtrack**).
 - Restoring state after recursive calls ensures the array remains intact for subsequent branches.
 
+**Practical application:** For a small set of appointments, permutations enumerate possible orders; factorial growth limits direct enumeration.
+
+**Example input and result:** For `[1, 2]`, the output enumerates `[1, 2]` and `[2, 1]`; backtracking restores the original array.
+
 ## Summary
 
 Permutation generation uses backtracking to fix elements at each index, recurse on remaining indices, and undo swaps to explore all `N!` orderings.

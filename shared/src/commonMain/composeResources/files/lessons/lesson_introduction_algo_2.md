@@ -14,6 +14,7 @@ In the first situation, doubling the number of items leaves the number of access
 ### Example: Search an Array in Order
 
 ```pseudocode
+// An absent target forces a scan of all input positions.
 numbers = [4, 7, 9]
 target = 7
 result = -1

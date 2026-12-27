@@ -19,6 +19,7 @@ When BFS processes C, D is already discovered through B at distance 2, so its pr
 Each version uses the same undirected adjacency lists, starts at A, marks a vertex when enqueuing it, and records distance and predecessor on first discovery. Distances in A-to-E order are `[0, 1, 1, 2, 3]`; with alphabetical neighbors, the reconstructed path to E is `A-B-D-E`.
 
 ```pseudocode
+// On first discovery, save distance and predecessor to reconstruct a shortest path.
 initialize all distances as undiscovered and predecessors as none
 distance[start] = 0
 predecessor[start] = none
@@ -35,6 +36,7 @@ while queue is not empty
 end while
 ```
 ```cpp
+// On first discovery, save distance and predecessor to reconstruct a shortest path.
 #include <algorithm>
 #include <iostream>
 #include <queue>
@@ -68,6 +70,7 @@ int main() {
 }
 ```
 ```java
+// On first discovery, save distance and predecessor to reconstruct a shortest path.
 import java.util.*;
 class UnweightedShortestPath {
     public static void main(String[] args) {
@@ -131,6 +134,8 @@ else:
 ```
 
 If a target has no recorded distance, it is unreachable from the start. Otherwise follow predecessor links from the target to the start and reverse the list. The BFS work with adjacency lists is `O(V + E)` time and `O(V)` space; storing predecessors and distances also uses `O(V)`.
+
+**Practical application:** A transfer graph with equal-cost connections can find a route using the fewest edges and reconstruct it from predecessors.
 
 ## Summary
 

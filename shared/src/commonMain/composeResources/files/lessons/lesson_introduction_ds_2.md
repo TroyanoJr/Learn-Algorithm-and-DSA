@@ -20,6 +20,7 @@ The choice depends on the required behavior. If the program instead needed to ju
 ### Queue Example
 
 ```pseudocode
+// Add the arrival at the back; serve the earliest waiting student first.
 line = ["Mina", "Leo"]
 line.addToBack("Ava")
 nextStudent = line.removeFromFront()

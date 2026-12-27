@@ -15,6 +15,7 @@ The **Coin Change Problem** asks for the minimum number of coins needed to make 
 The following code computes the minimum coins needed to make amount `11` using coin denominations `[1, 2, 5]`.
 
 ```pseudocode
+// Use positive denominations and already-computed smaller amounts; allow reuse.
 function coinChange(coins, amount)
     dp = array of size (amount + 1) filled with infinity
     dp[0] = 0
@@ -34,6 +35,7 @@ end function
 print(coinChange([1, 2, 5], 11))
 ```
 ```cpp
+// Use positive denominations and already-computed smaller amounts; allow reuse.
 #include <iostream>
 #include <vector>
 #include <algorithm>
@@ -59,6 +61,7 @@ int main() {
 }
 ```
 ```java
+// Use positive denominations and already-computed smaller amounts; allow reuse.
 import java.util.Arrays;
 
 class CoinChangeExample {
@@ -85,6 +88,7 @@ class CoinChangeExample {
 }
 ```
 ```python
+# Use positive denominations and already-computed smaller amounts; allow reuse.
 def coin_change(coins, amount):
     INF = float('inf')
     dp = [INF] * (amount + 1)
@@ -104,6 +108,10 @@ print(coin_change([1, 2, 5], 11))
 
 - **Time Complexity**: `O(W * C + W + 1)`, where `W` is the target amount and `C` is the number of coin denominations; this includes initializing the table and also covers an empty denomination list. With at least one denomination, this is `O(W * C + 1)`.
 - **Auxiliary Space Complexity**: `O(W + 1)` for the 1D DP table, including the base case when `W = 0`.
+
+**Practical application:** A vending system with arbitrary positive denominations can compute the minimum number of coins for an amount rather than assume largest-first is optimal.
+
+**Example input and result:** For coins `[1, 2, 5]` and amount 11, the minimum is `3` coins (5 + 5 + 1).
 
 ## Summary
 

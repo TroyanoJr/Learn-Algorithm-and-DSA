@@ -115,6 +115,10 @@ print(solve_n_queens(0, n, [False]*n, [False]*(2*n), [False]*(2*n)))
 - Diagonals are tracked using `row - col + N` (main) and `row + col` (anti-diagonal).
 - For `N = 4`, there are exactly **2 valid solutions**.
 
+**Practical application:** N-Queens is a teaching model for constraint satisfaction: choices interact, as in small scheduling or placement problems.
+
+**Example input and result:** For a 4 × 4 board, the solver prints `2`, the number of valid placements.
+
 ## Summary
 
 N-Queens demonstrates constraint satisfaction using row-by-row backtracking and fast `O(1)` column/diagonal safety checks.

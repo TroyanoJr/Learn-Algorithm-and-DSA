@@ -12,15 +12,15 @@ A **stack** is a collection where adding and removing items happens at one end, 
 
 Write the top at the right. Start empty, then perform `push(A)`, `push(B)`, `push(C)`, `push(D)`, `push(E)`, `pop()`, `push(F)`, `pop()`:
 
-- **Start** — Stack (bottom → top): `[]`; result: —.
-- **Push A** — Stack: `[A]`; result: —.
-- **Push B** — Stack: `[A, B]`; result: —.
-- **Push C** — Stack: `[A, B, C]`; result: —.
-- **Push D** — Stack: `[A, B, C, D]`; result: —.
-- **Push E** — Stack: `[A, B, C, D, E]`; result: —.
-- **Pop** — Stack: `[A, B, C, D]`; result: `E`.
-- **Push F** — Stack: `[A, B, C, D, F]`; result: —.
-- **Pop** — Stack: `[A, B, C, D]`; result: `F`.
+- **Start** — State: `[]`; The stack is empty.
+- **Push A** — State: `[A]`; A becomes the top.
+- **Push B** — State: `[A, B]`; B becomes the top.
+- **Push C** — State: `[A, B, C]`; C becomes the top.
+- **Push D** — State: `[A, B, C, D]`; D becomes the top.
+- **Push E** — State: `[A, B, C, D, E]`; E becomes the top.
+- **Pop** — State: `[A, B, C, D]`; Popped E; D is now the top.
+- **Push F** — State: `[A, B, C, D, F]`; F becomes the top.
+- **Pop** — State: `[A, B, C, D]`; Popped F; D is now the top.
 
 The bottom item `A` remains untouched: a stack does not provide ordinary access to arbitrary positions. Repeated pops now return D, C, B, then A.
 

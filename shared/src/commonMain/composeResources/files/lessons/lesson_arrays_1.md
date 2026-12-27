@@ -60,6 +60,10 @@ numbers = [10, 20, 30, 40]
 value = numbers[2] # Returns 30
 ```
 
+**Input and result:** `numbers = [10, 20, 30, 40]`, index 2. The variable `value` receives `30` (these examples assign it rather than print it).
+
+**Practical application:** Image pixels can be read by a known position in a flat pixel buffer; index arithmetic avoids scanning earlier pixels.
+
 ## Summary
 
 Arrays provide instant `O(1)` time access because the computer calculates an element's memory address directly using its base address and index offset.

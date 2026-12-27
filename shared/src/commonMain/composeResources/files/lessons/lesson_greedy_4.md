@@ -19,6 +19,7 @@ Take all of A and B (weight 30, value 160). There are 20 capacity units left. Ta
 The examples use the same items and capacity. They sort by value/weight, take whole items while they fit, then take a fraction of the first item that does not fit. Each prints total value `240`.
 
 ```pseudocode
+// Take value-dense items first; use a fraction only when the remaining capacity is smaller.
 items = [(10, 60), (20, 100), (30, 120)]  // (weight, value)
 sort items by value / weight descending
 capacity = 50
@@ -32,6 +33,7 @@ for (weight, value) in items:
 print(totalValue)
 ```
 ```cpp
+// Take value-dense items first; use a fraction only when the remaining capacity is smaller.
 #include <algorithm>
 #include <iostream>
 #include <vector>
@@ -55,6 +57,7 @@ int main() {
 }
 ```
 ```java
+// Take value-dense items first; use a fraction only when the remaining capacity is smaller.
 import java.util.Arrays;
 
 class FractionalKnapsack {
@@ -98,6 +101,8 @@ The ratio rule is optimal for the fractional problem because every taken weight 
 ## Complexity
 
 For `n` items, sorting by ratio takes `O(n log n)` time and the scan takes `O(n)`, for total `O(n log n)`. The item collection uses `O(n)` storage; auxiliary sorting space depends on the sorting implementation. The capacity must be non-negative, and item weights must be positive so each value/weight ratio is defined.
+
+**Practical application:** Allocate a divisible resource, such as a limited amount of raw material, among independent uses with fixed value per unit; do not apply the rule to indivisible purchases.
 
 ## Summary
 

@@ -32,6 +32,7 @@ In **linear probing**, no extra data structures (like linked lists) are used.
 The following code illustrates searching through a bucket chain when two keys hash to the same bucket index `1`.
 
 ```pseudocode
+// Compare keys within the selected bucket, not just their hash values.
 bucketList = [ ("CAT", 100), ("DOG", 200) ]
 targetKey = "DOG"
 foundValue = -1
@@ -46,6 +47,7 @@ end for
 print(foundValue)
 ```
 ```cpp
+// Compare keys within the selected bucket, not just their hash values.
 #include <iostream>
 #include <vector>
 #include <string>
@@ -71,6 +73,7 @@ int main() {
 }
 ```
 ```java
+// Compare keys within the selected bucket, not just their hash values.
 import java.util.ArrayList;
 import java.util.List;
 
@@ -101,6 +104,7 @@ class ChainingSearch {
 }
 ```
 ```python
+# Compare keys within the selected bucket, not just their hash values.
 bucket_list = [("CAT", 100), ("DOG", 200)]
 target_key = "DOG"
 found_value = -1
@@ -118,6 +122,10 @@ print(found_value)
 - Collisions are inevitable due to the Pigeonhole Principle when the number of possible keys exceeds table capacity.
 - **Separate Chaining** uses a linked list at each bucket.
 - **Linear Probing** searches consecutive array slots, wrapping at the end; limit the search to one full cycle when no never-used slot exists.
+
+**Practical application:** Two product IDs may map to the same bucket; a hash map must compare the original keys so it returns the correct record.
+
+**Example input and result:** For the bucket containing CAT → 100 and DOG → 200, looking up DOG prints `200`.
 
 ## Summary
 

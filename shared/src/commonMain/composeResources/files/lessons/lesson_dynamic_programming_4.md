@@ -20,6 +20,7 @@ The following code calculates unique paths in an obstacle-free `R x C` grid. Ass
 *Note on Integer Overflow*: For larger grids (such as a `20 x 20` grid), the number of unique paths is `35,345,263,800`, which exceeds 32-bit signed integer limits. The C++ and Java examples use 64-bit signed integers, which fit 20 x 20 but can overflow for larger grids. Python integers grow dynamically; constant-cost arithmetic is an assumption of the stated time bound.
 
 ```pseudocode
+// The current cell combines paths from above and from the updated left cell.
 function uniquePaths(rows, cols)
     dp = array of size cols filled with 1
     
@@ -34,6 +35,7 @@ end function
 print(uniquePaths(20, 20))
 ```
 ```cpp
+// The current cell combines paths from above and from the updated left cell.
 #include <iostream>
 #include <vector>
 
@@ -53,6 +55,7 @@ int main() {
 }
 ```
 ```java
+// The current cell combines paths from above and from the updated left cell.
 import java.util.Arrays;
 
 class UniquePathsExample {
@@ -74,6 +77,7 @@ class UniquePathsExample {
 }
 ```
 ```python
+# The current cell combines paths from above and from the updated left cell.
 def unique_paths(rows, cols):
     dp = [1] * cols
     for r in range(1, rows):
@@ -88,6 +92,10 @@ print(unique_paths(20, 20))
 
 - **Time Complexity**: `O(R * C)`, visiting every cell once.
 - **Space Complexity**: Optimized to `O(C)` auxiliary space using a 1D running row.
+
+**Practical application:** Counting constrained right/down routes on a rectangular grid is useful as a simple model for layout or routing choices; obstacles would require modified states and transitions.
+
+**Example input and result:** For a 20 × 20 unobstructed grid, the right/down path count is `35345263800`.
 
 ## Summary
 

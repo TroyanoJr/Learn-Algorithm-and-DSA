@@ -103,6 +103,10 @@ print(fib_memo(47))
 - **Memoization (Top-Down)** caches recursive function calls to eliminate redundant operations.
 - Memoizing Fibonacci reduces execution time from exponential `O(2ⁿ)` to linear `O(N)`.
 
+**Practical application:** A planner with repeated identical subproblems can cache their computed costs, provided the state includes all information that affects the result.
+
+**Example input and result:** The example computes F(47) with F(0) = 0 and F(1) = 1, returning `2971215073`.
+
 ## Summary
 
 Dynamic Programming solves overlapping subproblems once. Memoization stores recursive results in a lookup table, transforming exponential recursion into `O(N)` execution.

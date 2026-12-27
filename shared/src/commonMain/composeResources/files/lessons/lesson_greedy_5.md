@@ -23,6 +23,7 @@ for coin in denominations:
 print(coins)
 ```
 ```cpp
+// Run the largest-first rule on an amount for which it is not optimal.
 #include <iostream>
 #include <vector>
 
@@ -41,6 +42,7 @@ int main() {
 }
 ```
 ```java
+// Run the largest-first rule on an amount for which it is not optimal.
 import java.util.ArrayList;
 import java.util.List;
 
@@ -60,6 +62,7 @@ class GreedyCounterexample {
 }
 ```
 ```python
+# Run the largest-first rule on an amount for which it is not optimal.
 denominations = [4, 3, 1]
 remaining = 6
 coins = []

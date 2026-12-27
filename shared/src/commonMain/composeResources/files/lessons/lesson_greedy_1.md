@@ -25,6 +25,7 @@ For this particular objective, choosing shorter distances first is safe: replaci
 The pseudocode and programs apply the shortest-first rule to the same independent stop distances. The selected distances are 2, 3, and 4.
 
 ```pseudocode
+// Choose the cheapest remaining affordable independent item first.
 distances = [2, 3, 4, 6]
 sort distances in ascending order
 remaining = 10
@@ -36,6 +37,7 @@ for distance in distances:
 print(chosen)
 ```
 ```cpp
+// Choose the cheapest remaining affordable independent item first.
 #include <algorithm>
 #include <iostream>
 #include <vector>
@@ -56,6 +58,7 @@ int main() {
 }
 ```
 ```java
+// Choose the cheapest remaining affordable independent item first.
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -77,6 +80,7 @@ class GreedyFundamentals {
 }
 ```
 ```python
+# Choose the cheapest remaining affordable independent item first.
 distances = [2, 3, 4, 6]
 distances.sort()
 remaining = 10

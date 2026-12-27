@@ -38,6 +38,7 @@ print(dequeue(queue))     // first
 print(front(queue))       // second
 ```
 ```cpp
+// The earliest enqueued value remains at the front until removed.
 #include <iostream>
 #include <queue>
 #include <string>
@@ -50,6 +51,7 @@ int main() {
 }
 ```
 ```java
+// The earliest enqueued value remains at the front until removed.
 import java.util.ArrayDeque;
 import java.util.Queue;
 class QueueExample {
@@ -63,6 +65,7 @@ class QueueExample {
 }
 ```
 ```python
+# The earliest enqueued value remains at the front until removed.
 from collections import deque
 values = deque(["first", "second"])
 print(values[0])
@@ -71,6 +74,8 @@ print(values[0])
 ```
 
 The queue is now `[second]`. Check for emptiness before an operation that requires a front item; standard libraries differ in how they report an empty removal.
+
+**Example input and result:** Enqueue `first`, then `second`; peek, dequeue, and peek produce `first`, `first`, `second` in that order.
 
 ## Summary
 

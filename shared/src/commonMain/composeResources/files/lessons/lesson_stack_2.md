@@ -15,6 +15,7 @@ The pseudocode and language examples below push 7 and 4, inspect the top without
 ### Code Example: Guarded Stack Operations
 
 ```pseudocode
+// Inspect the top without removing it; check the empty case before popping.
 push(stack, value): add value at top
 pop(stack):
     if isEmpty(stack): report underflow
@@ -73,6 +74,8 @@ A dynamic-array-backed stack has **amortized O(1)** push: most pushes write one 
 The stack stores n elements, so space is **O(n)**. The abstract interface stays the same even when its implementation changes.
 
 In these examples, each ordinary top operation touches one item. A dynamic array's append is amortized O(1), but one append can be O(n) when capacity growth copies existing items; a linked stack's top update is O(1) when allocation succeeds.
+
+**Practical application:** An editor can peek at the most recent undo action before removing it from the undo stack.
 
 ## Summary
 

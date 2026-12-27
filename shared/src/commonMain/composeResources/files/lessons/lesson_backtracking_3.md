@@ -118,6 +118,10 @@ print()
 - **Pruning** halts recursion early when constraints are violated (`currentSum > target`).
 - Backtracking cleans up `currentList` (`pop_back()`) to restore state for subsequent candidate loops.
 
+**Practical application:** A small budget search can enumerate combinations of positive-price items that sum to an exact amount, respecting the chosen reuse policy.
+
+**Example input and result:** With candidates `[2, 3]`, target 5 and reuse allowed, the only nondecreasing combination printed is `[2, 3]`.
+
 ## Summary
 
 Combinations explore element subsets. Using `startIndex` avoids duplicate orderings of index choices, and pruning invalid sums dramatically reduces state-space search time.

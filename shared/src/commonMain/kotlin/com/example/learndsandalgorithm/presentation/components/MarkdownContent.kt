@@ -799,7 +799,13 @@ private fun beforeStoreDetail(beforeQueue: String): String? {
 }
 
 fun parseTraceStepItem(itemText: String): TraceStepData? {
-    val trimmed = itemText.trim().removePrefix("-").removePrefix("*").trim()
+    val trimmed = itemText.trim().removePrefix("- ").removePrefix("* ").trim()
+    // Author-declared states are complete snapshots, not the first bracketed token.
+    val explicit = Regex("^\\*\\*(.+?)\\*\\* — State: `([^`]+)`; (.+)$").matchEntire(trimmed)
+    if (explicit != null) {
+        return TraceStepData(explicit.groupValues[1], explicit.groupValues[2], explicit.groupValues[3])
+    }
+    if (trimmed.contains(" — State:")) return null // malformed explicit item stays a normal bullet
 
     // 1. Check for Queue: [...] pattern (Kahn's algorithm)
     if (trimmed.contains("Queue:")) {
@@ -835,18 +841,10 @@ fun parseTraceStepItem(itemText: String): TraceStepData? {
         }
     }
 
-    val firstOpen = trimmed.indexOf('[')
-    if (firstOpen == -1) return null
-
-    val lastClose = trimmed.indexOf(']', firstOpen)
-    if (lastClose == -1) return null
-
-    val candidateSnapshot = trimmed.substring(firstOpen, lastClose + 1).trim()
-    val inside = candidateSnapshot.substring(1, candidateSnapshot.length - 1).trim()
-    if (inside.contains("\n") || inside.contains("#")) return null
-
-    val rawBefore = trimmed.substring(0, firstOpen).trim()
-    val rawAfter = trimmed.substring(lastClose + 1).trim()
+    val legacy = Regex("^(.+?):\\s*`(\\[[^`\\[\\]#]*\\])`(.*)$").matchEntire(trimmed) ?: return null
+    val candidateSnapshot = legacy.groupValues[2]
+    val rawBefore = legacy.groupValues[1].trim()
+    val rawAfter = legacy.groupValues[3].trim()
 
     if (rawBefore.isEmpty()) return null
 
@@ -858,14 +856,16 @@ fun parseTraceStepItem(itemText: String): TraceStepData? {
         action = parts[0].trim()
         val extra = parts[1].trim()
         if (extra.isNotEmpty()) {
-            detail = if (detail != null) "$extra; $detail" else extra
+            val remainder = detail?.trimStart('.', '`', ';', '—', ',', ' ')
+            detail = if (remainder.isNullOrBlank()) extra else "$extra; $remainder"
         }
     } else if (action.contains(":") && !action.startsWith("http")) {
         val parts = action.split(":", limit = 2)
         action = parts[0].trim()
         val extra = parts[1].trim()
         if (extra.isNotEmpty()) {
-            detail = if (detail != null) "$extra; $detail" else extra
+            val remainder = detail?.trimStart('.', '`', ';', '—', ',', ' ')
+            detail = if (remainder.isNullOrBlank()) extra else "$extra; $remainder"
         }
     }
 
@@ -908,8 +908,8 @@ private fun groupTraceSequenceBlocks(blocks: List<MarkdownBlock>): List<Markdown
                 result.add(MarkdownBlock.TraceSequenceBlock(traceSteps))
                 i = j
             } else {
-                result.add(blocks[i])
-                i++
+                result.addAll(group)
+                i = j
             }
         } else {
             result.add(blocks[i])

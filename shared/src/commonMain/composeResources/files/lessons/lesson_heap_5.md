@@ -16,15 +16,20 @@ Heap Sort sorts an array in place by first making a **max-heap**, then repeatedl
 
 For `[4, 1, 3, 2]`, bottom-up construction produces max-heap `[4, 2, 3, 1]`:
 
-- Swap root 4 with the last heap item 1: `[1, 2, 3, 4]`; heap boundary is now index 2. Sift down by swapping 1 with larger child 3: `[3, 2, 1, 4]`.
-- Swap root 3 with the last item in the heap, 1: `[1, 2, 3, 4]`; heap boundary is index 1. Sift down to get `[2, 1, 3, 4]`.
-- Swap 2 and 1: `[1, 2, 3, 4]`. The full array is sorted ascending.
+- **Initial max-heap** — State: `[4, 2, 3, 1]`; All four elements are in the active heap.
+- **Move 4 to sorted suffix** — State: `[1, 2, 3, 4]`; Swap indices 0 and 3. Active heap indices 0–2; sorted suffix [4].
+- **Sift down** — State: `[3, 2, 1, 4]`; Swap 1 with the larger child 3. The active prefix is a max-heap again.
+- **Move 3 to sorted suffix** — State: `[1, 2, 3, 4]`; Swap indices 0 and 2. Active heap indices 0–1; sorted suffix [3, 4].
+- **Sift down** — State: `[2, 1, 3, 4]`; Swap 1 with its child 2 to restore the heap property.
+- **Move 2 to sorted suffix** — State: `[1, 2, 3, 4]`; Swap indices 0 and 1. Only one element remains active; the full array is sorted.
 
 Building the heap takes `O(n)`. There are `n - 1` extractions, each with at most `O(log n)` sift-down, so Heap Sort takes `O(n log n)` time. The standard array implementation sorts in place and uses `O(1)` auxiliary space (ignoring a constant-sized temporary for swaps). It is not generally stable.
 
 ## Data Structure vs. Algorithm
 
 A **heap** is the parent-child-ordered tree structure that supports efficient priority operations. **Heap Sort** is a sorting algorithm that uses a heap arrangement to order an entire array. Using a heap as a priority queue does not by itself mean the program is performing Heap Sort.
+
+**Practical application:** Heap Sort is a useful in-memory comparison sort when a worst-case O(n log n) guarantee and constant auxiliary space matter more than stability.
 
 ## Summary
 

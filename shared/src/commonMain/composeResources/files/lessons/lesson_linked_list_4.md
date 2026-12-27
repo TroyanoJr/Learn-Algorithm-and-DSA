@@ -10,11 +10,12 @@ Removing the first node in a list does not require finding a predecessor. You si
 
 ### Trace on List `[12] → [7] → [19] → null`:
 Goal: Remove the head node (`[12]`).
-- **Initial:** `head → [12] → [7] → [19] → null`
-- **Step 1:** Store `temp = head` (`[12]`).
-- **Step 2:** Advance `head = head.next` (so `head` now points to `[7]`).
-- **Step 3:** Free/unlink `temp` memory if required by the language.
-- **Result:** `head → [7] → [19] → null`
+
+- **Initial** — State: `head → [12] → [7] → [19] → null`; The first node is 12.
+- **Save old head** — State: `head → [12] → [7] → [19] → null`; Set `temp = head` so the old head remains available for cleanup.
+- **Advance head** — State: `head → [7] → [19] → null`; Set `head = head.next`; 12 is no longer reachable through head.
+- **Release old node** — State: `head → [7] → [19] → null`; Free the detached node in C++; managed languages reclaim it when no references remain.
+- **Result** — State: `head → [7] → [19] → null`; The list begins with 7.
 
 **Empty List Case:** If `head` is `null`, there is nothing to remove; return `null`.
 **Single-Node List Case:** If `head` points to `[12] → null`, `head = head.next` sets `head` to `null`, correctly leaving an empty list.
@@ -29,11 +30,12 @@ This bypasses `targetNode`, routing the predecessor link directly to the node fo
 
 ### Trace on List `[12] → [7] → [19] → null`:
 Goal: Remove node with value `7`.
-- **Initial:** `head → [12] → [7] → [19] → null`
-- **Step 1:** Traverse to find `target = [7]` and its predecessor `prev = [12]`.
-- **Step 2:** Bypass `[7]` by setting `prev.next = target.next` (so `[12].next = [19]`).
-- **Step 3:** Free/unlink target node `[7]`.
-- **Result:** `head → [12] → [19] → null`
+
+- **Initial** — State: `head → [12] → [7] → [19] → null`; Locate the target and its predecessor.
+- **Find target** — State: `head → [12] → [7] → [19] → null`; `target` refers to 7 and `prev` to 12.
+- **Bypass target** — State: `head → [12] → [19] → null`; Set `prev.next = target.next`, connecting 12 to 19.
+- **Release detached node** — State: `head → [12] → [19] → null`; Free the detached node in C++ or release references in managed languages.
+- **Result** — State: `head → [12] → [19] → null`; 7 is removed; 12 and 19 remain in order.
 
 ## 3. Handling Unfound Target Values
 
@@ -260,6 +262,8 @@ print_list(head)                # Output: 12 19
 head = remove_head(head)        # List: 19
 print_list(head)                # Output: 19
 ```
+
+**Practical application:** A scheduler can unlink a canceled task while preserving the order of the remaining tasks, provided the predecessor is known.
 
 ## Summary
 

@@ -65,6 +65,7 @@ int main() {
 }
 ```
 ```java
+// Check the load after insertion; a real resize must rehash existing entries.
 class ResizingExample {
     public static void main(String[] args) {
         int capacity = 4;
@@ -83,6 +84,7 @@ class ResizingExample {
 }
 ```
 ```python
+# Check the load after insertion; a real resize must rehash existing entries.
 capacity = 4
 size = 3
 
@@ -101,6 +103,10 @@ else:
 - Hash table operations have **expected O(1) table work** when hashing distributes keys well, load is controlled, and hash and equality costs are constant.
 - Higher load can increase collision and probe costs; a particular threshold such as 0.75 is an implementation choice.
 - Geometric resizing can preserve expected amortized O(1) insertion when rebuilding and hash distribution satisfy the assumptions above.
+
+**Practical application:** As a cache grows, resizing can keep expected probe or chain lengths short, although the resize itself temporarily costs more.
+
+**Example input and result:** Capacity 4 with 3 entries becomes 4 entries after insertion. Load factor 1.0 exceeds 0.75, so the example prints `Resized to 8`. This illustrates the resize decision, not a full rehash implementation.
 
 ## Summary
 

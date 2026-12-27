@@ -17,6 +17,7 @@ String and sequence alignment problems compare two sequences to find similaritie
 The following code computes the LCS length for strings `"abcde"` and `"ace"` (3). Either empty sequence yields 0. It returns only the length; reconstructing a subsequence requires tracing compatible choices through the table or other retained information. For non-ASCII text, C++ string bytes, Java UTF-16 code units and Python code points need not represent the same sequence elements.
 
 ```pseudocode
+// Match equal final characters; otherwise keep the better of the two shorter prefixes.
 function longestCommonSubsequence(text1, text2)
     m = length(text1)
     n = length(text2)
@@ -37,6 +38,7 @@ end function
 print(longestCommonSubsequence("abcde", "ace"))
 ```
 ```cpp
+// Match equal final characters; otherwise keep the better of the two shorter prefixes.
 #include <iostream>
 #include <string>
 #include <vector>
@@ -64,6 +66,7 @@ int main() {
 }
 ```
 ```java
+// Match equal final characters; otherwise keep the better of the two shorter prefixes.
 class LCSIterative {
     static int longestCommonSubsequence(String text1, String text2) {
         int m = text1.length();
@@ -88,6 +91,7 @@ class LCSIterative {
 }
 ```
 ```python
+# Match equal final characters; otherwise keep the better of the two shorter prefixes.
 def longest_common_subsequence(text1, text2):
     m, n = len(text1), len(text2)
     dp = [[0] * (n + 1) for _ in range(m + 1)]
@@ -106,6 +110,8 @@ print(longest_common_subsequence("abcde", "ace"))
 
 - **Time Complexity**: `O((M + 1) * (N + 1))`, including table initialization, where `M` and `N` are the lengths of the two strings.
 - **Space Complexity**: `O((M + 1) * (N + 1))` for the 2D DP grid (length alone can use `O(min(M, N) + 1)` with rolling rows). The C++ example also copies the input strings.
+
+**Practical application:** LCS can help compare document revisions by finding ordered shared elements; practical diff tools may use different or optimized algorithms.
 
 ## Summary
 
