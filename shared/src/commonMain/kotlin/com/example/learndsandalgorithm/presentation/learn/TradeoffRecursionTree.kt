@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -23,8 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -93,9 +95,9 @@ internal fun TradeoffRecursionTree(
                 val selectedLabel = if (selection == TradeoffTreeSelection.BALANCED) "Balanced Tree" else "Unbalanced Tree"
                 Text("$selectedLabel ▾", color = accent,
                     modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                AppOverlayMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     listOf(TradeoffTreeSelection.BALANCED to "Balanced Tree", TradeoffTreeSelection.UNBALANCED to "Unbalanced Tree").forEach { (option, label) ->
-                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                        AppOverlayMenuItem(isSelected = option == selection, text = { Text(label) }, onClick = {
                             menuOpen = false
                             onSelectionChanged(option)
                         })

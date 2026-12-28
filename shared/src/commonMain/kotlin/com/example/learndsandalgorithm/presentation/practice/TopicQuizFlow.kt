@@ -1,5 +1,7 @@
 package com.example.learndsandalgorithm.presentation.practice
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayAlertDialog
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -25,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -559,7 +560,8 @@ fun TopicQuizFlow(
         } else handleBack()
     }
     exitConfirmation?.let { original ->
-        AlertDialog(
+        AppOverlayAlertDialog(
+            destructiveConfirm = true,
             onDismissRequest = { exitConfirmation = null },
             title = { Text("Leave quiz?") },
             text = { Text("Your current quiz progress will be lost.") },

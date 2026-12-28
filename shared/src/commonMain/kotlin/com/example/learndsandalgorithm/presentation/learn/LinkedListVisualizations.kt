@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,8 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalTextStyle
@@ -874,9 +876,9 @@ internal fun LinkedListScenarioSelector(
     Box {
         Text((options.firstOrNull { it.first == selected }?.second ?: selected) + " ▾",
             color = OrangeAccent, modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        AppOverlayMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             options.forEach { (value, label) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; onSelected(value) })
+                AppOverlayMenuItem(isSelected = value == selected, text = { Text(label) }, onClick = { menuOpen = false; onSelected(value) })
             }
         }
     }

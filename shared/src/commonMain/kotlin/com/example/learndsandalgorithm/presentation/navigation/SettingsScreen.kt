@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayChoiceRow
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayAlertDialog
+
 import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
 import kotlinx.coroutines.flow.StateFlow
 import com.example.learndsandalgorithm.core.billing.PremiumBillingActions
@@ -114,19 +118,19 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
             Text("Learn DS and Algorithms · TroyaDev", color = Secondary, style = AppTypography.caption)
         }
     }
-    if (speedDialog) AlertDialog(onDismissRequest = { speedDialog = false }, title = { Text("Playback Speed") }, text = {
-        Column { PlaybackPreferencesRepository.supportedSpeeds.forEach { value -> SettingsRow(formatPlaybackSpeed(value), if (value == speed) "Selected" else "") {
+    if (speedDialog) AppOverlayAlertDialog(onDismissRequest = { speedDialog = false }, title = { Text("Playback Speed") }, text = {
+        Column { PlaybackPreferencesRepository.supportedSpeeds.forEach { value -> AppOverlayChoiceRow(formatPlaybackSpeed(value), isSelected = value == speed) {
             runCatching { preferences.setDefaultSpeed(value) }.onSuccess { speed = value; speedDialog = false }.onFailure { error = "Could not save playback speed." }
         } } }
     }, confirmButton = { TextButton(onClick = { speedDialog = false }) { Text("Close") } })
-    if (resetDialog) AlertDialog(onDismissRequest = { resetDialog = false }, title = { Text("Reset Progress?") }, text = { Text("Completed lessons, saved lesson answers, practice results, earned XP, and study streak will be permanently reset. Purchases, passes, reward progress, and preferences will be preserved.") },
+    if (resetDialog) AppOverlayAlertDialog(destructiveConfirm = true, onDismissRequest = { resetDialog = false }, title = { Text("Reset Progress?") }, text = { Text("Completed lessons, saved lesson answers, practice results, earned XP, and study streak will be permanently reset. Purchases, passes, reward progress, and preferences will be preserved.") },
         confirmButton = { TextButton(onClick = { resetDialog = false; runCatching { resetProgressIfConfirmed(true, progressRepository) }.onSuccess { onReset() }.onFailure { onReset(); error = "Could not reset progress. Some data may remain." } }) { Text("Reset Progress") } },
         dismissButton = { TextButton(onClick = { resetDialog = false }) { Text("Cancel") } })
-    if (statsDialog) AlertDialog(onDismissRequest = { statsDialog = false }, title = { Text("Learning Statistics") }, text = {
+    if (statsDialog) AppOverlayAlertDialog(onDismissRequest = { statsDialog = false }, title = { Text("Learning Statistics") }, text = {
         if (statsLoading) CircularProgressIndicator() else HomeStatistics(statistics)
     }, confirmButton = { TextButton(onClick = { statsDialog = false }) { Text("Close") } })
-    if (aboutDialog) AlertDialog(onDismissRequest = { aboutDialog = false }, title = { Text("Learn DS and Algorithms") }, text = { Text("Learn data structures and algorithms through lessons, visualizations, and practice.") }, confirmButton = { TextButton(onClick = { aboutDialog = false }) { Text("Close") } })
-    error?.let { message -> AlertDialog(onDismissRequest = { error = null }, title = { Text("Unable to complete action") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { error = null }) { Text("Close") } }) }
+    if (aboutDialog) AppOverlayAlertDialog(onDismissRequest = { aboutDialog = false }, title = { Text("Learn DS and Algorithms") }, text = { Text("Learn data structures and algorithms through lessons, visualizations, and practice.") }, confirmButton = { TextButton(onClick = { aboutDialog = false }) { Text("Close") } })
+    error?.let { message -> AppOverlayAlertDialog(onDismissRequest = { error = null }, title = { Text("Unable to complete action") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { error = null }) { Text("Close") } }) }
 }
 
 @Composable

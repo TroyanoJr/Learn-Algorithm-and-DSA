@@ -1,5 +1,7 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayAlertDialog
+
 import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
 import kotlinx.coroutines.flow.StateFlow
 import com.example.learndsandalgorithm.core.billing.*
@@ -13,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -309,7 +310,7 @@ internal fun PremiumScreen(
     }
     }
     notice?.let { message ->
-        AlertDialog(onDismissRequest = { notice = null }, title = { Text("Purchase information") }, text = { Text(message) },
+        AppOverlayAlertDialog(onDismissRequest = { notice = null }, title = { Text("Purchase information") }, text = { Text(message) },
             confirmButton = { TextButton(onClick = { notice = null }) { Text("Close") } })
     }
 }

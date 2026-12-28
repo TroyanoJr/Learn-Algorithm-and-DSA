@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -171,9 +173,9 @@ internal fun ApplicationScenarioSelector(
     Box(Modifier.padding(bottom = 6.dp)) {
         Text(hashApplicationOptions.first { it.first == selectedScenario }.second + " ▾", color = OrangeAccent,
             modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
-        DropdownMenu(menuOpen, { menuOpen = false }) {
+        AppOverlayMenu(menuOpen, { menuOpen = false }) {
             hashApplicationOptions.forEach { (scenario, label) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; onScenarioSelected(scenario) })
+                AppOverlayMenuItem(isSelected = scenario == selectedScenario, text = { Text(label) }, onClick = { menuOpen = false; onScenarioSelected(scenario) })
             }
         }
     }

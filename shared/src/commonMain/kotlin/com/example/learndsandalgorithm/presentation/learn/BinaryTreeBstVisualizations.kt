@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -205,9 +207,9 @@ private fun BstScenarioSelector(
             Text(bstSelectedScenarioLabel(selectedScenario, true) + " ▾",
                 color = OrangeAccent, fontSize = 12.sp, lineHeight = 15.sp,
                 modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            AppOverlayMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 options.forEach { (scenario, label) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                    AppOverlayMenuItem(isSelected = scenario == selectedScenario, text = { Text(label) }, onClick = {
                         menuOpen = false
                         onScenarioSelected(scenario)
                     })

@@ -1,5 +1,40 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import com.example.learndsandalgorithm.core.billing.*
+import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
+import com.example.learndsandalgorithm.core.advertising.CommercialEntitlementProvider
+import com.russhwolf.settings.Settings
+import kotlinx.coroutines.flow.MutableStateFlow
+
+import com.example.learndsandalgorithm.presentation.learn.QuickReferenceScreen
+import com.example.learndsandalgorithm.presentation.learn.LocalVisualizerSpeed
+import com.example.learndsandalgorithm.presentation.learn.VisualizerSpeedState
+import com.example.learndsandalgorithm.presentation.learn.VisualizerPlaybackBar
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayColors
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayAlertDialog
+
+import androidx.compose.ui.unit.Density
+
+import androidx.compose.ui.platform.LocalDensity
+
+import androidx.compose.ui.graphics.Color
+
+import androidx.compose.runtime.SideEffect
+
+import androidx.compose.runtime.CompositionLocalProvider
+
+import androidx.compose.material3.TextButton
+
+import androidx.compose.material3.Text
+
+import androidx.compose.foundation.layout.Box
+
 import android.view.KeyEvent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -75,6 +110,174 @@ class SettingsRootNavigationUiTest {
         } catch (e: ComposeTimeoutException) {
             throw AssertionError("Scroll restoration failed for $tag: expected=$expected, observed=$observed, tolerance=$tolerance", e)
         }
+    }
+
+    @Test fun overlayDialogsAndSelectorsAtNormalFont() = verifyOverlayComponents(1f)
+    @Test fun overlayDialogsAndSelectorsAtLargeFont() = verifyOverlayComponents(1.5f)
+
+    private fun verifyOverlayComponents(scale: Float) = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        var showDialog by mutableStateOf(true)
+        var showMenu by mutableStateOf(false)
+        var chosen by mutableStateOf(0)
+        var confirmed = 0
+        var titleColor: Color? = null
+        var confirmColor: Color? = null
+        var dismissColor: Color? = null
+        var menuColor: Color? = null
+        setContent {
+            MaterialTheme {
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(density, scale)) {
+                    Box {
+                        if (showDialog) AppOverlayAlertDialog(
+                            onDismissRequest = { showDialog = false }, destructiveConfirm = true,
+                            title = {
+                                val color = MaterialTheme.colorScheme.surface
+                                SideEffect { titleColor = color }
+                                Text("Test confirmation")
+                            },
+                            text = { androidx.compose.foundation.layout.Column { repeat(16) { Text("Detail number $it") } } },
+                            confirmButton = {
+                                val color = MaterialTheme.colorScheme.primary
+                                SideEffect { confirmColor = color }
+                                TextButton(onClick = { confirmed++; showDialog = false }) { Text("Confirm action") }
+                            },
+                            dismissButton = {
+                                val color = MaterialTheme.colorScheme.primary
+                                SideEffect { dismissColor = color }
+                                TextButton(onClick = { showDialog = false }) { Text("Cancel action") }
+                            }
+                        )
+                        AppOverlayMenu(showMenu, { showMenu = false }) {
+                            val color = MaterialTheme.colorScheme.surfaceContainer
+                            SideEffect { menuColor = color }
+                            repeat(16) { index -> AppOverlayMenuItem(index == chosen, { Text("Option $index") }) { chosen = index; showMenu = false } }
+                        }
+                    }
+                }
+            }
+        }
+        onNodeWithText("Test confirmation").assertIsDisplayed()
+        onNodeWithText("Detail number 15").performScrollTo().assertIsDisplayed()
+        runOnIdle {
+            assertEquals(AppOverlayColors.Surface, titleColor)
+            assertEquals(AppOverlayColors.Destructive, confirmColor)
+            assertEquals(AppOverlayColors.SecondaryText, dismissColor)
+        }
+        onNodeWithText("Cancel action").assertIsDisplayed().performClick()
+        runOnIdle { assertEquals(0, confirmed); showMenu = true }
+        onNodeWithText("Option 0").assertIsSelected()
+        onNodeWithText("Option 15").performScrollTo().assertIsDisplayed().performClick()
+        runOnIdle { assertEquals(15, chosen); assertEquals(AppOverlayColors.Surface, menuColor); showDialog = true }
+        onNodeWithText("Confirm action").assertIsDisplayed().performClick()
+        runOnIdle { assertEquals(1, confirmed) }
+    }
+
+    @Test fun settingsOverlaySpeedAndCancelResetPreserveState() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        val lesson = runBlocking { f.content.getTopics().first().let { f.content.getLessonsByTopic(it.id).first() } }
+        assertTrue(f.progress.markLessonCompleted(lesson.id, lesson.xp) is CompletionResult.Completed)
+        val before = f.progress.getCompletedLessonIds()
+        f.preferences.setDefaultSpeed(1f)
+        setContent { f.Root() }
+        awaitTag("root-home-scroll")
+        openSettings()
+        onNodeWithText("Playback Speed").performScrollTo().performClick()
+        onNode(hasText("1x") and isSelected()).assertIsDisplayed()
+        onNodeWithText("1.5x").performClick()
+        runOnIdle { assertEquals(1.5f, f.preferences.getDefaultSpeed()) }
+        onNodeWithText("Reset Progress").performScrollTo().performClick()
+        onNodeWithText("Cancel").assertIsDisplayed().performClick()
+        runOnIdle { assertEquals(before, f.progress.getCompletedLessonIds()) }
+        onNodeWithText("Learning Statistics").performScrollTo().performClick()
+        onNodeWithText("Close").assertIsDisplayed().performClick()
+        onNodeWithText("About the App").performScrollTo().performClick()
+        onNodeWithText("Close").assertIsDisplayed().performClick()
+    }
+
+    @Test fun realReferenceAndPlaybackSelectorsKeepSelection() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        val topics = runBlocking { f.content.getTopics() }
+        val first = topics[0]
+        val second = topics.first { candidate ->
+            candidate.id != first.id && topics.count { it.title == candidate.title } == 1
+        }
+        var topicId by mutableStateOf(first.id)
+        var showPlayback by mutableStateOf(false)
+        val speed = VisualizerSpeedState(1f)
+        setContent { MaterialTheme {
+            if (showPlayback) CompositionLocalProvider(LocalVisualizerSpeed provides speed) {
+                VisualizerPlaybackBar(false, false, false, {}, {}, {}, {})
+            } else QuickReferenceScreen(f.content, f.access, topicId, { topicId = it }, {}, {}, false)
+        } }
+        val category = if (first.category == com.example.learndsandalgorithm.domain.model.TopicCategory.DATA_STRUCTURES) "Data Structures" else "Algorithms"
+        val anchor = "${first.title} · $category"
+        awaitText(anchor)
+        onNodeWithText(anchor).performClick()
+        onNode(hasText(first.title) and isSelected()).assertExists()
+        onNode(hasText(second.title) and hasClickAction() and
+            SemanticsMatcher.expectValue(SemanticsProperties.Selected, false)).performScrollTo().performClick()
+        runOnIdle { assertEquals(second.id, topicId); showPlayback = true }
+        onNodeWithText("1x").performClick()
+        onNode(hasText("1x · Normal") and isSelected()).assertExists()
+        onNodeWithText("2x · Faster").performClick()
+        runOnIdle { assertEquals(2f, speed.multiplier) }
+        onNodeWithText("2x").assertIsDisplayed()
+    }
+
+    @Test fun unlockCustomDialogRemainsDismissibleWithoutCommercialSideEffects() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        val lesson = runBlocking { f.content.getTopics().flatMap { f.content.getLessonsByTopic(it.id) }.first { it.id !in FreeLessonCatalog.lessonIds } }
+        var show by mutableStateOf(true)
+        var premiumRequests = 0
+        setContent { MaterialTheme {
+            if (show) UnlockModal(lesson.id, f.content, f.monetization, f.access, onDismiss = { show = false }, onPremium = { premiumRequests++ })
+        } }
+        awaitText("Unlock this lesson")
+        awaitText("Lesson Pass")
+        onNodeWithText("Not now").performScrollTo().performClick()
+        onNodeWithText("Unlock this lesson").assertDoesNotExist()
+        runOnIdle { assertEquals(0, premiumRequests); assertTrue(f.progress.getCompletedLessonIds().isEmpty()) }
+    }
+
+    @Test fun premiumStoreFailureUsesStyledNoticeWithoutPayment() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        var launches = 0
+        val billing = PremiumBillingActions(
+            false,
+            MutableStateFlow(BillingConnectionSnapshot(BillingConnectionState.DISCONNECTED, BillingAvailability.UNKNOWN, null)),
+            MutableStateFlow(LifetimePurchaseSnapshot()),
+            MutableStateFlow(PurchaseCheckStatus.IDLE),
+            CommercialEntitlementProvider { CommercialEntitlement.VERIFIED_NON_PREMIUM },
+            { error("Controlled store failure") },
+            { launches++; LifetimePurchaseOutcome.FAILED },
+            {}
+        )
+        setContent { MaterialTheme { PremiumScreen(f.monetization, {}, billing = billing) } }
+        awaitText("Purchase information")
+        onNodeWithText("Could not load the store product.").assertIsDisplayed()
+        onNodeWithText("Close").performClick()
+        onNodeWithText("Purchase information").assertDoesNotExist()
+        runOnIdle { assertEquals(0, launches) }
+    }
+
+    @Test fun settingsWriteFailureDisplaysNoticeAndPreservesPreference() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        val prefs = PlaybackPreferencesRepository(object : Settings by MapSettings() {
+            override fun putString(key: String, value: String) { error("Controlled write failure") }
+        })
+        setContent { MaterialTheme {
+            SettingsScreen({}, prefs, f.progress, f.monetization, f.content, {}, {})
+        } }
+        onNodeWithText("Playback Speed").performScrollTo().performClick()
+        onNodeWithText("1.5x").performClick()
+        awaitText("Unable to complete action")
+        onNodeWithText("Could not save playback speed.").assertIsDisplayed()
+        systemBack()
+        onNodeWithText("Unable to complete action").assertDoesNotExist()
+        onNode(hasText("1x") and isSelected()).assertExists()
+        onNodeWithText("Close").performClick()
+        runOnIdle { assertEquals(1f, prefs.getDefaultSpeed()) }
     }
 
     @Test fun allThreeRootSettingsEntriesReturnToTheirOwnTab() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {

@@ -1,11 +1,13 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -53,9 +55,9 @@ internal fun DequeVisualizationCard() {
             var menuOpen by remember { mutableStateOf(false) }
             Box {
                 Text(dequeScenarioNames[scenario.ordinal] + " ▾", color = Color(0xFFFA6E13), modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
-                DropdownMenu(menuOpen, { menuOpen = false }) {
+                AppOverlayMenu(menuOpen, { menuOpen = false }) {
                     dequeScenarioGroups.forEach { (groupName, options) -> options.forEach { option ->
-                        DropdownMenuItem(text = { Text("$groupName: ${dequeScenarioNames[option.ordinal]}") }, onClick = { scenario = option; menuOpen = false })
+                        AppOverlayMenuItem(isSelected = option == scenario, text = { Text("$groupName: ${dequeScenarioNames[option.ordinal]}") }, onClick = { scenario = option; menuOpen = false })
                     } }
                 }
             }

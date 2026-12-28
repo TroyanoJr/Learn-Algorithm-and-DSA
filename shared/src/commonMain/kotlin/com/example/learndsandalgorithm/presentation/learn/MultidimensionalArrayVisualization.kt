@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -11,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
@@ -99,9 +101,9 @@ internal fun MultidimensionalArrayVisualizationCard() {
             var menu by remember { mutableStateOf(false) }
             Box {
                 Text(labels[scenario.ordinal] + " ▾", color = Color(0xFFFA6E13), modifier = Modifier.clickable { menu = true }.padding(6.dp))
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppOverlayMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     MatrixScenario.entries.forEachIndexed { i, item ->
-                        DropdownMenuItem(text = { Text(labels[i]) }, onClick = { scenario = item; menu = false })
+                        AppOverlayMenuItem(isSelected = item == scenario, text = { Text(labels[i]) }, onClick = { scenario = item; menu = false })
                     }
                 }
             }

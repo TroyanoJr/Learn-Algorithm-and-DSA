@@ -1502,3 +1502,17 @@ Owner acceptance: A — visual design PASS; B — correct selection PASS; C — 
 Native focused Android Host tests: 15/15 PASS (eight new selection tests); Android device test topicContinueHereTracksProgressAndKeepsClickRoute: 1/1 PASS; debug install PASS. Source integrity 796/796; six authorized paths; 790 protected context files. Prior R6 2286/2286 unit and 10/10 instrumented and L02 8/8 focused results are retained historical evidence, not rerun. Native iOS and physical-device release verification remain outstanding.
 
 L04-UI-03 accepted; ready for commit and normal non-force push. Existing authorization, progress, layout order and navigation preserved; no progress bar added. L04-UI-01 remains separate.
+## UI-OVERLAY-DEFER-01 — reviewed candidate (28 December 2026)
+
+L04-UI-01: owner explicitly chose to preserve the existing Learn presentation; no change requested. L04-UI-02 remains unapproved.
+
+Overlay inventory: 15 shared AlertDialog calls, 11 shared dropdowns and one Android debug dropdown migrate to a scoped reusable dark style. Existing custom UnlockModal retains its structure and uses the scoped palette for inherited actions. VisualizerModal, HashTableCollision full-screen dialog, PracticeModeInfoDialog and lesson completion celebration retain accepted layouts; no global theme or navigation/monetization policy changes. Google Play billing and UMP consent forms are external and unchanged. Selected menu/Settings speed choices are visibly and semantically marked; destructive reset, quiz exit and pending-unlock switch actions are distinguished. Dialog text is scrollable and menu options retain original callbacks.
+
+Native Android regression, 100%/150% overlay checks and owner acceptance remain pending; iOS compilation and physical-device visual verification remain outstanding.
+## UI-OVERLAY-DEFER-01 — Owner acceptance and closure (29 December 2026)
+
+Owner reports all six manual groups PASS (Settings, Practice, arrays and linear structures, hash tables and trees, shared selectors, custom windows). Inventory: 15 standard dialogs, 12 menus including Android debug, four custom dialogs and lesson completion celebration. Rare notices remain source-reviewed or simulated; not all were individually observed in native execution. External SDK windows are unchanged.
+
+Native Android focused host: 48/48 PASS; device: 12/12 PASS (nine from FIX01 and three from FIX04); debug install PASS. FIX04 corrected only the Quick Reference test selection and ran the remaining tests separately at the required real emulator profiles. Matrix landscape at 100% and 150% PASS; original emulator settings restored. No production changes after the original candidate. Final integrity 797/797; 22 authorized paths, one new source file, 775 protected entries; Swift entrypoint blobs 2/2. No full regression rerun. Native iOS and physical-device release verification remain outstanding.
+
+L04-UI-01 reviewed and declined by owner; current Learn design preserved. L04-UI-02 remains unapproved. The owner separately reported a pre-existing Steps/Current Operation spacing defect in Hash Table Collisions (Linear Probing, landscape, step 17/17). Owner accepts a localized correction and review of other visualizer panels as a separate extra intervention after this closure; no panel changes are included here. Review evidence first, preserve accepted visualizers without demonstrated defects, and keep R7 separate.

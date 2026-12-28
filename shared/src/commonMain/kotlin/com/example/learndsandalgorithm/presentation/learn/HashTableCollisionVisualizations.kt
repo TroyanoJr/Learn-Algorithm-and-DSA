@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -19,8 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -258,9 +260,9 @@ private fun CollisionStrategySelector(
     Box(Modifier.padding(bottom = if (compact) 0.dp else 6.dp)) {
         Text(collisionScenarioOptions.first { it.first == selectedStrategy }.second + " ▾", color = OrangeAccent,
             modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
-        DropdownMenu(menuOpen, { menuOpen = false }) {
+        AppOverlayMenu(menuOpen, { menuOpen = false }) {
             collisionScenarioOptions.forEach { (strategy, label) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; onStrategySelected(strategy) })
+                AppOverlayMenuItem(isSelected = strategy == selectedStrategy, text = { Text(label) }, onClick = { menuOpen = false; onStrategySelected(strategy) })
             }
         }
     }

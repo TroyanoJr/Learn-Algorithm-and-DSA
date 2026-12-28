@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -15,8 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalTextStyle
@@ -209,9 +211,9 @@ private fun StackImplementationSelector(
     var menuOpen by remember { mutableStateOf(false) }
     Box {
         Text("$selectedView ▾", color = OrangeAccent, modifier = Modifier.clickable { menuOpen = true }.padding(6.dp))
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        AppOverlayMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             stackImplementationViews.forEach { view ->
-                DropdownMenuItem(text = { Text(view) }, onClick = { menuOpen = false; onViewSelected(view) })
+                AppOverlayMenuItem(isSelected = view == selectedView, text = { Text(view) }, onClick = { menuOpen = false; onViewSelected(view) })
             }
         }
     }

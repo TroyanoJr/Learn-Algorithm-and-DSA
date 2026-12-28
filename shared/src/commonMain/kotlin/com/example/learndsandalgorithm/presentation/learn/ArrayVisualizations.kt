@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,8 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalTextStyle
@@ -508,9 +510,9 @@ internal fun ArrayInsertDeleteExpandedDialog(
                     color = OrangeAccent,
                     modifier = Modifier.clickable { menuExpanded = true }.padding(6.dp)
                 )
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                AppOverlayMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     ArrayInsertDeleteModes.forEach { mode ->
-                        DropdownMenuItem(
+                        AppOverlayMenuItem(isSelected = mode == operationMode,
                             text = { Text(mode.lowercase().replaceFirstChar { it.uppercase() }) },
                             onClick = { onOperationModeChange(mode); menuExpanded = false }
                         )

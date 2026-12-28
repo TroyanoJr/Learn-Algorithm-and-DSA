@@ -1,5 +1,7 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayAlertDialog
+
 import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
 import com.example.learndsandalgorithm.core.advertising.LearnRewardedAcquisition
 import kotlinx.coroutines.flow.StateFlow
@@ -298,7 +300,7 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
         }
     }
     deferredChoice?.let { pending ->
-        AlertDialog(onDismissRequest = { if (!resolvingDeferred) deferredChoice = null },
+        AppOverlayAlertDialog(destructiveConfirm = pending.preview.conflictingProgress.isNotEmpty(), onDismissRequest = { if (!resolvingDeferred) deferredChoice = null },
             title = { Text("Settle earned rewards?") },
             text = { Column {
                 Text("Add ${pending.deferred} earned reward(s) to ${pending.title}; no advertisement is needed.")
@@ -321,9 +323,9 @@ internal fun MyPassesScreen(content: ContentRepository, repository: Monetization
             }) { Text("Confirm") } },
             dismissButton = { TextButton(enabled = !resolvingDeferred, onClick = { deferredChoice = null }) { Text("Cancel") } })
     }
-    deferredMessage?.let { message -> AlertDialog(onDismissRequest = { deferredMessage = null }, title = { Text("Earned rewards") },
+    deferredMessage?.let { message -> AppOverlayAlertDialog(onDismissRequest = { deferredMessage = null }, title = { Text("Earned rewards") },
         text = { Text(message) }, confirmButton = { TextButton(onClick = { deferredMessage = null }) { Text("Close") } }) }
-    state.message?.let { message -> AlertDialog(onDismissRequest = { state.clearMessage() },
+    state.message?.let { message -> AppOverlayAlertDialog(onDismissRequest = { state.clearMessage() },
         title = { Text("Unavailable") }, text = { Text(message) },
         confirmButton = { TextButton(onClick = { state.clearMessage() }) { Text("Close") } }) }
     lessonUnlock?.let { id -> UnlockModal(id, content, repository, access, onDismiss = { lessonUnlock = null },

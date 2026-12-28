@@ -1,5 +1,7 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayAlertDialog
+
 import com.example.learndsandalgorithm.core.advertising.CommercialEntitlement
 import kotlinx.coroutines.flow.StateFlow
 import com.example.learndsandalgorithm.core.billing.PremiumBillingActions
@@ -23,7 +25,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -937,7 +938,7 @@ fun AppNavigation(
         }
     }
     when (val notice = visibleAccessNotice) {
-        is AccessNotice.Unavailable -> AlertDialog(onDismissRequest = { accessNotice = null },
+        is AccessNotice.Unavailable -> AppOverlayAlertDialog(onDismissRequest = { accessNotice = null },
             title = { Text("Lesson unavailable") }, text = { Text(notice.message) },
             confirmButton = { TextButton(onClick = { accessNotice = null }) { Text("Dismiss") } })
         is AccessNotice.Restricted -> UnlockModal(notice.lessonId, contentRepository, monetizationRepository,

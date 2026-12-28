@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.navigation
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayTheme
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayAlertDialog
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -412,82 +416,84 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
     }
     fun dismiss() { presentationIntents.close(); state.close(); onDismiss() }
     Dialog(onDismissRequest = ::dismiss) {
-        Surface(color = UnlockBackground, shape = RoundedCornerShape(AppCornerRadius.cardLarge),
-            border = BorderStroke(1.dp, Color(0xFF38343D)), modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp)) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(AppSpacing.large),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-                Text("Unlock this lesson", color = Color.White, style = AppTypography.headerTitle)
-                val current = state.data
-                if (current == null && state.error == null) CircularProgressIndicator(color = UnlockOrange)
-                state.error?.let { Text(it, color = Color.White); TextButton(onClick = { state.refresh() }) { Text("Retry") } }
-                if (current != null) {
-                    if (state.error != null) Text("Showing last verified information; availability may have changed.", color = Color.Gray)
-                    Text(current.lesson.title, color = Color.White, style = AppTypography.bodyPrimary)
-                    run {
-                        val kind = PassKind.LESSON
-                        val option = current.options.getValue(kind)
-                        val selected = state.selection == UnlockChoice.LESSON
-                        val reason = disabledReason(option.preview.status)
-                        UnlockOptionCard("Lesson Pass", "Unlock this lesson for ${kind.durationMillis / 3_600_000L} hours",
-                            "${option.preview.status.earned} / ${kind.rewardsRequired} rewards · ${option.preview.status.remainingOpportunities} activations remaining" +
-                                (reason?.let { "\n$it" } ?: ""), selected, state.error == null && !state.busy && reason == null && !current.premium) {
-                            state.select(UnlockChoice.LESSON)
+        AppOverlayTheme {
+            Surface(color = UnlockBackground, shape = RoundedCornerShape(AppCornerRadius.cardLarge),
+                border = BorderStroke(1.dp, Color(0xFF38343D)), modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(AppSpacing.large),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
+                    Text("Unlock this lesson", color = Color.White, style = AppTypography.headerTitle)
+                    val current = state.data
+                    if (current == null && state.error == null) CircularProgressIndicator(color = UnlockOrange)
+                    state.error?.let { Text(it, color = Color.White); TextButton(onClick = { state.refresh() }) { Text("Retry") } }
+                    if (current != null) {
+                        if (state.error != null) Text("Showing last verified information; availability may have changed.", color = Color.Gray)
+                        Text(current.lesson.title, color = Color.White, style = AppTypography.bodyPrimary)
+                        run {
+                            val kind = PassKind.LESSON
+                            val option = current.options.getValue(kind)
+                            val selected = state.selection == UnlockChoice.LESSON
+                            val reason = disabledReason(option.preview.status)
+                            UnlockOptionCard("Lesson Pass", "Unlock this lesson for ${kind.durationMillis / 3_600_000L} hours",
+                                "${option.preview.status.earned} / ${kind.rewardsRequired} rewards · ${option.preview.status.remainingOpportunities} activations remaining" +
+                                    (reason?.let { "\n$it" } ?: ""), selected, state.error == null && !state.busy && reason == null && !current.premium) {
+                                state.select(UnlockChoice.LESSON)
+                            }
+                        }
+                        val deferredOption = current.options.getValue(PassKind.LESSON)
+                        if (deferredOption.preview.deferredRewards > 0) {
+                            Text("${deferredOption.preview.deferredRewards} earned reward(s) are waiting for this lesson. A conflicting unlock or reward session may need to be resolved.", color = Color.LightGray)
+                            TextButton(enabled = state.error == null && !state.busy && !settlingDeferred && !rewardBusy,
+                                onClick = { deferredPreview = deferredOption.preview }) { Text("Review earned rewards") }
+                        }
+                        UnlockOptionCard("Premium Lifetime", "All lessons. All visualizers. No ads.",
+                            if (current.premium) "Already included in Premium." else "One-time purchase",
+                            state.selection == UnlockChoice.PREMIUM, state.error == null && !state.busy && !current.premium) { state.select(UnlockChoice.PREMIUM) }
+                        val option = if (state.selection == UnlockChoice.LESSON) current.options[PassKind.LESSON] else null
+                        if (state.busy && state.selection == UnlockChoice.LESSON) {
+                            Text("Checking availability...", color = Color.White)
+                            if (state.checkingRewardAvailability) {
+                                TextButton(onClick = { state.cancelRewardAvailabilityCheck() }) { Text("Cancel") }
+                            }
+                        }
+                        if (rewardTarget == lessonId && rewardState?.phase == RewardedPhase.PRESENTING) {
+                            Text("Advertisement in progress.", color = Color.White)
+                        }
+                        if (rewardTarget == lessonId && rewardState?.phase in setOf(RewardedPhase.PERSISTING, RewardedPhase.AWAITING_REWARD)) {
+                            Text("Checking reward progress...", color = Color.White)
+                        }
+                        if (rewardTarget == lessonId && rewardState?.phase in setOf(RewardedPhase.CHECKING, RewardedPhase.LOADING, RewardedPhase.READY, RewardedPhase.AUTHORIZING, RewardedPhase.RECONCILING)) {
+                            Text("Loading advertisement...", color = Color.White)
+                            TextButton(onClick = { presentationIntents.cancel() }) { Text("Cancel") }
+                        }
+                        if (rewardTarget == lessonId && rewardState?.phase == RewardedPhase.BLOCKED && rewardState.reason != null) {
+                            Text(rewardBlockedMessage(rewardState.reason), color = Color.LightGray)
+                        }
+                        if (rewardTarget == lessonId && rewardState?.phase == RewardedPhase.RECOVERY_REQUIRED) {
+                            Text("Reward recovery is pending. Your progress remains protected.", color = Color.LightGray)
+                            TextButton(onClick = { rewarded?.recover() }) { Text("Retry recovery") }
+                        }
+                        Button(onClick = { state.selection?.let { state.continueChoice(it) } },
+                            enabled = state.error == null && !state.busy && !settlingDeferred && !current.premium &&
+                                (state.selection == UnlockChoice.PREMIUM || (!rewardBusy && option?.let { disabledReason(it.preview.status) == null } == true)),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum),
+                            colors = ButtonDefaults.buttonColors(containerColor = UnlockOrange, contentColor = UnlockBackground)) {
+                            Text(when {
+                                state.selection == UnlockChoice.PREMIUM -> "Explore Premium"
+                                option == null -> "Unavailable"
+                                option.preview.conflictingProgress.isNotEmpty() -> unlockAction(option)
+                                option.preview.status.eligibility == AcquisitionEligibility.READY_TO_ACTIVATE -> "Activate pass"
+                                rewarded != null -> "Watch Rewarded ad"
+                                else -> unlockAction(option)
+                            })
                         }
                     }
-                    val deferredOption = current.options.getValue(PassKind.LESSON)
-                    if (deferredOption.preview.deferredRewards > 0) {
-                        Text("${deferredOption.preview.deferredRewards} earned reward(s) are waiting for this lesson. A conflicting unlock or reward session may need to be resolved.", color = Color.LightGray)
-                        TextButton(enabled = state.error == null && !state.busy && !settlingDeferred && !rewardBusy,
-                            onClick = { deferredPreview = deferredOption.preview }) { Text("Review earned rewards") }
-                    }
-                    UnlockOptionCard("Premium Lifetime", "All lessons. All visualizers. No ads.",
-                        if (current.premium) "Already included in Premium." else "One-time purchase",
-                        state.selection == UnlockChoice.PREMIUM, state.error == null && !state.busy && !current.premium) { state.select(UnlockChoice.PREMIUM) }
-                    val option = if (state.selection == UnlockChoice.LESSON) current.options[PassKind.LESSON] else null
-                    if (state.busy && state.selection == UnlockChoice.LESSON) {
-                        Text("Checking availability...", color = Color.White)
-                        if (state.checkingRewardAvailability) {
-                            TextButton(onClick = { state.cancelRewardAvailabilityCheck() }) { Text("Cancel") }
-                        }
-                    }
-                    if (rewardTarget == lessonId && rewardState?.phase == RewardedPhase.PRESENTING) {
-                        Text("Advertisement in progress.", color = Color.White)
-                    }
-                    if (rewardTarget == lessonId && rewardState?.phase in setOf(RewardedPhase.PERSISTING, RewardedPhase.AWAITING_REWARD)) {
-                        Text("Checking reward progress...", color = Color.White)
-                    }
-                    if (rewardTarget == lessonId && rewardState?.phase in setOf(RewardedPhase.CHECKING, RewardedPhase.LOADING, RewardedPhase.READY, RewardedPhase.AUTHORIZING, RewardedPhase.RECONCILING)) {
-                        Text("Loading advertisement...", color = Color.White)
-                        TextButton(onClick = { presentationIntents.cancel() }) { Text("Cancel") }
-                    }
-                    if (rewardTarget == lessonId && rewardState?.phase == RewardedPhase.BLOCKED && rewardState.reason != null) {
-                        Text(rewardBlockedMessage(rewardState.reason), color = Color.LightGray)
-                    }
-                    if (rewardTarget == lessonId && rewardState?.phase == RewardedPhase.RECOVERY_REQUIRED) {
-                        Text("Reward recovery is pending. Your progress remains protected.", color = Color.LightGray)
-                        TextButton(onClick = { rewarded?.recover() }) { Text("Retry recovery") }
-                    }
-                    Button(onClick = { state.selection?.let { state.continueChoice(it) } },
-                        enabled = state.error == null && !state.busy && !settlingDeferred && !current.premium &&
-                            (state.selection == UnlockChoice.PREMIUM || (!rewardBusy && option?.let { disabledReason(it.preview.status) == null } == true)),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = AppTouchTarget.minimum),
-                        colors = ButtonDefaults.buttonColors(containerColor = UnlockOrange, contentColor = UnlockBackground)) {
-                        Text(when {
-                            state.selection == UnlockChoice.PREMIUM -> "Explore Premium"
-                            option == null -> "Unavailable"
-                            option.preview.conflictingProgress.isNotEmpty() -> unlockAction(option)
-                            option.preview.status.eligibility == AcquisitionEligibility.READY_TO_ACTIVATE -> "Activate pass"
-                            rewarded != null -> "Watch Rewarded ad"
-                            else -> unlockAction(option)
-                        })
-                    }
+                    TextButton(onClick = ::dismiss, modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = AppTouchTarget.minimum)) { Text("Not now", color = Color.White) }
                 }
-                TextButton(onClick = ::dismiss, modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = AppTouchTarget.minimum)) { Text("Not now", color = Color.White) }
             }
         }
     }
     deferredPreview?.let { preview ->
-        AlertDialog(onDismissRequest = { if (!settlingDeferred) deferredPreview = null },
+        AppOverlayAlertDialog(destructiveConfirm = preview.conflictingProgress.isNotEmpty(), onDismissRequest = { if (!settlingDeferred) deferredPreview = null },
             title = { Text("Settle earned rewards?") },
             text = { Column {
                 Text("Add ${preview.deferredRewards} earned reward(s) to this lesson without watching another ad.")
@@ -511,12 +517,12 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
             }) { Text("Confirm") } },
             dismissButton = { TextButton(enabled = !settlingDeferred, onClick = { deferredPreview = null }) { Text("Cancel") } })
     }
-    deferredNotice?.let { message -> AlertDialog(onDismissRequest = { deferredNotice = null },
+    deferredNotice?.let { message -> AppOverlayAlertDialog(onDismissRequest = { deferredNotice = null },
         title = { Text("Earned rewards") }, text = { Text(message) },
         confirmButton = { TextButton(onClick = { deferredNotice = null }) { Text("Close") } }) }
 
     state.conflict?.let { option ->
-        AlertDialog(onDismissRequest = { state.clearConflict() }, title = { Text("Switch pending unlock?") },
+        AppOverlayAlertDialog(destructiveConfirm = true, onDismissRequest = { state.clearConflict() }, title = { Text("Switch pending unlock?") },
             text = { Column { option.preview.conflictingProgress.forEach { (id, earned) ->
                 Text("${state.conflictTitles[id] ?: "Unavailable lesson"}: $earned / ${option.target.kind.rewardsRequired} rewards")
             }; Text("New target: ${state.data?.lesson?.title} · ${option.preview.status.earned} / ${option.target.kind.rewardsRequired} rewards")
@@ -526,7 +532,7 @@ internal fun UnlockModal(lessonId: String, content: ContentRepository, repositor
             dismissButton = { TextButton(onClick = { state.clearConflict() }) { Text("Keep current progress") } })
     }
 
-    state.notice?.let { message -> AlertDialog(onDismissRequest = { state.clearNotice() }, title = { Text("Unavailable") }, text = { Text(message) },
+    state.notice?.let { message -> AppOverlayAlertDialog(onDismissRequest = { state.clearNotice() }, title = { Text("Unavailable") }, text = { Text(message) },
         confirmButton = { TextButton(onClick = { state.clearNotice() }) { Text("Close") } }) }
 }
 

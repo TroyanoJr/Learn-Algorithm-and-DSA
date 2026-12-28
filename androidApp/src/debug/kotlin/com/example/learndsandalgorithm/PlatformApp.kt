@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -163,9 +167,9 @@ private fun DebugControls(owner: IntegratedDebugOwner, enabled: Boolean,
         Text("Scenario: ${environment.scenario.label} · Ad: ${interstitialAd.availability}", color = Color.LightGray)
         Box {
             Button(onClick = { menu = true }, enabled = !busy && !locked) { Text("Scenario: ${selected.label}") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            AppOverlayMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DebugScenario.entries.forEach { value ->
-                    DropdownMenuItem(text = { Text(value.label) }, onClick = { selected = value; menu = false })
+                    AppOverlayMenuItem(isSelected = value == selected, text = { Text(value.label) }, onClick = { selected = value; menu = false })
                 }
             }
         }

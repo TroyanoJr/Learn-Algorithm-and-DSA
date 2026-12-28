@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -131,11 +135,11 @@ internal fun QuickReferenceScreen(
                                     Text("⌄", color = RefAccent, style = AppTypography.sectionTitle)
                                 }
                             }
-                            DropdownMenu(expanded = selectorOpen, onDismissRequest = { selectorOpen = false }) {
+                            AppOverlayMenu(expanded = selectorOpen, onDismissRequest = { selectorOpen = false }) {
                                 TopicCategory.entries.forEach { category ->
                                     Text(referenceCategoryName(category), style = AppTypography.sectionHeader, modifier = Modifier.padding(AppSpacing.small), color = referenceCategoryColor(category))
                                     catalog.filter { it.topic.category == category }.forEach { row ->
-                                        DropdownMenuItem(text = { Text(row.topic.title) }, onClick = { selectorOpen = false; if (row.topic.id != topicId) onTopic(row.topic.id) })
+                                        AppOverlayMenuItem(isSelected = row.topic.id == topicId, text = { Text(row.topic.title) }, onClick = { selectorOpen = false; if (row.topic.id != topicId) onTopic(row.topic.id) })
                                     }
                                 }
                             }

@@ -1,5 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenuItem
+
+import com.example.learndsandalgorithm.presentation.theme.AppOverlayMenu
+
 import androidx.compose.ui.semantics.contentDescription
 
 import androidx.compose.foundation.BorderStroke
@@ -23,8 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
@@ -348,9 +350,9 @@ internal fun VisualizerPlaybackBar(
                 modifier = Modifier.fillMaxWidth().height(controlSize).clickable { speedMenuOpen = true }) {
                 Box(contentAlignment = Alignment.Center) { Text(if (speed.multiplier % 1f == 0f) "${speed.multiplier.toInt()}x" else "${speed.multiplier}x", color = VisualizerTextPrimary, fontSize = 11.sp) }
             }
-            DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+            AppOverlayMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
                 listOf(0.5f to "Slow", 1f to "Normal", 1.5f to "Fast", 2f to "Faster").forEach { (value, label) ->
-                    DropdownMenuItem(text = { Text("${if (value % 1f == 0f) value.toInt().toString() else value.toString()}x · $label") }, onClick = { speed.multiplier = value; speedMenuOpen = false })
+                    AppOverlayMenuItem(isSelected = value == speed.multiplier, text = { Text("${if (value % 1f == 0f) value.toInt().toString() else value.toString()}x · $label") }, onClick = { speed.multiplier = value; speedMenuOpen = false })
                 }
             }
         }
