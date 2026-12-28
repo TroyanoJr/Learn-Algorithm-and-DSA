@@ -2663,3 +2663,18 @@ Owner confirmed four manual checks: (A) Home and Settings Learning Statistics ag
 R6 cumulative owner acceptance: B1 5/5, B2 5/5, B3 4/4. B2 commit 66dd240aca97ad0165fffe2a81ee3d98b78e52a5, clean worktree and normal push to origin/master independently confirmed by the owner-supplied closure log. Retain the B2 Android regression (2011 shared + 275 app = 2286/2286; 10/10 instrumented methods); no repeat build, installation or test execution for this documentation-only closure. These are retained B2 results, not new B3 test executions. R6 is accepted for closure. Physical-device release verification, native iOS compile/tests and the documented durability boundaries remain outstanding; do not imply those are resolved.
 
 Next: approved current-release transversal improvements, beginning with L02-EDU-01 Quick Reference educational enrichment (review all 80 references, change only where useful); then L04-UI-03 Continue here, evidence-led Learn card review, and global overlay consistency within approved scope. R7–R10 remain pending. Do not reopen accepted functionality without concrete evidence or implement unapproved future features. Owner authorizes normal push after completed and accepted batches.
+
+## L02-EDU-01 — Quick Reference educational enrichment (28 December 2026)
+
+Reviewed all 80 references across 19 topics. Added concise mechanism/result sentences to 39 entries that lacked a sufficiently direct explanation; retained 41 entries verbatim. Existing time and auxiliary-space strings, all original condition text, title, order, topic and lesson IDs, access checks and screen/layout are unchanged. DP Coin Change description matches the actual minimum-coin visualizer. No new lesson bodies or commercial grants.
+
+Added one focused catalog regression method for representative mechanism/qualification pairs and a concise-text bound. Isolated source comparison verifies the exact unchanged fields and original conditions. The six catalog test bodies passed on Kotlin/JVM 1.9 with the actual catalog and domain models (test annotations removed in the isolated copy; not a native Android run). Native focused QuickReferenceCatalogTest and QuickReferenceProductionTest, debug install and owner readability/access review are pending; do not claim a fresh full regression. Prior R6 Android baseline 2286/2286 units and 10/10 instrumented is retained as historical evidence. No new UI or unrelated fixes.
+## L02-EDU-01 — Owner acceptance and closure (28 December 2026)
+
+Owner acceptance: A — educational clarity PASS; B — visual presentation PASS; C — technical information PASS; D — navigation PASS. Manual acceptance: 4/4.
+
+Reviewed all 80 Quick Reference entries across 19 topics. Added concise mechanism/result explanations to 39 entries that needed a more direct explanation; retained 41 entries verbatim. Existing time and auxiliary-space strings, original conditions, titles, ordering, topic and lesson IDs, access checks, and screen layout remain unchanged. No lesson bodies or commercial grants were added.
+
+Validation: native focused Android Host tests 8/8 PASS; debug APK installation PASS; source manifest 796/796 verified. The previously accepted R6 regression (2,286/2,286 unit tests and 10/10 instrumented tests) is historical evidence and was not rerun for this content-only batch. No full regression rerun was performed.
+
+Scope boundary: educational text only; no visual redesign, access-policy changes, lesson-content rewrites, or unrelated fixes. Next approved intervention: L04-UI-03 Continue here. Global dialog/selector consistency remains in its separately approved scope.

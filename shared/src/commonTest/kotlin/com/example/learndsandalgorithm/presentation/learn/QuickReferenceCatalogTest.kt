@@ -34,4 +34,21 @@ class QuickReferenceCatalogTest {
         assertEquals(80, quickReferenceEntries.map { it.lessonId to it.title }.distinct().size)
         assertTrue(quickReferenceEntries.all { it.condition.isNotBlank() && it.title.isNotBlank() })
     }
+
+    @Test fun keyAlgorithmsExplainTheirMechanismAndRetainQualifications() {
+        val byTitle = quickReferenceEntries.associateBy { it.title }
+        fun condition(title: String) = byTitle.getValue(title).condition
+        assertTrue(condition("Selection Sort").contains("smallest remaining element"))
+        assertTrue(condition("Selection Sort").contains("at most N−1 swaps"))
+        assertTrue(condition("Binary Search").contains("discard the half"))
+        assertEquals("O(log N)", byTitle.getValue("Binary Search").time)
+        assertTrue(condition("Merge Sort").contains("merge the sorted halves"))
+        assertTrue(condition("Merge Sort").contains("ties take left first"))
+        assertTrue(condition("Dijkstra").contains("smallest tentative distance"))
+        assertTrue(condition("Dijkstra").contains("Non-negative weights"))
+        assertTrue(condition("Coin Change").contains("minimum number of coins"))
+        assertTrue(condition("0/1 Knapsack").contains("at most once"))
+        assertTrue(condition("Longest Common Subsequence").contains("not necessarily contiguously"))
+        assertTrue(quickReferenceEntries.all { it.condition.length <= 240 })
+    }
 }
