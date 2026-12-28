@@ -1489,3 +1489,16 @@ Added one focused catalog regression method for representative mechanism/qualifi
 Owner accepted all four checks: educational clarity, visual presentation, technical information, and navigation (4/4 PASS). All 80 references across 19 topics were reviewed; 39 received concise mechanism/result explanations and 41 were retained verbatim. Time/space complexity strings, original conditions, ordering, IDs, access checks, and UI layout were preserved.
 
 Evidence: focused Android Host tests 8/8 PASS; debug installation PASS; source integrity 796/796. R6 baseline 2,286/2,286 unit and 10/10 instrumented results remain historical and were not rerun. Batch accepted; ready for commit and normal push.
+
+## L04-UI-03 — Continue here (28 December 2026)
+
+Owner approved the source-grounded single-card highlight: orange border and Continue here badge on the first accessible incomplete lesson in the existing canonical topic order. Completed cards, XP, pass countdowns, lock icons, list order and the existing click/authorization route remain unchanged. No progress bar, new route, automatic scroll, access-policy changes or storage changes. Unknown or mismatched access decisions are not recommended; verified free/Premium/active-pass access and the intentional development bypass retain their existing semantics. The recommendation is cleared across resumed access refreshes and while an expired pass is being rechecked. Loading state is keyed to the actual topic/progress request.
+
+Added eight selection-policy regression methods and one isolated-storage Android Compose test of the actual topic list, click callback, progress refresh and absent recommendation when no incomplete free lesson is available. Existing AccessPresentationTest methods retained. Native focused validation (15 host methods, one instrumented method, debug installation) and owner visual acceptance pending. Prior R6 and L02 results remain historical, not rerun. L04-UI-02 remains unapproved; L04-UI-01 and global overlay scope remain separate.
+## L04-UI-03 — Owner acceptance and closure (28 December 2026)
+
+Owner acceptance: A — visual design PASS; B — correct selection PASS; C — dynamic update PASS; D — navigation and access PASS. Manual acceptance: 4/4.
+
+Native focused Android Host tests: 15/15 PASS (eight new selection tests); Android device test topicContinueHereTracksProgressAndKeepsClickRoute: 1/1 PASS; debug install PASS. Source integrity 796/796; six authorized paths; 790 protected context files. Prior R6 2286/2286 unit and 10/10 instrumented and L02 8/8 focused results are retained historical evidence, not rerun. Native iOS and physical-device release verification remain outstanding.
+
+L04-UI-03 accepted; ready for commit and normal non-force push. Existing authorization, progress, layout order and navigation preserved; no progress bar added. L04-UI-01 remains separate.

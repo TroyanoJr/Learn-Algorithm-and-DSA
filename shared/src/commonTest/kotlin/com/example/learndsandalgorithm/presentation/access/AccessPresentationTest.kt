@@ -162,4 +162,91 @@ class AccessPresentationTest {
         val complete = selectContinueLearning(topics, lessons, lessons.map { it.id }.toSet(), snapshot.decisions)!!
         assertTrue(complete.isAllComplete)
     }
+
+    private val sampleLessons = listOf(
+        Lesson("free-first", "sample", "First", 1, 10, "first.md"),
+        Lesson("locked-second", "sample", "Second", 2, 20, "second.md"),
+        Lesson("pass-third", "sample", "Third", 3, 30, "third.md"),
+        Lesson("free-fourth", "sample", "Fourth", 4, 40, "fourth.md")
+    )
+
+    private fun sampleAccess(
+        premium: Boolean = false, pass: Boolean = false, enforcement: Boolean = true,
+        storage: Boolean = true, verified: Boolean = true
+    ): LessonAccessPresentation {
+        val decisions = sampleLessons.associate { lesson ->
+            val access = when {
+                lesson.id.startsWith("free-") -> LessonAccess.FREE
+                premium -> LessonAccess.PREMIUM
+                pass && lesson.id == "pass-third" -> LessonAccess.LESSON_PASS
+                else -> LessonAccess.LOCKED
+            }
+            lesson.id to LessonAccessDecision(lesson, access, !enforcement || access != LessonAccess.LOCKED)
+        }
+        val passes = if (pass) listOf(AccessPassInfo(PassKind.LESSON, "pass-third", "Third", 2_000L)) else emptyList()
+        return LessonAccessPresentation(premium, storage, enforcement, 1_000L, decisions, passes, emptyList(), verified)
+    }
+
+    @Test fun continueHereStartsWithFirstAccessibleInDisplayedOrder() {
+        val access = sampleAccess()
+        assertEquals("free-first", nextAccessibleIncompleteLessonId(sampleLessons, emptySet(), access, 1_000L))
+        assertEquals("free-fourth", nextAccessibleIncompleteLessonId(sampleLessons.reversed(), emptySet(), access, 1_000L))
+        assertEquals("free-fourth", nextAccessibleIncompleteLessonId(sampleLessons, setOf("free-first", "obsolete"), access, 1_000L))
+    }
+
+    @Test fun continueHereIsAbsentWhenCompleteOrNoAccessibleLesson() {
+        val access = sampleAccess()
+        assertNull(nextAccessibleIncompleteLessonId(sampleLessons, setOf("free-first", "free-fourth"), access, 1_000L))
+        assertNull(nextAccessibleIncompleteLessonId(sampleLessons, sampleLessons.map { it.id }.toSet(), access, 1_000L))
+        assertNull(nextAccessibleIncompleteLessonId(emptyList(), emptySet(), access, 1_000L))
+    }
+
+    @Test fun continueHerePremiumChoosesEarlierRestrictedLesson() {
+        val access = sampleAccess(premium = true)
+        assertEquals("locked-second", nextAccessibleIncompleteLessonId(sampleLessons, setOf("free-first"), access, 1_000L))
+        val unverified = access.copy(premiumVerificationAvailable = false)
+        assertEquals("free-fourth", nextAccessibleIncompleteLessonId(sampleLessons, setOf("free-first"), unverified, 1_000L))
+    }
+
+    @Test fun continueHereRechecksPassExpiryEvenWithOldSnapshot() {
+        val access = sampleAccess(pass = true)
+        val completed = setOf("free-first")
+        assertEquals("pass-third", nextAccessibleIncompleteLessonId(sampleLessons, completed, access, 1_999L))
+        assertEquals("free-fourth", nextAccessibleIncompleteLessonId(sampleLessons, completed, access, 2_000L))
+        assertNull(nextAccessibleIncompleteLessonId(sampleLessons, completed + "free-fourth", access, 2_001L))
+    }
+
+    @Test fun continueHereDoesNotGuessMissingOrMismatchedDecisions() {
+        val access = sampleAccess()
+        assertNull(nextAccessibleIncompleteLessonId(sampleLessons, emptySet(), null, 1_000L))
+        val missing = access.copy(decisions = access.decisions - "free-first")
+        assertEquals("free-fourth", nextAccessibleIncompleteLessonId(sampleLessons, emptySet(), missing, 1_000L))
+        val first = sampleLessons.first()
+        val mismatch = access.copy(decisions = access.decisions + (first.id to LessonAccessDecision(first.copy(topicId = "other"), LessonAccess.FREE, true)))
+        assertEquals("free-fourth", nextAccessibleIncompleteLessonId(sampleLessons, emptySet(), mismatch, 1_000L))
+        val denied = access.copy(decisions = access.decisions + (first.id to LessonAccessDecision(first, LessonAccess.FREE, false)))
+        assertEquals("free-fourth", nextAccessibleIncompleteLessonId(sampleLessons, emptySet(), denied, 1_000L))
+    }
+
+    @Test fun continueHerePreservesIndependentVerifiedAccessWhenOtherStorageFails() {
+        val completed = setOf("free-first")
+        assertEquals("free-fourth", nextAccessibleIncompleteLessonId(sampleLessons, completed, sampleAccess(storage = false, verified = false), 1_000L))
+        assertEquals("locked-second", nextAccessibleIncompleteLessonId(sampleLessons, completed, sampleAccess(premium = true, storage = false), 1_000L))
+        assertEquals("pass-third", nextAccessibleIncompleteLessonId(sampleLessons, completed, sampleAccess(pass = true, verified = false), 1_000L))
+        assertEquals("free-fourth", nextAccessibleIncompleteLessonId(sampleLessons, completed, sampleAccess(pass = true, storage = false), 1_000L))
+    }
+
+    @Test fun continueHereRespectsIntentionalEnforcementBypassWithoutInventingAccess() {
+        val access = sampleAccess(enforcement = false, storage = false, verified = false)
+        assertEquals("locked-second", nextAccessibleIncompleteLessonId(sampleLessons, setOf("free-first"), access, 1_000L))
+        assertNull(nextAccessibleIncompleteLessonId(sampleLessons, emptySet(), access.copy(decisions = emptyMap()), 1_000L))
+    }
+
+    @Test fun continueHereAdvancesAfterProgressChangesAndCanReturnAfterReset() {
+        val access = sampleAccess(pass = true)
+        assertEquals("free-first", nextAccessibleIncompleteLessonId(sampleLessons, emptySet(), access, 1_000L))
+        assertEquals("pass-third", nextAccessibleIncompleteLessonId(sampleLessons, setOf("free-first"), access, 1_000L))
+        assertEquals("free-fourth", nextAccessibleIncompleteLessonId(sampleLessons, setOf("free-first", "pass-third"), access, 1_000L))
+        assertEquals("free-first", nextAccessibleIncompleteLessonId(sampleLessons, emptySet(), access, 1_000L))
+    }
 }

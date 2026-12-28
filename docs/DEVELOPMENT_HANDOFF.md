@@ -2678,3 +2678,16 @@ Reviewed all 80 Quick Reference entries across 19 topics. Added concise mechanis
 Validation: native focused Android Host tests 8/8 PASS; debug APK installation PASS; source manifest 796/796 verified. The previously accepted R6 regression (2,286/2,286 unit tests and 10/10 instrumented tests) is historical evidence and was not rerun for this content-only batch. No full regression rerun was performed.
 
 Scope boundary: educational text only; no visual redesign, access-policy changes, lesson-content rewrites, or unrelated fixes. Next approved intervention: L04-UI-03 Continue here. Global dialog/selector consistency remains in its separately approved scope.
+
+## L04-UI-03 — Continue here (28 December 2026)
+
+Owner approved the source-grounded single-card highlight: orange border and Continue here badge on the first accessible incomplete lesson in the existing canonical topic order. Completed cards, XP, pass countdowns, lock icons, list order and the existing click/authorization route remain unchanged. No progress bar, new route, automatic scroll, access-policy changes or storage changes. Unknown or mismatched access decisions are not recommended; verified free/Premium/active-pass access and the intentional development bypass retain their existing semantics. The recommendation is cleared across resumed access refreshes and while an expired pass is being rechecked. Loading state is keyed to the actual topic/progress request.
+
+Added eight selection-policy regression methods and one isolated-storage Android Compose test of the actual topic list, click callback, progress refresh and absent recommendation when no incomplete free lesson is available. Existing AccessPresentationTest methods retained. Native focused validation (15 host methods, one instrumented method, debug installation) and owner visual acceptance pending. Prior R6 and L02 results remain historical, not rerun. L04-UI-02 remains unapproved; L04-UI-01 and global overlay scope remain separate.
+## L04-UI-03 — Owner acceptance and closure (28 December 2026)
+
+Owner acceptance: A — visual design PASS; B — correct selection PASS; C — dynamic update PASS; D — navigation and access PASS. Manual acceptance: 4/4.
+
+Native focused Android Host tests: 15/15 PASS (eight new selection tests); Android device test topicContinueHereTracksProgressAndKeepsClickRoute: 1/1 PASS; debug install PASS. Source integrity 796/796; six authorized paths; 790 protected context files. Prior R6 2286/2286 unit and 10/10 instrumented and L02 8/8 focused results are retained historical evidence, not rerun. Native iOS and physical-device release verification remain outstanding.
+
+Accepted single-card highlight follows the canonical order and verified free, Premium or active-pass access; updates after progress and access changes without adding a route, granting access, reordering cards or modifying storage. L04-UI-02 remains unapproved. Next: evidence-led L04-UI-01 Learn presentation review, followed by separately scoped global overlay consistency. No production changes during closure.

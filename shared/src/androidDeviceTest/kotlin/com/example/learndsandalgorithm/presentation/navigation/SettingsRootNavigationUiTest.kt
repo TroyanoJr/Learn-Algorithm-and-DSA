@@ -3,6 +3,9 @@ package com.example.learndsandalgorithm.presentation.navigation
 import android.view.KeyEvent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
@@ -10,6 +13,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.learndsandalgorithm.data.repository.*
 import com.example.learndsandalgorithm.presentation.home.HomeViewModel
 import com.example.learndsandalgorithm.presentation.learn.CurriculumTestActivity
+import com.example.learndsandalgorithm.presentation.learn.TopicLessonsScreen
+import com.example.learndsandalgorithm.domain.model.FreeLessonCatalog
+import kotlinx.coroutines.runBlocking
 import com.example.learndsandalgorithm.presentation.practice.QuizAvailability
 import com.russhwolf.settings.MapSettings
 import kotlin.math.abs
@@ -166,5 +172,45 @@ class SettingsRootNavigationUiTest {
         onNodeWithText("Arrays").assertExists()
         tab("Practice", "root-practice-scroll")
         awaitRestoredScroll("root-practice-scroll", practiceScroll, 1f)
+    }
+
+    @Test fun topicContinueHereTracksProgressAndKeepsClickRoute() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        val lessons = runBlocking { f.content.getLessonsByTopic("sorting") }
+        val free = lessons.filter { it.id in FreeLessonCatalog.lessonIds }
+        assertEquals(listOf("sorting_1", "sorting_4"), free.map { it.id })
+        val first = free[0]
+        val next = free[1]
+        val clicked = mutableListOf<String>()
+        var selected by mutableStateOf<String?>(null)
+        setContent {
+            MaterialTheme {
+                TopicLessonsScreen("sorting", "Sorting", f.content, f.progress, f.access,
+                    selectedLessonId = selected,
+                    onLessonClick = { lesson ->
+                        clicked += lesson.id
+                        assertTrue(f.progress.markLessonCompleted(lesson.id, lesson.xp) is CompletionResult.Completed)
+                        selected = lesson.id
+                    }, onBack = {})
+            }
+        }
+        fun awaitRecommendation(title: String) {
+            waitUntil(timeoutMillis = 30_000) {
+                onAllNodes(hasText("Continue here") and hasText(title)).fetchSemanticsNodes().size == 1
+            }
+            onAllNodesWithText("Continue here", useUnmergedTree = true).assertCountEquals(1)
+            onNode(hasText("Continue here") and hasText(title)).performScrollTo().assertIsDisplayed()
+        }
+        awaitRecommendation(first.title)
+        onNode(hasText("Continue here") and hasText(first.title)).performClick()
+        awaitRecommendation(next.title)
+        runOnIdle { assertEquals(listOf(first.id), clicked) }
+        onNode(hasText("Continue here") and hasText(next.title)).performClick()
+        awaitText("2 of ${lessons.size} lessons complete")
+        waitUntil(timeoutMillis = 30_000) { onAllNodesWithText("Continue here", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        onAllNodesWithText("Continue here", useUnmergedTree = true).assertCountEquals(0)
+        runOnIdle { assertEquals(listOf(first.id, next.id), clicked) }
+        val locked = lessons.first { it.id !in FreeLessonCatalog.lessonIds }
+        onNodeWithText(locked.title).performScrollTo().assertIsDisplayed()
     }
 }

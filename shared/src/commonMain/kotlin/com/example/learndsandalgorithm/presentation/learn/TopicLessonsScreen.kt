@@ -53,6 +53,7 @@ import com.example.learndsandalgorithm.presentation.access.LessonIndicator
 import com.example.learndsandalgorithm.presentation.access.accessRefreshDelay
 import com.example.learndsandalgorithm.presentation.access.formatRemainingTime
 import com.example.learndsandalgorithm.presentation.access.lessonRowPresentation
+import com.example.learndsandalgorithm.presentation.access.nextAccessibleIncompleteLessonId
 import kotlinx.coroutines.delay
 import com.example.learndsandalgorithm.data.repository.ProgressRepository
 import com.example.learndsandalgorithm.domain.model.Lesson
@@ -140,27 +141,37 @@ fun TopicLessonsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var lessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
-    var completedLessonIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf<String?>(null) }
+    var lessons by remember(topicId, selectedLessonId, contentRepository, progressRepository) { mutableStateOf<List<Lesson>>(emptyList()) }
+    var completedLessonIds by remember(topicId, selectedLessonId, contentRepository, progressRepository) { mutableStateOf<Set<String>>(emptySet()) }
+    var isLoading by remember(topicId, selectedLessonId, contentRepository, progressRepository) { mutableStateOf(true) }
+    var loadError by remember(topicId, selectedLessonId, contentRepository, progressRepository) { mutableStateOf<String?>(null) }
     var access by remember { mutableStateOf<LessonAccessPresentation?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by remember(lifecycle) { lifecycle.currentStateFlow }.collectAsState()
+    // Hide the recommendation until this resumed lifecycle has a verified access snapshot.
+    var recommendationAccess by remember(lessonAccessService, topicId, lifecycleState) {
+        mutableStateOf<LessonAccessPresentation?>(null)
+    }
     LaunchedEffect(lessonAccessService, topicId, lifecycleState) {
         if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
         while (true) {
             val nextDelay = try {
+                // A pass can expire while the next entitlement snapshot is being loaded.
+                // Clear only the recommendation, not the existing row indicators.
+                if (recommendationAccess?.passes?.any { it.expiresAtMillis <= lessonAccessService.currentTimeMillis() } == true) {
+                    recommendationAccess = null
+                }
                 val latest = lessonAccessService.presentation()
                 access = latest
+                recommendationAccess = latest
                 accessRefreshDelay(latest, lessonAccessService.currentTimeMillis())
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { access = null; 60_000L }
+            catch (e: Exception) { access = null; recommendationAccess = null; 60_000L }
             delay(nextDelay)
         }
     }
 
-    LaunchedEffect(topicId, selectedLessonId) {
+    LaunchedEffect(topicId, selectedLessonId, contentRepository, progressRepository) {
         isLoading = true
         loadError = null
         try {
@@ -249,11 +260,13 @@ fun TopicLessonsScreen(
                 )
 
                 val accessTime = lessonAccessService.currentTimeMillis()
+                val recommendedId = nextAccessibleIncompleteLessonId(lessons, completedLessonIds, recommendationAccess, accessTime)
                 lessons.forEach { lesson ->
                     val row = lessonRowPresentation(lesson.id in completedLessonIds, access?.decisions?.get(lesson.id), access, accessTime)
                     LessonCardRow(
                         lesson = lesson,
                         isCompleted = row.completed,
+                        isRecommended = lesson.id == recommendedId && !row.completed,
                         indicator = if (access == null && !lessonAccessService.enforcementEnabled) LessonIndicator.NORMAL else row.indicator,
                         remaining = access?.passes?.firstOrNull { it.targetId == lesson.id && it.expiresAtMillis > accessTime }
                             ?.let { formatRemainingTime(it.expiresAtMillis, accessTime) },
@@ -270,6 +283,7 @@ fun TopicLessonsScreen(
 private fun LessonCardRow(
     lesson: Lesson,
     isCompleted: Boolean,
+    isRecommended: Boolean,
     indicator: LessonIndicator,
     remaining: String?,
     onClick: () -> Unit
@@ -277,7 +291,11 @@ private fun LessonCardRow(
     Surface(
         color = DarkCardBgColor,
         shape = RoundedCornerShape(AppCornerRadius.card),
-        border = BorderStroke(1.dp, if (isCompleted) GreenAccent.copy(alpha = 0.4f) else CardBorderColor),
+        border = BorderStroke(1.dp, when {
+            isCompleted -> GreenAccent.copy(alpha = 0.4f)
+            isRecommended -> OrangeAccent
+            else -> CardBorderColor
+        }),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = AppTouchTarget.minimum)
@@ -332,6 +350,20 @@ private fun LessonCardRow(
                             Text(
                                 text = "✓ Complete",
                                 color = GreenAccent,
+                                style = AppTypography.badge.copy(fontSize = 10.sp)
+                            )
+                        }
+                    }
+                    if (isRecommended) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFF2A1C12))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "Continue here",
+                                color = OrangeAccent,
                                 style = AppTypography.badge.copy(fontSize = 10.sp)
                             )
                         }

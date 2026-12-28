@@ -4,6 +4,8 @@ import com.example.learndsandalgorithm.data.repository.AccessPassInfo
 import com.example.learndsandalgorithm.data.repository.LessonAccessDecision
 import com.example.learndsandalgorithm.data.repository.LessonAccessPresentation
 import com.example.learndsandalgorithm.domain.model.LessonAccess
+import com.example.learndsandalgorithm.domain.model.Lesson
+import com.example.learndsandalgorithm.domain.model.PassKind
 
 internal enum class LessonIndicator { NORMAL, LOCKED, LESSON_PASS, UNAVAILABLE }
 
@@ -41,4 +43,27 @@ internal fun accessRefreshDelay(presentation: LessonAccessPresentation, now: Lon
 internal fun accessRefreshDelay(passes: List<AccessPassInfo>, now: Long): Long {
     val nextExpiry = passes.minOfOrNull { (it.expiresAtMillis - now).coerceAtLeast(1L) }
     return minOf(60_000L, nextExpiry ?: 60_000L)
+}
+
+/** Presentation-only recommendation. Preserve the displayed canonical order and never grant access. */
+internal fun nextAccessibleIncompleteLessonId(
+    lessons: List<Lesson>, completedLessonIds: Set<String>,
+    presentation: LessonAccessPresentation?, nowMillis: Long
+): String? {
+    if (presentation == null) return null
+    return lessons.firstOrNull { lesson ->
+        if (lesson.id in completedLessonIds) return@firstOrNull false
+        val decision = presentation.decisions[lesson.id] ?: return@firstOrNull false
+        if (!decision.allowed || decision.lesson != lesson) return@firstOrNull false
+        // The intentional development bypass is already authorized by the service.
+        if (!presentation.enforcementEnabled) return@firstOrNull true
+        when (decision.access) {
+            LessonAccess.FREE -> true
+            LessonAccess.PREMIUM -> presentation.premium && presentation.premiumVerificationAvailable
+            LessonAccess.LESSON_PASS -> presentation.storageAvailable && presentation.passes.any {
+                it.kind == PassKind.LESSON && it.targetId == lesson.id && it.expiresAtMillis > nowMillis
+            }
+            LessonAccess.LOCKED -> false
+        }
+    }?.id
 }
