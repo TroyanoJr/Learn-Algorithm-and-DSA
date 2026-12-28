@@ -134,11 +134,11 @@ class AppNavigationStateTest {
     @Test fun speedLabelsMatchSupportedChoices() {
         assertEquals(listOf("0.5x", "1x", "1.5x", "2x"), listOf(0.5f, 1f, 1.5f, 2f).map(::formatPlaybackSpeed))
     }
-    @Test fun restoredSettingsRouteWinsConflictsAndBackReturnsHome() {
+    @Test fun restoredSettingsRouteWinsConflictsAndBackReturnsOrigin() {
         val restored = SettingsRouteSnapshot(true, "lesson", "topic", "Topic", true, AppDestination.PRACTICE.name)
         val normalized = normalizeSettingsRoute(restored)
-        assertEquals(SettingsRouteSnapshot(true, null, null, "", false, AppDestination.HOME.name), normalized)
-        assertEquals(SettingsRouteSnapshot(false, null, null, "", false, AppDestination.HOME.name), closeSettingsRoute(restored))
+        assertEquals(SettingsRouteSnapshot(true, null, null, "", false, AppDestination.PRACTICE.name), normalized)
+        assertEquals(SettingsRouteSnapshot(false, null, null, "", false, AppDestination.PRACTICE.name), closeSettingsRoute(restored))
         assertEquals(restored.copy(settingsOpen = false), normalizeSettingsRoute(restored.copy(settingsOpen = false)))
     }
     @Test fun settingsAndOtherSecondaryRoutesHideBottomNavigation() {
@@ -180,7 +180,7 @@ class AppNavigationStateTest {
         assertEquals(null, restored.lessonId)
         assertEquals(null, restored.topicId)
         assertFalse(restored.quizActive)
-        assertEquals(AppDestination.HOME.name, restored.destination)
+        assertEquals(AppDestination.PRACTICE.name, restored.destination)
         assertFalse(shouldShowBottomNavigation(false, null, null, false, premiumOpen = true))
         val closed = closePremiumRoute(restored)
         assertFalse(closed.premiumOpen)
@@ -244,6 +244,39 @@ class AppNavigationStateTest {
         val returned = closePremiumRoute(unlockPremium)
         assertFalse(returned.premiumOpen)
         assertFalse(returned.myPassesOpen)
+    }
+
+    @Test fun settingsAndNestedChildrenPreserveEveryRootTab() {
+        for (tab in AppDestination.entries) {
+            val root = SettingsRouteSnapshot(false, null, null, "", false, tab.name)
+            val settings = openSettingsRoute(root)
+            assertTrue(settings.settingsOpen)
+            assertEquals(tab.name, settings.destination)
+            val premium = openPremiumRoute(settings, PremiumOrigin.SETTINGS)
+            assertEquals(tab.name, normalizeSettingsRoute(premium).destination)
+            assertEquals(settings, closePremiumRoute(normalizeSettingsRoute(premium)))
+            val passes = openMyPassesRoute(settings, MyPassesOrigin.SETTINGS)
+            assertEquals(tab.name, normalizeSettingsRoute(passes).destination)
+            val passPremium = normalizeSettingsRoute(openPremiumRoute(passes, PremiumOrigin.MY_PASSES))
+            assertEquals(tab.name, passPremium.destination)
+            assertEquals(passes.copy(premiumOrigin = PremiumOrigin.MY_PASSES.name), closePremiumRoute(passPremium))
+            val returned = closeMyPassesRoute(closePremiumRoute(passPremium))
+            assertTrue(returned.settingsOpen)
+            assertEquals(tab.name, closeSettingsRoute(returned).destination)
+            assertFalse(closeSettingsRoute(returned).settingsOpen)
+        }
+    }
+
+    @Test fun invalidSettingsOriginFallsBackAndDirectHomeRoutesStayHome() {
+        val invalid = SettingsRouteSnapshot(false, null, null, "", false, "obsolete")
+        assertEquals(AppDestination.HOME.name, openSettingsRoute(invalid).destination)
+        for (tab in AppDestination.entries) {
+            val root = invalid.copy(destination = tab.name)
+            assertEquals(AppDestination.HOME.name, openPremiumRoute(root, PremiumOrigin.HOME).destination)
+            val passes = openMyPassesRoute(root, MyPassesOrigin.HOME)
+            assertEquals(AppDestination.HOME.name, passes.destination)
+            assertFalse(closeMyPassesRoute(passes).settingsOpen)
+        }
     }
 
     @Test

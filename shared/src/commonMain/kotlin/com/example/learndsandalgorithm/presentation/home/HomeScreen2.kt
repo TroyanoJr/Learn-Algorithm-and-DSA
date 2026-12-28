@@ -1,6 +1,7 @@
 package com.example.learndsandalgorithm.presentation.home
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,8 +48,6 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import com.example.learndsandalgorithm.core.billing.PremiumBillingActions
 import com.example.learndsandalgorithm.core.billing.purchaseCapabilityMessage
 import com.example.learndsandalgorithm.domain.model.PassKind
@@ -57,6 +56,8 @@ import com.example.learndsandalgorithm.domain.model.Topic
 import com.example.learndsandalgorithm.domain.model.TopicCategory
 import com.example.learndsandalgorithm.domain.model.UserStats
 import com.example.learndsandalgorithm.presentation.components.TopicIcon
+import com.example.learndsandalgorithm.presentation.components.RootSettingsButton
+import androidx.compose.ui.platform.testTag
 import com.example.learndsandalgorithm.presentation.theme.AppCardPadding
 import com.example.learndsandalgorithm.presentation.theme.AppCornerRadius
 import com.example.learndsandalgorithm.presentation.theme.AppIconSize
@@ -163,6 +164,7 @@ fun HomeScreen(
     onOpenMyPasses: () -> Unit = {},
     billing: PremiumBillingActions? = null
 ) {
+    val scrollState = rememberScrollState()
     val uiState by viewModel.uiState.collectAsState()
     val billingConnection = billing?.connection?.collectAsState()?.value
     val billingSnapshot = billing?.snapshot?.collectAsState()?.value
@@ -201,7 +203,8 @@ fun HomeScreen(
             onOpenPremium = onOpenPremium,
             onOpenSettings = onOpenSettings,
             onOpenMyPasses = onOpenMyPasses,
-            innerPadding = PaddingValues(0.dp)
+            innerPadding = PaddingValues(0.dp),
+            scrollState = scrollState
         )
     }
 }
@@ -216,13 +219,15 @@ fun HomeScreenContent(
     onOpenPremium: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenMyPasses: () -> Unit = {},
-    purchaseMessage: String = "Purchases are not available yet."
+    purchaseMessage: String = "Purchases are not available yet.",
+    scrollState: ScrollState = rememberScrollState()
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(innerPadding)
-            .verticalScroll(rememberScrollState())
+            .testTag("root-home-scroll")
+            .verticalScroll(scrollState)
             .padding(horizontal = AppSpacing.large, vertical = AppSpacing.medium),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
     ) {
@@ -314,22 +319,7 @@ fun HomeHeader(onOpenSettings: () -> Unit = {}) {
                 color = TextPrimary
             )
         }
-        Box(modifier = Modifier.size(48.dp).semantics { contentDescription = "Open settings" }.clickable { onOpenSettings() }, contentAlignment = Alignment.Center) {
-        Box(
-            modifier = Modifier
-                .size(AppIconSize.boxMedium)
-                .clip(CircleShape)
-                .background(Color(0xFF262632))
-                .border(BorderStroke(1.dp, OrangeAccent), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "⚙",
-                style = AppTypography.bodySecondary.copy(fontWeight = FontWeight.Bold),
-                color = OrangeAccent
-            )
-        }
-        }
+        RootSettingsButton(onOpenSettings)
     }
 }
 

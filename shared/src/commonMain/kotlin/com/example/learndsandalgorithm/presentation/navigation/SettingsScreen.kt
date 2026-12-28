@@ -72,7 +72,7 @@ internal fun SettingsScreen(onBack: () -> Unit, preferences: PlaybackPreferences
     }
     Column(Modifier.fillMaxSize().background(Color(0xFF111115))) {
         Row(Modifier.fillMaxWidth().padding(AppSpacing.medium)) {
-            Box(Modifier.size(AppTouchTarget.minimum).semantics { contentDescription = "Back to Home" }.clickable { onBack() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(AppTouchTarget.minimum).semantics { contentDescription = "Back from Settings" }.clickable { onBack() }, contentAlignment = Alignment.Center) {
                 Text("‹", color = Orange, style = AppTypography.sectionTitle)
             }
             Text("Settings", Modifier.padding(12.dp), color = Color.White, style = AppTypography.sectionTitle)

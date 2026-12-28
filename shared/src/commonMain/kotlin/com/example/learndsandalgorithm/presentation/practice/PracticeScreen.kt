@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.learndsandalgorithm.presentation.components.RootSettingsButton
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
@@ -249,9 +251,11 @@ fun PracticeScreen(
     onOpenQuickQuiz: () -> Unit = {},
     practiceHistory: PracticeHistoryStore? = null,
     accessRefresh: Long = 0,
-    onOpenRecommendedQuiz: (String) -> Unit = { onOpenTopicQuiz() }
+    onOpenRecommendedQuiz: (String) -> Unit = { onOpenTopicQuiz() },
+    onOpenSettings: () -> Unit = {}
 ) {
-    var selectedModeId by remember { mutableStateOf("topic_quiz") }
+    val scrollState = rememberScrollState()
+    var selectedModeId by rememberSaveable { mutableStateOf("topic_quiz") }
     var activeDialogModeId by remember { mutableStateOf<String?>(null) }
     var pendingStartModeId by remember { mutableStateOf<String?>(null) }
     var pendingRecommendationId by remember { mutableStateOf<String?>(null) }
@@ -430,11 +434,12 @@ fun PracticeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .testTag("root-practice-scroll")
+                .verticalScroll(scrollState)
                 .padding(horizontal = AppSpacing.large, vertical = AppSpacing.large),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
         ) {
-            PracticeHeader()
+            PracticeHeader(onOpenSettings)
             RecommendedCard(available = recommendedId != null, questionCount = recommendedId?.let { ready.counts[it] } ?: 0,
                 topicTitle = recommendedId?.let { ready.topicTitles[it] }, onOpenTopicQuiz = {
                     recommendedId?.let { pendingRecommendationId = it; refreshAvailability() }
@@ -459,13 +464,13 @@ fun PracticeScreen(
 }
 
 @Composable
-private fun PracticeHeader() {
+private fun PracticeHeader(onOpenSettings: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top
     ) {
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(
                 text = "SHARPEN YOUR SKILLS",
                 style = AppTypography.sectionHeader,
@@ -485,20 +490,7 @@ private fun PracticeHeader() {
             )
         }
 
-        Box(
-            modifier = Modifier
-                .size(AppIconSize.boxMedium)
-                .clip(CircleShape)
-                .background(Color(0xFF1E1E28))
-                .border(1.dp, CardBorderColor, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "DSA",
-                style = AppTypography.bodySecondary.copy(fontWeight = FontWeight.Bold),
-                color = OrangeAccent
-            )
-        }
+        RootSettingsButton(onOpenSettings)
     }
 }
 

@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.testTag
+import com.example.learndsandalgorithm.presentation.components.RootSettingsButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
@@ -225,7 +228,8 @@ internal fun LearnScreen(
     searchIndex: LearnSearchIndex?,
     onSearchIndexReady: (LearnSearchIndex) -> Unit,
     onSearchLessonClick: (String) -> Unit,
-    onOpenQuickReference: () -> Unit
+    onOpenQuickReference: () -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     var categories by remember { mutableStateOf<List<CourseCategory>>(emptyList()) }
     var overviewData by remember { mutableStateOf(LearnOverviewData(0, 0, 0, 0, 0)) }
@@ -233,6 +237,9 @@ internal fun LearnScreen(
     var showCommercialLabels by remember { mutableStateOf(false) }
     var catalog by remember { mutableStateOf<Pair<List<Topic>, List<Lesson>>?>(null) }
     var searchAccess by remember { mutableStateOf<LessonAccessPresentation?>(null) }
+    // Do not measure the restored list against a transient catalog without access labels.
+    // This is a readiness marker only; the access presentation is never saved or trusted across visits.
+    var accessReadyCatalog by remember { mutableStateOf<Pair<List<Topic>, List<Lesson>>?>(null) }
     var indexRetry by remember { mutableStateOf(0) }
     val isSearching = searchQuery.isNotBlank()
     LaunchedEffect(contentRepository, catalog, isSearching, searchIndex, indexRetry) {
@@ -258,6 +265,7 @@ internal fun LearnScreen(
                 accessRefreshDelay(access, lessonAccessService.currentTimeMillis())
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { searchAccess = null; showCommercialLabels = false; 60_000L }
+            accessReadyCatalog = currentCatalog
             delay(nextDelay)
         }
     }
@@ -367,12 +375,16 @@ internal fun LearnScreen(
         isLoading = false
     }
 
+    val loadedListState = rememberLazyListState()
+    val loadingListState = rememberLazyListState()
+    val awaitingContent = isLoading || catalog == null || accessReadyCatalog != catalog || (isSearching && searchIndex == null)
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(DarkBgColor),
+        state = if (awaitingContent) loadingListState else loadedListState,
+        modifier = Modifier.fillMaxSize().background(DarkBgColor).testTag("root-learn-scroll"),
         contentPadding = PaddingValues(horizontal = AppSpacing.large, vertical = AppSpacing.medium),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)
     ) {
-        item("header") { LearnHeader() }
+        item("header") { LearnHeader { focusManager.clearFocus(); onOpenSettings() } }
         item("search") {
             OutlinedTextField(
                 value = searchQuery,
@@ -396,7 +408,7 @@ internal fun LearnScreen(
                 )
             )
         }
-        if (isLoading || (isSearching && searchIndex == null)) {
+        if (awaitingContent) {
             item("loading") {
                 Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = OrangeAccent)
@@ -522,13 +534,13 @@ private fun LearnSearchRow(result: LearnSearchResult, access: LessonAccessPresen
 }
 
 @Composable
-private fun LearnHeader() {
+private fun LearnHeader(onOpenSettings: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top
     ) {
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(
                 text = "COURSE CATALOG",
                 style = AppTypography.sectionHeader,
@@ -547,20 +559,7 @@ private fun LearnHeader() {
             )
         }
 
-        Box(
-            modifier = Modifier
-                .size(AppIconSize.boxMedium)
-                .clip(CircleShape)
-                .background(Color(0xFF1E1E28))
-                .border(1.dp, CardBorderColor, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "DSA",
-                style = AppTypography.bodySecondary.copy(fontWeight = FontWeight.Bold),
-                color = OrangeAccent
-            )
-        }
+        RootSettingsButton(onOpenSettings)
     }
 }
 
