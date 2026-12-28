@@ -1,11 +1,15 @@
 package com.example.learndsandalgorithm.presentation.practice
 
-import com.example.learndsandalgorithm.data.repository.ProgressLock
+import com.example.learndsandalgorithm.data.repository.educationalWriteLock
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /** A fresh, canonical quiz start issues a generation-bound ticket. Restoration never issues one. */
 @Serializable
@@ -69,6 +73,17 @@ internal data class PracticeHistorySnapshot(val recent: List<PracticeResult> = e
 /** A bounded local summary, separate from advertising identities/accounting and lesson XP. */
 class PracticeHistoryStore(private val settings: Settings = Settings()) {
     private val json = Json { encodeDefaults = true }
+    private fun checkResetNotPending() {
+        val key = "educational_progress_v2"
+        val raw = settings.getStringOrNull(key) ?: run {
+            check(key !in settings.keys) { "Educational progress is unreadable" }
+            return
+        }
+        val root = json.parseToJsonElement(raw).jsonObject
+        check(root["version"]?.jsonPrimitive?.intOrNull == 2) { "Unknown educational progress version" }
+        val marker = requireNotNull(root["resetPending"]) { "Educational reset marker is missing" }
+        check(marker.jsonPrimitive.booleanOrNull == false) { "Progress reset is pending" }
+    }
     private fun read(): PracticeHistoryRecord {
         val raw = settings.getStringOrNull(KEY) ?: run {
             check(KEY !in settings.keys) { "Practice history is unreadable" }
@@ -88,30 +103,41 @@ class PracticeHistoryStore(private val settings: Settings = Settings()) {
         check(read() == value) { "Practice history write could not be verified" }
     }
     internal fun snapshot(): PracticeHistorySnapshot = lock.withLock {
+        checkResetNotPending()
         val value = read()
         PracticeHistorySnapshot(value.recent, bestTopicResults(value.best))
     }
-    internal fun nextGeneration(): Long = lock.withLock { read().nextGeneration() }
+    internal fun nextGeneration(): Long = lock.withLock { checkResetNotPending(); read().nextGeneration() }
     internal fun beginFresh(ticket: PracticeHistoryTicket): Boolean = lock.withLock {
+        checkResetNotPending()
         val current = read()
         val next = current.begin(ticket) ?: return@withLock false
         if (next != current) write(next)
         true
     }
     internal fun complete(ticket: PracticeHistoryTicket, result: PracticeResult): Boolean = lock.withLock {
+        checkResetNotPending()
         val current = read()
         val next = current.complete(ticket, result) ?: return@withLock false
         if (next != current) write(next)
         true
     }
     internal fun abandon(ticket: PracticeHistoryTicket) = lock.withLock {
+        checkResetNotPending()
         val current = read()
         val next = current.abandon(ticket)
         if (next != current) write(next)
     }
     internal fun reset() = lock.withLock { write(read().reset()) }
+    internal fun resetTo(generation: Long) = lock.withLock {
+        val current = read()
+        val empty = PracticeHistoryRecord(generation = generation)
+        if (current == empty) return@withLock
+        check(current.generation < Long.MAX_VALUE && generation == current.generation + 1) { "Practice reset generation conflict" }
+        write(empty)
+    }
     companion object {
         private const val KEY = "practice_history_v1"
-        private val lock = ProgressLock()
+        private val lock = educationalWriteLock
     }
 }

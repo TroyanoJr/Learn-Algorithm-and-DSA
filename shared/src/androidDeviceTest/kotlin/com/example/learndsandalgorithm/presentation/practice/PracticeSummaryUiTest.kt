@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
@@ -47,7 +48,8 @@ class PracticeSummaryUiTest {
             }
             override suspend fun getQuestionsByLessonId(lessonId: String): List<Question> = emptyList()
         }
-        val repo = SettingsProgressRepository(MapSettings())
+        val settings = MapSettings()
+        val repo = SettingsProgressRepository(settings)
         val store = repo.practiceHistory
         val availability = QuizAvailability(content, QuestionAccessResolver(content,
             MonetizationRepository(content, object : MonetizationStorage {
@@ -187,4 +189,75 @@ class PracticeSummaryUiTest {
         onNodeWithText("Start Quick Quiz").assertDoesNotExist()
         runOnIdle { assertEquals(0, starts) }
     }
+
+    @Test fun guardedTopicFinalizationRecordsStudyAndPreservesHistoryAndAdEvents() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        setContent { MaterialTheme { TopicQuizFlow(f.content, f.availability, initialTopicId = "arrays",
+            practiceHistory = f.store, studyRepository = f.repo, practiceAttemptEvents = f.events, onBackToPractice = {}) } }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Correct answer").fetchSemanticsNodes().isNotEmpty() }
+        runOnIdle { assertEquals(0, f.repo.currentStudyStreak()); assertTrue(f.store.snapshot().recent.isEmpty()) }
+        onNodeWithText("Correct answer").performScrollTo().performClick()
+        onNodeWithText("Finish Quiz ➔").performClick()
+        onNodeWithText("PRACTICE · QUIZ RESULT").assertExists()
+        runOnIdle {
+            assertEquals(1, f.repo.currentStudyStreak())
+            assertEquals(1, f.store.snapshot().recent.size)
+            assertEquals(f.started.single(), f.completed.single())
+        }
+        onNodeWithText("Review Answers").performScrollTo().performClick()
+        runOnIdle { assertEquals(1, f.repo.currentStudyStreak()); assertEquals(1, f.completed.size) }
+    }
+
+    @Test fun guardedQuickFinalizationRecordsOneStudyDay() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        setContent { MaterialTheme { TopicQuizFlow(f.content, f.availability, quickQuiz = true,
+            practiceHistory = f.store, studyRepository = f.repo, practiceAttemptEvents = f.events, onBackToPractice = {}) } }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Correct answer").fetchSemanticsNodes().isNotEmpty() }
+        repeat(8) { i ->
+            onNodeWithText("Correct answer").performScrollTo().performClick()
+            onNodeWithText(if (i == 7) "Finish Quiz ➔" else "Next Question ➔").performClick()
+        }
+        runOnIdle {
+            assertEquals(1, f.repo.currentStudyStreak())
+            assertEquals(1, f.store.snapshot().recent.size)
+            assertEquals(f.started.single(), f.completed.single())
+        }
+    }
+
+    @Test fun restoredUnfinishedQuickQuizUsesPersistedStudyAuthorizationWithoutNewStart() = runAndroidComposeUiTest<CurriculumTestActivity>(testTimeout = 3.minutes) {
+        val f = Fixture()
+        var visible by mutableStateOf(true)
+        var repo by mutableStateOf(f.repo)
+        setContent { MaterialTheme {
+            val holder = rememberSaveableStateHolder()
+            if (visible) holder.SaveableStateProvider("quiz") {
+                TopicQuizFlow(f.content, f.availability, quickQuiz = true, practiceHistory = f.store,
+                    studyRepository = repo, practiceAttemptEvents = f.events, onBackToPractice = {})
+            }
+        } }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Correct answer").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Correct answer").performScrollTo().performClick()
+        onNodeWithText("Next Question ➔").performClick()
+        runOnIdle { visible = false }
+        waitForIdle()
+        runOnIdle {
+            AuthorizedQuizAttempt.clear()
+            // No new study ticket; the saved UI must match the persisted binding.
+            repo = SettingsProgressRepository(f.settings, storageIdentity = Any())
+            visible = true
+        }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Correct answer").fetchSemanticsNodes().isNotEmpty() }
+        repeat(7) { i ->
+            onNodeWithText("Correct answer").performScrollTo().performClick()
+            onNodeWithText(if (i == 6) "Finish Quiz ➔" else "Next Question ➔").performClick()
+        }
+        onNodeWithText("PRACTICE · QUIZ RESULT").assertExists()
+        runOnIdle {
+            assertEquals(1, repo.currentStudyStreak())
+            assertEquals(1, f.started.size)
+            assertEquals(f.started.single(), f.completed.single())
+            assertEquals(1, f.store.snapshot().recent.size)
+        }
+    }
+
 }

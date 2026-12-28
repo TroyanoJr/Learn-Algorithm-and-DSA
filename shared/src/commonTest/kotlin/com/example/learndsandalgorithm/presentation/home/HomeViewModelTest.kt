@@ -74,6 +74,7 @@ class HomeViewModelTest {
             var day = 0L
             override fun nowMillis() = day * 86_400_000L
             override fun localDay(epochMillis: Long) = epochMillis / 86_400_000L
+            override fun snapshotLocalDay(): (Long) -> Long = { it / 86_400_000L }
         }
         val stored = SettingsProgressRepository(com.russhwolf.settings.MapSettings(), clock)
         stored.markLessonCompleted("lesson_arrays_1", 25)
@@ -255,6 +256,39 @@ class HomeViewModelTest {
             } == true
         })
         assertFalse(safe.any { it.id == "q_arrays_2" })
+    }
+
+
+    @Test fun homeRefreshRecoversPendingLessonBeforeReadingAllStatistics(): Unit = runBlocking {
+        val backing = com.russhwolf.settings.MapSettings()
+        var fail = false
+        val settings = object : com.russhwolf.settings.Settings by backing {
+            override fun putString(key: String, value: String) {
+                if (key == "educational_progress_v2" && fail) error("write unavailable")
+                backing.putString(key, value)
+            }
+        }
+        val clock = object : StudyClock {
+            override fun nowMillis() = 100L
+            override fun localDay(epochMillis: Long) = epochMillis / 86_400_000L
+            override fun snapshotLocalDay(): (Long) -> Long = { it / 86_400_000L }
+        }
+        val repo = SettingsProgressRepository(settings, clock)
+        val model = HomeViewModel(productionTestContentRepository(), repo, mainDispatcher = Dispatchers.Unconfined)
+        try {
+            fail = true
+            assertEquals(CompletionResult.Unconfirmed, repo.completeLessonStudy("lesson_arrays_1", 25))
+            model.loadHomeData(refresh = true)
+            assertEquals(0, model.uiState.value.userStats.totalXp)
+            assertEquals(0, model.uiState.value.userStats.streakDays)
+            fail = false
+            model.loadHomeData(refresh = true)
+            val stats = model.uiState.value.userStats
+            assertEquals(25, stats.totalXp)
+            assertEquals(1, stats.completedLessons)
+            assertEquals(1, stats.streakDays)
+            assertEquals(CompletionResult.AlreadyCompleted, repo.completeLessonStudy("lesson_arrays_1", 25))
+        } finally { model.dispose() }
     }
 
 }

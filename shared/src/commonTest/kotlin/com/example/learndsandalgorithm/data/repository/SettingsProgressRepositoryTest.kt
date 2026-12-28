@@ -115,13 +115,13 @@ class SettingsProgressRepositoryTest {
         var failRead = false
         val settings = object : Settings by backing {
             override fun putString(key: String, value: String) {
-                if (key == "lesson_progress_v1" && mode == 1) error("before write")
+                if (key == "educational_progress_v2" && mode == 1) error("before write")
                 backing.putString(key, value)
-                if (key == "lesson_progress_v1" && mode == 2) error("after write")
-                if (key == "lesson_progress_v1" && mode == 3) failRead = true
+                if (key == "educational_progress_v2" && mode == 2) error("after write")
+                if (key == "educational_progress_v2" && mode == 3) failRead = true
             }
             override fun getStringOrNull(key: String): String? {
-                if (key == "lesson_progress_v1" && failRead) error("read failed")
+                if (key == "educational_progress_v2" && failRead) error("read failed")
                 return backing.getStringOrNull(key)
             }
         }
@@ -157,10 +157,10 @@ class SettingsProgressRepositoryTest {
         val settings = object : Settings by backing {
             override fun putString(key: String, value: String) {
                 backing.putString(key, value)
-                if (key == "lesson_progress_v1") failRead = true
+                if (key == "educational_progress_v2") failRead = true
             }
             override fun getStringOrNull(key: String): String? {
-                if (key == "lesson_progress_v1" && failRead) error("readback unavailable")
+                if (key == "educational_progress_v2" && failRead) error("readback unavailable")
                 return backing.getStringOrNull(key)
             }
         }
@@ -177,7 +177,7 @@ class SettingsProgressRepositoryTest {
         var fail = true
         val settings = object : Settings by backing {
             override fun putString(key: String, value: String) {
-                if (key == "lesson_progress_v1" && fail) error("write unavailable")
+                if (key == "educational_progress_v2" && fail) error("write unavailable")
                 backing.putString(key, value)
             }
         }

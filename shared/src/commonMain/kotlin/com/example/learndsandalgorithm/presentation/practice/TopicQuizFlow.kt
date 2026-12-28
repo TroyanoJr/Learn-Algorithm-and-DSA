@@ -58,6 +58,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.learndsandalgorithm.domain.model.Question
+import com.example.learndsandalgorithm.data.repository.ProgressRepository
+import com.example.learndsandalgorithm.data.repository.QuizStudyTicket
 import com.example.learndsandalgorithm.core.advertising.PracticeAttemptEvents
 import com.example.learndsandalgorithm.core.advertising.PracticeAttemptIdentitySource
 import com.example.learndsandalgorithm.domain.model.QuestionType
@@ -358,7 +360,8 @@ fun TopicQuizFlow(
     isResultsNavigationPending: () -> Boolean = { false },
     recommendedTopicId: String? = null,
     practiceHistory: PracticeHistoryStore? = null,
-    accessRefresh: Long = 0
+    accessRefresh: Long = 0,
+    studyRepository: ProgressRepository? = null
 ) {
     var topics by remember { mutableStateOf<List<QuizTopicState>>(emptyList()) }
     var isLoading by rememberSaveable { mutableStateOf(true) }
@@ -389,6 +392,9 @@ fun TopicQuizFlow(
     var historySaveFailed by rememberSaveable { mutableStateOf(false) }
     // Deliberately not saveable: only the current live fresh start may retry an uncommitted begin.
     var liveFreshHistoryTicket by remember { mutableStateOf<PracticeHistoryTicket?>(null) }
+    var studyResetGeneration by rememberSaveable { mutableStateOf<Long?>(null) }
+    var studySequence by rememberSaveable { mutableStateOf<Long?>(null) }
+    var studySaveFailed by rememberSaveable { mutableStateOf(false) }
 
     var flowStateName by rememberSaveable { mutableStateOf(QuizFlowState.TOPIC_SELECTION.name) }
     var flowState = runCatching { QuizFlowState.valueOf(flowStateName) }.getOrDefault(QuizFlowState.TOPIC_SELECTION)
@@ -416,6 +422,34 @@ fun TopicQuizFlow(
         val count = savedAttemptQuestions.size
         if (count <= 0) return null
         return PracticeHistoryTicket(generation, id, if (quickQuiz) null else selectedTopicId, count)
+    }
+
+    fun studyBinding(): List<String> = listOf("${if (quickQuiz) "quick" else "topic"}:$selectedTopicId:${quizAvailability.enforcementEnabled}") + savedAttemptQuestions
+
+    fun studyTicket(): QuizStudyTicket? {
+        val id = savedAttemptId ?: return null
+        return QuizStudyTicket(studyResetGeneration ?: return null, studySequence ?: return null, id, studyBinding())
+    }
+
+    fun beginStudy() {
+        val repository = studyRepository ?: return
+        val id = savedAttemptId ?: return
+        try {
+            val ticket = repository.beginQuizStudy(id, studyBinding())
+            studyResetGeneration = ticket?.resetGeneration
+            studySequence = ticket?.sequence
+            studySaveFailed = ticket == null
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { studySaveFailed = true }
+    }
+
+    fun retryStudy() {
+        val repository = studyRepository ?: return
+        val ticket = studyTicket() ?: return
+        try {
+            studySaveFailed = !repository.retryQuizStudy(ticket)
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { studySaveFailed = true }
     }
 
     fun beginFreshHistory() {
@@ -454,6 +488,13 @@ fun TopicQuizFlow(
     }
 
     fun resetAttempt() {
+        if (flowStateName == QuizFlowState.QUESTION.name) {
+            studyTicket()?.let { ticket ->
+                try { studyRepository?.abandonQuizStudy(ticket) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* A fresh attempt/reset supersedes an unconfirmed abandonment. */ }
+            }
+        }
         if (flowStateName == QuizFlowState.QUESTION.name) savedAttemptId?.let { id ->
             val owner = if (visibleAttempt == id) screenOwner else AuthorizedQuizAttempt.lastOwner(id)
             if (owner != null) notifyAttempt { it.abandoned(id, owner) }
@@ -472,6 +513,9 @@ fun TopicQuizFlow(
         savedAttemptId = null
         savedHistoryGeneration = null
         savedHistoryCompletedMillis = null
+        studyResetGeneration = null
+        studySequence = null
+        studySaveFailed = false
         liveFreshHistoryTicket = null
         historySaveFailed = false
         currentQuestionIndex = 0
@@ -615,6 +659,7 @@ fun TopicQuizFlow(
                 savedAttemptId?.let { id -> notifyAttempt { it.started(id, restored.map { question -> question.id }) } }
                 attemptStartedAt = QuizMonotonicClock.nowMillis()
                 beginFreshHistory()
+                beginStudy()
                 flowStateName = QuizFlowState.QUESTION.name
                 requestedTopic = null
                 retryRequested = false
@@ -668,6 +713,15 @@ fun TopicQuizFlow(
                 // sessions with no history ticket/timestamp are never backfilled.
                 if (flowStateName in listOf(QuizFlowState.QUIZ_RESULT.name, QuizFlowState.QUIZ_REVIEW.name) &&
                     savedHistoryCompletedMillis != null) persistCompletedHistory()
+                if (flowStateName in listOf(QuizFlowState.QUIZ_RESULT.name, QuizFlowState.QUIZ_REVIEW.name)) {
+                    val ticket = studyTicket()
+                    if (ticket != null && studyRepository != null) {
+                        // Restoration may only confirm a durable write or reconcile an already
+                        // captured event. It cannot turn a saved result into a new study day.
+                        try { studySaveFailed = !studyRepository.retryQuizStudy(ticket) }
+                        catch (e: CancellationException) { throw e } catch (_: Exception) { studySaveFailed = true }
+                    }
+                }
                 autoStart = false
             } else {
                 val startId = requestedTopic ?: if (autoStart) {
@@ -697,6 +751,7 @@ fun TopicQuizFlow(
                     AuthorizedQuizAttempt.record(selected.id, quickQuiz, savedAttemptQuestions, quizAvailability.enforcementEnabled)
                     attemptStartedAt = QuizMonotonicClock.nowMillis()
                     beginFreshHistory()
+                    beginStudy()
                     flowStateName = QuizFlowState.QUESTION.name
                     requestedTopic = null
                     autoStart = false
@@ -841,7 +896,18 @@ fun TopicQuizFlow(
                                 val now = QuizMonotonicClock.nowMillis()
                                 completedDuration = finishQuizDuration(attemptStartedAt ?: now, now, completedDuration)
                                 flowStateName = QuizFlowState.QUIZ_RESULT.name
-                                try { onStudyCompleted() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+                                if (studyRepository == null) {
+                                    try { onStudyCompleted() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+                                } else {
+                                    val ticket = studyTicket()
+                                    // Reaching this branch still requires the existing authorized question
+                                    // transition. The persisted active ticket is checked by the repository.
+                                    if (ticket == null) studySaveFailed = true else {
+                                        try { studySaveFailed = !studyRepository.finishQuizStudy(ticket) }
+                                        catch (e: CancellationException) { throw e }
+                                        catch (_: Exception) { studySaveFailed = true }
+                                    }
+                                }
                                 savedAttemptId?.let { id -> notifyAttempt { it.completed(id, screenOwner) } }
                                 if (practiceHistory != null) {
                                     savedHistoryCompletedMillis = try {
@@ -877,6 +943,9 @@ fun TopicQuizFlow(
                     historySaveFailed = historySaveFailed,
                     canRetryHistory = historyTicket() != null && savedHistoryCompletedMillis != null,
                     onRetryHistory = { if (resultsStillCurrent() && !isResultsNavigationPending()) persistCompletedHistory() },
+                    studySaveFailed = studySaveFailed,
+                    canRetryStudy = studyTicket()?.let { studyRepository?.hasPendingQuizStudy(it) } == true,
+                    onRetryStudy = { if (resultsStillCurrent() && !isResultsNavigationPending()) retryStudy() },
                     onTryAgain = {
                         if (!isResultsNavigationPending() && resultsStillCurrent()) {
                             onResultsInvalidated()
@@ -1414,6 +1483,9 @@ private fun QuizResultScreen(
     historySaveFailed: Boolean,
     canRetryHistory: Boolean,
     onRetryHistory: () -> Unit,
+    studySaveFailed: Boolean,
+    canRetryStudy: Boolean,
+    onRetryStudy: () -> Unit,
     onTryAgain: () -> Unit,
     onReviewAnswers: () -> Unit,
     onBackToTopicSelection: () -> Unit,
@@ -1494,6 +1566,10 @@ private fun QuizResultScreen(
             if (historySaveFailed) {
                 Text("Practice result could not be saved.", style = AppTypography.bodySecondary, color = OrangeAccent)
                 if (canRetryHistory) TextButton(onClick = onRetryHistory) { Text("Retry saving result", color = OrangeAccent) }
+            }
+            if (studySaveFailed) {
+                Text("Study streak could not be saved.", style = AppTypography.bodySecondary, color = OrangeAccent)
+                if (canRetryStudy) TextButton(onClick = onRetryStudy) { Text("Retry saving streak", color = OrangeAccent) }
             }
 
             // Stats Grid Card

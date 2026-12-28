@@ -68,6 +68,7 @@ class LessonViewModelTest {
             var day = 0L
             override fun nowMillis() = day * 86_400_000L
             override fun localDay(epochMillis: Long) = epochMillis / 86_400_000L
+            override fun snapshotLocalDay(): (Long) -> Long = { it / 86_400_000L }
         }
         val progress = SettingsProgressRepository(MapSettings(), clock)
         val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson))
@@ -200,9 +201,9 @@ class LessonViewModelTest {
         val delegate = SettingsProgressRepository(MapSettings())
         var fail = true
         val failing = object : ProgressRepository by delegate {
-            override fun markLessonCompleted(lessonId: String, xp: Int): com.example.learndsandalgorithm.data.repository.CompletionResult {
+            override fun completeLessonStudy(lessonId: String, xp: Int): com.example.learndsandalgorithm.data.repository.CompletionResult {
                 if (fail) error("write failed")
-                return delegate.markLessonCompleted(lessonId, xp)
+                return delegate.completeLessonStudy(lessonId, xp)
             }
         }
         val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson))
@@ -228,13 +229,13 @@ class LessonViewModelTest {
         val delegate = SettingsProgressRepository(MapSettings())
         var attempts = 0
         val uncertain = object : ProgressRepository by delegate {
-            override fun markLessonCompleted(lessonId: String, xp: Int): com.example.learndsandalgorithm.data.repository.CompletionResult {
+            override fun completeLessonStudy(lessonId: String, xp: Int): com.example.learndsandalgorithm.data.repository.CompletionResult {
                 attempts++
                 if (attempts == 1) {
-                    delegate.markLessonCompleted(lessonId, xp)
+                    delegate.completeLessonStudy(lessonId, xp)
                     return com.example.learndsandalgorithm.data.repository.CompletionResult.Unconfirmed
                 }
-                return delegate.markLessonCompleted(lessonId, xp)
+                return delegate.completeLessonStudy(lessonId, xp)
             }
         }
         val content = FakeContentRepository(lessonMap = mapOf(testLesson.id to testLesson))

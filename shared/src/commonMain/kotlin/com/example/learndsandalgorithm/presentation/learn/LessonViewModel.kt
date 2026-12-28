@@ -88,6 +88,7 @@ class LessonViewModel(
         lessonLoadJob?.cancel()
         requestedLessonId = prepared.session.lesson.id
         currentSession = prepared.session
+        progressRepository.prepareLessonStudy(prepared.state.lesson.id)
         currentQuestionOriginalIndices = prepared.mapping
         _uiState.value = prepared.state
     }
@@ -159,6 +160,7 @@ class LessonViewModel(
 
                 // A cancelled or slower request must never replace the lesson the user chose later.
                 checkSession()
+                progressRepository.prepareLessonStudy(lesson.id)
                 currentQuestionOriginalIndices = mappingMap
                 _uiState.value = LessonUiState.Success(
                     lesson = lesson,
@@ -243,12 +245,9 @@ class LessonViewModel(
                 return
             }
             try {
-                when (val result = progressRepository.markLessonCompleted(state.lesson.id, state.lesson.xp)) {
+                when (val result = progressRepository.completeLessonStudy(state.lesson.id, state.lesson.xp)) {
                     is CompletionResult.Completed -> {
                         if (result.lessonId != state.lesson.id) throw IllegalStateException("Unexpected completion result")
-                        try { progressRepository.recordStudyDay() }
-                        catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { /* A streak storage failure must not undo lesson completion. */ }
                         _uiState.value = state.copy(isCompleted = true, completionBlocked = false, completionError = false,
                             completionEvent = LessonCompletionEvent(result.lessonId, result.xpAwarded))
                         // Completion has already been persisted; advertising accounting cannot undo it.

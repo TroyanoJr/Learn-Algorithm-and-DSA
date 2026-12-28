@@ -75,6 +75,7 @@ internal fun educationalStats(repository: ProgressRepository, lessons: List<Less
         completedLessons = canonicalCompletedCount(lessons, completedIds))
 
 internal suspend fun loadEducationalStats(repository: ProgressRepository, content: ContentRepository): UserStats {
+    repository.recoverPendingStudy()
     val completed = repository.getCompletedLessonIds()
     val xp = repository.getTotalXp()
     val lessons = content.getTopics().flatMap { content.getLessonsByTopic(it.id) }
@@ -159,6 +160,7 @@ class HomeViewModel(
         _uiState.update { if (refresh) it.copy(isRefreshing = true) else it.copy(isLoading = true, isRefreshing = false) }
         loadJob = viewModelScope.launch(mainDispatcher) {
             try {
+                progressRepository.recoverPendingStudy()
                 val completedIds = progressRepository.getCompletedLessonIds()
                 val totalXp = progressRepository.getTotalXp()
 

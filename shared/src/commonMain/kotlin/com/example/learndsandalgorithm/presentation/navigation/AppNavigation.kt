@@ -785,6 +785,7 @@ fun AppNavigation(
                         quickQuiz = isQuickQuiz,
                         recommendedTopicId = recommendedQuizTopicId,
                         practiceHistory = progressRepository.practiceHistory,
+                        studyRepository = progressRepository.takeIf { it.supportsDurableQuizStudy },
                         accessRefresh = practiceAccessRefresh,
                         practiceAttemptEvents = practiceAttemptEvents,
                         practiceAttemptIdentitySource = practiceAttemptIdentitySource,

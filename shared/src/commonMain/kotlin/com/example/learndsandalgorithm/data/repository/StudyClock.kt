@@ -5,6 +5,8 @@ import kotlinx.serialization.Serializable
 interface StudyClock {
     fun nowMillis(): Long
     fun localDay(epochMillis: Long): Long
+    /** Returns a resolver whose calendar/timezone does not change during a retry. */
+    fun snapshotLocalDay(): (Long) -> Long
 }
 
 expect object SystemStudyClock : StudyClock

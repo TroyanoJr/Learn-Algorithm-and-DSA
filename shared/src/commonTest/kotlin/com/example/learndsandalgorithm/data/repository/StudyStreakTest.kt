@@ -7,6 +7,13 @@ import kotlin.test.assertEquals
 class StudyStreakTest {
     private class Clock(var now: Long = 0, var offset: Long = 0) : StudyClock {
         override fun nowMillis() = now
+        override fun snapshotLocalDay(): (Long) -> Long {
+            val captured = offset
+            return { millis ->
+                val value = millis + captured
+                if (value >= 0) value / DAY else (value - DAY + 1) / DAY
+            }
+        }
         override fun localDay(epochMillis: Long): Long {
             val value = epochMillis + offset
             return if (value >= 0) value / DAY else (value - DAY + 1) / DAY
