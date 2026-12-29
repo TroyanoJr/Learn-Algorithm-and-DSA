@@ -1,6 +1,9 @@
 package com.example.learndsandalgorithm.presentation.learn
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -10,7 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
@@ -73,6 +79,136 @@ class R1DataStructureDetailsUiTest {
                 if (chaining) "Tradeoff: Extra memory for linked nodes" else "Tradeoff: Primary clustering risk") },
         { step -> step.explanation }
     ) { steps, index -> HashTableCollisionDetailsAndStepsContent(steps[index], steps, index, steps.size, 1f, compact = true) }
+
+    @Test fun collisionLandscapeCardNormalFont() = verifyCollisionLandscapeCard(1f)
+    @Test fun collisionLandscapeCardEnlargedFont() = verifyCollisionLandscapeCard(1.5f)
+
+    private fun verifyCollisionLandscapeCard(expectedFontScale: Float) = runComposeUiTest {
+        val scenarios = CollisionStrategy.entries.map { HashTableCollisionTrace.stepsForStrategy(it) }
+        var scenario by mutableStateOf(0)
+        var index by mutableStateOf(0)
+        var widthDp by mutableStateOf(216)
+        var heightDp by mutableStateOf(196)
+        lateinit var measurer: TextMeasurer
+        var fontScale = 0f
+        setContent {
+            val currentMeasurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            SideEffect { measurer = currentMeasurer; fontScale = density.fontScale }
+            val steps = scenarios[scenario]
+            Box(Modifier.width(widthDp.dp).height(heightDp.dp).background(VisualizerDarkCardBgColor)) {
+                CollisionLandscapeDetailsPanel(steps[index], steps, index, Modifier.fillMaxSize())
+            }
+        }
+        runOnIdle { assertEquals(expectedFontScale, fontScale, "Use actual emulator font scale") }
+        val viewports = listOf(216 to 196, 236 to 224, 260 to 224)
+        var exercisedScroll = false
+        viewports.forEach { (w, h) ->
+            scenarios.forEachIndexed { scenarioIndex, steps ->
+                steps.forEachIndexed frame@ { i, step ->
+                    if (w != 216 && i != 0 && i != steps.lastIndex) return@frame
+                    runOnIdle { widthDp = w; heightDp = h; scenario = scenarioIndex; index = i }
+                    val panelNode = onNodeWithTag("collision-details-panel", useUnmergedTree = true).assertIsDisplayed()
+                    val panel = panelNode.fetchSemanticsNode()
+                    val content = onNodeWithTag("collision-details-content", useUnmergedTree = true).fetchSemanticsNode()
+                    val heading = onNodeWithText("CURRENT OPERATION", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+                    val stepsHeader = onNodeWithText("Steps · ${i + 1} / ${steps.size}", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+                    val chaining = step.strategy == CollisionStrategy.SEPARATE_CHAINING
+                    val occupied = if (chaining) step.chainingBuckets.count { it.isNotEmpty() } else step.linearSlots.count { it != null }
+                    val tradeoff = if (chaining) "Tradeoff: Extra memory for linked nodes" else "Tradeoff: Primary clustering risk"
+                    val expected = listOf("CURRENT OPERATION", step.badgeText, "Occupied buckets: $occupied / ${step.capacity}", tradeoff)
+                    val context = "${w}x$h scale=$fontScale strategy=${step.strategy} step=$i"
+                    runOnIdle {
+                        val c = panel.boundsInRoot; val inner = content.boundsInRoot
+                        assertTrue(!content.config.contains(SemanticsActions.ScrollBy), "Operation should remain visible: $context")
+                        assertTrue(kotlin.math.abs(inner.left - c.left) <= 1f && kotlin.math.abs(c.right - inner.right) <= 1f &&
+                            kotlin.math.abs(inner.top - c.top) <= 1f && kotlin.math.abs(c.bottom - inner.bottom) <= 1f,
+                            "Open panel must not introduce card insets: $context")
+                        assertTrue(stepsHeader.boundsInRoot.bottom <= heading.boundsInRoot.top, "Sections overlap: $context")
+                    }
+                    if (i == 0) {
+                        val pixels = panelNode.captureToImage().toPixelMap()
+                        // The heading is short and starts at the left. At the top-right,
+                        // an open panel must reveal the same background as its parent.
+                        val right = pixels.width - 1
+                        val y = (stepsHeader.boundsInRoot.height / 2f).toInt().coerceIn(0, pixels.height - 1)
+                        for (x in listOf(right, (right - pixels.width / 16).coerceAtLeast(0), (right - pixels.width / 8).coerceAtLeast(0))) {
+                            val color = pixels[x, y]
+                            assertTrue(kotlin.math.abs(color.red - VisualizerDarkCardBgColor.red) < 0.008f &&
+                                kotlin.math.abs(color.green - VisualizerDarkCardBgColor.green) < 0.008f &&
+                                kotlin.math.abs(color.blue - VisualizerDarkCardBgColor.blue) < 0.008f,
+                                "Panel must inherit the visualizer background, not paint a card: $context pixel=$color")
+                        }
+                    }
+                    expected.forEach { text ->
+                        val node = onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+                        runOnIdle {
+                            val layouts = mutableListOf<TextLayoutResult>()
+                            assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true && layouts.size == 1)
+                            assertR1CompleteText(layouts.single(), measurer, node, content, text, context, expectedFontScale)
+                        }
+                    }
+                    val explanation = onNodeWithText(step.explanation, useUnmergedTree = true).fetchSemanticsNode()
+                    val scroll = onAllNodesWithTag("collision-steps-scroll", useUnmergedTree = true).fetchSemanticsNodes()
+                    var hasOverflow = false
+                    runOnIdle {
+                        assertTrue(explanation.boundsInRoot.bottom <= heading.boundsInRoot.top + 1f,
+                            "Explanation overlaps Current Operation: $context")
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        assertTrue(explanation.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true && layouts.size == 1)
+                        val layout = layouts.single()
+                        assertEquals(step.explanation, layout.layoutInput.text.toString())
+                        val last = layout.lineCount - 1
+                        val details = "$context text=[${step.explanation}] size=${layout.size} " +
+                            "constraints=${layout.layoutInput.constraints} lines=${layout.lineCount} " +
+                            "widthOverflow=${layout.didOverflowWidth} heightOverflow=${layout.didOverflowHeight} " +
+                            "lineEnd=${if (last >= 0) layout.getLineEnd(last) else -1} expected=${step.explanation.length}"
+                        assertTrue(last >= 0 && !layout.didOverflowHeight && !layout.didOverflowWidth &&
+                            layout.getLineEnd(last) == step.explanation.length, "Explanation layout incomplete: $details")
+                        assertTrue((0..last).all { line ->
+                            !layout.isLineEllipsized(line) && layout.getLineLeft(line) >= -1f &&
+                                layout.getLineRight(line) <= layout.size.width + 1f &&
+                                layout.getLineTop(line) >= -1f && layout.getLineBottom(line) <= layout.size.height + 1f
+                        }, "Explanation glyph bounds incomplete: $details")
+                        val viewport = scroll.single()
+                        val range = viewport.config[SemanticsProperties.VerticalScrollAxisRange]
+                        assertTrue(range.value() <= 1f, "Scroll did not reset: $details")
+                        hasOverflow = range.maxValue() > 0f
+                        if (!hasOverflow) {
+                            assertR1CompleteText(layout, measurer, explanation, content, step.explanation, context, expectedFontScale)
+                        } else {
+                            val coordinates = explanation.layoutInfo.coordinates
+                            val raw = viewport.layoutInfo.coordinates.localBoundingBoxOf(coordinates, clipBounds = false)
+                            val visible = viewport.layoutInfo.coordinates.localBoundingBoxOf(coordinates, clipBounds = true)
+                            assertTrue(visible.top <= raw.top + layout.getLineTop(0) + 1f &&
+                                visible.bottom >= raw.top + layout.getLineBottom(0) - 1f,
+                                "First explanation line not visible: $details")
+                            assertTrue(raw.top + layout.getLineBottom(last) - range.maxValue() <= viewport.size.height + 1f,
+                                "Explanation end outside scroll range: $details")
+                        }
+                    }
+                    if (hasOverflow && !exercisedScroll) {
+                        val viewport = scroll.single()
+                        runOnIdle { assertTrue(viewport.config[SemanticsActions.ScrollBy].action?.invoke(0f, 100000f) == true) }
+                        runOnIdle {
+                            val range = viewport.config[SemanticsProperties.VerticalScrollAxisRange]
+                            assertTrue(range.value() >= range.maxValue() - 1f, "Cannot reach explanation end: $context")
+                            val layouts = mutableListOf<TextLayoutResult>()
+                            assertTrue(explanation.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true && layouts.size == 1)
+                            val result = layouts.single()
+                            val raw = viewport.layoutInfo.coordinates.localBoundingBoxOf(explanation.layoutInfo.coordinates, clipBounds = false)
+                            val visible = viewport.layoutInfo.coordinates.localBoundingBoxOf(explanation.layoutInfo.coordinates, clipBounds = true)
+                            val last = result.lineCount - 1
+                            assertTrue(visible.top <= raw.top + result.getLineTop(last) + 1f &&
+                                visible.bottom >= raw.top + result.getLineBottom(last) - 1f,
+                                "Final explanation line clipped at scroll end: $context")
+                        }
+                        exercisedScroll = true
+                    }
+                }
+            }
+        }
+    }
 
     @Test fun hashApplicationsAllScenarios() = verify(
         ApplicationScenario.entries.map { HashTableApplicationsTrace.stepsForScenario(it) },

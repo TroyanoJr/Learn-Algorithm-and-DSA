@@ -9,6 +9,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.learndsandalgorithm.core.platform.LandscapeOrientationEffect
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -164,22 +171,10 @@ internal fun HashTableCollisionVisualizationCard(
                                         )
                                     }
                                 }
-                                Surface(
-                                    color = Color(0xFF13131C),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, CardBorderColor),
+                                CollisionLandscapeDetailsPanel(
+                                    step = step, steps = steps, stepIndex = stepIndex,
                                     modifier = Modifier.width(detailsWidth).fillMaxHeight()
-                                ) {
-                                    HashTableCollisionDetailsAndStepsContent(
-                                        step = step,
-                                        steps = steps,
-                                        stepIndex = stepIndex,
-                                        totalSteps = steps.size,
-                                        scale = 1f,
-                                        compact = true,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
+                                )
                             }
 
                             VisualizerPlaybackBar(
@@ -510,31 +505,101 @@ internal fun HashTableCollisionDetailsAndStepsContent(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    fun details(item: CollisionTraceStep): List<R2SecondaryDetail> {
-    val occupied = if (item.strategy == CollisionStrategy.SEPARATE_CHAINING) {
-            item.chainingBuckets.count { it.isNotEmpty() }
-        } else {
-            item.linearSlots.count { it != null }
-        }
-        val tradeoffStr = if (item.strategy == CollisionStrategy.SEPARATE_CHAINING) {
-            "Tradeoff: Extra memory for linked nodes"
-        } else {
-            "Tradeoff: Primary clustering risk"
-        }
-    return listOf(R2SecondaryDetail("Occupied buckets: $occupied / ${item.capacity}", TextPrimary), R2SecondaryDetail(tradeoffStr, TextSecondary))
-    }
-
     R1DataStructureDetails(
         stepKey = step.strategy to stepIndex, stepIndex = stepIndex, totalSteps = totalSteps,
         explanation = step.explanation, operation = step.badgeText, modifier = modifier,
-        operationColor = when {
-            step.badgeText == "TABLE FULL" || step.event == CollisionTraceEvent.COLLISION_DETECTED -> RedAccent
-            step.event == CollisionTraceEvent.COMPLETE -> GreenAccent
-            else -> OrangeAccent
-        },
-        secondary = details(step),
-        sequence = steps.map { R2EssentialStep(it.explanation, it.badgeText, details(it)) }
+        operationColor = collisionDetailsOperationColor(step),
+        secondary = collisionSecondaryDetails(step),
+        sequence = steps.map(::collisionEssentialStep)
     )
+}
+
+private fun collisionSecondaryDetails(item: CollisionTraceStep): List<R2SecondaryDetail> {
+    val occupied = if (item.strategy == CollisionStrategy.SEPARATE_CHAINING) {
+        item.chainingBuckets.count { it.isNotEmpty() }
+    } else item.linearSlots.count { it != null }
+    val tradeoff = if (item.strategy == CollisionStrategy.SEPARATE_CHAINING) {
+        "Tradeoff: Extra memory for linked nodes"
+    } else "Tradeoff: Primary clustering risk"
+    return listOf(R2SecondaryDetail("Occupied buckets: $occupied / ${item.capacity}", TextPrimary), R2SecondaryDetail(tradeoff, TextSecondary))
+}
+
+private fun collisionEssentialStep(item: CollisionTraceStep) =
+    R2EssentialStep(item.explanation, item.badgeText, collisionSecondaryDetails(item))
+
+private fun collisionDetailsOperationColor(step: CollisionTraceStep) = when {
+    step.badgeText == "TABLE FULL" || step.event == CollisionTraceEvent.COLLISION_DETECTED -> RedAccent
+    step.event == CollisionTraceEvent.COMPLETE -> GreenAccent
+    else -> OrangeAccent
+}
+
+/** Open informational panel: match Hash Table Fundamentals without a separate surface.
+ * Measure the complete scenario before selecting typography. In a short viewport,
+ * keep the operation and secondary facts visible by scrolling only the explanation.
+ */
+@Composable
+internal fun CollisionLandscapeDetailsPanel(
+    step: CollisionTraceStep, steps: List<CollisionTraceStep>, stepIndex: Int,
+    modifier: Modifier = Modifier
+) {
+    val base = LocalTextStyle.current
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val resolver = LocalFontFamilyResolver.current
+    val measurer = rememberTextMeasurer()
+    val normal = remember(steps, base) { steps.mapIndexed { i, item ->
+        r1DataStructureLines(base, i, steps.size, collisionEssentialStep(item), false)
+    } }
+    val compact = remember(steps, base) { steps.mapIndexed { i, item ->
+        r1DataStructureLines(base, i, steps.size, collisionEssentialStep(item), true)
+    } }
+    BoxWithConstraints(modifier.fillMaxSize().testTag("collision-details-panel")) {
+        val width = with(density) { maxWidth.roundToPx() }
+        val height = with(density) { maxHeight.roundToPx().coerceAtLeast(0) }
+        val gapPx = with(density) { 2.dp.roundToPx() }
+        fun heights(lines: List<VisualizerEssentialText>) = lines.map {
+            measurer.visualizerTextHeight(it.text, it.style, width)
+        }
+        // Exactly the same 2 dp spacing as the open R1 panel.
+        fun overhead(count: Int) = (count - 1).coerceAtLeast(0).toLong() * gapPx
+        val normalFits = remember(normal, width, height, density, direction, resolver, measurer, gapPx) {
+            normal.all { lines ->
+                val sizes = heights(lines)
+                sizes.all { it >= 0 } && sizes.sumOf { it.toLong() } + overhead(lines.size) <= height.toLong()
+            }
+        }
+        val lines = if (normalFits) normal[stepIndex] else compact[stepIndex]
+        val sizes = heights(lines)
+        val fixed = sizes.filterIndexed { i, _ -> i != 1 }
+        val budget = height.toLong() - fixed.sumOf { it.toLong() } - overhead(lines.size)
+        val minimumLine = measurer.visualizerTextHeight("Ag", lines[1].style, width)
+        val boundedExplanation = fixed.all { it >= 0 } && sizes[1] >= 0 && minimumLine > 0 && budget >= minimumLine.toLong()
+        // Extreme height or failed measurement: preserve access to every text via full-panel scroll.
+        val allScroll = !boundedExplanation
+        key(step.strategy, stepIndex) {
+            val fullScroll = rememberScrollState()
+            Column(Modifier.fillMaxSize().testTag("collision-details-content").let {
+                if (allScroll) it.verticalScroll(fullScroll) else it
+            }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(lines[0].text, style = lines[0].style)
+                val explanationScroll = rememberScrollState()
+                // Allocate fixed operation rows first using actual Column measurement.
+                // A scrollable explanation is measured without a vertical text limit;
+                // its viewport receives the remaining height, even if an estimate differs.
+                val explanationModifier = if (boundedExplanation) {
+                    Modifier.weight(1f, fill = false)
+                        .verticalScroll(explanationScroll).testTag("collision-steps-scroll")
+                } else Modifier
+                Box(Modifier.fillMaxWidth().then(explanationModifier)) {
+                    // Exact available width avoids intrinsic-width rounding differences.
+                    Text(lines[1].text, modifier = Modifier.fillMaxWidth(), style = lines[1].style)
+                }
+                lines.drop(2).forEachIndexed { index, line ->
+                    Text(line.text, style = if (index == 1) line.style.copy(color = collisionDetailsOperationColor(step)) else line.style)
+                }
+            }
+        }
+    }
 }
 
 
